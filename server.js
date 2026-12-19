@@ -8,9 +8,9 @@ const port = Number(process.env.PORT || 4173);
 const database = new DatabaseSync(path.join(__dirname, 'concord.sqlite'));
 const servers = ['Concord', 'Jungle', 'Playroom'];
 const friends = [
-  ['이도겸', 'dogyeom'], ['이상민'], ['김현광'],
-  ['박준서'], ['김하윤'], ['정수빈'], ['김지우'],
-  ['윤서진'], ['한유진'], ['최지훈'], ['강민재'], ['신소연']
+  ['이도겸', 'dogyeom'], ['이상민', 'sagmin'], ['김현광', 'hyeonguang'],
+  ['정승수', 'seungsu'], ['조진근', 'jinguen'], ['유종건', 'jonggun'], ['이민호', 'minho'],
+  ['윤영준', 'youngjun'], ['송한누리', 'NULL'], ['이종민', 'jongmin'],
 ].map(([name, avatar], index) => ({
   id: 'friend-' + index, name, avatar, online: index < 10
 }));
