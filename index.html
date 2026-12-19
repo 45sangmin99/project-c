@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAON · Concord</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <!-- 로컬 파일로 열 때도 아이콘을 공유할 수 있도록 같은 문서에 정의한다. -->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></symbol>
+      <symbol id="spark" viewBox="0 0 24 24"><path d="M12 1c1.6 8.6 2.4 9.4 11 11-8.6 1.6-9.4 2.4-11 11C10.4 14.4 9.6 13.6 1 12 9.6 10.4 10.4 9.6 12 1Z"/></symbol>
+      <symbol id="team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 6 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></symbol>
+      <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="gear" viewBox="0 0 24 24">
+        <path d="m10 2-.6 2.4-2.3 1.3-2.4-.6-2 3.5 1.8 1.8v3.2l-1.8 1.8 2 3.5 2.4-.6 2.3 1.3L10 22h4l.6-2.4 2.3-1.3 2.4.6 2-3.5-1.8-1.8v-3.2l1.8-1.8-2-3.5-2.4.6-2.3-1.3L14 2Z"/>
+        <circle cx="12" cy="12" r="3.3"/>
+      </symbol>
+      <symbol id="voice" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-5v16l-5-5H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+      </symbol>
+      <symbol id="compass" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5"/><path d="m16.5 7.5-3 6-6 3 3-6Z"/>
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/>
+      </symbol>
+      <symbol id="headphones" viewBox="0 0 24 24">
+        <path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/>
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+      <symbol id="send" viewBox="0 0 24 24"><path d="M12 20V4m-8 8 8-8 8 8"/></symbol>
+      <symbol id="chat" viewBox="0 0 24 24">
+        <path d="M20.5 11.5a8.5 8.5 0 0 1-9 8.5 10 10 0 0 1-4.3-1L3 20.5l1.3-4.3A8.5 8.5 0 0 1 3 11.5C3 6.8 7 3 12 3s8.5 3.8 8.5 8.5Z"/>
+        <path d="M8 10h8m-8 4h5"/>
+      </symbol>
+      <symbol id="face" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"/><path d="M9 10v.5m6-.5v.5m-6 4q3 3 6 0"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="shell">
+    <nav class="rail" aria-label="주 메뉴">
+      <button class="emblem" data-page="home" aria-label="RAON 에이전트">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" stroke="none" d="M16 0Q21 11 32 16 21 21 16 32 11 21 0 16 11 11 16 0Z"/></svg>
+      </button>
+      <div class="shortcuts">
+        <button data-page="home" aria-label="홈"><svg><use href="#home"/></svg></button>
+        <button data-page="friends" aria-label="친구"><svg><use href="#team"/></svg></button>
+        <button data-page="messages" aria-label="메시지"><svg><use href="#chat"/></svg></button>
+        <button data-page="channels" aria-label="내 채널"><svg><use href="#voice"/></svg></button>
+        <button data-page="explore" aria-label="공개 채널 탐색"><svg><use href="#compass"/></svg></button>
+        <button data-page="search" aria-label="통합 검색"><svg><use href="#search"/></svg></button>
+      </div>
+      <button data-dialog="settings" aria-label="설정"><svg><use href="#gear"/></svg></button>
+    </nav>
+
+    <aside class="sidebar" aria-label="친구와 채널">
+      <div class="server-picker">
+        <button class="workspace" aria-expanded="false" aria-controls="servers">
+          <span class="logo">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m11 2 9 5v10l-3-1.7V9l-6-3.3ZM7 6l9 5v10l-3-1.7V13L7 9.7Zm-4 4 9 5v6L3 16Z" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span id="server-name">Concord</span>
+          <svg class="chevron"><use href="#chevron"/></svg>
+        </button>
+        <div id="servers" class="popover" hidden></div>
+      </div>
+      <section>
+        <h2>소통</h2>
+        <button class="row" data-page="home"><svg><use href="#spark"/></svg>RAON 에이전트</button>
+        <button class="row" data-page="friends"><svg><use href="#team"/></svg>친구</button>
+        <button class="row" data-page="messages"><svg><use href="#chat"/></svg>메시지</button>
+      </section>
+      <section class="friends">
+        <h2><button data-page="online">온라인 친구 <span id="online-count"></span></button></h2>
+        <div id="online"></div>
+      </section>
+      <section class="channels">
+        <h2>
+          <button data-page="channels">참여 중인 채널</button>
+          <button data-dialog="create-channel" aria-label="채널 만들기"><svg><use href="#plus"/></svg></button>
+        </h2>
+        <div id="joined"></div>
+      </section>
+      <section class="explore">
+        <h2>채널 탐색</h2>
+        <label class="search-field">
+          <svg aria-hidden="true"><use href="#search"/></svg>
+          <input id="public-search" type="search" aria-label="공개 채널 검색" placeholder="공개 채널 검색">
+        </label>
+        <button class="row" data-page="explore"><svg><use href="#compass"/></svg>인기 채널 둘러보기</button>
+      </section>
+      <div class="account">
+        <button data-dialog="settings"><span id="nickname">최현욱</span></button>
+        <button data-toggle="muted" aria-label="마이크 음소거"><svg><use href="#mic"/></svg></button>
+        <button data-toggle="deafened" aria-label="헤드셋 음소거"><svg><use href="#headphones"/></svg></button>
+      </div>
+    </aside>
+
+    <main>
+      <div id="welcome">
+        <h1>RAON</h1>
+        <button class="activity" data-page="online">
+          <span class="portraits" aria-hidden="true">
+            <span class="avatar dogyeom"></span>
+          </span>
+          <span id="activity-label"></span>
+        </button>
+      </div>
+      <header hidden>
+        <button id="back" aria-label="뒤로"><svg class="chevron"><use href="#chevron"/></svg></button>
+        <h2 id="heading"></h2>
+        <button id="header-action" class="pill" hidden></button>
+      </header>
+      <div id="directory" hidden>
+        <label class="search-field">
+          <svg aria-hidden="true"><use href="#search"/></svg>
+          <input id="filter" type="search" autocomplete="off">
+        </label>
+        <div id="results"></div>
+      </div>
+      <div id="thread" role="log" aria-label="대화" hidden></div>
+      <form class="composer">
+        <div id="attachment" hidden>
+          <span></span><button type="button" aria-label="첨부 취소">×</button>
+        </div>
+        <input type="file" id="file" hidden>
+        <button type="button" id="attach" aria-label="파일 첨부"><svg><use href="#plus"/></svg></button>
+        <textarea id="message" rows="1" autocomplete="off" aria-label="메시지 입력" maxlength="3000" placeholder="차세대 디스코드 뭐지요?"></textarea>
+        <button type="button" id="emoji" aria-label="이모지" aria-expanded="false" aria-controls="emojis"><svg><use href="#face"/></svg></button>
+        <div class="popover" id="emojis" hidden></div>
+        <button class="send" aria-label="보내기"><svg><use href="#send"/></svg></button>
+      </form>
+    </main>
+  </div>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form>
+      <h2 id="settings-title">설정</h2>
+      <label>표시 이름<input name="nickname" maxlength="16" required></label>
+      <label><input type="checkbox" name="muted"> 마이크 음소거</label>
+      <label><input type="checkbox" name="deafened"> 헤드셋 음소거</label>
+      <label><input type="checkbox" name="timestamps"> 메시지 시간 표시</label>
+      <div class="actions"><button type="button">취소</button><button class="pill">저장</button></div>
+    </form>
+  </dialog>
+  <dialog id="create-channel" aria-labelledby="create-title">
+    <form>
+      <h2 id="create-title">채널 만들기</h2>
+      <label>채널 이름<input name="channel" maxlength="24" autocomplete="off" required></label>
+      <div class="actions"><button type="button">취소</button><button class="pill">만들기</button></div>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>
