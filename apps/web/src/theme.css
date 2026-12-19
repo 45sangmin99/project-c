@@ -1,0 +1,126 @@
+:root {
+  color-scheme: light;
+  --paper: #f8f9fb;
+  --surface: #ffffff;
+  --ink: #282a31;
+  --body: #42444f;
+  --secondary: #626671;
+  --muted: #757987;
+  --dim: #848998;
+  --line: #e3e4ea;
+  --divider: #edeef3;
+  --field-bg: #f5f6f9;
+  --bubble: #f2f3f7;
+  --mine: #2e303a;
+  --chip: #eceef2;
+  --hover: #e7e9f0;
+  --outline: #c4c7d1;
+  --pointer: #464954;
+  --action: #282a31;
+  --on-action: #fff;
+  --action-hover: #0f1116;
+  --accent: #6851bb;
+  --accent-text: #665887;
+  --accent-soft: #eeeafb;
+  --accent-hover: #e5defd;
+  --accent-muted: #f6f3ff;
+  --ai-glow: #fcfbff;
+  --ai-line: #e7e3f2;
+  --ai-bubble: #ebe6fb;
+  --ai-ink: #423464;
+  --ai-focus: #d9cef9;
+  --success-bg: #e2f5ed;
+  --success: #157556;
+  --danger-bg: #fbe6e7;
+  --danger: #b74047;
+  --danger-hover: #f8d6d7;
+  --warning-bg: #fff3df;
+  --warning: #975500;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #11131a;
+  --surface: #1c1f29;
+  --ink: #f4f5fa;
+  --body: #d8dae5;
+  --secondary: #bec1d0;
+  --muted: #a9afc0;
+  --dim: #9ea4b6;
+  --line: #353946;
+  --divider: #2e323e;
+  --field-bg: #252936;
+  --bubble: #2a2f3e;
+  --mine: #4c486c;
+  --chip: #282c38;
+  --hover: #343a4b;
+  --outline: #555c70;
+  --pointer: #cacedf;
+  --action: #e7e9f4;
+  --on-action: #151821;
+  --action-hover: #ffffff;
+  --accent: #beaaff;
+  --accent-text: #c3b4e9;
+  --accent-soft: #342c50;
+  --accent-hover: #45385f;
+  --accent-muted: #29263d;
+  --ai-glow: #211f32;
+  --ai-line: #403855;
+  --ai-bubble: #413561;
+  --ai-ink: #f0eaff;
+  --ai-focus: #7363a3;
+  --success-bg: #193c34;
+  --success: #72e0b7;
+  --danger-bg: #452932;
+  --danger: #ff98a3;
+  --danger-hover: #60333d;
+  --warning-bg: #493424;
+  --warning: #ffc989;
+}
+.identity {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-self: center;
+  pointer-events: auto;
+}
+.theme-toggle {
+  position: absolute;
+  left: calc(100% + 15px);
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  color: var(--secondary);
+  background: var(--chip);
+}
+.theme-toggle:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .theme-toggle {
+  color: var(--warning);
+}
+:root[data-theme="dark"] .glyph {
+  box-shadow:
+    0 0 0 1px #ffffff22,
+    0 3px 8px #0003;
+}
+:root[data-theme="dark"] .stack .glyph {
+  box-shadow:
+    0 0 0 1px #ffffff30,
+    0 7px 18px #0006;
+}
+@media (max-width: 660px) {
+  .identity {
+    gap: 8px;
+  }
+  .theme-toggle {
+    position: static;
+    width: 30px;
+    height: 30px;
+  }
+}
+@media (max-width: 540px) {
+  .lounge .identity {
+    justify-self: end;
+  }
+}
