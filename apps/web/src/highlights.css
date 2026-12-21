@@ -1,0 +1,379 @@
+.highlights {
+  container-type: size;
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  margin: var(--head-gap) 0 max(12px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+.reel {
+  width: min(100%, (100cqh - 60px) * 0.59);
+  height: min(100% - 60px, 192cqw);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #12132a;
+  color: #fff;
+  box-shadow: 0 4px 16px #14183514;
+  --pad: clamp(14px, 5cqw, 21px);
+}
+.reel-toggle,
+.reel-toggle video,
+.reel-toggle::after,
+.reel-neighbor::after {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+}
+.reel-toggle {
+  touch-action: pan-x pinch-zoom;
+}
+.reel-toggle video {
+  object-fit: cover;
+  pointer-events: none;
+}
+.reel-toggle::after,
+.reel-neighbor::after {
+  content: "";
+  background: linear-gradient(
+    to bottom,
+    #06091d52,
+    transparent 24%,
+    transparent 59%,
+    #03061730 69%,
+    #020411e0
+  );
+  pointer-events: none;
+}
+.reel-toggle > span {
+  position: relative;
+  z-index: 1;
+  background: #10121ca3;
+  border-radius: 10px;
+  padding: 12px;
+  backdrop-filter: blur(8px);
+}
+.reel-toggle .play-mark {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.reel-toggle:is(:hover, :focus-visible) .play-mark,
+.reel-toggle .play-mark[data-paused="true"] {
+  opacity: 1;
+}
+.reel-tools,
+.reel-details {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  pointer-events: none;
+}
+.reel-tools {
+  top: var(--pad);
+}
+.reel-tools button,
+.reel-count {
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  background: #080d24a3;
+  backdrop-filter: blur(10px);
+}
+.reel-count {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 27px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 570;
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.reel :is(.reel-tools, .reel-details) button {
+  pointer-events: auto;
+}
+.reel-tools button:hover {
+  background: #080d24ce;
+}
+.reel-details {
+  align-items: flex-end;
+  bottom: 34px;
+  text-shadow: 0 1px 5px #04071eab;
+}
+.reel-details > div {
+  margin-right: auto;
+}
+.reel-details strong {
+  color: #fff;
+  font-size: clamp(17px, 5.5cqw, 22px);
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.036em;
+}
+.reel-details span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-top: 8px;
+  color: #fafbff;
+  font-size: clamp(12px, 4cqw, 14px);
+  font-weight: 500;
+}
+.reel-details .glyph {
+  box-shadow: 0 0 0 1px #ffffff66;
+}
+.reel-details button {
+  flex: none;
+  flex-direction: column;
+  width: 36px;
+  gap: 3px;
+  font-weight: 610;
+  font-size: 13px;
+  text-shadow: inherit;
+}
+.reel-details button[aria-pressed="true"] svg {
+  color: #ff617c;
+}
+.reel-progress {
+  appearance: none;
+  position: absolute;
+  cursor: pointer;
+  bottom: 4px;
+  height: 25px;
+  margin: 0;
+  width: calc(100% - var(--pad) * 2);
+  left: var(--pad);
+  background:
+    linear-gradient(white, white) left center / 0 3px no-repeat,
+    linear-gradient(#ffffff59, #ffffff59) left center / 100% 3px no-repeat;
+}
+.reel-progress::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: white;
+}
+.reel-progress::-moz-range-thumb {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  background: white;
+}
+.reel-footer {
+  display: flex;
+  width: min(100%, (100cqh - 60px) * 0.59);
+  height: 60px;
+  align-items: center;
+  padding-top: 6px;
+  gap: 6px;
+}
+.reel-room {
+  margin-right: auto;
+  padding: 5px;
+  border-radius: 9px;
+  gap: 7px;
+}
+.reel-room:hover {
+  background: var(--row-hover);
+}
+.reel-room b {
+  font-size: clamp(14px, 4.65cqw, 16px);
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reel-room svg {
+  color: var(--rail-muted);
+}
+.reel-step {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--bar-field);
+  color: var(--entry-text);
+  border: 1px solid var(--shell-line);
+  flex: none;
+}
+.reel-step:hover {
+  color: var(--ink);
+  background: var(--current-row);
+}
+dialog:has(.highlights) {
+  --pad: 16px;
+  --top: calc(var(--pad) + env(safe-area-inset-top));
+  --bottom: calc(8px + env(safe-area-inset-bottom));
+  width: min(54dvh, 675px, 100vw);
+  max-height: none;
+  overflow: hidden;
+  background: #101222;
+  color: #fff;
+  border-radius: 18px;
+}
+.dialog-body:has(.highlights) {
+  padding: 0;
+  height: min(96dvh, 1200px);
+  position: relative;
+}
+.dialog-body:has(.highlights) > .between {
+  position: absolute;
+  z-index: 1;
+  top: var(--top);
+  left: var(--pad);
+  right: var(--pad);
+  pointer-events: none;
+  margin: 0;
+}
+.dialog-body:has(.highlights) h2 {
+  font-size: 17px;
+  text-shadow: 0 2px 6px #06091eaa;
+}
+.dialog-body:has(.highlights) .circle {
+  pointer-events: auto;
+  color: inherit;
+  background: #080d2499;
+}
+.dialog-body .highlights {
+  height: 100%;
+  margin: 0;
+}
+.dialog-body .reel {
+  --pad: 16px;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.dialog-body :is(.reel-toggle, .reel-neighbor)::after {
+  background: linear-gradient(
+    to bottom,
+    #06091d94,
+    transparent 24%,
+    transparent 49%,
+    #05061640 63%,
+    #050614fa
+  );
+}
+.dialog-body .reel-tools {
+  left: 128px;
+  top: var(--top);
+  right: calc(var(--pad) + 41px);
+}
+.dialog-body .reel-details {
+  bottom: calc(78px + var(--bottom));
+}
+.dialog-body .reel-progress {
+  bottom: calc(48px + var(--bottom));
+}
+.dialog-body .reel-footer {
+  z-index: 1;
+  position: absolute;
+  bottom: var(--bottom);
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+}
+.dialog-body .reel-room:hover,
+.dialog-body .reel-step {
+  background: #ffffff1c;
+}
+.dialog-body .reel-room svg,
+.dialog-body .reel-step {
+  color: #fff;
+}
+.dialog-body .reel-step:hover,
+.dialog-body:has(.highlights) .circle:hover {
+  background: #ffffff40;
+}
+@media (max-width: 500px) or (max-height: 540px) {
+  dialog:has(.highlights) {
+    width: min(100vw, max(300px, 57dvh));
+    border-radius: 0;
+  }
+  .dialog-body:has(.highlights) {
+    height: 100dvh;
+  }
+}
+@media (max-width: 500px) and (orientation: portrait) {
+  dialog:has(.highlights) {
+    width: 100%;
+  }
+}
+@media (min-width: 510px) and (max-height: 540px) {
+  dialog:has(.highlights) {
+    --movie: 56.25dvh;
+    width: min(100vw, var(--movie) + 284px);
+    border-radius: 12px;
+  }
+  .dialog-body .reel-toggle,
+  .dialog-body .reel-neighbor img,
+  .dialog-body .reel-neighbor::after {
+    width: var(--movie);
+  }
+  .dialog-body :is(.reel-toggle, .reel-neighbor)::after {
+    background: linear-gradient(transparent 70%, #080a19c9);
+  }
+  .dialog-body .reel-progress {
+    width: calc(var(--movie) - 32px);
+    bottom: var(--bottom);
+  }
+  .dialog-body .reel-tools {
+    left: var(--pad);
+    right: calc(100% - var(--movie) + var(--pad));
+  }
+  .dialog-body:has(.highlights) > .between,
+  .dialog-body .reel-details {
+    left: calc(var(--movie) + var(--pad));
+  }
+  .dialog-body .reel-details {
+    top: 70px;
+    bottom: 70px;
+    align-items: center;
+  }
+  .dialog-body .reel-footer {
+    right: 0;
+    width: calc(100% - var(--movie));
+  }
+}
+
+.reel-track,
+.reel-neighbor,
+.reel-neighbor img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.reel-neighbor {
+  pointer-events: none;
+  background: #111224;
+}
+.reel-neighbor img {
+  object-fit: cover;
+}
+.reel-neighbor .reel-details {
+  z-index: 1;
+}
+.reel-toggle {
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.reel-toggle:active {
+  cursor: grabbing;
+}

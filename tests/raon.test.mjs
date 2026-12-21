@@ -173,6 +173,19 @@ test("인증 오류나 사용량 제한의 원문을 사용자에게 노출하�
   assert.deepEqual(await (await post()).json(), { error: "upstream" });
 });
 
+test("서버의 외부 통신이 차단되면 인증 실패와 구분하고 원문을 숨긴다", async (t) => {
+  const { post } = await api(t, {
+    request: async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error(key), { code: "EACCES" }),
+      });
+    },
+  });
+  const res = await post();
+  assert.equal(res.status, 502);
+  assert.deepEqual(await res.json(), { error: "network" });
+});
+
 test("응답 중단을 완료로 처리하지 않고 서버 대기 시간도 제한한다", async (t) => {
   const truncated = await api(t, {
     request: async () =>

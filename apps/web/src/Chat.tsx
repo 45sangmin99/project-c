@@ -1,21 +1,43 @@
-import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import {
-  ArrowUp,
+  useState,
+  useRef,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+} from "react";
+import {
+  ChevronLeft,
   Hash,
   MessageCircle,
   Search,
-  Smile,
   Sparkles,
   X,
   Users,
 } from "lucide-react";
-import { people, normalize, type Room } from "../../../packages/core/catalog";
+import {
+  people,
+  presence,
+  normalize,
+  type Room,
+} from "../../../packages/core/catalog";
 import { Glyph, useStored, useChatLayout } from "./shared";
+import { Composer } from "./Composer";
+import {
+  meetingRoom,
+  meetingChannel,
+  meetingMessages,
+  myMention,
+} from "../../../packages/core/meeting";
+import { MeetingBar } from "./Meeting";
+import type { VoiceState } from "./Voice";
 
-import type {
-  ChatLine as Message,
-  Quote,
+import {
+  displaySummaryNames,
+  type ChatLine as Message,
 } from "../../../packages/core/assistant";
+import type { useAssistant } from "./Assistant";
+
+type ChatAssistant = Pick<ReturnType<typeof useAssistant>, "launch">;
 const clock = new Intl.DateTimeFormat("ko-KR", {
   hour: "numeric",
   minute: "2-digit",
@@ -25,16 +47,30 @@ const day = new Intl.DateTimeFormat("ko-KR", {
   month: "long",
   day: "numeric",
 });
-const reactions = ["👍", "🙌", "😂", "❤️", "🥹", "🔥", "🎮", "👀"];
 
-const channels = [
+const defaultChannels = [
   { id: "general", name: "일반 채팅" },
   { id: "party", name: "파티 모집" },
   { id: "talk", name: "잡담" },
 ] as const;
-type Channel = (typeof channels)[number];
+const travelChannels = [
+  meetingChannel,
+  { id: "transport", name: "숙소·교통" },
+  { id: "food", name: "맛집" },
+];
+type Channel = { id: string; name: string };
 
-const samples: Record<Channel["id"], [number, string][]> = {
+const samples: Record<string, [number, string][]> = {
+  transport: [
+    [10, "다섯 명에 캐리어까지 실어야 하니까 7인승도 같이 비교해 볼게."],
+    [5, "나는 함덕 해변에서 걸어갈 수 있는 숙소 위주로 볼게!"],
+    [8, "좋아. 숙소랑 렌터카 후보 두 개씩만 추려서 다음 회의에서 고르자."],
+  ],
+  food: [
+    [5, "함덕에서 첫날 저녁으로 흑돼지 어때?"],
+    [2, "좋아! 둘째 날 우도 가면 땅콩 아이스크림도 먹자 🍦"],
+    [10, "가고 싶은 곳 있으면 여기다 모아 두자!"],
+  ],
   general: [
     [1, "오늘 저녁에 다들 시간 돼?"],
     [2, "나 9시부터 가능! 이번엔 뭐 할까?"],
@@ -46,7 +82,7 @@ const samples: Record<Channel["id"], [number, string][]> = {
     [4, "지금 칼바람 한 판 할 사람? 두 자리 남았어"],
     [7, "나 갈래! 5분만 기다려 줘"],
     [0, "나도 접속 중이야"],
-    [4, "딱 다섯 명이다. 게임방 1에서 보자 🎮"],
+    [4, "딱 다섯 명이다. 칼바람 방에서 보자 🎮"],
   ],
   talk: [
     [2, "다들 저녁 뭐 먹었어?"],
@@ -55,9 +91,10 @@ const samples: Record<Channel["id"], [number, string][]> = {
     [3, "응! 거기 튀김도 맛있어"],
   ],
 };
-function initialMessages(room: Room, channel: Channel): Message[] {
-  if (room.id !== "room-0") return [];
-  const lines = samples[channel.id];
+export function initialMessages(room: Room, channel: Channel): Message[] {
+  if (room.id !== meetingRoom.id && room.id !== "room-0") return [];
+  if (channel.id === meetingChannel.id) return meetingMessages(Date.now());
+  const lines = samples[channel.id] ?? [];
   const now = Date.now();
   return lines.map(([author, text], i) => ({
     author,
@@ -65,19 +102,47 @@ function initialMessages(room: Room, channel: Channel): Message[] {
     at: now - (lines.length - i) * 60000,
   }));
 }
-export function useChatTabs() {
+export function chatKey(room: Room, channel: Channel) {
+  return "chat." + room.id + (channel.id === "general" ? "" : "." + channel.id);
+}
+// The two incoming messages on the home briefing also appear in a new DM.
+function initialDirect(id: number): Message[] {
+  const text =
+    id === 1
+      ? "오늘 9시에 내전 가능?"
+      : id === 8
+        ? "토요일 대회 탑이랑 미드 두 자리 남았어. 같이 할래?"
+        : null;
+  return text ? [{ author: id, text, at: Date.now() - 20 * 60000 }] : [];
+}
+
+export function useChatTabs(initialFriend: number | null = null, room?: Room) {
+  const [direct, openDirect] = useState<number | null>(initialFriend);
+  const [dmDrafts, saveDmDrafts] = useStored<Record<number, string>>(
+    "drafts",
+    {},
+  );
+  const channels =
+    room?.id === meetingRoom.id ? travelChannels : defaultChannels;
   const [channel, setChannel] = useState<Channel>(channels[0]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const recent = useRef<Message[]>([]);
   const field = useRef<HTMLTextAreaElement>(null);
   return {
+    channels,
     channel,
+    direct,
+    openDirect,
+    name: direct !== null ? people[direct].name : channel.name,
     setChannel,
     recent,
     field,
-    draft: drafts[channel.id] ?? "",
-    write: (text: string) =>
-      setDrafts((old) => ({ ...old, [channel.id]: text })),
+    draft:
+      direct === null ? (drafts[channel.id] ?? "") : (dmDrafts[direct] ?? ""),
+    write: (text: string) => {
+      if (direct !== null) saveDmDrafts((old) => ({ ...old, [direct]: text }));
+      else setDrafts((old) => ({ ...old, [channel.id]: text }));
+    },
   };
 }
 
@@ -86,67 +151,124 @@ export type ChatTabs = ReturnType<typeof useChatTabs>;
 export function Chat({
   room,
   tabs,
-  ask,
+  ai,
+  showMembers,
+  showFriends,
+  voice,
+  share,
+  workspace,
 }: {
-  room: Room;
   tabs: ChatTabs;
-  ask: (quote: Quote) => void;
-}) {
-  const { channel, setChannel } = tabs;
+  voice?: VoiceState;
+  workspace?: {
+    navigation: ReactNode;
+    content?: ReactNode;
+    action?: ReactNode;
+  };
+} & (
+  | {
+      room: Room;
+      ai: ChatAssistant;
+      share: () => void;
+      showMembers: () => void;
+      showFriends?: never;
+    }
+  | {
+      room?: never;
+      ai?: never;
+      share?: never;
+      showMembers?: never;
+      showFriends: () => void;
+    }
+)) {
+  const { channel, direct } = tabs;
   const [search, find] = useState<string | null>(null);
-  function select(next: Channel) {
-    setChannel(next);
-    find(null);
-  }
+  useLayoutEffect(() => find(null), [channel.id]);
+  const thread =
+    direct !== null
+      ? { storageKey: "direct." + direct, initial: initialDirect(direct) }
+      : room
+        ? {
+            storageKey: chatKey(room, channel),
+            initial: initialMessages(room, channel),
+          }
+        : null;
+  if (!thread) return null;
+
   return (
-    <section className="chat" aria-label="서버 채팅">
+    <section
+      className="chat"
+      data-reading={!!workspace?.content || undefined}
+      aria-label={room ? "서버 채팅" : "개인 DM 대화"}
+    >
       <div className="chat-heading">
-        <div className="chat-tabs" role="tablist" aria-label="채팅 채널">
-          {channels.map((item, i) => (
+        {direct !== null ? (
+          <div className="direct-title">
             <button
-              key={item.id}
-              id={"tab-" + item.id}
-              role="tab"
-              aria-controls="chat-panel"
-              aria-selected={channel.id === item.id}
-              tabIndex={channel.id === item.id ? 0 : -1}
-              onClick={() => select(item)}
-              onKeyDown={(e) => {
-                const n = channels.length;
-                let next;
-                if (e.key === "ArrowRight") next = (i + 1) % n;
-                else if (e.key === "ArrowLeft") next = (i + n - 1) % n;
-                else if (e.key === "Home") next = 0;
-                else if (e.key === "End") next = n - 1;
-                else return;
-                e.preventDefault();
-                select(channels[next]);
-                document.getElementById("tab-" + channels[next].id)?.focus();
+              className={room ? "circle" : "circle dm-back"}
+              aria-label={
+                room ? "서버 채팅으로 돌아가기" : "친구 목록으로 돌아가기"
+              }
+              onClick={() => {
+                if (showFriends) showFriends();
+                else tabs.openDirect(null);
+                find(null);
               }}
             >
-              <Hash size={16} />
-              {item.name}
+              <ChevronLeft size={20} />
             </button>
-          ))}
-        </div>
-        <span className="chat-total" title="서버 멤버">
-          <Users size={15} />
-          {room.members.length + 1}
-        </span>
-        <button
-          className="circle"
-          aria-label={search === null ? "대화 검색" : "검색 닫기"}
-          aria-expanded={search !== null}
-          onClick={() => find(search === null ? "" : null)}
-        >
-          {search === null ? <Search size={19} /> : <X size={18} />}
-        </button>
+            <Glyph id={direct} size={34} />
+            <h2>{tabs.name}</h2>
+            {room ? (
+              <small>이 기기에만 저장</small>
+            ) : (
+              <small className="dm-presence">
+                <i className="online" data-status={presence(direct)} />
+                {presence(direct)}
+              </small>
+            )}
+          </div>
+        ) : workspace ? (
+          workspace.navigation
+        ) : (
+          <h2 className="channel-name">
+            <Hash size={19} /> {channel.name}
+          </h2>
+        )}
+        {workspace?.action ?? (
+          <div className="chat-tools">
+            {room && direct === null && (
+              <button
+                className="chat-total"
+                title="멤버 목록"
+                aria-label="멤버 목록"
+                onClick={showMembers}
+              >
+                <Users size={15} />
+                {room.members.length + 1}
+              </button>
+            )}
+            <button
+              className="circle"
+              aria-label={search === null ? "대화 검색" : "검색 닫기"}
+              aria-expanded={search !== null}
+              onClick={() => find(search === null ? "" : null)}
+            >
+              {search === null ? <Search size={19} /> : <X size={18} />}
+            </button>
+          </div>
+        )}
       </div>
+      {workspace?.content}
       <div
         id="chat-panel"
-        role="tabpanel"
-        aria-labelledby={"tab-" + channel.id}
+        hidden={!!workspace?.content}
+        role={workspace ? "tabpanel" : "region"}
+        aria-label={tabs.name + " 대화"}
       >
+        {room?.id === meetingRoom.id && voice && ai && direct === null && (
+          <MeetingBar voice={voice} launch={() => ai.launch()} share={share} />
+        )}
         {search !== null && (
           <div className="chat-search">
             <Search size={16} />
@@ -154,7 +276,7 @@ export function Chat({
               autoFocus
               type="search"
               aria-label="대화 검색"
-              placeholder={channel.name + "에서 메시지 또는 멤버 이름 검색"}
+              placeholder={tabs.name + "에서 메시지 검색"}
               value={search}
               onChange={(e) => find(e.target.value)}
               onKeyDown={(e) => {
@@ -164,10 +286,11 @@ export function Chat({
           </div>
         )}
         <Conversation
-          key={channel.id}
-          room={room}
+          key={direct ?? channel.id}
+          {...thread}
+          previewMeeting={channel.id === meetingChannel.id && direct === null}
           tabs={tabs}
-          ask={ask}
+          ai={ai}
           search={search}
           onSend={() => find(null)}
         />
@@ -177,32 +300,46 @@ export function Chat({
 }
 
 function Conversation({
-  room,
+  storageKey,
+  initial,
+  previewMeeting,
   tabs,
-  ask,
+  ai,
   search,
   onSend,
 }: {
-  room: Room;
+  storageKey: string;
+  initial: Message[];
+  previewMeeting: boolean;
   tabs: ChatTabs;
-  ask: (quote: Quote) => void;
+  ai?: ChatAssistant;
   search: string | null;
   onSend: () => void;
 }) {
-  const { channel, draft, write, recent, field } = tabs;
-  // Keep the original general chat history under its existing storage key.
-  const key =
-    "chat." + room.id + (channel.id === "general" ? "" : "." + channel.id);
-  const [messages, save] = useStored<Message[]>(
-    key,
-    initialMessages(room, channel),
+  const { draft, write, recent, field, direct } = tabs;
+  // The simulated meeting is visible even if the channel was visited before.
+  // Only messages the user sends are added to the saved channel history.
+  const [preview] = useState(() => (previewMeeting ? initial : []));
+  const [stored, save] = useStored<Message[]>(
+    storageKey,
+    previewMeeting ? [] : initial,
   );
-  const [picker, pick] = useState(false);
+  const messages = useMemo(() => {
+    const history = stored.map((line) => {
+      const text = displaySummaryNames(line.text);
+      return line.text === text ? line : { ...line, text };
+    });
+    if (!preview.length) return history;
+    const examples = preview.filter(
+      (line) =>
+        !stored.some((m) => m.author === line.author && m.text === line.text),
+    );
+    return [...history, ...examples].sort((a, b) => a.at - b.at);
+  }, [stored, preview]);
   const log = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     recent.current = messages.slice(-20);
   }, [recent, messages]);
-  const emoji = useRef<HTMLDivElement>(null);
   const term = normalize(search ?? "");
   const visible = term
     ? messages.filter(
@@ -217,24 +354,6 @@ function Conversation({
     el.scrollTop = term ? 0 : el.scrollHeight;
   }, [messages, term]);
   useChatLayout(log, field, draft);
-  useEffect(() => {
-    if (!picker) return;
-    function outside(e: PointerEvent) {
-      if (!emoji.current?.contains(e.target as Node)) pick(false);
-    }
-    function escape(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        pick(false);
-        field.current?.focus();
-      }
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
-    };
-  }, [picker]);
   function send() {
     const text = draft.trim();
     if (!text) return;
@@ -242,32 +361,29 @@ function Conversation({
     save((old) => [...old, message]);
     write("");
     onSend();
-    pick(false);
     field.current?.focus();
-  }
-  function addEmoji(symbol: string) {
-    const el = field.current!;
-    const start = el.selectionStart;
-    if (draft.length + symbol.length - el.selectionEnd + start > 2000) return;
-    write(draft.slice(0, start) + symbol + draft.slice(el.selectionEnd));
-    pick(false);
-    el.focus();
-    requestAnimationFrame(() =>
-      el.setSelectionRange(start + symbol.length, start + symbol.length),
-    );
   }
   return (
     <>
       <div
         className="conversation"
+        data-meeting={previewMeeting || undefined}
         ref={log}
         role="log"
         aria-label="메시지 목록"
       >
         {!visible.length && (
           <div className="no-messages">
-            <MessageCircle size={30} />
-            <b>{term ? "일치하는 메시지가 없어요" : "# " + channel.name}</b>
+            {direct !== null && !term ? (
+              <Glyph id={direct} size={68} />
+            ) : (
+              <MessageCircle size={30} />
+            )}
+            <b>
+              {term
+                ? "일치하는 메시지가 없어요"
+                : (direct === null ? "# " : "") + tabs.name}
+            </b>
             {!term && <span>첫 메시지로 대화를 시작해 보세요.</span>}
           </div>
         )}
@@ -288,83 +404,54 @@ function Conversation({
                       {clock.format(m.at)}
                     </time>
                   </div>
-                  <p>{m.text}</p>
-                  <button
-                    className="ask-about"
-                    type="button"
-                    title="이 메시지를 AI에게 묻기"
-                    aria-label="이 메시지를 AI에게 묻기"
-                    onClick={() =>
-                      ask({
-                        name: mine ? "나" : people[m.author].name,
-                        text: m.text,
-                      })
-                    }
-                  >
-                    <Sparkles size={15} />
-                  </button>
+                  <p>
+                    {previewMeeting && m.text.includes(myMention)
+                      ? m.text.split(myMention).map((part, index) => (
+                          <span key={index}>
+                            {index > 0 && (
+                              <mark className="chat-mention">{myMention}</mark>
+                            )}
+                            {part}
+                          </span>
+                        ))
+                      : m.text}
+                  </p>
+                  {ai && (
+                    <button
+                      className="ask-about"
+                      type="button"
+                      title="이 메시지를 AI에게 묻기"
+                      aria-label="이 메시지를 AI에게 묻기"
+                      onClick={() =>
+                        ai.launch({
+                          name: mine ? "나" : people[m.author].name,
+                          text: m.text,
+                        })
+                      }
+                    >
+                      <Sparkles size={15} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           );
         })}
       </div>
-      <form
-        className="compose"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <div ref={emoji} className="emoji">
-          {picker && (
-            <div className="emoji-menu">
-              {reactions.map((s) => (
-                <button type="button" key={s} onClick={() => addEmoji(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
-          )}
-          <button
-            className="circle"
-            type="button"
-            aria-label="이모지"
-            aria-expanded={picker}
-            onClick={() => pick(!picker)}
-          >
-            <Smile size={21} />
-          </button>
-        </div>
-        <textarea
-          rows={1}
-          maxLength={2000}
-          aria-label="채팅 메시지"
-          ref={field}
-          placeholder={channel.name + "에 메시지 보내기"}
+      <div className="chat-entry">
+        <Composer
+          field={field}
           value={draft}
-          onChange={(e) => write(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !e.nativeEvent.isComposing &&
-              e.keyCode !== 229
-            ) {
-              e.preventDefault();
-              send();
-            }
-          }}
+          write={write}
+          placeholder={
+            tabs.name +
+            (direct === null ? "에 메시지 보내기" : "에게 메시지 보내기")
+          }
+          label="채팅 메시지"
+          submitLabel="메시지 보내기"
+          submit={send}
         />
-        <button
-          type="submit"
-          className="circle primary"
-          aria-label="메시지 보내기"
-          disabled={!draft.trim()}
-        >
-          <ArrowUp size={20} />
-        </button>
-      </form>
+      </div>
     </>
   );
 }

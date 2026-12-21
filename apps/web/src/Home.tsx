@@ -1,46 +1,90 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
-import {
-  Plus,
-  MessageCircle,
-  ChevronRight,
-  Users,
-  ArrowRight,
-} from "lucide-react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { ChevronRight } from "lucide-react";
 import {
   people,
   presence,
   normalize,
   type Room,
 } from "../../../packages/core/catalog";
-import { Wheel } from "../../../packages/ui/Wheel";
 import { FriendProfile } from "./FriendProfile";
-import { Brand, Glyph, Prompt, Modal } from "./shared";
+import { HomeAgent } from "./HomeAgent";
+import { Glyph, Modal } from "./shared";
+import { previews, RoomStrip } from "./HomeFeed";
+import { Briefing, useWelcomeBriefing } from "./Briefing";
+import { briefMessages } from "./briefMessages";
+import {
+  meetingChannel,
+  meetingLink,
+  meetingRoom,
+} from "../../../packages/core/meeting";
+import { highlightsFor } from "./Highlights";
+import { SocialPanel, PanelButtons, useSocialPanel } from "./SocialPanel";
+
+import { HomeRail } from "./HomeRail";
+import { DirectMessages } from "./DirectMessages";
+import { FriendList, online, friends } from "./FriendList";
+
 type Selection = { friends: number; servers: number };
 type Props = {
   rooms: Room[];
+  direct?: number;
   selection: Selection;
   select: Dispatch<SetStateAction<Selection>>;
   create: (name: string) => void;
   enter: (r: Room) => void;
 };
-const friends = people.slice(1);
-export function Home({ rooms, selection, select, create, enter }: Props) {
-  const [dialog, show] = useState<"create" | "members" | null>(null);
-  const [viewingFriend, setViewingFriend] = useState(false);
-  const user = friends[selection.friends];
+type Dialog = "create" | "members" | "rooms";
+export function Home({
+  direct,
+  rooms,
+  selection,
+  select,
+  create,
+  enter,
+}: Props) {
+  const [dialog, show] = useState<Dialog | null>(null);
+  const [profile, setProfile] = useState<"view" | "draft" | null>(null);
+  const panel = useSocialPanel();
+  const [agent, openAgent] = useState(false);
+  const clips = highlightsFor(rooms);
+  const briefing = useWelcomeBriefing(direct === undefined);
   const [name, setName] = useState("");
   const room = rooms[selection.servers] || rooms[0];
-  const group = room.voice.length ? room.voice : room.members;
-  const close = () => show(null);
+  const user = friends[selection.friends];
+  const close = () => {
+    show(null);
+    panel.close();
+  };
+  const move = useRef<(direction: number) => void>(null);
+  const main = useRef<HTMLElement>(null);
+  function home() {
+    openAgent(false);
+    setProfile(null);
+    main.current?.scrollTo(0, 0);
+    close();
+  }
   function add() {
     setName("");
     show("create");
   }
-  function friend(id: number) {
+  function friend(id: number, draft = false) {
+    openAgent(false);
     select((s) => ({ ...s, friends: id - 1 }));
-    setViewingFriend(true);
+    setProfile(draft ? "draft" : "view");
+    main.current?.scrollTo(0, 0);
     close();
   }
+  function members(r: Room) {
+    select((s) => ({ ...s, servers: rooms.indexOf(r) }));
+    show("members");
+  }
+  const friendList = (
+    <FriendList
+      rooms={rooms}
+      selected={profile ? user.id : undefined}
+      pick={friend}
+    />
+  );
   function person(id: number) {
     return (
       <button className="option" key={id} onClick={() => friend(id)}>
@@ -50,28 +94,81 @@ export function Home({ rooms, selection, select, create, enter }: Props) {
       </button>
     );
   }
-  function server(r: Room) {
+  function server(r: Room, label?: string) {
     return (
       <button key={r.id} className="option" onClick={() => enter(r)}>
         <Glyph server id={r.art} size={32} />
-        {r.name}
+        {label ?? r.name}
         <small>
-          {r.voice.length ? "대화 중 " + r.voice.length + "명" : "서버 입장"}
+          {label
+            ? r.name
+            : r.voice.length
+              ? "대화 중 " + r.voice.length + "명"
+              : "서버 입장"}
         </small>
         <ChevronRight size={16} />
       </button>
     );
   }
+  function openBrief(index: number) {
+    const item = briefMessages[index];
+    if (item.meeting) location.hash = meetingLink;
+    else if (item.clips) panel.show("clips");
+    else friend(item.author, true);
+  }
   function query(input: string) {
-    const q = normalize(input);
-    if (/서버(추가|만들)/.test(q)) {
-      add();
-      return;
-    }
-    if (/게임추천|게임라운지/.test(q)) {
-      enter(room);
-      return;
-    }
+    const q = normalize(input.replace(/^\//, ""));
+    const numbered =
+      /^(\d+)번(?:보여줘|열어줘|(?:([a-z가-힣]+)에게)?답장(?:하기)?)?$/.exec(q);
+    const index = Number(numbered?.[1]) - 1;
+    const target = q.replace(/(?:에)?(?:들어가줘|입장|참여해줘)$/, "");
+    const preview = previews.find(
+      (p) =>
+        target === normalize(p.name) ||
+        target === normalize(rooms[p.server].name),
+    );
+    if (/^서버(추가|만들기|만들어줘)$/.test(q)) add();
+    else if (
+      target === normalize(meetingChannel.name) ||
+      target === "제주여행회의"
+    )
+      location.hash = meetingLink;
+    else if (target === "여행서버" || target === "제주여행서버")
+      enter(meetingRoom);
+    else if (target === "게임서버") enter(rooms[0]);
+    else if (/^(다음|이전)(방|서버)(보여줘)?$/.test(q)) {
+      if (profile) show("rooms");
+      else {
+        openAgent(false);
+        requestAnimationFrame(() =>
+          move.current?.(q.startsWith("다음") ? 1 : -1),
+        );
+      }
+    } else if (/^(활동중인서버|열려있는방|방목록)(다?보여줘)?$/.test(q))
+      show("rooms");
+    else if (
+      numbered &&
+      briefMessages[index] &&
+      (!numbered[2] ||
+        numbered[2] === normalize(people[briefMessages[index].author].name))
+    )
+      openBrief(index);
+    else if (/^(어젯밤클립|하이라이트|ai하이라이트)(보여줘)?$/.test(q))
+      panel.show("clips");
+    else if (preview) enter(rooms[preview.server]);
+    else if (
+      input.startsWith("/") ||
+      /^(온라인친구|친구목록|친구|내서버|서버목록|서버|대화중인서버|통화중인서버)(보여줘)?$/.test(
+        q,
+      ) ||
+      rooms.some((r) => normalize(r.name) === q) ||
+      friends.some((p) => normalize(p.name) === q)
+    )
+      return search(q.replace(/보여줘$/, ""));
+    else return undefined;
+    return null;
+  }
+  function search(q: string) {
     const found = rooms.filter((r) =>
       q.includes("대화중") || q.includes("통화중")
         ? r.voice.length
@@ -80,12 +177,12 @@ export function Home({ rooms, selection, select, create, enter }: Props) {
     );
     const users = friends.filter((p) =>
       q.includes("온라인")
-        ? p.id <= 10
-        : ["친구", "친구목록"].includes(q) || p.name.includes(q),
+        ? !["오프라인", "자리 비움"].includes(presence(p.id))
+        : ["친구", "친구목록"].includes(q) || normalize(p.name).includes(q),
     );
     return found.length + users.length ? (
       <>
-        {found.map(server)}
+        {found.map((r) => server(r))}
         {users.map((p) => person(p.id))}
       </>
     ) : (
@@ -93,102 +190,74 @@ export function Home({ rooms, selection, select, create, enter }: Props) {
     );
   }
   return (
-    <div className="home">
-      <header>
-        <h2>
-          친구 <span>{friends.length}</span>
-        </h2>
-        <Brand />
-        <h2>
-          서버 <span>{rooms.length}</span>
-          <button className="circle" aria-label="서버 추가" onClick={add}>
-            <Plus size={17} />
-          </button>
-        </h2>
-      </header>
-      <main>
-        <section className="dial left">
-          <Wheel
-            label="친구 목록"
-            items={friends.map((p) => ({ title: p.name, art: p.id }))}
-            selected={selection.friends}
-            select={(i) => select((s) => ({ ...s, friends: i }))}
-            openOnClick
-            open={(i) => friend(i + 1)}
-          />
-        </section>
-        <section className="dial right">
-          <Wheel
-            right
-            label="서버 목록"
-            items={rooms.map((r) => ({ title: r.name, art: r.art }))}
-            selected={selection.servers}
-            select={(i) => {
-              setViewingFriend(false);
-              select((s) => ({ ...s, servers: i }));
-            }}
-            open={(i) =>
-              viewingFriend ? setViewingFriend(false) : enter(rooms[i])
-            }
-          />
-        </section>
-        {viewingFriend ? (
-          <FriendProfile
-            user={user}
-            sharedRooms={rooms.filter((r) => r.members.includes(user.id))}
+    <div
+      className={direct !== undefined ? "dashboard dm-screen" : "dashboard"}
+      data-folded={panel.folded}
+    >
+      <HomeRail
+        rooms={rooms}
+        add={add}
+        enter={enter}
+        direct={direct !== undefined}
+      >
+        {direct === undefined && <PanelButtons state={panel} />}
+      </HomeRail>
+      {direct !== undefined ? (
+        <DirectMessages rooms={rooms} person={direct} />
+      ) : (
+        <>
+          <div className="home-center">
+            <main ref={main} hidden={agent}>
+              {profile ? (
+                <FriendProfile
+                  key={user.id + profile}
+                  user={user}
+                  openDraft={profile === "draft"}
+                  sharedRooms={rooms.filter((r) => r.members.includes(user.id))}
+                  enter={enter}
+                  onClose={home}
+                />
+              ) : (
+                <div className="home-content">
+                  <RoomStrip
+                    ref={move}
+                    rooms={rooms}
+                    enter={enter}
+                    members={members}
+                    more={() => show("rooms")}
+                  />
+                  <Briefing
+                    {...briefing}
+                    clips={clips.length}
+                    open={openBrief}
+                  />
+                </div>
+              )}
+            </main>
+            <HomeAgent
+              open={agent}
+              toggle={openAgent}
+              command={query}
+              viewingProfile={!!profile}
+            />
+          </div>
+          <SocialPanel
+            state={panel}
+            clips={clips}
+            label="친구"
+            count={online}
             enter={enter}
-            onClose={() => setViewingFriend(false)}
-          />
-        ) : (
-          <section className="spot" aria-live="polite" aria-label="선택한 서버">
-            <div key={room.id} className="present">
-              <button
-                className="stack"
-                onClick={() => show("members")}
-                aria-label="서버 멤버 보기"
-              >
-                {group.length ? (
-                  group
-                    .slice(0, 3)
-                    .map((id) => <Glyph key={id} id={id} size={59} />)
-                ) : (
-                  <Glyph id={room.art} server size={67} />
-                )}
-              </button>
-              <h1>{room.name}</h1>
-              <button className="members-link" onClick={() => show("members")}>
-                {room.voice.length ? (
-                  <>
-                    <i className="online" />
-                    {room.voice.length}명 대화 중
-                  </>
-                ) : (
-                  <>
-                    <Users size={16} />
-                    멤버 {room.members.length + 1}명
-                  </>
-                )}
-                <ChevronRight size={15} />
-              </button>
-            </div>
-            <button className="primary join" onClick={() => enter(room)}>
-              <MessageCircle size={18} />
-              서버 입장
-              <ArrowRight size={16} />
-            </button>
-          </section>
-        )}
-      </main>
-      <Prompt
-        submit={query}
-        hints={[
-          "온라인 친구 보여줘",
-          "대화 중인 서버",
-          "친구 목록",
-          "서버 추가",
-        ]}
-        placeholder="친구나 서버를 찾아보세요"
-      />
+            covered={dialog !== null || !!briefing.playing}
+          >
+            {friendList}
+          </SocialPanel>
+        </>
+      )}
+      {dialog === "rooms" && (
+        <Modal title="활동 중인 서버" onClose={close}>
+          {previews.map((p) => server(rooms[p.server], p.name))}
+        </Modal>
+      )}
       {dialog === "create" && (
         <Modal title="서버 추가" onClose={close}>
           <form
@@ -196,7 +265,7 @@ export function Home({ rooms, selection, select, create, enter }: Props) {
             onSubmit={(e) => {
               e.preventDefault();
               if (name.trim()) {
-                setViewingFriend(false);
+                setProfile(null);
                 create(name.trim());
                 close();
               }
@@ -224,7 +293,7 @@ export function Home({ rooms, selection, select, create, enter }: Props) {
           </p>
           <div className="option">
             <Glyph id={0} size={32} />
-            민준 <small>나</small>
+            {people[0].name} <small>나</small>
           </div>
           {room.members.map(person)}
           <button className="primary fill" onClick={() => enter(room)}>

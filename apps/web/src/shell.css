@@ -1,0 +1,157 @@
+.dashboard,
+.lounge {
+  --reading-width: 888px;
+  --button-size: clamp(40px, 3.2vw, 48px);
+  --rail-width: clamp(64px, 4.8vw, 78px);
+  --inset: clamp(18px, 2.3vw, 40px);
+  --header-height: clamp(62px, 8.5dvh, 76px);
+  --footer-inset: max(env(safe-area-inset-bottom), clamp(16px, 3.5dvh, 36px));
+  --tint: linear-gradient(155deg, #f3f5fb 0%, #eef1f7 60%, #f3eff8);
+  --rail: linear-gradient(
+    175deg,
+    #232327 0%,
+    #1b1b26 35%,
+    #100e26 77%,
+    #381e32
+  );
+  --shell-line: #272c4717;
+  --row-hover: #e5eaf3;
+  --current-row: linear-gradient(105deg, #ffffff, #f8fbff);
+  --current-rim: #fff;
+  --bar-field: #ffffff75;
+  --rail-muted: #60697a;
+  --field-outline: #dce0e7;
+  --entry-bg: #f7f8fa;
+  --entry-text: #596475;
+  --send: #333b48;
+  --hero: #101114;
+  --hero-muted: #727680;
+  --presence-ring: #eff1f6;
+  color: #18191c;
+  background: var(--surface);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+:root[data-theme="dark"] :is(.dashboard, .lounge) {
+  --tint: linear-gradient(155deg, #292d3d, #252938 65%, #2c293c);
+  --rail: linear-gradient(175deg, #18191e, #111224 72%, #28172a);
+  --shell-line: #a6b4e126;
+  --row-hover: #515e784d;
+  --current-row: linear-gradient(105deg, #464e69, #39465c);
+  --current-rim: #68769666;
+  --bar-field: #181c2644;
+  --rail-muted: #bdc4d7;
+  --entry-bg: var(--field-bg);
+  --entry-text: #c1c9dc;
+  --field-outline: #40485e;
+  --send: #575f82;
+  --hero: var(--ink);
+  --hero-muted: #babed1;
+  --presence-ring: #282d40;
+  color: var(--ink);
+}
+.server-shell .lucide,
+.dashboard .lucide {
+  stroke-width: 1.75;
+}
+@media (max-height: 705px) {
+  .dashboard,
+  .lounge {
+    --button-size: 40px;
+    --header-height: 56px;
+    --footer-inset: max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 900px) {
+  .dashboard,
+  .lounge {
+    --rail-width: 60px;
+    --header-height: 54px;
+    --inset: clamp(14px, 3.3vw, 24px);
+    --footer-inset: max(14px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 500px) {
+  .dashboard,
+  .lounge {
+    --button-size: 38px;
+    --header-height: 46px;
+    --footer-inset: max(8px, env(safe-area-inset-bottom));
+  }
+}
+
+.server-compose {
+  display: flex;
+  align-items: center;
+  position: relative;
+  flex: none;
+  gap: 0.8em;
+  padding: 0.72em 1em;
+  font-size: clamp(15px, 1.66cqw, 17px);
+  color: var(--entry-text);
+  letter-spacing: -0.025em;
+  background: var(--entry-bg);
+  border: 1px solid var(--field-outline);
+  border-radius: 0.84em;
+  box-shadow: 0 1px 3px #24274c05;
+}
+.server-compose:focus-within {
+  border-color: #9aa6c3;
+  box-shadow: 0 0 0 3px #8196cc14;
+}
+.server-compose textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 1.5em;
+  max-height: min(9em, 25dvh);
+  background: none;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  line-height: 1.5;
+  color: var(--ink);
+  letter-spacing: inherit;
+  resize: none;
+  outline: none;
+  scrollbar-width: thin;
+}
+.server-compose textarea::placeholder {
+  color: var(--entry-text);
+}
+.server-compose > button {
+  flex: none;
+  width: 2em;
+  height: 2em;
+  border-radius: 0.5em;
+  color: var(--rail-muted);
+}
+.server-compose > button > svg {
+  width: 1.44em;
+  height: 1.44em;
+}
+.server-compose > button:hover,
+.server-compose > button[aria-expanded="true"] {
+  color: var(--ink);
+  background: var(--row-hover);
+}
+.server-compose .composer-send {
+  background: var(--send);
+  color: #fff;
+  opacity: 1;
+}
+.composer-send > svg.lucide {
+  width: 1.48em;
+  stroke-width: 2.3;
+}
+.composer-send > svg.lucide-square {
+  width: 1em;
+}
+.server-compose .composer-send:not(:disabled):hover {
+  background: var(--action-hover);
+  color: var(--on-action);
+}
+.server-compose .composer-send:disabled:hover {
+  background: var(--send);
+  color: #fff;
+}

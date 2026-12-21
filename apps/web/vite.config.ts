@@ -1,8 +1,10 @@
 import { defineConfig, type PreviewServer, type ViteDevServer } from "vite";
 import { createRaonHandler } from "../server/raon.mjs";
+import { attachBoard } from "../server/meetingBoard.mjs";
 
-function attachAi(server: ViteDevServer | PreviewServer) {
+function attachServices(server: ViteDevServer | PreviewServer) {
   server.middlewares.use("/api/ai", createRaonHandler());
+  if (server.httpServer) attachBoard(server.httpServer);
 }
 
 export default defineConfig({
@@ -10,9 +12,9 @@ export default defineConfig({
   esbuild: { jsx: "automatic" },
   plugins: [
     {
-      name: "nook-raon",
-      configureServer: attachAi,
-      configurePreviewServer: attachAi,
+      name: "nook-services",
+      configureServer: attachServices,
+      configurePreviewServer: attachServices,
     },
   ],
 });

@@ -23,11 +23,18 @@ type Props = {
   sharedRooms: Room[];
   enter: (room: Room) => void;
   onClose: () => void;
+  openDraft?: boolean;
 };
 
-export function FriendProfile({ user, sharedRooms, enter, onClose }: Props) {
+export function FriendProfile({
+  user,
+  sharedRooms,
+  enter,
+  onClose,
+  openDraft = false,
+}: Props) {
   const [tab, selectTab] = useState<(typeof tabs)[number]["id"]>("games");
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useState(openDraft);
   const [drafts, setDrafts] = useStored<Record<number, string>>("drafts", {});
   const status = presence(user.id);
   const { genres, style, recent, work } = friendDetails[user.id];
@@ -35,7 +42,7 @@ export function FriendProfile({ user, sharedRooms, enter, onClose }: Props) {
   const played: [string, number][] = [[user.game, user.hours], ...recent];
 
   return (
-    <section className="spot friend-spot" aria-label={user.name + " 프로필"}>
+    <section className="friend-spot" aria-label={user.name + " 프로필"}>
       <div className="friend-top">
         <Glyph id={user.id} size={56} />
         <div aria-live="polite">
@@ -56,7 +63,7 @@ export function FriendProfile({ user, sharedRooms, enter, onClose }: Props) {
         </button>
         <button
           className="circle"
-          title="서버로 돌아가기"
+          title="홈으로 돌아가기"
           aria-label="프로필 닫기"
           onClick={onClose}
         >
@@ -64,18 +71,24 @@ export function FriendProfile({ user, sharedRooms, enter, onClose }: Props) {
         </button>
       </div>
       {writing && (
-        <label className="edit">
-          <small>메시지 초안 · 이 기기에만 저장</small>
+        <div className="edit">
+          <div className="between">
+            <small>메시지 초안 · 이 기기에만 저장</small>
+            <a href={"#/dm/" + user.id} className="dm-link">
+              DM 열기 <ChevronRight size={15} />
+            </a>
+          </div>
           <input
             autoFocus
-            maxLength={400}
+            aria-label={user.name + "에게 메시지 작성"}
+            maxLength={2000}
             value={drafts[user.id] ?? ""}
             onChange={(e) =>
               setDrafts({ ...drafts, [user.id]: e.target.value })
             }
             placeholder={user.name + "에게 메시지 작성"}
           />
-        </label>
+        </div>
       )}
       <div className="friend-tabs" role="tablist" aria-label="친구 정보">
         {tabs.map(({ id, label, Icon }, i) => (

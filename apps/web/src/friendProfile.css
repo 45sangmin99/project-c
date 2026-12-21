@@ -1,17 +1,15 @@
-.spot.friend-spot {
-  width: min(420px, 31vw);
-  height: min(448px, calc(100dvh - 230px));
-  pointer-events: auto;
+.home-center main:has(.friend-spot) {
   display: flex;
-  flex-direction: column;
-  text-align: left;
-  align-items: stretch;
-  justify-content: start;
-  gap: 0;
+}
+.friend-spot {
+  width: min(100%, 520px);
+  margin: auto;
+  padding: clamp(16px, 2.2vw, 32px);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rim);
+  border-radius: 18px;
   container-type: inline-size;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  animation: appear 0.2s ease-out;
 }
 .friend-top,
 .friend-top small,
@@ -241,46 +239,5 @@
   }
   .friend-item {
     height: 30px;
-  }
-}
-@media (min-width: 661px) and (max-height: 720px) {
-  .spot.friend-spot {
-    height: min(350px, calc(100dvh - 182px));
-  }
-}
-@media (max-width: 660px) and (min-height: 536px) {
-  .home main:has(.friend-spot) {
-    --profile-top: calc(5.5dvh + 34px);
-    --profile-height: min(336px, 44dvh);
-    padding: var(--profile-top) 0 calc(86px + env(safe-area-inset-bottom));
-  }
-  .home main:has(.friend-spot) .dial {
-    height: calc(100% - var(--profile-height) - 8px);
-  }
-  .spot.friend-spot {
-    width: min(88vw, 420px);
-    height: var(--profile-height);
-    top: var(--profile-top);
-  }
-}
-@media (max-height: 535px) {
-  .spot.friend-spot {
-    top: 46%;
-    height: calc(100dvh - 145px);
-    transform: translate(-50%, -50%);
-  }
-  .friend-spot .edit {
-    margin-top: 6px;
-  }
-}
-@media (max-width: 660px) and (max-height: 535px) {
-  .home main:has(.friend-spot) {
-    align-items: center;
-  }
-  .home main:has(.friend-spot) .wheel button span {
-    display: none;
-  }
-  .spot.friend-spot {
-    width: min(57vw, 300px);
   }
 }

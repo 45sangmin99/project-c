@@ -6,44 +6,40 @@ export type Room = {
   voice: number[];
 };
 const names = [
-  "민준",
-  "지우",
-  "도현",
-  "서연",
-  "하루",
-  "윤슬",
-  "준영",
-  "수아",
-  "지훈",
-  "연우",
-  "현우",
-  "정민",
-  "겨울",
-  "유나",
-  "재현",
-  "지민",
+  "Alex",
+  "Jamie",
+  "Ryan",
+  "Mia",
+  "Noah",
+  "Lily",
+  "Ethan",
+  "Zoe",
+  "Chris",
+  "Ella",
+  "Ben",
+  "Sam",
+  "Ivy",
+  "Lucy",
+  "Max",
+  "Leo",
 ];
 const profiles = [
   {
-    name: "민준",
     game: "휴먼 폴 플랫",
     hours: 12,
     tags: ["물리", "퍼즐", "파티"],
   },
   {
-    name: "지우",
     game: "체인드 투게더",
     hours: 16,
     tags: ["등반", "물리", "도전"],
   },
   {
-    name: "도현",
     game: "리스크 오브 레인 2",
     hours: 9,
     tags: ["액션", "탐험", "슈팅"],
   },
   {
-    name: "서연",
     game: "그라운디드",
     hours: 21,
     tags: ["생존", "탐험", "건설"],
@@ -55,13 +51,13 @@ export const people = names.map((name, id) => ({
   id,
 }));
 const base: [string, number, number[], number][] = [
-  ["오늘도 한 판", 0, [1, 2, 3, 4, 7], 3],
+  ["게임 라운지", 0, [1, 2, 3, 4, 7], 3],
   ["레코드 클럽", 3, [9, 10, 2, 5], 2],
   ["정글 탐험대", 4, [6, 5, 3, 1, 7, 8], 1],
   ["맛집 지도", 8, [3, 5, 7, 9], 0],
   ["고양이 집사 모임", 1, [5, 6, 7], 0],
   ["주말 플레이리스트", 6, [3, 1, 5], 0],
-  ["개발자 라운지", 7, [8, 2], 0],
+  ["제주 여행", 7, [8, 2, 5, 10], 0],
   ["냥이 사진관", 11, [7], 0],
   ["별 보러 가자", 9, [5, 9], 0],
   ["금요 게임 나이트", 10, [7, 2, 9], 1],
@@ -75,6 +71,22 @@ export const rooms: Room[] = base.map(([name, art, members, count], i) => ({
   members,
   voice: members.slice(0, count),
 }));
+// Show each server's active conversation first, matching the home cards.
+export const voiceTopics: Record<string, string[]> = {
+  "room-0": ["내전 방", "칼바람 방", "랭크 듀오", "파티 대기실", "게임 수다"],
+  "room-1": ["수다방", "신곡 감상", "LP 바", "신청곡"],
+  "room-2": ["마크 건축", "재료 수집", "동굴 탐험", "자유 건축"],
+  "room-3": ["맛집 탐방", "식당 예약", "다음 모임"],
+  "room-4": ["집사 수다", "고양이 자랑", "초보 집사"],
+  "room-5": ["함께 듣기", "선곡 회의", "신청곡"],
+  "room-6": ["숙소 찾기", "렌터카 비교", "맛집 투어", "여행 수다"],
+  "room-7": ["사진 고르기", "촬영 팁", "집사 수다"],
+  "room-8": ["별 관측", "관측 장소", "장비 이야기"],
+  "room-9": ["새벽 랭크", "스크림", "전략 회의", "게임 수다"],
+  "room-10": ["듀오 구함", "한 판 더", "새벽 수다"],
+  "room-11": ["야식방", "메뉴 투표", "먹방"],
+};
+
 export const activity = [
   { room: 2, uid: 6, game: "Stardew Valley" },
   { room: 9, uid: 7, game: "PUBG" },
@@ -82,7 +94,6 @@ export const activity = [
   { room: 11, uid: 4, game: "리그 오브 레전드" },
   { room: 0, uid: 1, game: "PEAK" },
   { room: 1, uid: 10, game: "DJMAX" },
-  { room: 6, uid: 2, game: "Deep Rock Galactic" },
   { room: 8, uid: 9, game: "ASTRONEER" },
 ];
 export const presence = (id: number) =>

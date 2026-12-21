@@ -17,6 +17,8 @@ export async function getProvider(signal: AbortSignal): Promise<Provider> {
 }
 
 const errors: Record<string, string> = {
+  network:
+    "서버에서 라온에 연결할 수 없어요. 외부 네트워크 접근 설정을 확인해 주세요.",
   credentials: "라온 인증에 실패했어요. 서버의 API 키를 확인해 주세요.",
   unconfigured: "라온 API 키가 없어요. 서버 설정을 확인해 주세요.",
   busy: "요청이 많아 잠시 쉬고 있어요. 잠시 뒤 다시 보내 주세요.",

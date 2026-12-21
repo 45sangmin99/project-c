@@ -167,10 +167,18 @@ export function createRaonHandler({
         res.write(JSON.stringify(event) + "\n");
       }
       res.end();
-    } catch {
+    } catch (cause) {
       if (res.destroyed) return;
       const timeout = controller.signal.reason === "timeout";
-      const error = timeout ? "timeout" : "upstream";
+      const blocked = [
+        "EACCES",
+        "EPERM",
+        "ENETUNREACH",
+        "ENOTFOUND",
+        "ECONNREFUSED",
+        "EAI_AGAIN",
+      ].includes(cause?.cause?.code);
+      const error = timeout ? "timeout" : blocked ? "network" : "upstream";
       if (res.headersSent) res.end(JSON.stringify({ error }) + "\n");
       else json(res, timeout ? 504 : 502, { error });
     } finally {

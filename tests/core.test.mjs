@@ -13,11 +13,19 @@ import {
   availability,
 } from "../packages/core/plan.ts";
 
+test("모든 사용자가 서로 다른 영문 표시 이름을 갖는다", () => {
+  assert.ok(people.every((person) => /^[A-Z][a-z]+$/.test(person.name)));
+  assert.equal(
+    new Set(people.map((person) => person.name)).size,
+    people.length,
+  );
+});
+
 test("첫 라운지의 참여자별 취향으로 정렬하고 프롬프트를 필터링한다", () => {
   const ids = [0, ...rooms[0].voice];
   assert.deepEqual(
     ids.map((i) => people[i].name),
-    ["민준", "지우", "도현", "서연"],
+    ["Alex", "Jamie", "Ryan", "Mia"],
   );
   assert.equal(recommendations(ids)[0].name, "PEAK");
   assert.equal(recommendations(ids, "생존게임추천해줘")[0].name, "Raft");

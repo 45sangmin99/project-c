@@ -6,6 +6,7 @@ import {
   recommendations,
 } from "./catalog.ts";
 import { availability, type Plan } from "./plan.ts";
+import { meetingIntent, meetingReply, type MeetingIntent } from "./meeting.ts";
 
 export type ChatLine = { author: number; text: string; at: number };
 export type Quote = { name: string; text: string };
@@ -13,6 +14,7 @@ export type Reply = {
   text: string;
   gameId?: number;
   schedule?: boolean;
+  meeting?: MeetingIntent;
   fromModel?: boolean;
   truncated?: boolean;
 };
@@ -24,6 +26,7 @@ type Context = {
   channel: string;
   quote?: Quote;
   lastGame?: number;
+  meeting?: boolean;
 };
 
 type ModelContext = Pick<Reply, "gameId" | "schedule"> & { hint?: string };
@@ -36,6 +39,7 @@ export function modelContext(
   shortcut: boolean,
 ): ModelContext | null {
   const q = normalize(question);
+  if (local?.meeting) return null;
   if (ctx.quote || !local) return {};
   if (
     local.gameId &&
@@ -123,6 +127,34 @@ export function modelMessages(
   ];
 }
 
+// Old generated chat summaries stored a speaker name in each quoted line.
+// Resolve those labels for display without modifying anyone's saved messages.
+const previousSpeakers = [
+  "민준",
+  "지우",
+  "도현",
+  "서연",
+  "하루",
+  "윤슬",
+  "준영",
+  "수아",
+  "지훈",
+  "연우",
+  "현우",
+  "정민",
+  "겨울",
+  "유나",
+  "재현",
+  "지민",
+];
+export function displaySummaryNames(text: string) {
+  if (!text.includes("에서 최근에 나온 얘기예요.\n\n")) return text;
+  return text.replace(/^([가-힣]+) · /gm, (label, oldName) => {
+    const person = people[previousSpeakers.indexOf(oldName)];
+    return person ? person.name + " · " : label;
+  });
+}
+
 function excerpt(lines: ChatLine[]) {
   // Keep the latest decision, the proposal and any explicit time in chronological order.
   const important = lines.filter((m) =>
@@ -143,6 +175,10 @@ function excerpt(lines: ChatLine[]) {
 export function localReply(question: string, ctx: Context): Reply | null {
   const q = normalize(question);
   const { ids, plan, lastGame, recent, channel, quote } = ctx;
+  if (ctx.meeting && !quote) {
+    const intent = meetingIntent(question);
+    if (intent) return meetingReply(intent);
+  }
   if (/요약|정리|무슨얘기|놓친/.test(q) && !quote) {
     if (!recent.length) return { text: channel + "에 아직 메시지가 없어요." };
     return {

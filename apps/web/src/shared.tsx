@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useState,
   useRef,
   useEffect,
@@ -37,19 +39,22 @@ export function Modal({
   onClose,
   wide = false,
   side = false,
+  initialFocus,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   wide?: boolean;
   side?: boolean;
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = ref.current!;
     node.showModal();
+    initialFocus?.current?.focus({ preventScroll: true });
     return () => node.close();
-  }, []);
+  }, [initialFocus]);
   return (
     <dialog
       ref={ref}
@@ -211,7 +216,7 @@ export function useChatLayout(
   log: RefObject<HTMLDivElement | null>,
   field: RefObject<HTMLTextAreaElement | null>,
   draft: string,
-  layout: "column" | "sheet" | "closed" = "column",
+  layout: "column" | "sheet" | "closed" | "intro" = "column",
 ) {
   useLayoutEffect(() => {
     if (field.current) fitDraft(field.current);
@@ -234,7 +239,7 @@ export function useChatLayout(
       if (width !== el.clientWidth) fitDraft(input);
       width = el.clientWidth;
       height = el.clientHeight;
-      if (atEnd) el.scrollTop = el.scrollHeight;
+      if (atEnd && layout !== "intro") el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     el.addEventListener("scroll", remember);
@@ -249,20 +254,74 @@ export function arcPosition(index: number, count: number) {
   return { "--slot": index - (count - 1) / 2 } as CSSProperties;
 }
 
-export function Brand() {
-  const [theme, setTheme] = useStored<"light" | "dark">("theme", "light");
+type Theme = "light" | "dark";
+const themeKey = "nook.theme";
+const ThemeContext = createContext<{
+  dark: boolean;
+  action: string;
+  toggle: () => void;
+} | null>(null);
+
+function initialTheme(): Theme {
+  try {
+    // Older builds stored a separate choice on the home screen.
+    const stored = host.read(themeKey) ?? host.read("nook.homeTheme");
+    return stored && JSON.parse(stored) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const [theme, setTheme] = useState(initialTheme);
   const dark = theme === "dark";
   const action = dark ? "라이트 모드로 전환" : "다크 모드로 전환";
+
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.theme = theme;
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute(
         "content",
-        getComputedStyle(root).getPropertyValue("--paper").trim(),
+        getComputedStyle(root).getPropertyValue("--surface").trim(),
       );
-  }, [dark]);
+  }, [theme]);
+
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === themeKey || event.key === null)
+        setTheme(initialTheme());
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  function toggle() {
+    const next = dark ? "light" : "dark";
+    setTheme(next);
+    try {
+      host.write(themeKey, JSON.stringify(next));
+    } catch {
+      // The in-memory preference still follows navigation when storage is disabled.
+    }
+  }
+
+  return (
+    <ThemeContext.Provider value={{ dark, action, toggle }}>
+      {children}
+    </ThemeContext.Provider>
+  );
+}
+
+export function useTheme() {
+  const value = useContext(ThemeContext);
+  if (!value) throw Error("Missing ThemeProvider");
+  return value;
+}
+
+export function Brand() {
+  const { dark, action, toggle } = useTheme();
   return (
     <div className="identity">
       <a href="#/" className="brand" aria-label="nook 홈">
@@ -279,7 +338,7 @@ export function Brand() {
         className="theme-toggle"
         title={action}
         aria-label={action}
-        onClick={() => setTheme(dark ? "light" : "dark")}
+        onClick={toggle}
       >
         {dark ? <Sun size={18} /> : <Moon size={17} />}
       </button>

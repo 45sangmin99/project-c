@@ -7,9 +7,8 @@ import {
 } from "lucide-react";
 import {
   activity,
-  rooms,
+  rooms as catalogRooms,
   people,
-  presence,
   normalize,
   matchTags,
   recommendations,
@@ -21,215 +20,46 @@ import {
   defaultPlan,
   requestPlan,
 } from "../../../packages/core/plan";
-import {
-  Brand,
-  Prompt,
-  Modal,
-  Steam,
-  image,
-  Glyph,
-  useStored,
-  arcPosition,
-} from "./shared";
+import { Prompt, Modal, Steam, image, Glyph, useStored } from "./shared";
 import { Appointment } from "./Plan";
+import { meetingChannel, meetingRoom } from "../../../packages/core/meeting";
+import { useVoice } from "./Voice";
+import { highlightsFor } from "./Highlights";
 import { Specs, CompareLink, type Team } from "./Specs";
 
-import { Chat, useChatTabs } from "./Chat";
+import { useChatTabs } from "./Chat";
 import { Assistant, useAssistant } from "./Assistant";
-import { Voice } from "./Voice";
-type Props = { room: Room; enter: (room: Room) => void };
+import { ServerShell } from "./ServerShell";
+import type { ServerPage } from "./Directory";
+type Props = { room: Room; rooms: Room[]; enter: (room: Room) => void };
 type Popup =
   | { kind: "spec"; team: Team }
   | { kind: "game" }
   | { kind: "history"; id?: number }
   | { kind: "activity"; item: (typeof activity)[number] };
 
-const views = [
-  { id: "activity", label: "다른 서버 활동" },
-  { id: "members", label: "멤버 목록" },
-] as const;
-
-function ServerLists({
-  room,
-  show,
-}: {
-  room: Room;
-  show: (popup: Popup) => void;
-}) {
-  const [view, select] = useState<(typeof views)[number]["id"]>("activity");
-  const panel = useRef<HTMLDivElement>(null);
-  const offsets = useRef({ activity: 0, members: 0 });
-  const members = [0, ...room.members];
-
-  useLayoutEffect(() => {
-    const list = panel.current!;
-    const desktop = window.matchMedia("(min-width: 901px)");
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    list.scrollTop = offsets.current[view];
-    // Keep the arc stationary while rows scroll through it.
-    let rowHeight = 0;
-    let frame = 0;
-    let destination = 0;
-    function positionRows() {
-      const top = list.scrollTop;
-      offsets.current[view] = top;
-      if (desktop.matches && rowHeight)
-        list.style.setProperty("--scroll-rows", String(top / rowHeight));
-    }
-    function stop() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-    }
-    function measure() {
-      stop();
-      rowHeight = list.firstElementChild?.getBoundingClientRect().height ?? 0;
-      positionRows();
-    }
-    function wheel(event: WheelEvent) {
-      if (
-        !desktop.matches ||
-        !rowHeight ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        !event.deltaY ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)
-      )
-        return;
-
-      // Leave fine-grained pixel input to the browser, without snapping it back.
-      const { deltaMode, deltaY } = event;
-      if (deltaMode === WheelEvent.DOM_DELTA_PIXEL && Math.abs(deltaY) < 64) {
-        stop();
-        return;
-      }
-      const end = list.scrollHeight - list.clientHeight;
-      if (end <= 0) return;
-      event.preventDefault();
-      const unit = deltaMode === WheelEvent.DOM_DELTA_LINE ? 3 : 100;
-      const steps =
-        deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? 4
-          : Math.max(1, Math.round(Math.abs(deltaY) / unit));
-      // Count rapid wheel ticks from the pending row, not the animation's midpoint.
-      const start = list.scrollTop;
-      const row = Math.round((frame ? destination : start) / rowHeight);
-      const next = Math.max(
-        0,
-        Math.min(end, (row + Math.sign(deltaY) * steps) * rowHeight),
-      );
-      if (frame && next === destination) return;
-      stop();
-      destination = next;
-      const began = performance.now();
-      function move(now: number) {
-        const t = Math.min(1, Math.max(0, now - began) / 200);
-        list.scrollTop = start + (next - start) * (1 - (1 - t) ** 3);
-        positionRows();
-        frame = t < 1 ? requestAnimationFrame(move) : 0;
-      }
-      if (reduceMotion.matches) list.scrollTop = next;
-      else if (next !== start) frame = requestAnimationFrame(move);
-    }
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    const events = new AbortController();
-    const { signal } = events;
-    list.addEventListener("scroll", positionRows, { passive: true, signal });
-    list.addEventListener("wheel", wheel, { passive: false, signal });
-    list.addEventListener("pointerdown", stop, { signal });
-    list.addEventListener("keydown", stop, { signal });
-    return () => {
-      stop();
-      events.abort();
-      observer.disconnect();
-    };
-  }, [view]);
-
-  return (
-    <>
-      <div className="rail-tabs" role="tablist" aria-label="서버 목록 전환">
-        {views.map(({ id, label }, i) => (
-          <button
-            key={id}
-            id={"rail-" + id}
-            role="tab"
-            aria-label={label}
-            aria-controls="rail-panel"
-            aria-selected={view === id}
-            tabIndex={view === id ? 0 : -1}
-            onClick={() => select(id)}
-            onKeyDown={(event) => {
-              let next;
-              if (event.key === "Home") next = 0;
-              else if (event.key === "End") next = views.length - 1;
-              else if (event.key === "ArrowLeft" || event.key === "ArrowRight")
-                next = 1 - i;
-              else return;
-              event.preventDefault();
-              select(views[next].id);
-              document.getElementById("rail-" + views[next].id)?.focus();
-            }}
-          >
-            {id === "activity" && <ChevronLeft size={16} />}
-            <span>{label}</span>
-            {id === "activity" ? (
-              <i className="online" />
-            ) : (
-              <span className="member-count">{members.length}</span>
-            )}
-            {id === "members" && <ChevronRight size={16} />}
-          </button>
-        ))}
-      </div>
-      <div
-        key={view}
-        id="rail-panel"
-        className="arc"
-        ref={panel}
-        role="tabpanel"
-        aria-labelledby={"rail-" + view}
-        tabIndex={0}
-      >
-        {view === "activity"
-          ? activity
-              .filter((a) => rooms[a.room] !== room)
-              .map((a, i, items) => (
-                <button
-                  key={a.room}
-                  style={arcPosition(i, Math.min(items.length, 4))}
-                  onClick={() => show({ kind: "activity", item: a })}
-                >
-                  <span>
-                    {people[a.uid].name} · {a.game}
-                    <small>{rooms[a.room].name}</small>
-                  </span>
-                  <Glyph server id={rooms[a.room].art} size={44} />
-                </button>
-              ))
-          : members.map((id, i) => (
-              <button
-                key={id}
-                style={arcPosition(i, Math.min(members.length, 4))}
-                onClick={() => show({ kind: "history", id })}
-              >
-                <span>
-                  {people[id].name}
-                  {id === 0 && <span className="me">나</span>}
-                  <small>{presence(id)}</small>
-                </span>
-                <Glyph id={id} size={44} />
-              </button>
-            ))}
-      </div>
-    </>
-  );
-}
-
-export function Lounge({ room, enter }: Props) {
+export function Lounge({ room, rooms, enter }: Props) {
+  const [page, select] = useState<ServerPage>("messages");
   const [plan, update] = useStored("plan." + room.id, defaultPlan);
-  const tabs = useChatTabs();
-  const ai = useAssistant();
+  const tabs = useChatTabs(null, room);
+  const voice = useVoice(room);
+  const clips = highlightsFor([room]);
+  const inMeeting = voice.active === meetingChannel.id;
+  const travel = room.id === meetingRoom.id;
+  const ai = useAssistant(travel ? "ai" : clips.length ? "clips" : "people");
+  useLayoutEffect(() => {
+    if (!inMeeting) return;
+    tabs.openDirect(null);
+    tabs.setChannel(tabs.channels[0]);
+    select("messages");
+    ai.panel.open("ai");
+  }, [
+    inMeeting,
+    tabs.openDirect,
+    tabs.setChannel,
+    tabs.channels,
+    ai.panel.open,
+  ]);
   const [drawer, setDrawer] = useState(false);
   const [planning, showPlan] = useState(false),
     [popup, show] = useState<Popup | null>(null);
@@ -261,7 +91,11 @@ export function Lounge({ room, enter }: Props) {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (popup) return;
+      if (
+        popup ||
+        document.querySelector("dialog[open]:not(.assistant-drawer)")
+      )
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !drawer) {
         e.preventDefault();
         ai.launch();
@@ -271,11 +105,10 @@ export function Lounge({ room, enter }: Props) {
         !drawer &&
         ai.open &&
         e.key === "Escape" &&
-        !ai.compact &&
         !e.isComposing &&
         (e.target === document.body ||
           (e.target instanceof Element &&
-            e.target.closest("#nook-ai, .ai-launch")))
+            e.target.closest("#nook-ai, .chat-tools, .panel-tabs")))
       ) {
         ai.close();
         return;
@@ -286,7 +119,7 @@ export function Lounge({ room, enter }: Props) {
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [list.length, popup, planning, drawer, ai.open, ai.compact]);
+  }, [list.length, popup, planning, drawer, ai.open, ai.compact, page]);
   function query(raw: string) {
     const q = normalize(raw);
     const change = requestPlan(q, plan);
@@ -338,19 +171,24 @@ export function Lounge({ room, enter }: Props) {
   }
 
   return (
-    <div className={ai.open && !ai.compact ? "lounge ai-open" : "lounge"}>
-      <header>
-        <a className="return" href="#/" aria-label="내 아지트로 돌아가기">
-          <ChevronLeft size={19} />
-          <Glyph server id={room.art} size={33} />
-          <span>{room.name}</span>
-        </a>
-        <Brand />
-      </header>
-      <main>
-        <Voice room={room} history={(id) => show({ kind: "history", id })} />
-        <Chat room={room} tabs={tabs} ask={ai.launch} />
+    <div className="lounge">
+      <ServerShell
+        voice={voice}
+        clips={clips}
+        covered={drawer || !!popup}
+        page={page}
+        select={select}
+        room={room}
+        rooms={rooms}
+        enter={enter}
+        tabs={tabs}
+        ai={ai}
+        history={(id) => show({ kind: "history", id })}
+        preview={(item) => show({ kind: "activity", item })}
+      >
         <Assistant
+          meeting={travel && tabs.direct === null}
+          showChat={() => select("messages")}
           ai={ai}
           tabs={tabs}
           ids={ids}
@@ -368,22 +206,7 @@ export function Lounge({ room, enter }: Props) {
             toPlan(false);
           }}
         />
-        <aside className="rail others">
-          <button
-            className="ai-launch"
-            ref={ai.launcher}
-            title="AI 채팅 (Ctrl / ⌘ + K)"
-            aria-label="AI 채팅"
-            aria-keyshortcuts="Control+k Meta+k"
-            aria-expanded={ai.open}
-            onClick={() => ai.launch()}
-          >
-            <Sparkles size={16} fill="currentColor" /> AI 채팅
-            <kbd>Ctrl K</kbd>
-          </button>
-          <ServerLists room={room} show={show} />
-        </aside>
-      </main>
+      </ServerShell>
       {drawer && (
         <Modal
           title={planning ? "게임 일정" : "게임 추천"}
@@ -561,18 +384,18 @@ export function Lounge({ room, enter }: Props) {
         </Modal>
       )}
       {popup?.kind === "activity" && (
-        <Modal title={rooms[popup.item.room].name} onClose={close}>
+        <Modal title={catalogRooms[popup.item.room].name} onClose={close}>
           <div className="record">
             <Glyph id={popup.item.uid} size={46} />
             <span>
               {people[popup.item.uid].name}
               <small>{popup.item.game} 플레이 중</small>
             </span>
-            <Glyph server id={rooms[popup.item.room].art} />
+            <Glyph server id={catalogRooms[popup.item.room].art} />
           </div>
           <button
             className="primary fill"
-            onClick={() => enter(rooms[popup.item.room])}
+            onClick={() => enter(catalogRooms[popup.item.room])}
           >
             서버 입장
           </button>

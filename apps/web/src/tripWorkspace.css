@@ -1,0 +1,554 @@
+.chat[data-reading] {
+  padding-bottom: 0;
+}
+#chat-panel[hidden] {
+  display: none;
+}
+.document-nav {
+  display: flex;
+  align-self: stretch;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 3px;
+}
+.document-nav .tab-step {
+  flex: none;
+  width: 24px;
+  height: 31px;
+  border-radius: 7px;
+  color: var(--secondary);
+}
+.document-nav .tab-step:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.document-nav .tab-step:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.document-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: clamp(15px, 3.1cqw, 25px);
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.document-nav[data-edges] .document-tabs {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-left, 13px),
+    black calc(100% - var(--fade-right, 13px)),
+    transparent
+  );
+}
+.document-nav[data-edges="start"] {
+  --fade-left: 0px;
+}
+.document-nav[data-edges="end"] {
+  --fade-right: 0px;
+}
+.document-tabs button {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  font-size: clamp(14px, 2.35cqw, 16px);
+  font-weight: 570;
+  position: relative;
+  white-space: nowrap;
+  color: var(--muted);
+  max-width: min(210px, 54cqw);
+}
+.document-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.document-tabs button svg,
+.document-tabs button small {
+  flex: none;
+}
+.document-tabs small {
+  font-size: 11px;
+  line-height: 1.4;
+  border-radius: 5px;
+  font-weight: 650;
+  padding: 1px 5px;
+  color: var(--secondary);
+  background: var(--field-bg);
+}
+.document-tabs button:hover {
+  color: var(--ink);
+}
+.document-tabs [aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 730;
+}
+.document-tabs [aria-selected="true"] svg {
+  color: var(--accent);
+}
+.document-tabs [aria-selected="true"] small {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.document-tabs [aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.server-shell .document-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.chat-heading .trip-return {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 620;
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.chat-heading .trip-return:hover {
+  background: var(--accent-hover);
+}
+.trip-topline,
+.trip-route,
+.trip-route span,
+.trip-topline > span,
+.trip-section h3,
+.trip-chat-return {
+  display: flex;
+  align-items: center;
+}
+.trip-section h3 svg {
+  color: var(--accent);
+}
+.trip-canvas {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(12px, 3.1cqw, 32px);
+  scrollbar-width: thin;
+  background-color: var(--paper);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--outline) 61%, transparent) 0.8px,
+    transparent 1px
+  );
+  background-size: 17px 17px;
+}
+.trip-paper,
+.trip-archive,
+.trip-error {
+  max-width: 795px;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.trip-paper {
+  padding: clamp(19px, 4.2cqw, 44px) clamp(20px, 5.5cqw, 55px);
+  box-shadow:
+    0 8px 26px #131b3609,
+    0 2px 7px #15173506;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  overflow: clip;
+}
+.trip-error {
+  padding: 10px 16px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.trip-topline {
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.trip-topline > span,
+.trip-route,
+.trip-route span,
+.trip-chat-return {
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--secondary);
+}
+.trip-topline .trip-place {
+  background: var(--trip-tint);
+  color: var(--trip-ink);
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-weight: 680;
+}
+.trip-author i {
+  width: 8px;
+  height: 8px;
+  background: var(--writer);
+  border-radius: 50%;
+}
+.trip-stamp svg {
+  color: var(--success);
+}
+.trip-section {
+  position: relative;
+  padding: 16px 0 14px;
+}
+.trip-section + .trip-section {
+  border-top: 1px solid var(--divider);
+}
+.trip-section[data-field="title"] {
+  padding: 14px 0 19px;
+}
+.trip-section h2,
+.trip-section p,
+.trip-section h3 {
+  margin: 0;
+}
+.trip-section h3 {
+  font-size: 14px;
+  font-weight: 680;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.trip-section .trip-day {
+  color: var(--accent);
+  background: var(--accent-muted);
+  line-height: 1.4;
+  font-size: 11px;
+  font-weight: 730;
+  letter-spacing: 0.03em;
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+.trip-section p,
+.trip-mirror,
+.trip-input {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--body);
+  font-weight: 470;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.trip-writing {
+  position: relative;
+}
+.trip-mirror,
+.trip-input {
+  resize: none;
+  display: block;
+  width: calc(100% + 14px);
+  margin: 0 -7px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  overflow: hidden;
+  outline: none;
+  caret-color: var(--accent);
+}
+.trip-mirror {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.trip-caret {
+  position: relative;
+  visibility: visible;
+}
+.trip-caret::after {
+  position: absolute;
+  content: "";
+  width: 2px;
+  height: 1.2em;
+  top: 0;
+  left: -1px;
+  background: var(--pointer-color);
+}
+.trip-caret b {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: 0;
+  border-radius: 5px;
+  background: var(--pointer-color);
+}
+@keyframes trip-author-fade {
+  to {
+    opacity: 0;
+  }
+}
+.trip-caret b {
+  animation: trip-author-fade 0.2s 1.6s forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .trip-caret b {
+    animation-timing-function: step-end;
+  }
+}
+.trip-input:hover {
+  background: var(--paper);
+}
+.server-shell .trip-input:focus {
+  background: var(--ai-glow);
+  outline: 1px solid var(--ai-focus);
+  outline-offset: 1px;
+}
+.trip-input::placeholder {
+  color: var(--muted);
+}
+.trip-section[data-field="title"] .trip-mirror,
+.trip-section[data-field="title"] .trip-input,
+.trip-section h2 {
+  font-size: clamp(23px, 4.3cqw, 32px);
+  color: var(--ink);
+  font-weight: 760;
+  line-height: 1.35;
+  letter-spacing: -0.055em;
+}
+.trip-route {
+  margin-top: 9px;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.trip-route span {
+  margin-left: auto;
+}
+.trip-route i {
+  width: 17px;
+  height: 1px;
+  background: var(--outline);
+}
+.trip-pointer {
+  top: var(--pointer-y);
+  left: var(--pointer-x);
+  display: inline-flex;
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  color: var(--pointer-color);
+  filter: drop-shadow(0 1px 1px #0001);
+  transition:
+    top 0.08s linear,
+    left 0.08s linear;
+}
+.trip-pointer b {
+  position: absolute;
+  left: 15px;
+  top: 14px;
+  background: var(--pointer-color);
+  color: white;
+  border-radius: 3px 7px 7px;
+  padding: 3px 7px;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+}
+.trip-pointer[data-left="true"] b {
+  left: auto;
+  right: 13px;
+  border-radius: 7px 3px 7px 7px;
+}
+.trip-pointer[data-left="true"] svg {
+  transform: scaleX(-1);
+}
+.trip-demo {
+  font-size: 11px;
+  display: block;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-top: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trip-pointer.example {
+    animation: board-float 7s ease-in-out infinite alternate;
+  }
+  .trip-pointer.example[data-slot="4"] {
+    animation-duration: 9s;
+    animation-delay: -4s;
+  }
+  @keyframes board-float {
+    0%,
+    25% {
+      translate: 4px 0;
+    }
+    55%,
+    76% {
+      translate: 22px 11px;
+    }
+    100% {
+      translate: 10px -8px;
+    }
+  }
+}
+.trip-chat-return {
+  margin: 20px auto 0;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 7px;
+}
+.trip-chat-return:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.trip-empty {
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  justify-content: center;
+  text-align: center;
+  align-items: center;
+  gap: 9px;
+  color: var(--secondary);
+}
+.trip-empty p {
+  margin: 0;
+  font-size: 13px;
+  word-break: keep-all;
+}
+.trip-empty svg {
+  color: var(--accent);
+}
+.trip-archive {
+  padding: clamp(17px, 4.2cqw, 32px);
+}
+.trip-archive h2 {
+  font-size: 18px;
+  font-weight: 710;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.trip-archive svg {
+  color: var(--accent);
+}
+.trip-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.trip-list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  justify-items: start;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 15px 8px;
+  border-top: 1px solid var(--divider);
+  color: var(--ink);
+}
+.trip-list button:hover {
+  background: var(--accent-muted);
+}
+.trip-list button b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-weight: 640;
+  font-size: 15px;
+}
+.trip-list button span {
+  color: var(--accent);
+  background: var(--accent-muted);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.trip-list button time {
+  color: var(--secondary);
+  font-size: 12px;
+}
+@container (max-width: 540px) {
+  .chat-heading .trip-return {
+    padding: 8px;
+  }
+  .trip-return span {
+    display: none;
+  }
+  .document-tabs {
+    gap: 13px;
+  }
+  .document-tabs button {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .document-tabs button svg {
+    width: 14px;
+  }
+  .trip-list button {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 5px 8px;
+    padding-inline: 0;
+  }
+  .trip-list button time {
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+  .trip-list button svg:last-child {
+    grid-column: 4;
+    grid-row: 1/3;
+  }
+}
+@container (max-width:485px) {
+  .trip-paper {
+    padding: 17px;
+  }
+  .trip-input,
+  .trip-mirror {
+    font-size: 16px;
+  }
+  .trip-pointer.example {
+    top: 5px;
+    left: calc(100% - 72px);
+    animation: none;
+  }
+  .trip-route span {
+    display: none;
+  }
+  .trip-topline > span {
+    font-size: 11px;
+  }
+}
+@container (max-width: 350px) {
+  .trip-canvas {
+    padding: 9px;
+  }
+  .trip-topline .trip-place {
+    padding: 4px;
+  }
+}
