@@ -1038,6 +1038,12 @@ dialog::backdrop {background:#080811a8}
 .lobby .frame .party-presence {margin:2.45cqw 0 1.3cqw}
 
 /* Steps 2–4 follow the same subjects in the same positions. */
+.origin .replay-record{flex-direction:column;gap:.48cqw}
+.origin .replay-record div{position:relative;width:18cqw;height:9cqw;border-radius:.72cqw;overflow:hidden}
+.origin .replay-record img{width:100%;height:100%;object-fit:cover}
+.origin .replay-record b{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#100e1fd9);padding:1.2cqw .85cqw .55cqw;color:white;text-align:left;font-size:1.06cqw}
+.origin .replay-record span{display:flex;align-items:center;gap:.42cqw;color:#635779;font-size:1.23cqw;font-weight:650}
+.origin .replay-record svg{width:1.45cqw;height:1.45cqw}
 .origin .frame {background:#fbfbfe}
 .origin .frame .story-cols {top:14.35cqw}
 .origin .frame .story-cols h3 {margin:.6cqw auto .64cqw}
@@ -1050,6 +1056,12 @@ dialog::backdrop {background:#080811a8}
 .origin .voice-data strong {font-size:1.86cqw;text-align:center;white-space:nowrap}
 .origin .frame .voice-data p {font-size:1.14cqw;line-height:1.32;margin:0;letter-spacing:-.045em;text-wrap:initial}
 .origin .origin-evidence a {display:inline-block;color:var(--mut);font-size:1.13cqw;letter-spacing:-.018em;line-height:1.4;text-underline-offset:.2em;margin-top:.68cqw}
+.answer .solution-shots{position:absolute;inset:15cqw 5.9cqw auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.8cqw}
+.answer .solution-shots h3{display:flex;align-items:baseline;gap:.7cqw;font-size:2.12cqw;font-weight:760;line-height:1.25;letter-spacing:-.04em}
+.answer .solution-shots h3 span{font-size:1.46cqw;color:var(--acc);font-weight:720}
+.answer .solution-shots p{margin:.38cqw 0 1.12cqw;font-size:1.48cqw;line-height:1.5;letter-spacing:-.045em;color:#4b495c;white-space:nowrap}
+.answer .solution-shots figure{height:29.4cqw;margin:0;background:white;border-radius:1.12cqw;overflow:hidden;box-shadow:0 0 0 1px #30245314,0 .42cqw 1.3cqw #31234e0a;padding:.54cqw .18cqw}
+.answer .solution-shots img{width:100%;height:100%;object-fit:contain;display:block}
 .answer .frame {background:#f2effb}
 .frame .story-cols {position:absolute;inset:17.55cqw 4.7cqw auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
 .story-cols article+article {border-left:1px solid #dcdbe7}
@@ -1188,19 +1200,20 @@ dialog::backdrop {background:#080811a8}
     <p>음성방에 중간에 들어가면<br>무슨 얘기 중인지 모르겠어요.</p>
   </article>
   <article>
+    <figure class="pain-art late-join" data-evidence aria-label="Discord 사용자 요청 요약">
+      <div class="join-msg">친구들이랑 웃긴 일이 생겼을 때</div>
+      <div class="join-msg mine">직전 1분 30초만 저장할 수 없을까?</div>
+    </figure>
+    <h3><span>02</span>다시 볼 기록이 없어요</h3>
+    <p>다 같이 웃었던 순간도<br>녹화한 사람이 없으면 기억에만 남아요.</p>
+    <a style="display:inline-block;margin-top:.65cqw;font-size:1.13cqw;color:var(--mut);text-underline-offset:.2em" href="https://www.reddit.com/r/discordapp/comments/tftb6j/" target="_blank" rel="noopener noreferrer">Discord 사용자 요청 요약 ↗</a>
+  </article>
+  <article>
     <figure class="pain-art inbox-count" data-evidence aria-label="여러 채팅방에 쌓인 안 읽은 메시지 예시">
       <span>안 읽은 메시지</span><b>999+</b>
     </figure>
-    <h3><span>02</span>어디부터 봐야 할지 막막해요</h3>
+    <h3><span>03</span>어디부터 봐야 할지 막막해요</h3>
     <p>업무방과 친구들 단톡방에 알림이 쌓이면<br>어느 방에 급한 연락이 왔는지 몰라요.</p>
-  </article>
-  <article>
-    <figure class="pain-art late-join" data-evidence aria-label="절벽에서 떨어진 이유를 모르는 두 친구">
-      <div class="join-msg">Ben　방금 우리 왜 전멸했지?</div>
-      <div class="join-msg mine">Mia　거의 다 올라왔는데…</div>
-    </figure>
-    <h3 style="font-size:1.93cqw;line-height:1.495"><span>03</span>어디서부터 잘못됐는지 모르겠어요</h3>
-    <p>순식간에 벌어진 일이라<br>다시 생각해 봐도 원인을 짚기 어려워요.</p>
   </article>
 </div>
 <div class="page-bottom"><span class="brandmark"><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor" class="mark"><rect x="1" y="9" width="5" height="15" rx="2.5"/>
@@ -1229,24 +1242,28 @@ dialog::backdrop {background:#080811a8}
     </div>
   </article>
   <article>
+    <figure class="sample replay-record" data-evidence aria-label="직전 30초를 저장했지만 게임 화면만 남고 음성 채팅이 빠진 사례">
+      <div><img src="AgitLog.assets/sangmin/previews/aram-mayhem.jpg" alt="게임 화면 예시"><b>▶　0:00 / 0:30</b></div>
+      <span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM16 10l5 5m0-5-5 5"/></svg>음성 채팅 누락</span>
+    </figure>
+    <h3><span>02</span>내 화면만 녹화하면 부족해요</h3>
+    <p>친구가 보던 화면이나 그때 나눈 말이 빠지면<br>왜 다 같이 웃었는지 알기 어려워요.</p>
+    <div class="origin-evidence" data-evidence>
+      <strong style="font-size:1.45cqw">Discord 사용자 사례</strong>
+      <p>게임 화면은 직전 30초까지 저장됐지만<br>친구들과 나눈 음성 대화는 빠졌어요.</p>
+      <a href="https://www.reddit.com/r/discordapp/comments/ucbav7/" target="_blank" rel="noopener noreferrer">사용자 글 보기 ↗</a>
+    </div>
+  </article>
+  <article>
     <figure class="sample inbox-rooms" data-evidence aria-label="채팅방별 안 읽은 메시지 수 예시">
       <span>오늘도 한 판<b>1,204</b></span><span>동기 단톡방<b>492</b></span><span>디자인팀<b>4</b></span>
     </figure>
-    <h3><span>02</span>숫자만으론 급한 일을 몰라요</h3>
+    <h3><span>03</span>숫자만으론 급한 일을 몰라요</h3>
     <p>내가 오늘 답해야 하는 연락은<br>메시지가 적은 방에 있을 수도 있어요.</p>
     <div class="origin-evidence" data-evidence>
       <strong style="font-size:1.45cqw">디자인팀 채팅방 예시</strong>
       <p>“Sam, 오늘 오후 세 시까지<br>최종 시안 확인해 줄 수 있어?”</p>
     </div>
-  </article>
-  <article>
-    <figure class="sample late-join" data-evidence aria-label="같은 시각 두 사람의 화면에 보인 상황">
-      <div class="join-line">21:37:12</div>
-      <div class="join-msg">Ben의 화면　왼쪽에 보이는 발판</div>
-      <div class="join-msg mine">Mia의 화면　바닥난 스태미나</div>
-    </figure>
-    <h3><span>03</span>단서가 여러 화면에 흩어져요</h3>
-    <p>각자 본 장면이 달라서<br>한 사람의 기억만으론 설명하기 어려워요.</p>
   </article>
 </div>
 <div class="page-bottom"><span class="brandmark"><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor" class="mark"><rect x="1" y="9" width="5" height="15" rx="2.5"/>
@@ -1275,30 +1292,23 @@ dialog::backdrop {background:#080811a8}
 
 <section class="slide answer" id="s14" aria-label="AgitLog으로 어떻게 해결할까?">
   <div class="slide-content frame">
-<div class="page-top"><div class="way">솔루션</div><div class="top-right"><span class="status">기획안과 사용 예시</span></div></div>
-<h2 class="heading">AgitLog으로 어떻게 해결할까?</h2>
-<div class="story-cols">
+<div class="page-top"><div class="way">솔루션</div></div>
+<h2 class="heading">AgitLog은 이렇게 해결합니다</h2>
+<div class="solution-shots">
   <article>
-    <figure class="sample late-join" data-evidence aria-label="Sam에게만 보이는 Catch Up 요약 예시">
-      <div class="join-summary"><b>Odin　·　Catch Up</b>Ben이 PEAK를 제안했고<br>Mia가 좋다고 했어요.</div>
-    </figure>
     <h3><span>01</span>Catch Up</h3>
-    <p>늦게 들어온 사람에게만<br>방금 나눈 대화를 요약해 보여 줘요.</p>
+    <p>입장 전 대화를 시간대별로 요약해요.</p>
+    <figure data-evidence><img src="AgitLog.assets/solution-catchup.png" alt="제주 여행 회의 요약과 원문으로 이동하는 발화 시간"></figure>
   </article>
   <article>
-    <figure class="sample inbox-priority" data-evidence aria-label="여러 방에서 내게 온 요청을 모은 예시">
-      <div><b>디자인팀　·　오늘 오후 3시까지</b>최종 시안 확인 요청</div>
-      <div><b>오늘도 한 판　·　오늘 저녁</b>게임 참여 여부 답장</div>
-    </figure>
-    <h3><span>02</span>내게 온 요청부터 확인해요</h3>
-    <p>여러 방에서 내게 온 요청을 모아<br>답이 필요한 시간과 함께 보여 줘요.</p>
+    <h3><span>02</span>AI 하이라이트</h3>
+    <p>그때 나눈 말과 화면을 함께 다시 봐요.</p>
+    <figure data-evidence><img src="AgitLog.assets/solution-highlight.png" alt="게임 라운지에서 찾은 Jamie의 잭스 펜타킬 영상"></figure>
   </article>
   <article>
-    <figure class="sample" data-evidence aria-label="전멸 직전 15초를 두 사람의 시점으로 재구성한 예시">
-      <div class="sync-demo"><span>▶　두 시점 동시 재생　·　21:37:12</span><b>Ben　왼쪽 발판을 지나침</b><b>Mia　스태미나가 바닥남</b><em>Ben　“그냥 쭉 올라가자.”</em></div>
-    </figure>
-    <h3><span>03</span>여러 시점으로 원인 확인하기</h3>
-    <p>Odin이 녹화에 동의한 멤버들의<br>화면과 음성을 시간에 맞춰 함께 재생해요.</p>
+    <h3><span>03</span>AI 브리핑</h3>
+    <p>여러 방에서 먼저 볼 메시지를 모아 줘요.</p>
+    <figure data-evidence><img src="AgitLog.assets/solution-brief.png" alt="홈에서 확인할 제주 여행, 게임 약속과 모임 시간 변경 메시지"></figure>
   </article>
 </div>
 <div class="page-bottom"><span class="brandmark"><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor" class="mark"><rect x="1" y="9" width="5" height="15" rx="2.5"/>

@@ -18,7 +18,8 @@ window.createRoomTranscript = function (React) {
         setFrame((last) =>
           last.time === next.time &&
           last.rows.length === next.rows.length &&
-          last.rows.at(-1)?.[1] === next.rows.at(-1)?.[1]
+          next.rows.every((row,i) => row === last.rows[i] ||
+            row.every((value,k) => value === last.rows[i][k]))
             ? last
             : next,
         );
@@ -132,7 +133,8 @@ window.createRoomTranscript = function (React) {
             "div",
             {
               key: index,
-              "data-color": speakers.indexOf(name) % 4,
+              "data-color": feed === window.roomFeeds["room-6"] && name === "Ryan" ? 3 : speakers.indexOf(name) % 4,
+              "data-speaking": active || undefined,
               className: focus?.index === index ? "source-active" : "",
             },
             el("time", { title: "발화 시작 시간" }, time),

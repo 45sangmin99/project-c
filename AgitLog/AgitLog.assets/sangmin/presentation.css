@@ -180,3 +180,6 @@
 .live-record header .transcript-jump:hover{text-decoration:underline}
 .live-record header small{margin-left:0;min-width:0;overflow:hidden;text-overflow:ellipsis}
 #nook-ai .live-record>header b{font-weight:720}
+.live-record .room-transcript [data-speaking=true]:not(.source-active){background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.live-record .room-transcript [data-speaking=true] b::after{content:"";display:inline-block;vertical-align:middle;margin-left:6px;width:6px;height:6px;border-radius:50%;background:currentColor}
+.live-record .room-transcript .speaking-now::after{height:.9em;vertical-align:-.06em}

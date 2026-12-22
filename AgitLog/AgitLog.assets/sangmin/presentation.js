@@ -155,20 +155,22 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     ['Lily','좋아. 첫날은 공항에서 만나서 함덕 가자.', '00:33:58']
   ];
   const tasks=new Map();
+  // Offsets are relative to entering the meeting. Each utterance has its own clock.
   const events = [
-    ['Ben','렌터카는 내가 알아볼게.','Ben','렌터카 견적 비교'],
-    ['Lily','다들 카카오맵 보여? 여기 함덕 해변.'],
-    ['Ryan','응, 보여. 여기 근처에서 자면 어때?'],
-    ['Chris','걸어서 바다 갈 수 있으면 좋겠다.'],
-    ['Lily','그럼 내가 해변 근처 숙소 두 군데 찾아볼게.','Lily','함덕 해변 근처 숙소 두 곳 비교'],
-    ['Ben','차는 다섯 명이 타고 짐도 실어야 되잖아.'],
-    ['Ryan','맞아. 나 캐리어 큰 거 가져가.'],
-    ['Ben','그럼 일곱 명 타는 걸로 알아볼게.','Ben','7인승 렌터카 견적 비교'],
-    ['Chris','숙소는 주차장 있는 곳이면 좋겠어.'],
-    ['Lily','응, 주차 되는 곳으로만 두 군데 볼게.','Lily','함덕 해변 근처 주차 가능한 숙소 두 곳 비교'],
-    ['Ben','다음에 모이면 숙소랑 차 같이 고르자.', 'agenda','숙소와 렌터카 최종 선택']
+    [0,'Ben','렌터카는 내가 알아볼게. 다섯 명이니까 짐까지 들어가는 걸로 볼게.','Ben','렌터카 견적 비교'],
+    [900,'Lily','다들 카카오맵 보여? 여기 함덕 해변이야.'],
+    [5500,'Ryan','응, 보여. 여기 근처에서 자면 어때? 아침에 바다도 보고.'],
+    [6400,'Chris','나도 좋아. 걸어서 바다 갈 수 있으면 좋겠다.'],
+    [11000,'Lily','그럼 내가 해변 근처 숙소 두 군데 찾아볼게.','Lily','함덕 해변 근처 숙소 두 곳 비교'],
+    [12100,'Ben','차는 다섯 명이 타고 짐도 실어야 되잖아.'],
+    [16200,'Ryan','맞아. 나 캐리어 큰 거 가져가.'],
+    [17100,'Ben','그럼 일곱 명 타는 걸로 알아볼게.','Ben','7인승 렌터카 견적 비교'],
+    [21500,'Chris','숙소는 주차장 있는 곳이면 좋겠어.'],
+    [24500,'Lily','응, 주차 되는 곳으로만 두 군데 볼게.','Lily','함덕 해변 근처 주차 가능한 숙소 두 곳 비교'],
+    [25500,'Ben','다음에 모이면 숙소랑 차 같이 고르자.', 'agenda','숙소와 렌터카 최종 선택']
   ];
-  let doc,index=0,buffer='',wake=0,stamp='',agenda='',markdown='';
+  let doc,entered,agenda='',markdown='';
+  const committed=new Set();
   const node=(tag,text='',cls='')=>{
     const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
   };
@@ -226,27 +228,26 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     title:'여행 회의',
     questions:['지금까지 회의 요약해 줘','내 얘기 나왔어?','우도 일정이 왜 바뀌었어?'],
     read(){
-      const time=elapsedLabel(2047+Math.floor((Date.now()-started)/1000));
-      const indicator=document.querySelector('.meeting-speaking');
-      const event=events[index];
-      const rows=history.slice();
-      if(event&&Date.now()>=wake){
-        const [name,text,owner,update]=event;
-        if(!buffer)stamp=time;
-        buffer=text.slice(0,buffer.length+1);
-        const line=[name,buffer,stamp,buffer!==text];
-        rows.push(line);
-        if(buffer===text){
-          history.push(line);buffer='';index++;
-          if(owner){
-            if(owner==='agenda')agenda=update;
-            else tasks.set(owner,{text:update,done:tasks.get(owner)?.done??false});
-            redraw(owner);
-          }
-          wake=Date.now()+2300;
+      const now=Date.now();
+      entered??=now;
+      const elapsed=now-entered;
+      const clock=ms=>elapsedLabel(2047+Math.floor((entered-started+ms)/1000));
+      const time=clock(elapsed), rows=history.slice(), speaking=[];
+      for(const [offset,name,text,owner,update] of events){
+        if(offset>elapsed)break;
+        const caption=text.slice(0,1+Math.floor((elapsed-offset)/135));
+        const active=caption.length<text.length;
+        rows.push([name,caption,clock(offset),active]);
+        if(active)speaking.push(name);
+        if(!active && owner && !committed.has(offset)){
+          committed.add(offset);
+          if(owner==='agenda')agenda=update;
+          else tasks.set(owner,{text:update,done:tasks.get(owner)?.done??false});
+          redraw(owner);
         }
       }
-      if(indicator)indicator.dataset.speaker=buffer?event[0]+' 발언 중':'대화 중';
+      const indicator=document.querySelector('.meeting-speaking');
+      if(indicator)indicator.dataset.speaker=speaking.length>1?speaking.length+'명 발언 중':speaking.length?speaking[0]+' 발언 중':'대화 중';
       return {time,rows};
     }
   };
