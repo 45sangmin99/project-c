@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f7f8fa" />
+    <link rel="icon" href="./nook.svg" />
+    <title>nook · 내 아지트</title>
+    <script>
+// Resolve meeting shortcuts before the app reads the route and joins voice.
+function openJejuChat() {
+  if (location.hash === '#/server/room-6/voice/meeting') {
+    history.replaceState(history.state, '', '#/server/room-6');
+  }
+}
+openJejuChat();
+window.addEventListener('hashchange', openJejuChat);
+window.addEventListener('keydown', event => {
+  if (parent === window || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  parent.postMessage({type:'nook-slide',key:event.key},'*');
+},true);
+</script>
+<link rel="stylesheet" href="./presentation.css">
+<script defer src="./ai-session.js"></script>
+    <script defer src="./room-ai.js"></script>
+    <script defer src="./presentation.js"></script>
+    <script defer src="./assets/index-DiNbJKFL.js"></script>
+    <link rel="stylesheet" href="./assets/index-BaDBEpkw.css">
+
+  </head>
+  <body>
+    <div id="root"></div>
+  <script>
+window.addEventListener('keydown',event=>{
+  if(window.parent===window || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,[contenteditable=true]'))return;
+  if(['PageUp','PageDown'].includes(event.key)){
+    event.preventDefault();
+    parent.postMessage({type:'nook-slide',key:event.key},'*');
+  }
+});
+</script></body>
+</html>

@@ -1,0 +1,5 @@
+.DS_Store
+._*
+__pycache__/
+AgitLog.assets/sangmin/ai-session.js
+.env*
