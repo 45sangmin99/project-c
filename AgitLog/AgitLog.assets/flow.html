@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgitLog · 제품팀의 하루</title>
+<style>
+@font-face{font-family:P;src:url(sangmin/assets/PretendardVariable-CJuje-Rk.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#171721;font:500 19px/1.48 P,sans-serif;letter-spacing:-.025em;color:#202034;word-break:keep-all;--v:#684bd6;--fade:#6d7085;--line:#e5e5ef}
+#app{position:absolute;width:1440px;height:810px;left:50%;top:50%;transform-origin:center;background:white;display:grid;grid-template-columns:242px 790px 408px;grid-template-rows:74px 660px 76px}
+nav{grid-row:1/3;background:#212132;color:#f7f7ff;padding:0 17px;position:relative}
+.logo{height:74px;display:flex;align-items:center;gap:10px;font-size:29px;font-weight:850;letter-spacing:-1px}
+.logo svg{width:30px}nav label{display:block;margin:27px 12px 10px;font-size:15px;color:#a6a7bf;font-weight:650}
+.channel,.person{padding:9px 12px;display:flex;gap:12px;align-items:center;border-radius:9px;color:#d0d0e3;font-size:18px}
+.channel.on{background:#494262;color:white;font-weight:720}.person{margin-left:21px;font-size:16px;padding:6px 10px}.avatar{display:inline-grid;place-items:center;background:#ddd6fb;color:#4d35a2;border-radius:50%;height:32px;width:32px;font-size:15px;font-weight:750;flex:none}
+.c1{background:#c0ecdf;color:#175f50}.c2{background:#ffddbd;color:#8d461e}.c3{background:#cadffb;color:#304d92}
+.me{position:absolute;bottom:18px;left:16px;right:16px;border-top:1px solid #49495c;padding-top:16px;display:flex;align-items:center;gap:12px}.me small{display:block;color:#bdbed3}
+header,.aihead{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:0 32px;font-size:22px;font-weight:740}
+.aihead,aside{border-left:1px solid var(--line);background:#f8f8fc}.aihead{color:var(--v)}.right{margin-left:auto}
+small,time,.muted{font-size:16px;color:var(--fade);font-weight:550}
+.live{font-size:15px;color:#13755f;background:#e2f7ef;padding:5px 12px;border-radius:20px}
+main{padding:34px 38px}aside{padding:30px 26px}
+h1,h2,h3,p{margin:0}h1{font-size:35px;line-height:1.22;letter-spacing:-.045em;margin:9px 0 26px}h2{font-size:24px;line-height:1.36;margin:12px 0}h3{font-size:19px}p{margin:10px 0}strong,.eyebrow{color:var(--v)}.eyebrow{font-size:17px;font-weight:700}
+.row{display:flex;align-items:flex-start;gap:15px;margin-top:19px}.row b{font-size:17px}.row time{margin-left:10px;font-size:14px}.row p{margin:3px 0 0}.row .avatar{width:39px;height:39px}
+.box{border:1px solid var(--line);border-radius:15px;padding:20px 23px;margin:17px 0;background:white}
+.box p:last-child{margin-bottom:0}.tint{background:#f2efff;border-color:#e6dfff}.tint b{color:#563ebe}
+.line{display:flex;align-items:center;gap:15px;padding:17px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border:0}.line small{display:block;margin-top:4px}.number{font-size:25px;color:var(--v);font-weight:780;min-width:40px}
+aside .box{padding:18px 19px;font-size:18px}aside p{font-size:19px;line-height:1.6}.ask{background:#eae5ff;color:#45377d;border-radius:16px 16px 3px 16px;padding:14px 17px;margin:0 0 28px 20px}
+.source{margin-top:24px;border-top:1px solid #ddddea;padding-top:16px;font-size:16px;color:#696781}
+.source div{margin:9px 0;color:#564299;font-weight:620}
+.terminal{background:#23253a;border-radius:14px;padding:20px 24px;color:#d7ddff;font:17px/1.85 Menlo,monospace;white-space:pre-wrap}
+.terminal b{color:#83e6bb}.terminal em{color:#ffbf82;font-style:normal}
+.bar{height:19px;background:#efeff7;border-radius:4px;margin:7px 0 4px;overflow:hidden}.bar i{display:block;height:100%;background:#7557dc;border-radius:4px}
+.metric{margin:10px 0;line-height:1.2}.metric:last-child{margin-bottom:0}.box:has(.metric){padding:14px 20px}.bar{height:14px;margin:4px 0}.metric>div:first-child{display:flex;align-items:center;justify-content:space-between}.metric b{font-size:23px}
+.preview{background:#efeff6;border:1px solid #e1e1eb;border-radius:14px;padding:18px 22px;color:#717287;font-size:15px}
+.site{margin:13px 0 0;background:white;border-radius:9px;padding:24px;display:flex;align-items:center;justify-content:space-between;color:#202034}
+.site b{font-size:26px}.cta{padding:12px 18px;background:#6249c4;color:white;border-radius:9px;font-size:17px;font-weight:700}
+footer{grid-column:1/-1;display:flex;gap:18px;align-items:center;padding:0 26px;border-top:1px solid var(--line);background:#fff}
+button{font:inherit;font-weight:670;background:#f0f0f6;color:#44445b;border:0;border-radius:10px;cursor:pointer;padding:11px 20px}button:hover{filter:brightness(.94)}button:disabled{opacity:.4;cursor:default}#next{background:var(--v);color:white;min-width:126px}
+#dots{display:flex;gap:5px}#dots button{width:23px;padding:12px 0;background:transparent}#dots button:before{content:"";display:block;height:6px;border-radius:5px;background:#e1e1ec}#dots button.past:before{background:#bcb1eb}#dots button.now:before{background:var(--v)}#count{font-variant-numeric:tabular-nums;font-weight:720}
+@media print{body{background:white}}
+</style>
+<div id="app">
+<nav></nav><header></header><div class="aihead">✦　RAON <small>개인 에이전트</small></div>
+<main aria-live="polite"></main><aside></aside>
+<footer><span id="count"></span><div id="dots"></div><small id="clock"></small><span class="right muted">시연용 가상 기록</span><button id="prev">← 이전</button><button id="next">다음 →</button></footer>
+</div>
+<script>
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0')
+const avatar=n=>'<span class="avatar c'+['상민','민지','도현','소연','지훈'].indexOf(n)+'">'+n[0]+'</span>'
+const row=(n,t,msg)=>'<div class="row">'+avatar(n)+'<div><b>'+n+'</b><time>'+t+'</time><p>'+msg+'</p></div></div>'
+const box=(body,tint=false)=>'<div class="box '+(tint?'tint':'')+'">'+body+'</div>'
+const note=(title,body)=>box('<b>'+title+'</b><p>'+body+'</p>',true)
+const line=(icon,title,body)=>'<div class="line"><span class="number">'+icon+'</span><div><b>'+title+'</b><small>'+body+'</small></div></div>'
+const ask=q=>'<div class="ask">'+q+'</div>'
+const ai=(title,body,...refs)=>'<h2>'+title+'</h2><p>'+body+'</p>'+(refs.length?'<div class="source">참고한 기록'+refs.map(x=>'<div>↗　'+x+'</div>').join('')+'</div>':'')
+const terminal=body=>'<div class="terminal">'+body+'</div>'
+const preview='<div class="preview">●　●　●　　　민지의 화면 공유　 /　 studio.local<div class="site"><div><b>사진 한 장으로 만드는 포스터</b><p>템플릿을 고르고 결과를 바로 확인하세요.</p></div><span class="cta">무료로 체험하기</span></div></div>'
+const old=box('<b>지난주 목요일　·　주문 오류 재현 기록</b><p>한 번 클릭했는데 주문이 두 건 생겼어요. 첫 응답이 도착하지 않아서 클라이언트가 같은 주문을 다시 보냈어요.</p><small>도현　14:32:08　·　화면 공유 구간 00:42–00:55</small>')
+const tracking=note('추적 중　·　주문 API','요청 ID 유지 여부가 정해지면 프론트엔드에 미치는 영향만 알려드릴게요.')
+const metric=(label,n,d,gray=false,funnel=false)=>'<div class="metric"><div>'+label+'<b>'+(100*n/d).toFixed(1)+'%</b></div><div class="bar"><i style="width:'+100*n/d+'%;'+(gray?'background:#a1a4bd':'')+'"></i></div><small>'+d+'명 중 '+n+(funnel?'명':'명 가입')+'</small></div>'
+const chart=box('<b>첫 방문 후 24시간 내 가입률</b>'+metric('포스터 체험 완료',128,320)+metric('미체험',102,680,true))
+const front='프론트엔드',back='백엔드',home='내 브리핑'
+const frames=[]
+function scene(sec,room,tag,title,body,side){frames.push({sec,room,tag,title,body,side})}
+scene(0,home,'오늘 오전 10시　 /　포스터 제작 서비스','어제 퇴근한 뒤 달라진 일',
+line('01','주문 재시도 수정안이 승인됐어요','GitHub　·　PR #147　·　상민 담당')+
+line('02','포스터 체험 버튼 위치를 논의하고 있어요','프론트엔드　·　민지, 소연 음성 참여 중')+
+line('03','주문 API 정리 회의가 시작됐어요','백엔드　·　도현, 지훈 음성 참여 중')+
+note('지금 참여할 회의','민지가 랜딩페이지 시안을 공유하고 있어요. 가입 전에 포스터 체험을 제공할지 결정할 예정이에요.'),
+ai('상민님, 좋은 아침이에요.','어제 검토를 요청한 주문 재시도 코드가 승인됐어요. 배포 전 확인만 남았어요.','PR #147 · 재시도 처리','제품팀 · 오늘의 일정')+note('오늘 할 일','랜딩페이지 시안 검토<br>주문 화면 배포 준비'))
+scene(15,front,'화면 공유　 /　민지','가입 전에 포스터를 만들어 보게 할까?',preview+
+row('민지','10:00','체험 버튼을 제일 크게 뒀어요. 가입은 결과를 저장할 때 받고요.')+
+row('소연','10:00','그런데 모바일에선 가입 버튼이 첫 화면 밖으로 밀려요.')+
+row('상민','10:00','먼저 지금 체험한 사람들이 실제로 가입하는지 봐야겠네요.'),
+ai('실시간 회의록','체험과 가입 중 어떤 버튼을 먼저 보여줄지 논의하고 있어요.')+note('확인할 내용','체험을 마친 방문자의 가입률<br>모바일에서 이탈하는 지점')+'<small>마이크 잡음 억제 켜짐　·　자동 음량 조절</small>')
+scene(35,front,'화면 공유　 /　민지','모바일에서 두 버튼이 경쟁하고 있어요',preview+
+row('민지','10:01','가입 버튼을 고정하면 편집 영역이 너무 작아지는데요.')+
+row('소연','10:01','그럼 일단 작은 화면에서 두 가지 배치를 비교해 볼게요.'),
+'<div class="eyebrow">✦　다른 채널에서 확인할 내용</div>'+ai('주문 재시도 코드에 영향이 있어요','백엔드에서 requestId 필드를 없애자는 제안이 나왔어요. 상민님이 작성한 재시도 코드가 이 값을 사용해요. 결정 전에 확인해 보세요.','백엔드 · 방금 나온 제안','PR #147 · 상민 작성')+note('현재 상태','검토 중　·　아직 변경되지 않았어요.'))
+scene(50,front,'RAON　 /　알림 근거','왜 나에게 알려줬을까?',
+row('도현','백엔드 · 10:01','요청마다 ID를 따로 관리해야 할까요? 버튼을 한 번만 누르게 하면 될 것 같은데요.')+
+box('<small>GitHub　 /　PR #147　 /　상민</small><h2>네트워크 재시도 시 같은 요청 ID 유지</h2>'+terminal('checkout.ts\n<b>retryOrder({ ...order, requestId })</b>'))+
+note('영향받는 코드','서버가 요청 ID를 무시하면 같은 주문을 다시 보냈을 때 중복 처리될 수 있어요.'),
+ai('두 기록이 같은 필드를 가리켜요','도현님이 제거를 제안한 필드와 상민님이 재시도할 때 보내는 필드가 같아요.','POST /orders · requestId','Issue #142 · 중복 주문')+note('참여 권장','백엔드 음성 채널　·　2명 논의 중'))
+scene(65,back,'실시간 회의록　 /　참여 전 논의','요청 ID 없이 중복 주문을 막을 수 있을까?',
+line('09:42','안건','주문 API의 필수 입력값 줄이기')+line('09:54','제안','버튼을 비활성화하고 요청 ID 제거')+line('10:01','아직 확인하지 못한 점','네트워크 오류로 주문을 재시도하면 어떻게 되는가?')+
+row('도현','10:01','지금은 결제 버튼을 누르는 순간 비활성화하고 있죠?'),
+ai('현재 논의로 바로 연결했어요','회의 시작 후 바뀐 내용 중 주문 재시도와 관련된 발언을 모았어요.','도현 · 09:54:12','지훈 · 10:01:08')+note('미결정','요청 ID 제거 여부'))
+scene(80,back,'기록 검색　 /　지난주 목요일','버튼을 막는 것만으로 부족했던 이유',old+
+line('↗','Issue #142　·　동일 주문 두 건 생성','결제 화면에서 한 번만 눌렀다는 고객 문의')+
+line('↗','PR #147　·　재시도 처리','같은 주문을 다시 보낼 때 요청 ID를 유지하도록 수정'),
+ask('지난번에도 버튼 비활성화 얘기가 나왔는데, 왜 요청 ID까지 넣었지?')+
+ai('클릭과 재시도는 달라요','버튼을 막아도 앱이 자동으로 다시 보내는 요청은 남아요. 서버가 첫 주문을 이미 처리했다면 두 번째 주문이 생길 수 있어요.','지난주 회의 · 14:32:08','오류 재현 · 13초 구간'))
+scene(100,back,'지난주 화면 공유　 /　00:48 지점','한 번 눌렀는데 요청은 두 번 전송됐어요',
+'<div class="preview">지난주 목요일　 /　결제 화면 기록　 /　00:48<div class="site"><div><b>주문을 확인하고 있어요</b><p>응답이 늦어지고 있습니다.</p></div><span class="cta" style="background:#88899a">처리 중</span></div></div>'+
+terminal('14:32:01　POST /orders　  <b>주문 #1024 생성</b>\n14:32:04　응답 시간 초과\n14:32:05　자동 재시도　　 <em>주문 #1025 생성</em>')+
+row('상민','10:02','여기 보세요. 버튼은 이미 꺼져 있었어요. 응답이 유실된 경우도 고려하셨나요?'),
+ai('근거를 백엔드에 공유했어요','팀원들이 같은 시점의 화면 기록과 요청 로그를 함께 볼 수 있어요.','화면 기록 · 00:42–00:55','주문 로그 · 14:32:01–05')+note('공유 범위','백엔드 채널 멤버'))
+scene(120,back,'실시간 회의록　 /　방금 갱신','제거 결정은 잠시 보류합니다',
+row('도현','10:02','아, 서버에서 처리하고 응답만 못 받은 경우네요. 그건 버튼으로 막을 수 없겠어요.')+
+row('상민','10:02','저는 화면 작업으로 돌아갈게요. 서버에서 중복을 어떻게 걸러낼지 확인 부탁드려요.')+
+note('결정 보류','도현이 서버의 중복 처리 방식을 확인한 뒤 요청 ID 유지 여부를 결정합니다.')+
+line('↗','관련 근거 3건','재현 화면 · 요청 로그 · PR #147'),
+ask('이 안건 추적해 줘. 결정되면 내가 고칠 부분이 있는지 알려줘.')+tracking+ai('개인 알림으로 받을게요','서버 에이전트가 결정 사항을 기록하면 담당 코드와 비교할게요.'))
+scene(140,front,'실시간 회의록　 /　복귀','자리를 비운 동안',
+note('10:01 – 10:03　·　놓친 논의','소연이 모바일 시안 두 개를 비교했어요. 화면 배치를 결정하기 전에 가입 데이터를 먼저 보기로 했어요.')+
+line('✓','합의한 내용','데스크톱은 현재 배치 유지')+
+line('●','지금 논의 중','모바일에서도 가입 전에 포스터를 체험할 수 있게 둘까?')+
+row('민지','10:03','체험하고 그냥 나가는 사람이 더 많으면 굳이 첫 화면에 둘 이유가 없잖아요.')+
+row('상민','10:03','그럼 체험 여부로 나눠서 가입률을 볼게요.'),
+ai('현재 안건까지 따라왔어요','자리 비운 동안의 결정과 아직 열려 있는 질문을 나눠 두었어요.','소연 · 모바일 시안 비교','민지 · 체험 후 가입률')+tracking)
+scene(155,front,'제품 분석　 /　포스터 체험','체험한 사람이 더 많이 가입했을까?',
+chart+note('두 집단의 차이　25%p','체험을 마친 방문자의 가입률이 더 높아요. 체험 자체가 가입률을 높였는지는 이 비교만으로 알 수 없어요.')+
+'<small>지난주 첫 방문자 1,000명　·　가입 전 체험 완료 기준　·　중복 방문 제외</small>',
+ask('지난주 랜딩페이지 첫 방문자를 포스터 체험 여부로 나눠서 가입률을 비교해 줘.')+
+ai('전체 1,000명 중 230명이 가입했어요','첫 방문부터 24시간을 비교했어요. 가입한 사람은 가입 전까지, 미가입자는 24시간 안에 체험을 마쳤는지 봤어요.','landing_view','preview_complete','signup_complete'))
+scene(175,front,'제품 분석　 /　기기별 비교','모바일에서는 차이가 작아요',
+box('<b>모바일</b>'+metric('체험 완료',24,120)+metric('미체험',72,480,true))+
+box('<b>데스크톱</b>'+metric('체험 완료',104,200)+metric('미체험',30,200,true)),
+ask('같은 조건으로 모바일이랑 데스크톱을 나눠 줘.')+
+ai('모바일은 5%p 차이예요','데스크톱의 차이는 37%p예요. 두 기기를 합친 결과만 보고 모바일 화면을 바꾸면 중요한 차이를 놓칠 수 있어요.')+
+note('모바일 첫 방문자 600명','체험 완료 120명　·　미체험 480명'))
+scene(195,front,'제품 분석　 /　모바일 가입 경로','체험을 시작한 뒤 절반이 멈췄어요',
+box('<b>모바일 첫 방문자 600명 기준</b>'+metric('랜딩페이지 방문',600,600,false,true)+metric('포스터 체험 시작',240,600,false,true)+metric('체험 완료',120,600,false,true)+metric('체험 후 가입',24,600,false,true))+
+'<small>막대는 첫 방문자 대비 비율입니다. 체험을 완료하지 않고 가입한 72명은 마지막 단계에서 제외했습니다.</small>',
+ask('모바일에서 체험을 시작한 사람들은 어디까지 갔어?')+
+ai('240명 중 120명이 체험을 마쳤어요','완료한 사람 중 24명이 가입했어요. 나머지 96명은 체험을 마치고도 24시간 안에 가입하지 않았어요.','preview_start → preview_complete','preview_complete → signup_complete'))
+scene(215,front,'프론트엔드　 /　채널에 공유함','팀이 같은 데이터를 보고 논의합니다',
+row('상민','10:04','모바일은 체험을 끝낸 사람도 다섯 명 중 한 명만 가입해요. 결과 화면에서 가입 버튼이 보이나요?')+
+box('<b>모바일　·　체험 완료 후 가입</b>'+metric('가입 완료',24,120)+'<small>상민이 공유한 분석　·　지난주 첫 방문자</small>')+
+row('민지','10:04','작은 화면에서는 아래로 스크롤해야 보여요. 저장 버튼 바로 옆에 두면 어떨까요?')+
+row('소연','10:04','좋아요. 첫 화면은 그대로 두고 결과 화면만 비교해 봐요.'),
+ai('회의록에 분석 조건을 남겼어요','공유한 수치와 대상 기간을 함께 기록했어요. 팀원은 어떤 집단을 비교했는지 다시 확인할 수 있어요.','가입률 비교 · 기기별','모바일 체험 경로')+note('결정 사항','결과 화면의 가입 버튼 위치만 바꿔서 비교'))
+scene(235,front,'실시간 회의록　 /　실험 계획','모바일 결과 화면에서 한 가지만 바꿉니다',
+line('A','현재 화면','결과 이미지 아래에 가입 버튼 표시')+
+line('B','새 시안','저장 버튼 옆에 가입 버튼 표시')+
+note('비교 조건','모바일 체험 완료자를 무작위로 두 집단에 배정합니다. 첫 결과 화면 노출 후 24시간 안에 가입한 비율을 비교합니다.')+
+row('상민','10:04','민지가 시안을 올리면 제가 구현할게요. 배포되면 일주일 동안 두 버전을 비교하죠.'),
+ai('서버 에이전트 · 팀 기록','민지는 시안, 상민은 구현을 맡았어요. 분석 결과와 합의한 비교 조건을 회의록에 연결했어요.','프론트엔드 · 10:04','모바일 가입 실험')+tracking)
+scene(250,front,'개인 알림　 /　주문 API','백엔드에서 결론이 났어요',
+note('추적 완료　·　기존 코드 유지','요청 ID를 유지합니다. 서버 내부에서 중복 요청을 처리하는 부분만 정리하기로 했어요.')+
+row('도현','백엔드 · 10:04','재시도 때 같은 키가 있어야 이전 주문을 돌려줄 수 있어요. 필드는 남기기로 했습니다.')+
+box('<small>PR #147　 /　프론트엔드 영향 확인</small><h2>클라이언트에서 수정할 부분 없음</h2>'+terminal('POST /orders\n<b>requestId: string　 유지</b>')),
+ai('요청하신 안건이 결정됐어요','서버 에이전트가 기록한 결정을 PR #147과 비교했어요. 재시도할 때 같은 ID를 보내는 기존 동작을 유지하면 돼요.','백엔드 회의록 · 요청 ID 유지','PR #147 · 주문 재시도')+note('개인 추적 종료','백엔드에 다시 들어갈 필요가 없어요.'))
+scene(265,front,'RAON　 /　후속 작업 위임','배포일부터 일주일간 비교해 주세요',
+line('01','시작 조건','모바일 가입 실험이 실제 운영 환경에 배포되면 시작')+
+line('02','측정 대상','배포 후 7일간 모바일에서 첫 결과 화면을 본 두 집단')+
+line('03','공유 시점','마지막 방문자의 가입 관찰 시간 24시간이 지난 뒤')+
+note('공유 위치　# 프론트엔드','버전별 노출 인원, 가입 인원, 가입률과 두 집단의 차이를 함께 게시합니다.'),
+ask('이 실험 배포되면 일주일치 결과를 비교해서 우리 채널에 올려 줘.')+
+ai('서버 에이전트에 맡겼어요','배포 전에는 집계를 시작하지 않아요. 배포 기록과 실험 버전을 확인하고 팀 채널에 결과를 남길게요.')+note('배포 대기 중','모바일 가입 실험　·　자동 보고'))
+scene(285,home,'내 브리핑　 /　오늘의 결정','이제 내게 남은 일은 한 가지예요',
+note('내 작업　·　프론트엔드','민지의 시안을 받아 모바일 결과 화면에 가입 버튼을 추가합니다.')+
+line('✓','주문 재시도 코드　·　변경 없음','요청 ID 유지 결정과 지난주 재현 기록을 연결했어요.')+
+line('✓','제품 분석　·　팀 공유 완료','모바일 가입률과 실험 조건을 회의록에 남겼어요.')+
+line('◷','실험 결과 공유　·　배포 대기','배포 후 서버 에이전트가 집계하고 프론트엔드 채널에 게시합니다.'),
+ai('개인 에이전트와 팀 기록이 연결됐어요','주문 API 추적은 끝났고, 실험 결과 공유는 팀에 위임했어요.','주문 API · 결정 기록','프론트엔드 · 실험 계획')+note('다음 알림','모바일 가입 실험이 배포되면 집계를 시작해요.'))
+const embedded=parent!==window
+let index=0
+function render(i){
+ index=Math.max(0,Math.min(frames.length-1,i))
+ const f=frames[index]
+ const channel=(name,icon)=>'<div class="channel '+(name===f.room?'on':'')+'">'+icon+'　'+name+'</div>'
+ const people=names=>names.map(n=>'<div class="person">'+avatar(n)+n+'</div>').join('')
+ $('nav').innerHTML='<div class="logo"><svg viewBox="0 0 32 32" stroke="#b9a6ff" stroke-width="5" stroke-linecap="round"><path d="M4 11v10M12 5v22M20 8v16M28 13v7"/></svg>AgitLog</div>'+channel(home,'✦')+'<label>포스터 스튜디오</label>'+channel('팀 공지','#')+channel('개발 기록','#')+'<label>음성 채널</label>'+channel(front,'◖)')+people(['민지','소연',...f.room===front?['상민']:[]])+channel(back,'◖)')+people(['도현','지훈',...f.room===back?['상민']:[]])+'<div class="me">'+avatar('상민')+'<div>상민<small>프론트엔드 개발</small></div></div>'
+ $('header').innerHTML=f.room+'<span class="right '+(f.room===home?'muted':'live')+'">'+(f.room===home?'포스터 스튜디오':'●　음성 연결됨　·　3명')+'</span>'
+ $('main').innerHTML='<div class="eyebrow">'+f.tag+'</div><h1>'+f.title+'</h1>'+f.body
+ $('aside').innerHTML=f.side
+ $('#count').textContent=pad(index+1)+' / '+frames.length
+ $('#clock').textContent='발표 기준　'+pad(Math.floor(f.sec/60))+':'+pad(f.sec%60)+' / 05:00'
+ $('#dots').replaceChildren(...frames.map((item,k)=>{const b=document.createElement('button');b.title=item.title;b.setAttribute('aria-label',item.title);b.className=k<index?'past':k===index?'now':'';b.onclick=()=>jump(k);return b}))
+ $('#next').textContent=index===frames.length-1?(embedded?'다음 장 →':'처음부터'):'다음 →'
+ $('#prev').disabled=!embedded&&!index
+ if(!embedded)history.replaceState(null,'','#'+(index+1))
+}
+function jump(i){
+ if(embedded)parent.postMessage({type:'flow-step',index:i},'*')
+ else render(i===frames.length?0:i)
+}
+$('#prev').onclick=()=>jump(index-1)
+$('#next').onclick=()=>jump(index+1)
+onkeydown=e=>{
+ const move={ArrowRight:1,ArrowDown:1,PageDown:1,' ':1,ArrowLeft:-1,ArrowUp:-1,PageUp:-1}[e.key]
+ if(move){e.preventDefault();jump(index+move)}
+ if(e.key==='Escape'&&embedded){parent.postMessage({type:'flow-blur'},'*')}
+}
+onmessage=e=>{if(e.source===parent&&e.data?.type==='flow-show')render(e.data.index)}
+onresize=()=>$('#app').style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1440,innerHeight/810)+')'
+onresize()
+render((parseInt(location.hash.slice(1))||1)-1)
+if(embedded)parent.postMessage({type:'flow-ready',count:frames.length},'*')
+</script></html>

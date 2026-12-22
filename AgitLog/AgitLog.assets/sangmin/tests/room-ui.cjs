@@ -73,7 +73,10 @@ async function check(page, room, width) {
     await page.getByRole("button", { name: "증칼 음성 채널" }).click();
     await ai.locator(".live-record").waitFor();
   } else {
-    await send("지금까지 회의 요약해 줘");
+    await ai.getByText(/오늘 저녁 8시까지 3쪽/).last().waitFor();
+    await ai.getByRole("button", { name: "왜 중앙값으로 바꿨어?" }).click();
+    await ai.locator(".ai-log").getByText(/가운데 두 명/).waitFor();
+    await ai.getByRole("button", { name: "회의 요약해 줘" }).click();
     await ai.locator(".room-timeline").waitFor();
     await page.locator('[data-tab="doc-0"]').click();
     await page.locator(".jeju-paper").waitFor();
@@ -88,9 +91,9 @@ async function check(page, room, width) {
       const page = await browser.newPage({ viewport: { width, height: 810 } });
       page.setDefaultTimeout(4200);
       page.on("pageerror", (e) => errors.push(e.message));
-      const jeju = await check(page, "room-6", width);
+      const assignment = await check(page, "room-6", width);
       const game = await check(page, "room-0", width);
-      assert.deepEqual(game, jeju);
+      assert.deepEqual(game, assignment);
       await page.goto(url + "#/server/room-6");
       await page.locator(".room-starters").waitFor();
       assert.equal(await page.locator(".live-record").count(), 1);

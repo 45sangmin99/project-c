@@ -10,7 +10,12 @@ window.createRoomTranscript = function (React) {
       [latest, setLatest] = React.useState(true);
     const [frame, setFrame] = React.useState({ time: "", rows: [] });
     const [focus, setFocus] = React.useState(null);
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
+      follow.current = true;
+      setFocus(null);
+      setLatest(true);
+    }, [feed.title]);
+    React.useLayoutEffect(() => {
       if (!visible) return;
       function refresh() {
         if (document.hidden) return;
@@ -148,6 +153,7 @@ window.createRoomTranscript = function (React) {
 };
 window.transcriptSources = (React) => {
   function jump([time, name, text]) {
+    if (time === "file") return window.assignment.preview();
     const log = document.querySelector(".room-transcript");
     if (!log) return;
     const row = Array.from(log.children).find(
@@ -165,7 +171,7 @@ window.transcriptSources = (React) => {
   }
   return function Sources({ sources }) {
     React.useEffect(() => {
-      if (innerWidth < 1150) return;
+      if (innerWidth < 1150 || sources[0][0] === "file") return;
       const id = requestAnimationFrame(() => jump(sources[0]));
       return () => cancelAnimationFrame(id);
     }, [sources]);
@@ -179,10 +185,10 @@ window.transcriptSources = (React) => {
             key: source[0],
             type: "button",
             title: source[2],
-            "aria-label": source[1] + " " + source[0] + " 발언 보기",
+            "aria-label": source[0] === "file" ? source[1] + " 열기" : source[1] + " " + source[0] + " 발언 보기",
             onClick: () => jump(source),
           },
-          source[1] + " " + source[0],
+          source[0] === "file" ? "▤ " + source[1] : source[1] + " " + source[0],
         ),
       ),
     );

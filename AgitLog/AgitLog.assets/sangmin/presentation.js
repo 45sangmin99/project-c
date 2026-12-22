@@ -8,14 +8,14 @@ window.agitHighlights=[
   const start = Date.now();
   const previews = {
     '게임 라운지': ['aram-mayhem.jpg'],
-    '제주 여행': ['hamdeok.png',2047],
+    '통계학 3조': [null,2047],
     '금요 게임 나이트': ['rank.jpg',2424],
     '레코드 클럽': [null,3600],
     '정글 탐험대': [null,7200],
     '야식 원정대': [null,600],
     '새벽 두 시': ['duo.jpg']
   };
-  const mapUrl = './previews/hamdeok.png';
+
   const times = new Map();
   function tick(){
     const delta=Math.floor((Date.now()-start)/1000);
@@ -85,24 +85,6 @@ window.agitHighlights=[
     document.querySelectorAll('kbd').forEach(key=>{
       if(key.textContent==='←'&&key.parentElement.textContent.includes('서버 넘기기'))key.parentElement.hidden=true;
     });
-    const stage=document.querySelector('.share-stage:has(.stream-live)');
-    const display=stage?.querySelector('.stream-display');
-    if(display&&!display.querySelector('.shared-kakao')&&stage.querySelector('.stream-close')){
-      const img=document.createElement('img');
-      img.className='shared-kakao';img.src=mapUrl;img.alt='카카오맵 함덕해수욕장 검색 화면';
-      const toggle=document.createElement('button');
-      toggle.type='button';toggle.className='trip-publish map-switch';
-      function showMap(open){
-        stage.classList.toggle('view-map',open);
-        toggle.textContent=open?'회의 메모':'카카오맵';
-      }
-      toggle.onclick=()=>showMap(!stage.classList.contains('view-map'));
-      display.append(img);stage.querySelector('.stream-close').before(toggle);
-      showMap(true);
-    }else if(!stage){
-      document.querySelectorAll('.share-stage.view-map').forEach(el=>el.classList.remove('view-map'));
-      document.querySelectorAll('.shared-kakao,.map-switch').forEach(el=>el.remove());
-    }
     if(times.size)tick();
   }
   const observer=new MutationObserver(changes=>{
@@ -116,60 +98,22 @@ window.roomFeeds=Object.create(null);
 const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>String(n).padStart(2,'0')).join(':');
 // Demo events are committed to the meeting document as each caption finishes.
 (() => {
-  const history = [
-    ['Lily','우리 제주에서 이틀 자잖아. 오늘은 첫날 어디서 만나고 어디서 잘지부터 정하자.', '00:00:00'],
-    ['Ben','Alex까지 다섯 명 맞지? 차는 내가 공항에서 받아 올 수 있어.', '00:00:07'],
-    ['Chris','응. Alex는 조금 늦는대. 지난번에 짠 일정 내가 띄울게.', '00:00:13'],
-    ['Lily','첫날 오전에 성산항에서 배 타고 우도 들어가는 거였지?', '00:00:21'],
-    ['Chris','맞아. 섬에서 자전거 빌리고 점심 먹고 나오는 걸로 적어 뒀어.', '00:00:28'],
-    ['Ryan','잠깐, 공항에서 바로 성산항으로 가는 거야?', '00:00:36'],
-    ['Ben','차 찾고 짐 싣는 시간도 잡아야 돼. 다들 도착 시간이 어떻게 돼?', '00:00:41'],
-    ['Lily','난 아홉 시 반이야. Chris랑 같은 비행기야.', '00:00:49'],
-    ['Ryan','내가 예매한 거 다시 확인해 볼게.', '00:00:55'],
-    ['Chris','Alex한테도 도착 시간 물어볼게. 다 같이 움직이는 게 편하잖아.', '00:01:03'],
-    ['Ben','그럼 일단 지도에서 동선부터 보자.', '00:01:11'],
-    ['Lily','공항에서 동쪽으로 가면 함덕이 먼저 나오네.', '00:02:18'],
-    ['Chris','여기서 하루 자고 다음 날 성산항 쪽으로 가는 건 어때?', '00:02:26'],
-    ['Ben','그러면 첫날 짐을 숙소에 놓고 다닐 수 있겠다.', '00:02:34'],
-    ['Lily','다들 숙소는 이틀 같은 데가 좋아? 하루씩 옮길까?', '00:05:12'],
-    ['Ryan','난 한 군데가 좋아. 아침마다 짐 싸기 귀찮더라.', '00:05:19'],
-    ['Chris','둘째 날 배 타려면 숙소에서 몇 시에 나와야 되지?', '00:08:02'],
-    ['Lily','배 시간표는 날짜 맞춰서 다시 보자. 지금은 오전만 비워 두고.', '00:08:10'],
-    ['Ben','우도에 차는 안 가져가는 거지? 그럼 항구에 세워 둘게.', '00:11:24'],
-    ['Chris','응. 자전거 못 타는 사람 있으면 섬 안에서 버스 타도 돼.', '00:11:32'],
-    ['Ryan','비 오면 어떻게 할까? 배가 안 뜰 수도 있잖아.', '00:15:08'],
-    ['Lily','그땐 함덕 근처에서 밥 먹고 실내로 갈 만한 데 찾자.', '00:15:15'],
-    ['Ben','마지막 날 비행기 제일 빠른 사람 누구야?', '00:19:30'],
-    ['Chris','나야. 점심 먹고 바로 공항 가야 해.', '00:19:36'],
-    ['Ryan','그럼 마지막 날은 멀리 가지 말자. 차도 반납해야 하니까.', '00:19:42'],
-    ['Lily','숙소 후보 보고 있는데 바닷가 쪽이랑 안쪽이랑 가격 차이가 좀 나.', '00:23:06'],
-    ['Chris','다섯 명 한 방에 들어갈 수 있는 곳도 있어?', '00:23:14'],
-    ['Lily','응. 근데 추가 인원 요금이 있어서 총액으로 비교해야겠어.', '00:23:20'],
-    ['Ben','차도 보험 포함해서 봐야겠다. 운전은 나랑 누가 번갈아 할래?', '00:27:35'],
-    ['Chris','내가 할게. 예약할 때 운전자 한 명 더 넣을 수 있는지 봐 줘.', '00:27:43'],
-    ['Lily','일단 첫날에 다 모일 수 있는 시간부터 정하자.', '00:31:02'],
-    ['Chris','Alex한테 메시지 남겨 놨어. 들어오면 바로 물어보자.', '00:31:09'],
-    ['Ben','Ryan, 항공권 확인됐어? 도착 시간에 맞춰서 차 빌리려고.', '00:33:37'],
-    ['Ryan','나 제주에 오후 두 시 도착이야.', '00:33:44'],
-    ['Chris','그럼 우도는 둘째 날 아침에 가자.', '00:33:50'],
-    ['Lily','좋아. 첫날은 공항에서 만나서 함덕 가자.', '00:33:58']
-  ];
-  const tasks=new Map();
-  // Offsets are relative to entering the meeting. Each utterance has its own clock.
+  const history = window.assignment.rows;
+  const tasks=new Map([
+    ['Alex',{text:'오늘 20시까지 3쪽 그래프에 중앙값 35분 표시 후 채팅에 공유'}],
+    ['Ryan',{text:'그래프와 원본 응답 대조'}],
+    ['Lily',{text:'발표 자료 취합'}]
+  ]);
   const events = [
-    [0,'Ben','렌터카는 내가 알아볼게. 다섯 명이니까 짐까지 들어가는 걸로 볼게.','Ben','렌터카 견적 비교'],
-    [900,'Lily','다들 카카오맵 보여? 여기 함덕 해변이야.'],
-    [5500,'Ryan','응, 보여. 여기 근처에서 자면 어때? 아침에 바다도 보고.'],
-    [6400,'Chris','나도 좋아. 걸어서 바다 갈 수 있으면 좋겠다.'],
-    [11000,'Lily','그럼 내가 해변 근처 숙소 두 군데 찾아볼게.','Lily','함덕 해변 근처 숙소 두 곳 비교'],
-    [12100,'Ben','차는 다섯 명이 타고 짐도 실어야 되잖아.'],
-    [16200,'Ryan','맞아. 나 캐리어 큰 거 가져가.'],
-    [17100,'Ben','그럼 일곱 명 타는 걸로 알아볼게.','Ben','7인승 렌터카 견적 비교'],
-    [21500,'Chris','숙소는 주차장 있는 곳이면 좋겠어.'],
-    [24500,'Lily','응, 주차 되는 곳으로만 두 군데 볼게.','Lily','함덕 해변 근처 주차 가능한 숙소 두 곳 비교'],
-    [25500,'Ben','다음에 모이면 숙소랑 차 같이 고르자.', 'agenda','숙소와 렌터카 최종 선택']
+    [0,'Ben','발표는 내가 맡을게. 중앙값을 고른 이유부터 설명할게.','Ben','중앙값을 선택한 이유 발표'],
+    [6000,'Chris','나는 리허설 때 시간을 잴게. 5분 넘으면 결론을 줄이자.','Chris','리허설 시간 측정'],
+    [12500,'Lily','자료 합치면 여기 올릴게. 다들 9시에 이 방으로 와 줘.'],
+    [62000,'Ryan','설문 원본을 시간순으로 정렬했어. 파일에서 두 시간 넘는 응답도 확인할 수 있어.'],
+    [136000,'Lily','두 시간 넘는 응답을 빼면 평균이 얼마나 달라질까?'],
+    [196000,'Ben','그래프에는 평균보다 중앙값을 더 눈에 띄게 표시해 줘.'],
+    [250000,'Ryan','Alex, 그래프 아래에 응답자 32명이라고도 적어 줘.','Alex','오늘 20시까지 3쪽 그래프에 중앙값 35분과 응답자 32명 표시 후 채팅에 공유']
   ];
-  let doc,entered,agenda='',markdown='';
+  let doc,entered,agenda='오늘 21시 · 5분 발표 리허설',markdown='';
   const committed=new Set();
   const node=(tag,text='',cls='')=>{
     const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
@@ -180,12 +124,12 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     function heading(title){
       fragment.append(node('h4',title));lines.push('','## '+title,'');
     }
-    const title='제주 여행 회의록';
+    const title='통학 시간 설문 회의록';
     lines.push('# '+title);
     fragment.append(node('h3',title));
     heading('결정 사항');
     const list=node('ul');
-    for(const [day,plan] of [['첫날','제주공항에서 만나 함덕 해변으로 이동'],['둘째 날','오전에 다 함께 우도 방문']]){
+    for(const [day,plan] of [['분석 대상','편도 통학 시간 응답 32건 모두 포함'],['대표값','장거리 통학이 평균을 높여 중앙값 35분 채택']]){
       const item=node('li');item.append(node('strong',day),document.createTextNode(' '+plan));
       list.append(item);lines.push('- **'+day+'** '+plan);
     }
@@ -215,18 +159,18 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
   doc=paper.querySelector('.minutes-document');
     paper.querySelector('.minutes-tools button').onclick=()=>{
       const url=URL.createObjectURL(new Blob([markdown],{type:'text/markdown;charset=utf-8'}));
-      const a=document.createElement('a');a.href=url;a.download='제주 여행 회의록.md';a.click();
+      const a=document.createElement('a');a.href=url;a.download='통학 시간 설문 회의록.md';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),10000);
     };
   window.jejuMinutes={
-    entry:{version:0,createdAt:Date.now(),values:{title:'제주 여행 회의록'}},
+    entry:{version:0,createdAt:Date.now(),values:{title:'통학 시간 설문 회의록'}},
     mount(container){if(container)container.replaceChildren(paper)}
   };
   redraw();
   const started=Date.now();
   window.roomFeeds['room-6']={
-    title:'여행 회의',
-    questions:['지금까지 회의 요약해 줘','내 얘기 나왔어?','우도 일정이 왜 바뀌었어?'],
+    title:'통계학 팀 과제',
+    questions:['회의 요약해 줘','내가 할 일은?','왜 중앙값으로 바꿨어?'],
     read(){
       const now=Date.now();
       entered??=now;
@@ -305,24 +249,8 @@ window.raonRoomContext = function(question,room,shortcut) {
     return {personal:true,answer:'Jamie가 잭스로 펜타킬을 했어요. '+(win?'이번 판은 이겼고, 다음 판에 ':'다음 판에 ')+'Alex님도 같이 하기로 했어요. Mia가 초대를 보내기로 했어요.',sources:[clip,next].filter(Boolean)};
   }
   if(room.meeting && rows.length){
-    const at=t=>rows.find(row=>row[0]==='00:'+t);
-    const arrival=at('33:44'), plan=at('33:50'), confirmed=at('33:58');
-    if(arrival && plan && confirmed && !room.quote){
-      if(/우도|일정|계획|첫날|둘째날/.test(q)&&/왜|이유/.test(q)&&/바[뀌뀐꿔꿨]|변경|옮|미[뤄뤘]|둘째날/.test(q)){
-        return {personal:true,sources:[arrival,plan],answer:'Ryan이 제주에 오후 2시에 도착해 첫날 오전 배를 탈 수 없어요. 다섯 명이 함께 가려고 우도 일정을 둘째 날 아침으로 옮겼어요.'};
-      }
-      if(/^(지금까지|지금까지의|여행|제주|오늘|이번|회의|내용|대화|여행회의|미팅)*(요약|정리)(해줘|해줄래|해줘요|해주세요)?[?.!]*$/.test(q)){
-        const tasks=rows.filter(r=>/렌터카는 내가 알아볼게|두 군데 (찾아볼게|볼게)/.test(r[2])&&r[0]>'00:34:00');
-        const lines=['첫날은 함덕, 둘째 날 오전은 우도로 정했어요.',
-          '00–08분  공항에서 만나 함덕을 거쳐 성산항으로 가는 동선을 살펴봤어요.',
-          '08–23분  배가 안 뜰 때의 대안과 마지막 날 공항으로 돌아갈 시간을 논의했어요.',
-          '23–31분  숙소 추가 요금과 렌터카 보험, 운전자 등록을 확인하기로 했어요.',
-          '31–34분  다 같이 우도에 갈 수 있도록 둘째 날 아침으로 일정을 옮겼어요.'];
-        if(tasks.length)lines.push(tasks.some(r=>r[1]==='Lily')?'Ben은 렌터카를, Lily는 함덕 숙소를 알아보기로 했어요.':'Ben이 렌터카를 알아보기로 했어요.');
-        lines.push('Alex님은 제주공항 도착 시간을 알려 주세요.');
-        return {personal:true,timeline:true,sources:[confirmed,at('31:09')].filter(Boolean),answer:lines.join('\n')};
-      }
-    }
+    const response=window.assignment.answer(q,rows);
+    if(response)return response;
   }
   const personal=/(나랑|나한테|나에대|나관련|나를|날불|내얘|내이야|내이름|내가|내자리|나도|나없|나언급|내언급|알렉스|alex)/i.test(q);
   if (!rows.length && !personal) return null;
@@ -351,10 +279,6 @@ window.raonRoomContext = function(question,room,shortcut) {
     const invite=followup(/다음 판/,/초대는 내가 보낼게/);
     if(seat && invite && seat.at(-2)===invite.at(-2))
       return {personal,sources:[invite,seat],answer:`다음 판에 같이 하려고 한 자리 비워 뒀어요. ${invite.at(-2)}가 초대를 보내기로 했어요.`};
-    const arrival=context.find(row=>namesUser(row)&&/도착 시간 물어볼게/.test(row.at(-1)));
-    const sent=arrival && context.find(row=>namesUser(row)&&row.at(-2)===arrival.at(-2)&&/메시지 남겨/.test(row.at(-1)));
-    if(sent)
-      return {personal,sources:[sent,arrival],answer:`${arrival.at(-2)}가 제주공항에 몇 시에 도착하는지 물어보려고 메시지를 남겼어요.`};
     const excerpts=context.filter((row,i)=>namesUser(row) ||
       (namesUser(context[i-1]) && /^(응|네|맞아|그래|ㅇㅇ)/.test(row.at(-1))))
       .map(row=>row.at(-2)+'  '+row.at(-1).split(/(?<=[.!?])\s+/).filter((sentence,index)=>!index||/Alex|알렉스|초대|자리/.test(sentence)).join(' '));

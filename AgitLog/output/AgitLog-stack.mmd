@@ -19,9 +19,7 @@ flowchart LR
     %% https://github.com/gilbarbara/logos/blob/main/logos/aws-eks.svg
     actions["GitHub Actions<br/>테스트와 이미지 빌드"]
     subgraph desktop["Desktop App"]
-        tse["② ONNX"] -->|내 음성| speech["Whisper"]
-        speech -->|부분 자막| filter["① Raon"]
-        filter -->|"p &gt; τ 구간 음소거"| app["Electron"]
+        speech["Whisper"] -->|실시간 자막| app["Electron"]
     end
     subgraph aws["AWS Cloud"]
         subgraph eks["Amazon EKS (Kubernetes)"]
@@ -33,9 +31,9 @@ flowchart LR
                     api["NestJS"] <--> bus["Redis"]
                 end
                 subgraph agents["Odin and Thor"]
-                    ai["③ FastAPI"] <--> model["vLLM"]
+                    ai["FastAPI"] <--> model["vLLM"]
                 end
-                bus <-->|요약 요청과 응답| ai
+                bus <-->|AI 요청과 응답| ai
             end
         end
         subgraph rds["Amazon RDS"]
@@ -51,9 +49,6 @@ flowchart LR
     app <-->|음성과 화면| sfu
     app <-->|입장 요청과 실시간 자막| api
     %% Redis Streams carries approved context and responses. Redis runs in the cluster.
-    %% ① Raon updates the profanity score for each partial transcript. The desktop client mutes buffered speech when p exceeds τ.
-    %% ② ONNX extracts the enrolled voice. Processing latency can delay speech.
-    %% ③ Odin checks recent schedule updates and ignores canceled events in Catch Up.
     style aws fill:#fff9f2,stroke:#ea850b,stroke-width:2px,stroke-dasharray:8 5
     style eks fill:#f2f6ff,stroke:#3469df,stroke-width:2px,stroke-dasharray:8 5
     style workers fill:#eaf0ff,stroke:#90a9dd,stroke-dasharray:6 4
