@@ -1,0 +1,111 @@
+<div id="agit-odin-together" lang="ko">
+  <style>
+    #agit-odin-together { display:grid; gap:1em; word-break:keep-all; overflow-wrap:anywhere; line-height:1.55; }
+    #agit-odin-together .topic {padding-inline-end:85px; display:grid; gap:.15em}
+    #agit-odin-together .situation { display:flex; align-items:center; flex-wrap:wrap; gap:.4em 1em }
+    #agit-odin-together .exchanges { display:grid; gap:1em }
+    #agit-odin-together .entry {display:grid;grid-template-columns:2.55em minmax(0,1fr);gap:.7em;align-items:start}
+    #agit-odin-together .symbol {display:grid;place-items:center;aspect-ratio:1;border-radius:36%;background:color-mix(in srgb,var(--ink) 14%,var(--background));color:color-mix(in srgb,var(--ink) 70%,var(--foreground))}
+    #agit-odin-together .who {font-weight:500}
+    #agit-odin-together .words {display:grid;gap:.25em}
+    #agit-odin-together .odin-answer {font-size:1.08em;font-weight:500}
+    #agit-odin-together .thor-icon {--ink:var(--viz-series-1)}
+    #agit-odin-together .odin-icon {--ink:var(--viz-series-2)}
+    #agit-odin-together .recall {border-inline-start:2px solid var(--border);padding-inline-start:.75em;margin-block:.2em}
+  </style>
+  <div class="topic">
+    <span class="text-muted text-small">가상 모임 · 마시멜로 원정대</span>
+    <h3>“우리 오늘 뭐 하지?”</h3>
+  </div>
+  <div class="viz-controls" role="group" aria-label="지난 모임의 기록과 참석 인원">
+    <label class="form-label">지난 모임에서 남긴 말
+      <select class="form-select" id="agit-memory">
+        <option value="joke">한 명의 농담</option>
+        <option value="pact" selected>넷이 정한 약속</option>
+        <option value="amend">나중에 바꾼 약속</option>
+      </select>
+    </label>
+    <label class="form-label">지금 모인 친구들
+      <select class="form-select" id="agit-party">
+        <option value="3" selected>세 명 · 한 명이 오는 중</option>
+        <option value="4">네 명 · 모두 합류</option>
+      </select>
+    </label>
+  </div>
+  <div class="exchanges">
+    <div class="entry">
+      <div class="symbol thor-icon"><i data-lucide="lock-keyhole" aria-hidden="true"></i></div>
+      <div class="words">
+        <div class="situation"><span class="who">Thor</span><span class="text-muted text-small">나에게만</span></div>
+        <div>내일 면접 얘기는 뺐어요. 허락하신 대로 오늘 10시까지 가능하다는 것만 전했어요.</div>
+      </div>
+    </div>
+    <div class="entry">
+      <div class="symbol odin-icon"><i data-lucide="users" aria-hidden="true"></i></div>
+      <div class="words" aria-live="polite" aria-atomic="true">
+        <div class="situation"><span class="who">Odin</span><span class="text-muted text-small" id="agit-audience">음성방 · 3명</span></div>
+        <div class="recall">
+          <div class="text-muted text-small" id="agit-origin">지난 모임 · 네 명이 확인</div>
+          <div id="agit-quote">“PEAK 정상은 다음에 넷이 다 모이면 도전하자.”</div>
+        </div>
+        <div class="odin-answer" id="agit-answer">정상은 넷이서 가기로 했어요. 한 명 더 올 때까지 지난번 마시멜로 영상 볼까요?</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('agit-odin-together')
+  const memory = root.querySelector('#agit-memory')
+  const party = root.querySelector('#agit-party')
+  const scenarios = {
+    joke: {
+      source:'지난 모임 · 댓글 한 개, 다른 멤버의 답 없음',
+      quote:'“또 마시멜로만 굽고 끝날 듯 ㅋㅋ”',
+      3:'다음 게임은 아직 안 정했어요. 셋이 먼저 놀까요, 다 모이면 고를까요?',
+      4:'다 모였네요. 오늘은 10시까지 PEAK에 다시 도전할까요, 다른 게임을 고를까요?'
+    },
+    pact: {
+      source:'지난 모임 · 네 명이 확인',
+      quote:'“PEAK 정상은 다음에 넷이 다 모이면 도전하자.”',
+      3:'정상은 넷이서 가기로 했어요. 한 명 더 올 때까지 지난번 마시멜로 영상 볼까요?',
+      4:'마시멜로 원정대, 드디어 다 모였네요. 오늘 10시까지 PEAK 정상에 다시 도전할까요?'
+    },
+    amend: {
+      source:'오늘 오후 · 네 명이 약속 변경을 확인',
+      quote:'“넷 다 기다리지 말고, 셋 모이면 PEAK 먼저 한 판 하자.”',
+      3:'오늘은 셋부터 시작하기로 했어요. 지금 PEAK 한 판 하고 다음 판에 넷이 만날까요?',
+      4:'벌써 넷이 다 모였네요. 기다릴 필요 없이 바로 PEAK 한 판 시작할까요?'
+    }
+  }
+  function paint() {
+    const chosen = scenarios[memory.value]
+    root.querySelector('#agit-origin').textContent = chosen.source
+    root.querySelector('#agit-quote').textContent = chosen.quote
+    root.querySelector('#agit-audience').textContent = '음성방 · ' + party.value + '명'
+    root.querySelector('#agit-answer').textContent = chosen[party.value]
+  }
+  function restore(value) {
+    const stored = value?.privateContent
+    memory.value = Object.hasOwn(scenarios,stored?.historyKey) ? stored.historyKey : 'pact'
+    party.value = stored?.count === '4' ? '4' : '3'
+    paint()
+  }
+  function update() {
+    paint()
+    if (window.openai?.setWidgetState) {
+      window.openai.setWidgetState({
+        modelContent:{ scenario:scenarios[memory.value].source, present:Number(party.value) },
+        privateContent:{ historyKey:memory.value, count:party.value }
+      }).catch(() => {})
+    }
+  }
+  memory.addEventListener('change',update)
+  party.addEventListener('change',update)
+  restore(window.openai?.widgetState)
+  window.addEventListener('openai:set_globals',event => {
+    const globals = event.detail?.globals
+    if (globals && 'widgetState' in globals) restore(globals.widgetState)
+  })
+})()
+</script>
