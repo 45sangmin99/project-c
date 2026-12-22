@@ -2,57 +2,64 @@
 config:
   theme: base
   themeVariables:
-    fontFamily: Arial
+    fontFamily: Pretendard, Arial, sans-serif
     fontSize: 18px
+    primaryColor: "#ffffff"
     primaryTextColor: "#232533"
-  architecture:
-    iconSize: 70
-    padding: 34
-  themeCSS: |
-    .node-bkg { stroke:#aaa4c0!important; stroke-width:1.5!important; stroke-dasharray:6 4!important; rx:14px; }
-    .edge { stroke:#726990!important; stroke-width:2.5!important; }
-    .arrow { fill:#726990!important; }
-    text { paint-order:stroke; stroke:white; stroke-width:6px; stroke-linejoin:round; }
-    .text-inner-tspan { font-weight:600!important; }
-    #service-tse svg {color:#08786e}
-    #service-filter svg {color:#6851bb}
-    #service-model svg {color:#247396}
+    primaryBorderColor: "#b3bacb"
+    lineColor: "#68647e"
+  flowchart:
+    curve: linear
 ---
-architecture-beta
-    %% Iconify packs: logos, simple-icons and krafton (register AgitLog-raon.json)
-    %% Raon icon from https://raon.krafton.ai/icon.svg
-    group desktop[Desktop App]
-    service tse(simple-icons:onnx)[ONNX] in desktop
-    service speech(logos:openai-icon)[Whisper] in desktop
-    service filter(krafton:raon)[Raon] in desktop
-    service app(logos:electron)[Electron] in desktop
-    group media[WebRTC Media]
-    service sfu(logos:livekit-icon)[LiveKit SFU] in media
-    service rec(logos:ffmpeg-icon)[FFmpeg] in media
-    service s3(logos:aws-s3)[Amazon S3] in media
-    group backend[HTTPS and WSS]
-    service db(logos:postgresql)[PostgreSQL] in backend
-    service api(logos:nestjs)[NestJS] in backend
-    service bus(logos:redis)[Redis] in backend
-    group agents[Odin and Thor]
-    service ai(logos:fastapi-icon)[FastAPI] in agents
-    service model(simple-icons:vllm)[vLLM] in agents
-
-    %% Enrolled speaker extraction on ONNX Runtime. The client buffers audio independently of STT.
-    tse:R --> L:speech
-    %% whisper.cpp multilingual small -> KRAFTON Raon
-    speech:R --> L:filter
-    %% STT prefix -> next-token distribution. Sum probability over profanity token IDs.
-    %% When p > threshold, mute the next buffered speech segment before publication.
-    filter:R --> L:app
-    %% WebRTC and selective track subscription by a LiveKit SDK worker
-    app:R <--> L:sfu
-    sfu:R --> L:rec
-    rec:R --> L:s3
-    %% HTTPS token issuance, WSS events and caption fanout
-    app:B <--> T:api
-    api:L <--> R:db
-    %% Redis Streams carries approved context and responses
-    api:R <--> L:bus
-    bus:R <--> L:ai
-    ai:R <--> L:model
+flowchart LR
+    %% AWS service boundaries: https://docs.aws.amazon.com/eks/latest/userguide/eks-architecture.html
+    %% The slide's SVG uses the original logos, simple-icons and krafton artwork.
+    %% https://raon.krafton.ai/icon.svg
+    %% https://github.com/gilbarbara/logos/blob/main/logos/github-actions.svg
+    %% https://github.com/gilbarbara/logos/blob/main/logos/aws-eks.svg
+    actions["GitHub Actions<br/>테스트와 이미지 빌드"]
+    subgraph desktop["Desktop App"]
+        tse["② ONNX"] -->|내 음성| speech["Whisper"]
+        speech -->|부분 자막| filter["① Raon"]
+        filter -->|"p &gt; τ 구간 음소거"| app["Electron"]
+    end
+    subgraph aws["AWS Cloud"]
+        subgraph eks["Amazon EKS (Kubernetes)"]
+            subgraph workers["Amazon EC2 워커 노드"]
+                subgraph media["WebRTC Media"]
+                    sfu["LiveKit SFU"] -->|녹화 트랙| rec["FFmpeg"]
+                end
+                subgraph backend["HTTPS / WSS"]
+                    api["NestJS"] <--> bus["Redis"]
+                end
+                subgraph agents["Odin and Thor"]
+                    ai["③ FastAPI"] <--> model["vLLM"]
+                end
+                bus <-->|요약 요청과 응답| ai
+            end
+        end
+        subgraph rds["Amazon RDS"]
+            db[("PostgreSQL")]
+        end
+        subgraph objects["Object Storage"]
+            s3["Amazon S3"]
+        end
+        api <-->|데이터 조회와 저장| db
+        rec -->|클립| s3
+    end
+    actions -.->|서비스 배포| eks
+    app <-->|음성과 화면| sfu
+    app <-->|입장 요청과 실시간 자막| api
+    %% Redis Streams carries approved context and responses. Redis runs in the cluster.
+    %% ① Raon updates the profanity score for each partial transcript. The desktop client mutes buffered speech when p exceeds τ.
+    %% ② ONNX extracts the enrolled voice. Processing latency can delay speech.
+    %% ③ Odin checks recent schedule updates and ignores canceled events in Catch Up.
+    style aws fill:#fff9f2,stroke:#ea850b,stroke-width:2px,stroke-dasharray:8 5
+    style eks fill:#f2f6ff,stroke:#3469df,stroke-width:2px,stroke-dasharray:8 5
+    style workers fill:#eaf0ff,stroke:#90a9dd,stroke-dasharray:6 4
+    style rds fill:#f3f6ff,stroke:#567bed,stroke-dasharray:7 5
+    style objects fill:#f5faf0,stroke:#519832,stroke-dasharray:7 5
+    style desktop fill:#fff,stroke:#aeb7ca,stroke-dasharray:7 5
+    style media fill:#fff,stroke:#aeb7ca,stroke-dasharray:7 5
+    style backend fill:#fff,stroke:#aeb7ca,stroke-dasharray:7 5
+    style agents fill:#fff,stroke:#aeb7ca,stroke-dasharray:7 5
