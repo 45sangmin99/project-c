@@ -1149,10 +1149,24 @@ dialog::backdrop {background:#080811a8}
 .hook-diagram h3{font-size:1.78cqw;letter-spacing:-.04em}
 .hook-diagram>b{color:#aaa9c0;font-size:2.7cqw}
 .hook-diagram p{font-size:1.34cqw;color:var(--mut)}
-.hook-words,.hook-meters{height:14.7cqw;display:flex;flex-direction:column;justify-content:center;gap:1.6cqw}
-.hook-words{font-size:2.15cqw;font-weight:700;color:#73e4cf}
-.hook-words em{font-style:normal;color:#ffb2b9}
-.hook-words i{font-style:normal;font-size:1.55cqw;padding:.25cqw .52cqw;background:#4d4057;color:#ffccd3;border-radius:.36cqw;vertical-align:.18cqw}
+.hook-meters{height:14.7cqw;display:flex;flex-direction:column;justify-content:center;gap:1.6cqw}
+/* Slide 8. The 1200 × 480 diagram shares one coordinate system with its editable labels. */
+#s18 .prediction {position:absolute;inset:15cqw 6.2cqw auto;aspect-ratio:1200 / 480;--allow:#70e2cc;--block:#ff9fae}
+#s18 .prediction svg {width:100%;height:100%;display:block;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#s18 .prediction [style*="--x"] {position:absolute;left:calc(var(--x) / 1200 * 100%);top:calc(var(--y) / 480 * 100%);transform:translate(-50%,-50%);white-space:nowrap}
+#s18 .prediction .start {transform:translateY(-50%)}
+#s18 .prediction h3 {font-size:1.83cqw;letter-spacing:-.04em;font-weight:725}
+#s18 .prediction .context {color:var(--acc);font-size:1.6cqw;font-weight:690}
+#s18 .prediction .token {display:grid;place-items:center;width:7.5cqw;height:4.25cqw;font-size:2.04cqw;line-height:1;font-weight:690;border:1px solid #606076;border-radius:.7cqw;background:#303143}
+#s18 .prediction .next {color:var(--acc);border:.15cqw dashed currentColor;background:#38314f}
+#s18 .prediction .candidate {font-size:1.55cqw;font-weight:655}
+#s18 .prediction .cue {color:var(--mut);font-size:1.34cqw;font-weight:590}
+#s18 .prediction .caption {font-size:1.55cqw;color:var(--allow);font-weight:665}
+#s18 .prediction .cut {color:var(--block)}
+#s18 .prediction .gate {font-size:1.45cqw;font-weight:700}
+#s18 .prediction .score {stroke:var(--block);stroke-width:2.5}
+#s18 .prediction .sound {stroke:currentColor;stroke-width:3.3;color:var(--allow)}
+#s18 .prediction .sound.cut {color:var(--block)}
 .hook-meters>div{display:flex;align-items:center;gap:1cqw;font-size:1.46cqw;color:var(--mut);font-weight:650}
 .hook-meters i{margin-left:auto;width:20cqw;background:#404153;height:.9cqw;border-radius:1cqw}
 .hook-meters i:after{content:"";display:block;width:var(--level);height:100%;border-radius:inherit;background:#aaa9c0}
@@ -1356,7 +1370,14 @@ dialog::backdrop {background:#080811a8}
     </div>
   </div>
 </figure>
-<div class="speech-detail"><div><h3>겹쳐서 들어오는 목소리</h3><p>옆자리에서 “라면 시킬래?”라고 묻는 순간,<br>Sam이 “줄 잡아!”라고 외쳐요.</p></div><div><h3>등록한 목소리로 화자 구분</h3><p>미리 등록한 Sam의 음성 특징을 기준으로<br>두 목소리가 겹친 구간에서도 Sam의 말만 추출해요.</p></div></div>
+<div class="speech-detail">
+  <div><h3>옆자리 목소리만 줄이기 어려운 이유</h3>
+    <p>두 목소리가 같은 주파수 대역에서 겹칠 때<br>그 대역을 줄이면 Sam의 “줄 잡아!”도 뭉개져요.</p>
+  </div>
+  <div><h3>사람마다 다른 음색을 학습한 AI</h3>
+    <p>Sam이 목소리를 등록하면 AI가 음성 특징을 수치화해요.<br>이 값(<strong>화자 임베딩</strong>)을 기준으로 Sam의 말만 분리해요.</p>
+  </div>
+</div>
 <div class="page-bottom"><span class="brandmark"><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor" class="mark"><rect x="1" y="9" width="5" height="15" rx="2.5"/>
           <rect x="9" y="3" width="5" height="26" rx="2.5"/>
           <rect x="17" y="6" width="5" height="20" rx="2.5"/>
@@ -1364,12 +1385,70 @@ dialog::backdrop {background:#080811a8}
   </div>
 </section>
 
-<section class="slide tech-speaker" id="s18" aria-label="첫 음절이 같을 때, 언제 욕설을 가려야 할까?">
+<section class="slide tech-speaker" id="s18" aria-label="AI가 다음 단어를 예측해 욕설을 미리 막을 수 있을까?">
   <div class="slide-content frame">
-<div class="page-top"><div class="way"><strong>Hook</strong><span>실시간 음성 처리　02 · 적응형 욕설 제거</span></div><div class="top-right"><nav class="flow-track" aria-label="서비스 시연"><button type="button" data-goto="7" aria-label="7장 음성 분리" title="음성 분리" class="before"></button><button type="button" data-goto="8" aria-label="8장 적응형 욕설 제거" title="적응형 욕설 제거" aria-current="step"></button><button type="button" data-goto="9" aria-label="9장 자동 음량 조절" title="자동 음량 조절"></button><button type="button" data-goto="10" aria-label="10장 성향 기반 친구 매칭" title="성향 기반 친구 매칭"></button></nav><span class="status">설계 예시</span></div></div>
-<h2 class="heading">첫 음절이 같을 때, 언제 욕설을 가려야 할까?</h2>
-<figure class="hook-diagram"><div><h3>부분 인식</h3><div class="hook-words"><em>“시…”</em></div><p>첫 음절만으로는 판단이 어려워요</p></div><b aria-hidden="true">→</b><div><h3>문맥 확인</h3><div class="hook-words"><span>“시간 좀 봐!”</span><span><em>“[욕설]</em> 줄 잡아!”</span></div><p>이어서 들어온 말로 다시 판단해요</p></div><b aria-hidden="true">→</b><div><h3>친구에게 전달</h3><div class="hook-words"><span>“시간 좀 봐!”</span><span>“<i>음소거</i> 줄 잡아!”</span></div><p>욕설에 해당하는 구간만 지워요</p></div></figure>
-<div class="speech-detail"><div><h3>첫 음절을 보내기 전에</h3><p>바로 내보내면 욕설의 앞부분이 새어 나가요.<br>판단에 필요한 짧은 구간만 버퍼에 보관해요.</p></div><div><h3>문맥에 따라 달라지는 판단</h3><p>부분 자막이 바뀔 때마다 욕설 가능성을 다시 계산해요.<br>기준을 넘으면 해당 음절만 음소거해요.</p></div></div>
+<div class="page-top"><div class="way"><strong>Hook</strong><span>실시간 음성 처리　02 · 적응형 욕설 제거</span></div><div class="top-right"><nav class="flow-track" aria-label="서비스 시연"><button type="button" data-goto="7" aria-label="7장 음성 분리" title="음성 분리" class="before"></button><button type="button" data-goto="8" aria-label="8장 적응형 욕설 제거" title="적응형 욕설 제거" aria-current="step"></button><button type="button" data-goto="9" aria-label="9장 자동 음량 조절" title="자동 음량 조절"></button><button type="button" data-goto="10" aria-label="10장 성향 기반 친구 매칭" title="성향 기반 친구 매칭"></button></nav><span class="status">설계 예시　·　추가 지연 목표 100ms 이내</span></div></div>
+<h2 class="heading">AI가 다음 단어를 예측해 욕설을 미리 막을 수 있을까?</h2>
+<figure class="prediction" aria-label="실시간 STT가 만든 토큰에 Attention으로 가중치를 주어 다음 토큰을 예측합니다. 욕설 후보의 확률이 차단 기준을 넘으면 전송 대기 중인 해당 음성 구간만 음소거합니다.">
+  <svg viewBox="0 0 1200 480" aria-hidden="true">
+    <defs>
+      <path id="s18-voice" d="M2 -4v8M7 -5v10M12 -10v20M17 -21v42M22 -19v38M27 -11v22M32 -14v28M37 -8v16M42 -4v8M47 -7v14M52 -15v30M57 -16v32M62 -22v44M67 -37v74M72 -28v56M77 -11v22M82 -14v28M87 -8v16M92 -4v8M97 -7v14M102 -14v28M107 -14v28M112 -14v28M117 -21v42M122 -17v34M127 -8v16M132 -20v40M137 -27v54M142 -18v36M147 -20v40M152 -20v40M157 -12v24M162 -9v18M167 -15v30M172 -10v20M177 -3v6M309 -7v14M314 -9v18M319 -16v32M324 -25v50M329 -17v34M334 -8v16M339 -9v18M344 -8v16M349 -7v14M354 -17v34M359 -27v54M364 -20v40M369 -18v36M374 -20v40M379 -11v22M384 -5v10M389 -11v22M394 -19v38M399 -13v26M404 -17v34M409 -15v30M414 -10v20M419 -12v24M424 -26v52M429 -28v56M434 -13v26M439 -29v58M444 -26v52M449 -12v24M454 -11v22M459 -13v26M464 -10v20"/>
+      <path id="s18-arrow" d="M0 0h64m-10-10 10 10-10 10" stroke="#aaaac2" stroke-width="3"/>
+    </defs>
+    <!-- Earlier tokens contribute with different weights to the same prediction. -->
+    <g stroke="var(--acc)">
+      <path d="M58 130C58 23 457 23 457 130" stroke-width="2" opacity=".55"/>
+      <path d="M191 130C191 56 447 56 447 130" stroke-width="4" opacity=".79"/>
+      <path d="M324 130C324 91 437 91 437 130" stroke-width="7"/>
+      <path d="M427 122l10 11 10-11" stroke-width="4"/>
+    </g>
+    <use href="#s18-arrow" x="562" y="159"/>
+    <!-- Illustrative candidate scores. The excess over the threshold drives the mute gate. -->
+    <g stroke-width="16" stroke-linecap="butt">
+      <path d="M808 73H1142M808 128H1142M808 183H1142" stroke="#3b3c50"/>
+      <path d="M808 73H1053" stroke="var(--block)"/>
+      <path d="M808 128H867M808 183H838" stroke="var(--acc)"/>
+    </g>
+    <path d="M1006 45V207" stroke="#d4d1e1" stroke-width="2" stroke-dasharray="4 6"/>
+    <g class="score">
+      <circle cx="1053" cy="73" r="6" fill="#20212e"/>
+      <path d="M1060 73H1179Q1196 73 1196 90V220Q1196 237 1179 237H617Q600 237 600 254V329m-8-10 8 10 8-10"/>
+    </g>
+    <!-- Identical samples on either side of the masked interval. -->
+    <g transform="translate(0 386)">
+      <use class="sound" href="#s18-voice"/>
+      <path class="sound cut" d="M188 -4v8M193 -5v10M198 -10v20M203 -22v44M208 -21v42M213 -14v28M218 -25v50M223 -25v50M228 -15v30M233 -31v62M238 -40v80M243 -25v50M248 -21v42M253 -27v54M258 -20v40M263 -12v24M268 -27v54M273 -29v58M278 -14v28M283 -18v36M288 -21v42M293 -14v28M298 -8v16"/>
+      <use class="sound" href="#s18-voice" x="734"/>
+      <path d="M922 0h110" stroke="var(--block)" stroke-width="3"/>
+      <path d="M914-39v78m126-78v78" stroke="var(--block)" stroke-dasharray="3 5" opacity=".65"/>
+    </g>
+    <use href="#s18-arrow" x="477" y="386"/>
+    <circle cx="600" cy="386" r="41" fill="#462e41" stroke="var(--block)" stroke-width="2"/>
+    <path d="M578 379h9l12-10v34l-12-10h-9zM608 380l13 13m0-13-13 13" stroke="var(--block)" stroke-width="3.4"/>
+    <use href="#s18-arrow" x="659" y="386"/>
+  </svg>
+  <h3 class="start" style="--x:0;--y:16">실시간 STT</h3>
+  <span class="context" style="--x:290;--y:17">문맥 분석 (Attention)</span>
+  <span class="token" style="--x:58;--y:159">아</span>
+  <span class="token" style="--x:191;--y:159">또</span>
+  <span class="token" style="--x:324;--y:159">졌어</span>
+  <span class="token next" style="--x:457;--y:159">?</span>
+  <h3 class="start" style="--x:670;--y:16">다음 토큰 확률 예측</h3>
+  <span class="cue" style="--x:1006;--y:16">차단 기준</span>
+  <span class="candidate start cut" style="--x:670;--y:73">욕설</span>
+  <span class="candidate start" style="--x:670;--y:128">“다시”</span>
+  <span class="candidate start" style="--x:670;--y:183">“한”</span>
+  <span class="gate cut start" style="--x:616;--y:287">차단 신호</span>
+  <h3 class="start" style="--x:0;--y:302">전송 전 음성</h3>
+  <span class="cue" style="--x:202;--y:302">버퍼 80ms</span>
+  <h3 class="start" style="--x:734;--y:302">상대방에게 들리는 음성</h3>
+  <span class="caption" style="--x:90;--y:458">아, 또 졌어</span>
+  <span class="caption cut" style="--x:243;--y:458">[욕설]</span>
+  <span class="caption" style="--x:386;--y:458">다시 하자</span>
+  <span class="caption" style="--x:824;--y:458">아, 또 졌어</span>
+  <span class="caption cut" style="--x:977;--y:458">음소거</span>
+  <span class="caption" style="--x:1120;--y:458">다시 하자</span>
+</figure>
 <div class="page-bottom"><span class="brandmark"><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor" class="mark"><rect x="1" y="9" width="5" height="15" rx="2.5"/>
           <rect x="9" y="3" width="5" height="26" rx="2.5"/>
           <rect x="17" y="6" width="5" height="20" rx="2.5"/>
