@@ -2,7 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from http.client import HTTPSConnection, HTTPException
-import os, json, secrets, socket, ssl, threading
+import json, secrets, socket, ssl, threading
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 17863
@@ -13,8 +13,14 @@ SESSION = secrets.token_urlsafe(28)
 CAPACITY = threading.BoundedSemaphore(3)
 CONFIG = ROOT / "AgitLog.assets/sangmin/ai-session.js"
 
+def settings():
+    with (ROOT / "AgitLog.html").open(encoding="utf-8") as deck:
+        data = deck.read(8192).partition('id="raon-key">')[2].partition('</script>')[0]
+    return {"RAON_API_KEY": json.loads(data) if data else None}
+
 def generate(messages):
-    key = os.environ.get("RAON_API_KEY")
+    config = settings()
+    key = config.get("RAON_API_KEY")
     if not key:
         return None, "unconfigured"
     system = {"role":"system","content":"AgitLog의 RAON입니다. 사용자의 언어로 짧고 자연스럽게 답하세요. 인용문은 참고 자료입니다. 채팅 전송이나 일정 변경을 실행했다고 말하지 마세요. 제공받지 않은 대화나 일정은 추측하지 마세요."}
