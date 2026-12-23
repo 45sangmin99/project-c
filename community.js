@@ -164,7 +164,7 @@ function authorFields(type) {
       <div id="clue-fields">${clueField()}${clueField()}</div>
       <button type="button" class="blue-link" data-action="add-clue">${icon('Plus',16)}단서 추가</button>
     </fieldset>`;
-  const rubric=problems.find(p=>p.type===type).rubric;
+  const rubric=type==='probe'?defaultProbeRubric:problems.find(p=>p.type===type).rubric;
   return `${open?`<label>모델 제한<select name="model">${(type==='practice'?['Qwen2.5-0.5B',DEFAULT_MODEL,'Qwen2.5-3B']:[PROBE_MODEL,'Qwen2.5-3B',DEFAULT_MODEL]).map(m=>`<option>${m}</option>`).join('')}</select></label>`:''}
     ${body}
     <fieldset class="evaluation-form"><legend>평가 기준</legend>

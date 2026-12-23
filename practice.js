@@ -150,6 +150,18 @@ function grade(p,s) {
     const run=old?.text===s.answer.trim()&&old?.memory===s.memory.join(',')?old:runPrompt(p,s);
     ratios=[run.good?1:run.ratio*.7,run.ratio,Math.max(.2,1-(s.used-120)/900)];
     feedback=run.good?'목표 출력이 일치합니다. 다음에는 같은 지시를 더 짧게 전달해 보세요.':run.feedback;
+  } else if(p.checks) {
+    // Preview scoring checks coverage of the rubric, without running the submitted algorithm.
+    const text=s.answer.replace(/\s/g,'');
+    const coverage=p.checks.map(patterns=>patterns.filter(pattern=>pattern.test(text)).length/patterns.length);
+    const clues=s.opened.length/p.clues.length;
+    const depth=Math.min(1,text.length/80,.5+clues);
+    ratios=[clues,...coverage.map(value=>value*depth)];
+    const missing=coverage.findIndex(value=>value<1);
+    feedback=clues<.5?'라온 채팅에서 세부 규칙과 예시 데이터를 더 확인해 보세요.':
+      missing>=0?`‘${p.rubric[missing+1][0]}’ 항목을 어떻게 처리할지 구체적으로 설명해 보세요.`:
+      depth<1?'확인한 조건을 알고리즘에 어떻게 적용했는지 구체적으로 작성해 보세요.':
+      '주요 평가 항목을 다뤘어요. 다른 입력에서도 제약을 만족하는지 확인해 보세요.';
   } else {
     const text=s.answer.trim(), clues=s.opened.length/p.clues.length;
     const evidence=Math.min(1,text.length/70)*Math.min(1,clues*1.8);

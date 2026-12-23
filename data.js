@@ -40,11 +40,21 @@ function practical(id, title, lv, rate, fee, time, question, input, target, exam
   });
 }
 
+const defaultProbeRubric = [['질문으로 핵심 정보 파악',30],['수집한 근거와 가설 연결',40],['실행 및 검증 계획',30]];
 function probe(id, title, lv, rate, fee, question, contact, clues, example) {
   return problem(id,title,'probe',lv,rate,fee,lv*25, {
-    question, contact, clues, example,
-    rubric: [['질문으로 핵심 정보 파악',30],['수집한 근거와 가설 연결',40],['실행 및 검증 계획',30]]
+    question, contact, clues, example, rubric:defaultProbeRubric
   });
+}
+
+// Keep the example data on the information server. Only the questions are public.
+function optimizationProbe(id, title, {question, contact, questions, criteria, ...details}) {
+  return {
+    ...probe(id,title,5,null,60,question,contact,questions.map(q=>[q])),
+    ...details,
+    rubric:[['질문으로 운영 조건 확인',20],...criteria.map(([label,points])=>[label,points])],
+    checks:criteria.map(([,,patterns])=>patterns)
+  };
 }
 
 function exact(id, title, lv, rate, fee, question, input, format, answer, explain) {
@@ -54,6 +64,46 @@ function exact(id, title, lv, rate, fee, question, input, format, answer, explai
 }
 
 const problems = [
+  optimizationProbe(1101,'항만 크레인 제어 알고리즘',{
+    question:'5×5 크기의 컨테이너 터미널에서 대형 크레인 1대와 소형 크레인 4대를 제어합니다. 출고할 컨테이너는 총 25개입니다.',
+    conditions:[
+      '크레인끼리 충돌하면 안 됩니다.',
+      '소형 크레인은 화물을 들고 다른 화물 위를 지나갈 수 없습니다.',
+      '컨테이너마다 지정된 출구와 출고 순서가 있습니다.'
+    ],
+    goal:'25개를 모두 지정된 출구로 보내세요. 출고 순서를 최대한 정확히 지키면서 전체 작업 시간을 줄이세요.',
+    contact:'항만 운영팀',
+    questions:['컨테이너 입고 순서를 알려 주세요.','출구별 출고 순서는 어떻게 되나요?','크레인은 어디서 출발하나요?',
+      '한 턴에 어떤 동작을 할 수 있나요?','어떤 경우를 충돌로 보나요?','크레인별로 통과 규칙이 다른가요?',
+      '화물을 어디에 내려놓을 수 있나요?','출고 순서와 작업 시간은 어떻게 평가하나요?'],
+    format:'크레인별 동작을 결정하는 규칙을 설계하고, 충돌 여부와 출고 순서, 작업 시간을 검증할 방법을 3,000자 이내로 작성하세요.',
+    placeholder:'크레인 제어 알고리즘과 검증 방법을 작성하세요.',
+    criteria:[
+      ['충돌 방지와 소형 크레인 이동 제약',35,[/충돌|겹치|교차|같은칸|동일한칸/,/소형/,/화물|컨테이너|적재/]],
+      ['지정 출구와 출고 순서 준수',25,[/출구|출고행/,/순서|순번|순차|역전/]],
+      ['작업 시간 단축과 검증',20,[/시간|턴|소요|속도/,/검증|확인|비교|측정|시뮬레이션|테스트/]]
+    ]
+  }),
+  optimizationProbe(1102,'Google 데이터센터 서버 재배치',{
+    question:'Google 데이터센터를 가정한 가상 환경입니다. 이미 실행 중인 프로세스가 일부 서버에 몰려 과부하가 발생하고, 다른 서버에는 자원이 남습니다.',
+    conditions:[
+      '서버마다 CPU와 메모리 용량이 다릅니다.',
+      '일부 서비스는 같은 서버에 배치할 수 없습니다.',
+      '프로세스를 다른 서버로 옮길 때마다 비용이 발생합니다.'
+    ],
+    goal:'서비스 배치 제약을 모두 지키면서 서버 과부하와 프로세스 이전 비용을 최소화하세요.',
+    contact:'데이터센터 운영팀',
+    questions:['서버별 CPU와 메모리 용량은 얼마인가요?','현재 프로세스 배치는 어떻게 되나요?','프로세스별 자원 사용량을 알려 주세요.',
+      '어떤 서비스들을 함께 배치할 수 없나요?','프로세스 이전 비용은 얼마인가요?','과부하를 어떻게 측정하나요?',
+      '재배치 후 반드시 지켜야 할 조건은 무엇인가요?'],
+    format:'재배치 알고리즘과 변경 전후의 서버별 배치를 제시하세요. 서비스 제약을 확인하고 과부하와 이전 비용을 비교한 근거를 3,000자 이내로 작성하세요.',
+    placeholder:'재배치 기준과 변경 전후의 자원 사용량, 이전 비용을 작성하세요.',
+    criteria:[
+      ['서비스 분리와 서버 용량 준수',35,[/분리|공존|같은서버|동시배치|함께배치|금지|상충/,/cpu|코어/i,/메모리|ram|gib/i]],
+      ['과부하와 이전 비용 절감',25,[/과부하|초과|사용률|부하율/,/비용|이전비|이동비/]],
+      ['재배치 전후 비교와 검증',20,[/배치|이전|이동/,/검증|확인|비교|측정|전후|테스트/]]
+    ]
+  }),
   concept(1001,'Few-shot 프롬프팅이란?',1,89.2,
     '고객 문의를 ‘교환’, ‘배송’, ‘결제’ 중 하나로 분류하려고 합니다. 다음 중 Few-shot 프롬프팅에 해당하는 방법은 무엇인가요?',
     ['범주의 이름만 제시하고 바로 분류하게 한다.','문의와 정답 범주를 짝지은 예시 몇 개를 프롬프트에 넣는다.','정답이 포함된 데이터로 모델의 가중치를 다시 학습한다.','같은 질문을 여러 번 보내 다수결로 정답을 정한다.'],1,

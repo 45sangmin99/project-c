@@ -12,21 +12,23 @@ function toolButton(action,title,glyph,attrs='',size=16) {
 }
 function studioStatement(p){
   const probe=p.type==='probe',practice=p.type==='practice';
+  const format=p.format||(probe?'원인에 대한 가설, 근거와 대응 방안, 효과를 확인할 방법을 3,000자 이내로 작성하세요.':'');
   return `<section class="st-problem" aria-label="문제 설명">
     <div class="st-heading">${icon('BookOpenText',18)}<h2>문제 설명</h2></div>
     <div class="st-reading" tabindex="0">
       <p class="multiline">${esc(p.question)}</p>
+      ${p.conditions?`<h3>제약 조건</h3><ul>${p.conditions.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:''}
+      ${p.goal?`<h3>목표</h3><p>${esc(p.goal)}</p>`:''}
       ${p.input?`<h3>${p.docs?'참고 자료':practice?'입력 예시':'입력'}</h3>
         ${p.docs?`<p>${esc(p.input)}</p>`:`<pre>${esc(p.input)}</pre>`}`:''}
       ${p.target?`<h3>목표 출력</h3><pre>${esc(p.target)}</pre>`:''}
-      ${p.format?`<h3>답안 형식</h3><p>${esc(p.format)}</p>`:''}
       ${practice?`<h3>제한 사항</h3><ul>
         <li>입력은 최대 1,000자입니다.</li>
         <li>컨텍스트는 최대 5,000자이며 최근 ${p.docs?'자료 두 장':'실행 결과 두 개'}를 기억합니다.</li>
         <li>실습 모델은 ${esc(p.model)}입니다. 실행 결과는 모의 출력입니다.</li>
       </ul>`:''}
-      ${probe?`<h3>조사 방법</h3><p>라온 채팅에서 ${esc(p.contact)}에 질문해 단서를 모으세요. 확인된 사실과 추론을 구분해 주세요.</p>
-        <h3>답안 형식</h3><p>원인에 대한 가설, 근거와 대응 방안, 효과를 확인할 방법을 3,000자 이내로 작성하세요.</p>`:''}
+      ${probe?`<h3>조사 방법</h3><p>라온 채팅에서 ${esc(p.contact)}에 질문해 ${p.conditions?'세부 규칙과 예시 데이터를 확인하세요.':'단서를 모으세요. 확인된 사실과 추론을 구분해 주세요.'}</p>`:''}
+      ${format?`<h3>답안 형식</h3><p>${esc(format)}</p>`:''}
       ${p.type==='top'?'<h3>제출 조건</h3><p>정답은 한 가지입니다. 앞뒤 공백을 제외하고 대소문자와 띄어쓰기까지 일치해야 합니다.</p>':''}
     </div>
   </section>`;
@@ -161,7 +163,8 @@ function saveStudio(){
 }
 function studioFiles(){
   const {s,p,sheet}=studio;
-  const files=[{...studioKinds[p.type],id:'answer',text:s.answer}];
+  const answer=studioKinds[p.type];
+  const files=[{...answer,id:'answer',text:s.answer,placeholder:p.placeholder??answer.placeholder}];
   if(p.docs)files.push({id:'docs',stateKey:'chapter-'+sheet,readonly:true,name:'규정집.md',text:regulations(sheet)});
   else if(p.input)files.push({id:'input',readonly:true,name:'input.txt',text:p.input});
   for(const f of s.files)files.push({...f,limit:20000,placeholder:f.id==='notes'?'풀이 과정이나 아이디어를 메모하세요. 이 파일은 채점에 포함되지 않습니다.':''});

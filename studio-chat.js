@@ -277,7 +277,7 @@ function requestData(channel,question){
     return data;
   }
   const attachment=attach.cli;
-  const context=[p.title,p.question,p.input&&'입력 자료\n'+p.input,p.target&&'목표 출력\n'+p.target,p.format,
+  const context=[p.title,p.question,...(p.conditions||[]),p.goal,p.input&&'입력 자료\n'+p.input,p.target&&'목표 출력\n'+p.target,p.format,
     p.type==='probe'?'미확인 정보는 사실로 단정하지 마세요.':''
   ].filter(Boolean).join('\n').slice(0,12000);
   const history=s.terminal.slice(-5).map(t=>({text:t.text.slice(0,2000),reply:t.reply.slice(0,6000)}));
@@ -395,7 +395,7 @@ function clearAIDialog(channel,confirmed=false){
 function showCollectedClues(){
   const {p,s}=studio;
   openModal('확인한 단서',`<div class="guide"><p>${esc(p.contact)} · ${s.opened.length} / ${p.clues.length}개</p>
-    ${s.opened.length?s.opened.map(i=>`<h3>단서 ${i+1}</h3>${s.evidence[i].map(f=>`<p>${esc(f)}</p>`).join('')}`).join(''):'<p>라온 채팅에서 담당자에게 질문하면 확인한 단서가 여기에 모입니다.</p>'}</div>
+    ${s.opened.length?s.opened.map(i=>`<h3>단서 ${i+1}</h3>${s.evidence[i].map(f=>`<p class="multiline">${esc(f)}</p>`).join('')}`).join(''):'<p>라온 채팅에서 담당자에게 질문하면 확인한 단서가 여기에 모입니다.</p>'}</div>
     <div class="actions"><button class="btn primary" data-action="close">확인</button></div>`);
 }
 function chatPrivacy(){

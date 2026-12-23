@@ -180,3 +180,47 @@ test('the same source can disclose one requested fact at a time, without suggest
   assert.equal(custom.select('F1',false).kind,'author');
   assert.equal(custom.select('F1',false).clue,0);
 });
+
+test('optimization probe questions select the intended facts without exposing the scenario in advance',()=>{
+  const catalog=readFileSync(new URL('./data.js',import.meta.url),'utf8');
+  const problems=runInNewContext(catalog+'\nproblems');
+  for(const id of [1101,1102]){
+    const [p,...duplicates]=problems.filter(item=>item.id===id);
+    assert.equal(duplicates.length,0);
+    assert.equal(p.type,'probe');
+    assert.equal(p.rubric.reduce((sum,[,points])=>sum+points,0),100);
+    assert.equal(p.rubric.length,p.checks.length+1);
+    assert.ok(!p.example&&!p.answer);
+    const replies=p.clues.map(([question],index)=>{
+      const job=problemInquiry(inquiry(id,question));
+      assert.ok(job?.messages,question);
+      const prompt=job.messages.at(-1).content;
+      assert.ok(prompt.includes(p.title));
+      const result=job.select(`F${index+1}`,false);
+      assert.equal(result.kind,'fact',question);
+      assert.equal(result.clue,index,question);
+      assert.ok(!catalog.includes(result.reply)&&!prompt.includes(result.reply));
+      return result.reply;
+    });
+    if(id===1101){
+      const cargo=replies[0].split('\n').slice(1).map(row=>row.split(/\s+/).slice(1).map(Number));
+      assert.equal(cargo.length,5);
+      assert.ok(cargo.every(row=>row.length===5));
+      assert.deepEqual(Array.from(cargo.flat()).sort((a,b)=>a-b),Array.from({length:25},(_,i)=>i+1));
+    }else{
+      assert.match(replies[0],/CPU.*GiB/);
+      assert.match(replies[3],/서로 다른 서버/);
+      assert.match(replies[5],/80%/);
+    }
+  }
+});
+
+test('optimization probes decline solutions and cross-problem questions without unlocking clues',()=>{
+  for(const [id,question] of [[1101,'최적 경로를 알려줘'],[1102,'재배치 알고리즘을 짜줘'],
+    [1101,'서버별 CPU 용량은 얼마인가요?'],[1102,'크레인의 출발 위치는 어디인가요?']]){
+    const result=problemInquiry(inquiry(id,question)).immediate;
+    assert.equal(result?.kind,'notice',question);
+    assert.equal(result.usedModel,false);
+    assert.equal(result.clue,undefined);
+  }
+});
