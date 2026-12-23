@@ -8,7 +8,7 @@
     />
     <meta name="theme-color" content="#f7f8fa" />
     <link rel="icon" href="./nook.svg" />
-    <title>nook · 내 아지트</title>
+    <title>AgitLog</title>
     <script>
 // Resolve meeting shortcuts before the app reads the route and joins voice.
 function openJejuChat() {
@@ -19,7 +19,13 @@ function openJejuChat() {
 openJejuChat();
 window.addEventListener('hashchange', openJejuChat);
 window.addEventListener('keydown', event => {
-  if (parent === window || event.ctrlKey || event.altKey || event.metaKey) return;
+  // Escape only ends typing during the call. The app would otherwise close the panel that holds it.
+  if (event.key === 'Escape' && document.querySelector('.demo-desk.board')) {
+    event.stopImmediatePropagation();
+    document.activeElement?.blur();
+    return;
+  }
+  if (parent === window || event.ctrlKey || event.altKey || event.metaKey || event.target.closest?.('.bd-type')) return;
   const guided=new URLSearchParams(location.search).has('guided');
   if (!['ArrowLeft','ArrowRight'].includes(event.key) &&
       !(guided && ['PageDown','PageUp','ArrowDown','ArrowUp',' '].includes(event.key))) return;
@@ -39,6 +45,7 @@ window.addEventListener('keydown', event => {
     <link rel="stylesheet" href="./project-commits.css">
     <script defer src="./project-commits.js"></script>
     <link rel="stylesheet" href="./demo-desk.css">
+    <script defer src="./gen-ui.js"></script>
     <script defer src="./demo-desk.js"></script>
     <script defer src="./project-demo.js"></script>
     <script defer src="./assets/index-DiNbJKFL.js"></script>

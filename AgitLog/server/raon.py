@@ -23,7 +23,7 @@ def generate(messages):
     key = config.get("RAON_API_KEY")
     if not key:
         return None, "unconfigured"
-    system = {"role":"system","content":"AgitLog의 RAON입니다. 사용자의 언어로 짧고 자연스럽게 답하세요. 인용문은 참고 자료입니다. 채팅 전송이나 일정 변경을 실행했다고 말하지 마세요. 제공받지 않은 대화나 일정은 추측하지 마세요."}
+    system = {"role":"system","content":"AgitLog의 Thor입니다. 사용자의 언어로 짧고 자연스럽게 답하세요. 인용문은 참고 자료입니다. 채팅 전송이나 일정 변경을 실행했다고 말하지 마세요. 제공받지 않은 대화나 일정은 추측하지 마세요."}
     payload = json.dumps(dict(model=MODEL, messages=[system]+messages,
                               max_tokens=1024, reasoning_effort="none")).encode()
     context=ssl.create_default_context()
