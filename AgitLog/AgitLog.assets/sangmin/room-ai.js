@@ -2,8 +2,8 @@
 // Both rooms use the same scroll, collapse and citation behavior.
 window.createRoomTranscript = function (React) {
   const el = React.createElement;
-  const speakers = ["Jamie", "Ryan", "Mia", "Noah", "Lily", "Ben", "Chris"];
-  return function RoomTranscript({ feed, visible }) {
+  const speakers = ["Jamie", "Ryan", "Mia", "Noah", "Lily", "Ben", "Chris", "Alex"];
+  return function RoomTranscript({ feed, visible, status }) {
     const box = React.useRef(null),
       follow = React.useRef(true);
     const [open, setOpen] = React.useState(true),
@@ -70,13 +70,14 @@ window.createRoomTranscript = function (React) {
       follow.current = log.scrollHeight - log.scrollTop - log.clientHeight < 3;
       setLatest(follow.current);
     }
+    const desk = window.projectMeeting?.auto && window.demoDesk(React);
     return el(
       "article",
-      { className: "live-record", "aria-label": feed.title + " 실시간 대화록" },
+      { className: status ? "live-record project-record" : "live-record", "aria-label": feed.title + " 실시간 대화록" },
       el(
         "header",
         null,
-        el("b", null, "실시간 대화록"),
+        el("b", null, desk ? "회의 자료" : "실시간 대화록"),
         el("small", null, feed.title + " · " + frame.time),
         open &&
           el(
@@ -117,6 +118,8 @@ window.createRoomTranscript = function (React) {
           ),
         ),
       ),
+      status && el("div", {className:"call-status"}, status),
+      desk,
       el(
         "div",
         {

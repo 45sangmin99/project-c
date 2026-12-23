@@ -19,16 +19,28 @@ function openJejuChat() {
 openJejuChat();
 window.addEventListener('hashchange', openJejuChat);
 window.addEventListener('keydown', event => {
-  if (parent === window || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  if (parent === window || event.ctrlKey || event.altKey || event.metaKey) return;
+  const guided=new URLSearchParams(location.search).has('guided');
+  if (!['ArrowLeft','ArrowRight'].includes(event.key) &&
+      !(guided && ['PageDown','PageUp','ArrowDown','ArrowUp',' '].includes(event.key))) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  parent.postMessage({type:'nook-slide',key:event.key},'*');
+  if(event.repeat)return;
+  const key=['ArrowDown',' '].includes(event.key)?'PageDown':event.key==='ArrowUp'?'PageUp':event.key;
+  if(event.shiftKey && ['ArrowRight','PageDown'].includes(key))
+    parent.postMessage({type:'nook-boundary',direction:1},'*');
+  else parent.postMessage({type:'nook-slide',key},'*');
 },true);
 </script>
 <link rel="stylesheet" href="./presentation.css">
 <script defer src="./ai-session.js"></script>
     <script defer src="./room-ai.js"></script>
     <script defer src="./presentation.js"></script>
+    <link rel="stylesheet" href="./project-commits.css">
+    <script defer src="./project-commits.js"></script>
+    <link rel="stylesheet" href="./demo-desk.css">
+    <script defer src="./demo-desk.js"></script>
+    <script defer src="./project-demo.js"></script>
     <script defer src="./assets/index-DiNbJKFL.js"></script>
     <link rel="stylesheet" href="./assets/index-BaDBEpkw.css">
 
@@ -40,7 +52,11 @@ window.addEventListener('keydown',event=>{
   if(window.parent===window || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.target.closest('input,textarea,[contenteditable=true]'))return;
   if(['PageUp','PageDown'].includes(event.key)){
     event.preventDefault();
-    parent.postMessage({type:'nook-slide',key:event.key},'*');
+    if(event.repeat)return;
+  const key=['ArrowDown',' '].includes(event.key)?'PageDown':event.key==='ArrowUp'?'PageUp':event.key;
+  if(event.shiftKey && ['ArrowRight','PageDown'].includes(key))
+    parent.postMessage({type:'nook-boundary',direction:1},'*');
+  else parent.postMessage({type:'nook-slide',key},'*');
   }
 });
 </script></body>

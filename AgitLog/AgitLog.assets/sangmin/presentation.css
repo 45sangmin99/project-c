@@ -147,6 +147,7 @@
       grid-area:1/1/-1/2;display:grid;grid-template-rows:var(--chat-head) minmax(0,1fr);grid-template-columns:minmax(0,1fr);
       border:0;border-right:1px solid color-mix(in srgb,var(--ink) 11%,transparent);
       border-radius:0;margin:0;padding:0;background:var(--surface);min-height:0;overflow:hidden;
+      &.project-record{grid-template-rows:var(--chat-head) auto minmax(0,1fr)}
       >header{height:100%;padding:0 16px;gap:7px;display:flex;align-items:center;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
       >header b{font-size:15px;color:var(--ink)}
       >header small{margin:0;color:var(--secondary);font-size:12px}
@@ -183,3 +184,25 @@
 .live-record .room-transcript [data-speaking=true]:not(.source-active){background:color-mix(in srgb,var(--accent) 5%,transparent)}
 .live-record .room-transcript [data-speaking=true] b::after{content:"";display:inline-block;vertical-align:middle;margin-left:6px;width:6px;height:6px;border-radius:50%;background:currentColor}
 .live-record .room-transcript .speaking-now::after{height:.9em;vertical-align:-.06em}
+
+.home-brief[data-compact=true]>.brief-grid{
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:clamp(58px,8.6dvh,78px);
+  flex:none;
+}
+
+.project-record .call-status{font-size:13px;font-weight:650;padding:10px 15px;background:color-mix(in srgb,var(--accent) 8%,transparent);color:var(--accent)}
+
+/* Presentation pointer is visual only and never captures slide navigation. */
+.demo-pointer{position:fixed;inset:0 auto auto 0;z-index:99999;pointer-events:none;opacity:0;transition:transform .38s cubic-bezier(.25,.7,.26,1),opacity .18s}
+.demo-pointer.visible{opacity:1}
+.demo-pointer svg{filter:drop-shadow(0 2px 3px #17172655);position:relative;left:-2px;top:-2px}
+.demo-pointer.pressed::before{content:"";position:absolute;left:-16px;top:-16px;width:28px;height:28px;border-radius:50%;background:#7561ff44;border:2px solid #7154fb;animation:demo-click .42s ease-out forwards}
+@keyframes demo-click{from{transform:scale(.38);opacity:1}to{transform:scale(1.65);opacity:0}}
+body .demo-target{outline:2px solid #7961f5;outline-offset:2px;border-radius:7px}
+
+#nook-ai .demo-source{margin:8px 0 0;border:1px solid var(--room-stroke);border-radius:10px;background:var(--surface);font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums}
+#nook-ai .demo-source summary{cursor:pointer;color:var(--accent);padding:7px 10px;font-weight:650}
+#nook-ai .demo-source small{display:block;padding:0 10px 5px;color:var(--secondary)}
+#nook-ai .demo-source div{white-space:pre-wrap;padding:4px 10px;border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent)}
+#nook-ai .demo-source div:last-child{padding-bottom:8px}

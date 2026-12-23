@@ -7,9 +7,8 @@ window.agitHighlights=[
 (() => {
   const start = Date.now();
   const previews = {
-    '게임 라운지': ['aram-mayhem.jpg'],
+    '프로젝트 회의': [null,720],
     '제주 여행': ['hamdeok.png',2047],
-    '금요 게임 나이트': ['rank.jpg',2424],
     '레코드 클럽': [null,3600],
     '정글 탐험대': [null,7200],
     '야식 원정대': [null,600],
@@ -18,10 +17,10 @@ window.agitHighlights=[
   const mapUrl = './previews/hamdeok.png';
   const times = new Map();
   function tick(){
-    const delta=Math.floor((Date.now()-start)/1000);
+    const delta=window.projectMeeting?.guided ? Math.floor(window.projectMeeting.time) : Math.floor((Date.now()-start)/1000);
     for(const [element, offset] of times){
       if(!element.isConnected){times.delete(element);continue}
-      const seconds=offset+delta;
+      const seconds=offset+(window.projectMeeting?.auto && offset===2047 ? Math.max(0,Math.floor(window.projectMeeting.time)-180) : delta);
       const value=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
         .map(n=>String(n).padStart(2,'0')).join(':');
       const label=element.dataset.timerPrefix+value;
@@ -169,8 +168,30 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     [24500,'Lily','응, 주차 되는 곳으로만 두 군데 볼게.','Lily','함덕 해변 근처 주차 가능한 숙소 두 곳 비교'],
     [25500,'Ben','다음에 모이면 숙소랑 차 같이 고르자.', 'agenda','숙소와 렌터카 최종 선택']
   ];
+  if(['guided','autoplay'].some(mode=>new URLSearchParams(location.search).has(mode))) events.push(
+    [28000,'Ryan','나 짐 찾으면 두 시 반쯤 나올 것 같아.'],
+    [31000,'Ben','난 한 시 도착이라 먼저 차 받아 올게.'],
+    [37000,'Alex','그럼 두 시 반에 공항에서 다 같이 만나자.', 'arrival'],
+    [41000,'Chris','Alex, 숙소에서 성산항까지 얼마나 걸리는지 봐 줄래?'],
+    [48000,'Alex','내가 길 찾아볼게. 함덕에서 출발하는 거지?', 'Alex','함덕 숙소에서 성산항까지 이동 시간 확인'],
+    [52000,'Lily','응. 두 숙소 다 해변 바로 앞이야.'],
+    [56000,'Alex','차로 50분 정도야. 주차 시간도 잡자.'],
+    [60000,'Chris','아홉 시에 항구 도착하려면 여덟 시에 나갈까?'],
+    [64000,'Alex','좋아. 아침 여덟 시에 숙소에서 출발하자.', 'Alex','함덕 숙소에서 성산항까지 이동 시간 확인'],
+    [69000,'Lily','숙소 후보 두 개 찾았어. 바다집은 1박에 20만 원이야.'],
+    [74000,'Lily','돌담집은 22만 원이래. 둘 다 다섯 명 잘 수 있어.'],
+    [80000,'Ben','근데 바다집 옆에 있는 주차장 유료 아니야?'],
+    [84000,'Lily','어 맞네. 밤새 세우면 3만 원이래. 돌담집은 무료고.'],
+    [91000,'Alex','그럼 돌담집이 오히려 만 원 싸네.'],
+    [64000,'Ryan','캐리어 끌고 가기엔 어디가 편해?'],
+    [99000,'Lily','돌담집은 현관 앞에 세울 수 있어.'],
+    [104000,'Alex','그럼 돌담집 하자. 아침 일찍 나가기도 편하겠다.'],
+    [108000,'Lily','좋아. 내가 돌담집 예약할게.', 'Lily','돌담집 예약'],
+    [114000,'Ben','난 다음에 렌터카 견적 가져올게.', 'agenda','7인승 렌터카 최종 선택']
+  );
   let doc,entered,agenda='',markdown='';
   const committed=new Set();
+  let lastElapsed=0;
   const node=(tag,text='',cls='')=>{
     const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;
   };
@@ -185,9 +206,14 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     fragment.append(node('h3',title));
     heading('결정 사항');
     const list=node('ul');
-    for(const [day,plan] of [['첫날','제주공항에서 만나 함덕 해변으로 이동'],['둘째 날','오전에 다 함께 우도 방문']]){
+    for(const [day,plan] of [['첫날',committed.has(37000)?'오후 2시 30분 제주공항 집합 후 함덕 해변으로 이동':'제주공항에서 만나 함덕 해변으로 이동'],
+      ['둘째 날',committed.has(64000)?'오전 8시 숙소 출발 → 성산항 → 우도':'오전에 다 함께 우도 방문']]){
       const item=node('li');item.append(node('strong',day),document.createTextNode(' '+plan));
       list.append(item);lines.push('- **'+day+'** '+plan);
+    }
+    if(committed.has(108000)){
+      const stay='함덕 돌담집 · 주차 무료 · 1인 44,000원';
+      list.append(node('li',stay));lines.push('- '+stay);
     }
     fragment.append(list);
     if(tasks.size){
@@ -230,19 +256,25 @@ const elapsedLabel=t=>[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(n=>Strin
     read(){
       const now=Date.now();
       entered??=now;
-      const elapsed=now-entered;
-      const clock=ms=>elapsedLabel(2047+Math.floor((entered-started+ms)/1000));
+      const demo=window.projectMeeting;
+      const elapsed=demo?.auto ? Math.max(0,demo.time-180)*1000 : now-entered;
+      if(demo?.auto && elapsed<lastElapsed){
+        committed.clear();tasks.clear();agenda='';redraw();
+      }
+      lastElapsed=elapsed;
+      const clock=ms=>elapsedLabel(2047+Math.floor(((demo?.auto?0:entered-started)+ms)/1000));
       const time=clock(elapsed), rows=history.slice(), speaking=[];
       for(const [offset,name,text,owner,update] of events){
         if(offset>elapsed)break;
-        const caption=text.slice(0,1+Math.floor((elapsed-offset)/135));
+        const caption=demo?.guided?text:text.slice(0,1+Math.floor((elapsed-offset)/(demo?.auto?72:135)));
         const active=caption.length<text.length;
         rows.push([name,caption,clock(offset),active]);
         if(active)speaking.push(name);
         if(!active && owner && !committed.has(offset)){
           committed.add(offset);
+          if(owner==='arrival'){redraw();continue}
           if(owner==='agenda')agenda=update;
-          else tasks.set(owner,{text:update,done:tasks.get(owner)?.done??false});
+          else tasks.set(owner,{text:update,done:owner==="Alex" && offset===64000 || (tasks.get(owner)?.done??false)});
           redraw(owner);
         }
       }

@@ -1,0 +1,71 @@
+/* The presentation uses the transcript column as a shared working area.
+   Keep the native document or map beside it when reviewing a source. */
+.server-shell:has(.demo-desk:not(.compact)){
+  >.server-content{display:none}
+  >.home-friends{grid-column:3/-1}
+}
+.server-shell:has(#nook-ai:not([hidden])>.live-record) .home-friends>#nook-ai:not([hidden])>.live-record:has(>.demo-desk):not([hidden]){
+  grid-template-rows:var(--chat-head) minmax(0,1fr) 108px;
+  position:relative;
+  >header .transcript-jump{display:none}
+  .call-status{position:absolute;right:14px;top:calc(var(--chat-head) / 2);transform:translateY(-50%);border-radius:8px}
+  .room-transcript{border-top:1px solid var(--room-stroke);padding:10px 20px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  .room-transcript>div:not(:last-child){display:none}
+  .room-transcript>div:last-child{padding:4px 8px;gap:2px}
+  .room-transcript span{font-size:16px}
+}
+.demo-desk{background:var(--surface);overflow:auto;min-height:0;scrollbar-width:thin;line-height:1.5;color:var(--ink);font-size:16px;letter-spacing:-.025em;word-break:keep-all;--edge:color-mix(in srgb,var(--ink) 12%,transparent);--wash:color-mix(in srgb,var(--accent) 6%,var(--surface));--green:#08775f}
+.demo-desk .dd-top,.demo-desk .dd-page{margin:auto;padding:0 32px;max-width:860px}
+.demo-desk .dd-top,.demo-desk .dd-source,.demo-desk .dd-line,.demo-desk .dd-task,.demo-desk .dd-agent,.demo-desk .dd-flow,.demo-desk .dd-options{display:flex;align-items:center;gap:12px}
+.demo-desk .dd-top{padding-top:22px;font-size:14px}
+.demo-desk .dd-page{padding-bottom:16px}
+.demo-desk h2{font-size:clamp(22px,1.85vw,30px);line-height:1.32;letter-spacing:-.05em;margin:18px 0 22px;font-weight:760}
+.demo-desk small{display:block;color:var(--secondary);font-size:14px}
+.demo-desk .dd-top small,.demo-desk .dd-task small,.demo-desk .dd-source>*:last-child,.demo-desk .dd-agent>.dd-pill{margin-left:auto}
+.demo-desk .dd-pill{background:var(--wash);color:var(--accent);border-radius:7px;padding:4px 10px;font-size:14px;font-weight:750;letter-spacing:.02em}
+.demo-desk[data-mode=MCP] .dd-top .dd-pill{background:#e0f5ef;color:#06765e}
+.demo-desk[data-mode=RAG] .dd-top .dd-pill{background:#e6efff;color:#235abb}
+.demo-desk .dd-stack{display:grid;gap:14px}
+.demo-desk .dd-query,.demo-desk .dd-agent,.demo-desk .dd-note,.demo-desk .dd-quote,.demo-desk .dd-choice,.demo-desk .dd-file,.demo-desk .dd-chart,.demo-desk .dd-step{border:1px solid var(--edge);border-radius:13px;padding:14px 18px}
+.demo-desk .dd-query{font-size:15px;padding:11px 16px;color:var(--secondary);background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.demo-desk .dd-quote{padding-block:10px}
+.demo-desk .dd-quote p{margin:3px 0 0}
+.demo-desk .selected,.demo-desk .dd-note{background:var(--wash);border-color:color-mix(in srgb,var(--accent) 26%,transparent)}
+.demo-desk .dd-note strong{display:block;color:var(--accent);margin-bottom:3px}
+.demo-desk .dd-file{overflow:hidden;padding:0}
+.demo-desk .dd-file>.dd-source{padding:14px 18px;border-bottom:1px solid var(--edge)}
+.demo-desk pre{margin:0;padding:5px 16px;white-space:pre-wrap;font:15px/1.5 ui-monospace,monospace}
+.demo-desk .added,.demo-desk .good{color:#06684d;background:#dcf7e9}
+.demo-desk .deleted,.demo-desk .bad,.demo-desk .warn{color:#a03836;background:#ffeded}
+.demo-desk .dd-step,.demo-desk .dd-choice{flex:1;display:grid;gap:10px}
+.demo-desk .dd-options{align-items:stretch}
+.demo-desk .dd-choice{padding:24px}
+.demo-desk .dd-choice strong{font-size:21px}
+.demo-desk .dd-choice div{padding:6px 10px;border-radius:6px}
+.demo-desk .dd-line,.demo-desk .dd-task{padding:13px 4px;border-bottom:1px solid var(--edge)}
+.demo-desk .dd-line small{min-width:72px;color:var(--accent);font-weight:650}
+.demo-desk .dd-line strong{min-width:68px}
+.demo-desk .dd-check,.demo-desk .dd-symbol{display:grid;place-items:center;border-radius:5px;border:1px solid var(--edge);width:21px;height:21px}
+.demo-desk .dd-symbol,.demo-desk .dd-check.done{background:var(--accent);color:white}
+.demo-desk .dd-symbol{width:42px;height:42px;border-radius:13px;font-size:24px}
+.demo-desk .dd-agent{background:var(--wash)}
+.demo-desk .dd-chart{padding:20px 24px}
+.demo-desk .dd-bar{margin:18px 0 8px;font-variant-numeric:tabular-nums}
+.demo-desk .dd-bar strong:last-child{font-size:24px}
+.demo-desk .dd-track{height:17px;border-radius:6px;overflow:hidden;background:color-mix(in srgb,var(--ink) 6%,transparent);margin-top:6px}
+.demo-desk .dd-track>div{height:100%;border-radius:6px;background:var(--accent)}
+.demo-desk .dd-track .teal{background:#159985}
+.demo-desk.compact{font-size:14px}
+.demo-desk.compact .dd-top,.demo-desk.compact .dd-page{padding-inline:18px}
+.demo-desk.compact h2{font-size:22px}
+.demo-desk.compact .dd-stack{gap:10px}
+.demo-desk.compact .dd-line small{min-width:42px}
+.demo-desk.compact small{font-size:12px}
+.demo-desk.compact .dd-top{gap:6px;font-size:13px}
+
+.demo-desk .dd-vote{display:block;width:100%;border:1px solid var(--edge);border-radius:12px;text-align:left;color:inherit;padding:15px 20px;font-size:16px}
+.demo-desk .dd-vote .dd-bar{margin:0}
+.demo-desk .dd-agent .dd-pill{white-space:nowrap}
+.demo-desk .dd-list .dd-line{padding-block:10px}
+.demo-desk .dd-note{padding-block:11px}
+.demo-desk .dd-pending{margin-top:36px}
