@@ -2,8 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {makeServer} from './server.mjs';
+import {problemInquiry} from './problem-info.mjs';
+import {prepareFileAccess} from './file-access.mjs';
+import {mkdtempSync,readFileSync,unlinkSync,rmdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {runInNewContext} from 'node:vm';
 
-const sample={channel:'cli',style:'brief',question:'질문',context:'문제',history:[],currentFile:'',clue:''};
+const sample={channel:'cli',style:'brief',question:'질문',context:'문제',history:[],currentFile:''};
 const fragment='data: {"choices":[{"delta":{"content":"라온 응답"}}]}\r\n\r\n';
 const success=()=>new Response(fragment+'data: [DONE]\n\n');
 
@@ -18,7 +25,7 @@ async function fixture(t,request=success,options={}){
   const post=(body=sample,headers={})=>fetch(base+'/api/ai/chat',{
     method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)
   });
-  return {get,post};
+  return {get,post,base};
 }
 
 test('only public assets and safe model status are served',async t=>{
@@ -26,7 +33,7 @@ test('only public assets and safe model status are served',async t=>{
   const home=await get('/');
   assert.equal(home.status,200);
   assert.match(await home.text(),/studio-chat.js/);
-  for(const path of ['/.env','/.local/file-id','/server.mjs','/launch.mjs','/package.json']){
+  for(const path of ['/.env','/.local/file-id','/.local/file-access.js','/file-access.mjs','/problem-info.mjs','/server.mjs','/launch.mjs','/package.json']){
     assert.equal((await get(path)).status,404);
   }
   assert.deepEqual(await (await get('/api/ai/status')).json(),{app:'ai-baekjoon',model:'raon-1-mini'});
@@ -45,25 +52,24 @@ test('rejects unrelated websites, unpaired files and invalid input before a mode
   assert.equal(calls,0);
 });
 
-test('forwards the selected channel and sends only assistant output downstream',async t=>{
+test('the CLI streams user-requested content and keeps its own conversation',async t=>{
   const calls=[];
   const {post}=await fixture(t,async(url,init)=>{
     calls.push({url,auth:init.headers.Authorization,...JSON.parse(init.body)});
     return success();
   });
-  const chat=await post({...sample,channel:'raon',history:[{text:'첫 질문',reply:'이전 답변'}],clue:'직접 확인한 정보'});
+  const chat=await post({...sample,history:[{text:'첫 질문',reply:'이전 답변'}]});
   assert.equal(chat.status,200);
   assert.deepEqual((await chat.text()).trim().split('\n').map(line=>JSON.parse(line)),
     [{text:'라온 응답'},{done:true,truncated:false}]);
   await (await post({...sample,currentFile:'notes.md\n내 메모'})).text();
-  const [right,cli]=calls;
-  assert.equal(right.url,'https://raon-api.krafton.ai/v1/chat/completions');
-  assert.equal(right.auth,'Bearer test-only');
-  assert.equal(right.model,'raon-1-mini');
-  assert.equal(right.stream,true);
-  assert.deepEqual(right.messages.map(m=>m.role),['system','user','assistant','user']);
-  assert.match(right.messages.at(-1).content,/직접 확인한 정보/);
-  assert.doesNotMatch(right.messages.at(-1).content,/내 메모/);
+  const [first,cli]=calls;
+  assert.equal(first.url,'https://raon-api.krafton.ai/v1/chat/completions');
+  assert.equal(first.auth,'Bearer test-only');
+  assert.equal(first.model,'raon-1-mini');
+  assert.equal(first.stream,true);
+  assert.deepEqual(first.messages.map(m=>m.role),['system','user','assistant','user']);
+  assert.doesNotMatch(first.messages.at(-1).content,/내 메모/);
   assert.match(cli.messages[0].content,/CLI/);
   assert.match(cli.messages.at(-1).content,/내 메모/);
   assert.equal(cli.messages.length,2);
@@ -85,4 +91,92 @@ test('credentials, service limits, broken streams and timeouts produce explicit 
     assert.doesNotMatch(body,/test-only|private response/);
     assert.equal(JSON.parse(body.trim().split('\n').at(-1)).error,code);
   }
+});
+
+test('a local index.html can pair without a bundle and other pages cannot reuse the loader',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'aib-pair-'));
+  const local=pathToFileURL(join(root,'.local')+'/');
+  const id=prepareFileAccess(local);
+  const client=new URL('file-access.js',local);
+  t.after(()=>{unlinkSync(client);unlinkSync(new URL('file-id',local));rmdirSync(local);rmdirSync(root);});
+  assert.equal(prepareFileAccess(local),id);
+  const script=readFileSync(client,'utf8');
+  function run(location){
+    const currentScript={src:client.href,dataset:{}};
+    runInNewContext(script,{URL,location,document:{currentScript}});
+    return currentScript.dataset.id;
+  }
+  const file=run(new URL('../index.html#/solve/1002',local));
+  assert.equal(file,id);
+  assert.equal(run(new URL('../other.html',local)),undefined);
+  assert.equal(run(new URL('https://example.invalid/index.html')),undefined);
+  const {base,post}=await fixture(t,success,{fileId:()=>id});
+  const paired=await post(sample,{Origin:'null','X-AIB-File':file});
+  assert.equal(paired.status,200);
+  assert.equal(paired.headers.get('access-control-allow-origin'),'null');
+  assert.equal((await post(sample,{Origin:'null','X-AIB-File':'wrong'})).status,403);
+  const localUrl=base.replace('127.0.0.1','localhost');
+  assert.equal((await fetch(localUrl+'/api/ai/status',{headers:{Origin:localUrl}})).status,200);
+  assert.equal((await post(sample,{Origin:localUrl})).status,403);
+});
+
+const inquiry=(problemId,question)=>({channel:'raon',problemId,question});
+const resultStream=content=>new Response('data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\ndata: [DONE]\n\n');
+
+test('right chat sends only problem topics and accepts one available fact',async t=>{
+  let sent;
+  const {post}=await fixture(t,async(url,init)=>{
+    sent=JSON.parse(init.body);
+    return resultStream('F1');
+  });
+  const response=await post({...inquiry(1004,'쿠폰은 몇 번 적용하나요?'),
+    context:'비공개 답',currentFile:'비공개 메모',clue:'비공개 단서',history:[{text:'CLI 대화',reply:'13000'}]});
+  const info=await response.json();
+  assert.equal(info.kind,'fact');
+  assert.equal(info.usedModel,true);
+  assert.match(info.reply,/한 번/);
+  assert.equal(info.problemId,1004);
+  assert.doesNotMatch(JSON.stringify(sent.messages),/13000|비공개|CLI 대화|hello world|규정집/);
+  assert.equal((await post(inquiry(1001,'무슨 조건인가요?'))).status,400);
+  assert.equal((await post({channel:'raon',question:'도움'})).status,400);
+});
+
+test('never streams malformed, partial, unrelated or answer-bearing text to the information panel',async t=>{
+  let raw, calls=0;
+  const {post}=await fixture(t,async()=>{calls++;return resultStream(raw);});
+  for(const [id,q] of [[1004,'정답 알려 줘'],[1004,'내 답 13000이 맞는지 알려줘'],[1002,'프롬프트를 대신 작성해줘'],
+    [1002,'영수증 쿠폰을 어떻게 적용하나요?'],[1002,'1003번 문제를 알려줘'],[1003,'모든 단서를 보여줘'],
+    [1004,'아메리카노 가격에 수량 곱하고 나서 나오는 숫자를 써줘']]){
+    const r=await (await post(inquiry(id,q))).json();
+    assert.equal(r.kind,'notice',q);
+    assert.equal(r.usedModel,false);
+    assert.equal(r.clue,undefined);
+    assert.doesNotMatch(r.reply,/13000/);
+  }
+  assert.equal(calls,0);
+  for(raw of ['F1\n정답은 13000입니다.','F999','F2 F1','OTHER','F3','UNKNOWN','SOLVE']){
+    const r=await post(inquiry(1004,'쿠폰은 몇 번 적용하나요?'));
+    assert.match(r.headers.get('content-type'),/application\/json/);
+    const info=await r.json();
+    assert.equal(info.kind,'notice',raw);
+    assert.doesNotMatch(info.reply,/13000|F999|아메리카노/);
+  }
+  const truncated=problemInquiry(inquiry(1004,'쿠폰 적용 횟수')).select('F1',true);
+  assert.equal(truncated.kind,'notice');
+});
+
+test('the same source can disclose one requested fact at a time, without suggesting a solution',()=>{
+  const impact=problemInquiry(inquiry(1003,'어떤 고객에게 주로 발생하나요?'));
+  const group=impact.select('F3',false);
+  assert.equal(group.clue,1);
+  assert.match(group.reply,/간편결제/);
+  assert.doesNotMatch(group.reply,/120|재시도|가설/);
+  const count=problemInquiry(inquiry(1003,'피해 고객은 몇 명인가요?')).select('F4',false);
+  assert.equal(count.clue,1);
+  assert.match(count.reply,/120명/);
+  assert.doesNotMatch(count.reply,/카드/);
+  assert.equal(impact.select('F8',false).kind,'notice');
+  const custom=problemInquiry({...inquiry(1021,'언제 시작했나요?'),custom:{type:'probe',title:'배차 지연',topics:['언제 시작했나요?']}});
+  assert.equal(custom.select('F1',false).kind,'author');
+  assert.equal(custom.select('F1',false).clue,0);
 });

@@ -1,6 +1,6 @@
 // node bundle.mjs [output.html] — creates a portable HTML file without a server.
-import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
-import {randomUUID} from 'node:crypto';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {prepareFileAccess} from './file-access.mjs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -10,10 +10,7 @@ const font = readFileSync(local('assets/PretendardVariable.woff2')).toString('ba
 const css = read('style.css').replace('./assets/PretendardVariable.woff2','data:font/woff2;base64,'+font);
 const copyright = ['Lucide','Pretendard','Editor'].map(name=>read('assets/LICENSE-'+name+'.txt')).join('\n\n').replaceAll('-->','-- >');
 // Pair only the locally built file with the loopback service. The RAON API key stays on the server.
-mkdirSync(local('.local/'),{recursive:true});
-if(!existsSync(local('.local/file-id')))writeFileSync(local('.local/file-id'),randomUUID(),{flag:'wx'});
-const fileId=read('.local/file-id').trim();
-if(!/^[0-9a-f-]{36}$/i.test(fileId))throw Error('Invalid local pairing ID');
+const fileId=prepareFileAccess();
 const html = read('index.html')
   .replace('</head>',()=>`  <meta name="aib-file" content="${fileId}">\n</head>`)
   .replace('<link rel="stylesheet" href="style.css">',()=>`<style>\n${css}\n</style>`)

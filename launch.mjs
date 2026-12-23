@@ -22,7 +22,8 @@ if(!await ready()){
 }else{
   console.log('AI Baekjoon '+url);
   if(!process.argv.includes('--no-browser')&&process.platform==='win32'){
-    const explorer=spawn('explorer.exe',[url],hidden);
+    // Use the same entry as a double-click so drafts keep the same file origin.
+    const explorer=spawn('explorer.exe',[fileURLToPath(new URL('./index.html',import.meta.url))],hidden);
     explorer.on('error',()=>console.error('Open this URL in your browser: '+url));
     explorer.unref();
   }

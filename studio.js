@@ -339,7 +339,7 @@ function studioSettings(){
   openModal('작업 환경 설정',`<form class="stack-form" id="st-settings-form">
     <label>편집기 글자 크기<select name="size">${[12,13,14,15,16,17,18,20,22,24].map(n=>`<option value="${n}" ${size===n?'selected':''}>${n}px</option>`).join('')}</select></label>
     <label>긴 줄 표시<select name="wrap"><option value="on" ${wrap?'selected':''}>자동 줄 바꿈</option><option value="off" ${wrap?'':'selected'}>가로 스크롤</option></select></label>
-    <label>라온 답변 길이<select name="style"><option value="brief" ${style==='brief'?'selected':''}>간결하게</option><option value="detailed" ${style==='detailed'?'selected':''}>예시와 함께 자세하게</option></select></label>
+    <label>CLI 답변 길이<select name="style"><option value="brief" ${style==='brief'?'selected':''}>간결하게</option><option value="detailed" ${style==='detailed'?'selected':''}>예시와 함께 자세하게</option></select></label>
     <div class="st-shortcuts"><span>저장 <kbd>Ctrl + S</kbd></span><span>찾기 <kbd>Ctrl + F</kbd></span><span>터미널 <kbd>Ctrl + &#96;</kbd></span><span>명령어 <kbd>/</kbd></span></div>
     <div class="actions"><button type="button" class="btn" data-action="close">취소</button><button class="btn primary">적용</button></div>
   </form>`,'st-dialog');

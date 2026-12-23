@@ -4,14 +4,15 @@
 const aiLocal='http://127.0.0.1:5190';
 const aiFromFile=location.protocol==='file:';
 const aiErrors={
-  offline:'로컬 서버에 연결할 수 없어요. 다운로드 폴더의 AI-백준-실행.cmd를 실행한 뒤 다시 시도하세요.',
-  file:'이 HTML과 서버가 연결되지 않았어요. 아래의 로컬 사이트에서 열어 주세요.',
+  offline:'라온 서버가 꺼져 있어요. project-c의 start.cmd를 실행하면 이 화면에서 자동으로 다시 연결됩니다.',
+  file:'이 파일의 연결 정보를 찾지 못했어요. project-c의 start.cmd를 실행해 주세요.',
   unconfigured:'라온 API 키가 없습니다. 로컬 서버의 RAON_API_KEY 설정을 확인해 주세요.',
   credentials:'라온에서 API 키를 승인하지 않았어요. 서버 설정을 확인해 주세요.',
   timeout:'라온 응답 시간이 초과됐어요. 잠시 후 다시 시도하세요.',
   busy:'현재 요청이 많아요. 잠시 후 다시 보내 주세요.',
   network:'라온 API에 접속할 수 없어요. 인터넷 연결을 확인하고 다시 시도하세요.',
-  messages:'질문 또는 첨부 내용을 확인해 주세요.',
+  messages:'질문 또는 문제 정보를 확인해 주세요.',
+  version:'서버가 이전 버전입니다. project-c의 start.cmd로 새 서버를 실행해 주세요.',
   size:'내용이 너무 길어요. 질문이나 첨부 분량을 줄여 주세요.',
   upstream:'라온의 답변을 끝까지 받지 못했어요. 질문을 다시 보내 주세요.',
   cancelled:'응답 생성을 중지했어요. 입력한 질문을 복원했습니다.'
@@ -23,7 +24,7 @@ const raonMark=(size=28)=>`<span class="raon-mark" style="width:${size}px;height
 function chatComposer(channel){
   const cli=channel==='cli';
   const label=cli?'CLI에 질문 또는 명령어 입력':'라온에게 질문';
-  const hint=cli?'라온에게 질문하거나 /로 명령어 보기':'라온에게 질문해 보세요';
+  const hint=cli?'라온에게 질문하거나 /로 명령어 보기':'이 문제의 조건을 질문해 보세요';
   return `<div class="ai-compose" id="${channel}-composer">
     ${cli?'<div id="cli-palette" role="listbox" aria-label="CLI 명령어" hidden></div>':''}
     <div class="ai-attached" id="${channel}-attached" hidden></div>
@@ -32,7 +33,7 @@ function chatComposer(channel){
       <textarea id="${channel}-input" data-channel="${channel}" rows="1" maxlength="2000" spellcheck="false" autocomplete="off" placeholder="${hint}" aria-label="${label}" ${cli?'aria-controls="cli-palette" aria-autocomplete="list"':''}></textarea>
       <div class="ai-input-tools">
         ${cli?'<button class="st-slash" data-studio="slash" aria-label="명령어 열기" title="명령어 열기">/</button>':''}
-        ${toolButton('attach','현재 파일 또는 선택 영역 첨부','Paperclip',`data-channel="${channel}" aria-pressed="false"`,17)}
+        ${cli?toolButton('attach','현재 파일 또는 선택 영역 첨부','Paperclip','data-channel="cli" aria-pressed="false"',17):''}
         ${!cli?'<span class="ai-hint">Shift + Enter 줄바꿈</span>':''}
         <button class="ai-send" data-studio="send" data-channel="${channel}" aria-label="${cli?'CLI':'라온 채팅'} 전송" title="전송 (Enter)">${icon(cli?'CornerDownLeft':'ArrowUp',18)}</button>
       </div>
@@ -52,17 +53,21 @@ function chatShell(p) {
     </div>
     <div class="raon-status-row">
       <button id="raon-status" data-studio="reconnect" title="서버 상태 새로고침"><i></i><span>확인 중</span></button>
-      ${p.type==='probe'?'<button id="raon-clues" data-studio="clues" title="확인한 단서 모아보기"></button>':'<span>raon-1-mini</span>'}
+      ${p.type==='probe'?'<button id="raon-clues" data-studio="clues" title="확인한 단서 모아보기"></button>':`<span>${p.id}번 문제 전용</span>`}
     </div>
     <div id="raon-warning" hidden></div>
     <div id="raon-log" class="ai-history" role="log" aria-label="라온 대화 기록"></div>
     <div id="raon-suggestions"></div>
     <div class="st-chat-bottom">${chatComposer('raon')}
-      <button class="raon-disclosure" data-studio="privacy">${icon('Info',13)}문제 내용과 대화가 라온에 전송됩니다.</button>
+      <button class="raon-disclosure" data-studio="privacy">${icon('Info',13)}현재 문제에 관한 정보만 안내합니다.</button>
     </div>
   </aside>`;
 }
 function mountStudioChat(workspace,signal){
+  const {s,p}=workspace;
+  // Preserve previously unlocked evidence. New turns unlock only the specific
+  // fact requested, even if a source contains several details.
+  s.evidence??=Object.fromEntries(s.opened.map(i=>[i,[p.clues[i][1]]]));
   for(const channel of ['raon','cli']){
     const box=aiInput(channel);
     box.value=workspace.s.draftsAI[channel]||'';
@@ -82,6 +87,10 @@ function mountStudioChat(workspace,signal){
     const item=e.target.closest('[role=option]');
     if(item)highlightCommand(Number(item.dataset.index),false);
   },{signal});
+  window.addEventListener('focus',()=>{
+    if(['offline','file','unconfigured'].includes(workspace.status))checkRAON(workspace,true);
+  },{signal});
+  signal.addEventListener('abort',()=>clearTimeout(workspace.reconnectTimer),{once:true});
   checkRAON(workspace);
 }
 function resizeAIInput(channel) {
@@ -91,9 +100,28 @@ function resizeAIInput(channel) {
   const button=$('.ai-send[data-channel='+channel+']');
   button.disabled=!studio.pending[channel]&&!box.value.trim();
 }
-function aiRequest(path,signal,data){
+let localAccess=null;
+function pairedFileId(){
+  const embedded=$('meta[name=aib-file]')?.content;
+  if(embedded)return Promise.resolve(embedded);
+  if(localAccess)return localAccess;
+  localAccess=new Promise(resolve=>{
+    const script=document.createElement('script');
+    script.src=new URL('.local/file-access.js',location.href).href;
+    const finish=()=>{
+      const id=script.dataset.id||'';
+      if(!id)localAccess=null;
+      script.remove();
+      resolve(id);
+    };
+    script.onload=script.onerror=finish;
+    document.head.append(script);
+  });
+  return localAccess;
+}
+async function aiRequest(path,signal,data){
   const headers={};
-  if(aiFromFile)headers['X-AIB-File']=$('meta[name=aib-file]')?.content||'';
+  if(aiFromFile)headers['X-AIB-File']=await pairedFileId();
   if(data)headers['Content-Type']='application/json';
   return fetch((aiFromFile?aiLocal:'')+'/api/ai/'+path,{
     headers,signal,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined,
@@ -101,6 +129,14 @@ function aiRequest(path,signal,data){
   });
 }
 function aiStatus(status){
+  const workspace=studio;
+  clearTimeout(workspace.reconnectTimer);
+  if(status==='file')localAccess=null;
+  if(['offline','file','unconfigured'].includes(status)){
+    workspace.reconnectTimer=setTimeout(()=>{
+      if(studio===workspace)checkRAON(workspace,true);
+    },5000);
+  }
   studio.status=status;
   const labels={ready:'요청 가능',connected:'연결됨',checking:'확인 중',cancelled:'요청 가능'};
   const btn=$('#raon-status');
@@ -111,9 +147,9 @@ function aiStatus(status){
   warning.innerHTML=warning.hidden?'':`${esc(aiErrors[status]||aiErrors.offline)}
     <div><button data-studio="reconnect">다시 연결</button>${aiFromFile?`<a href="${aiLocal}/#/solve/${studio.p.id}" target="_blank" rel="noopener">로컬 사이트 열기</a>`:''}</div>`;
 }
-async function checkRAON(workspace) {
+async function checkRAON(workspace,silent=false) {
   const seq=++workspace.sequence;
-  aiStatus('checking');
+  if(!silent)aiStatus('checking');
   let status='offline';
   try{
     const signal=AbortSignal.any([workspace.lifetime.signal,AbortSignal.timeout(4000)]);
@@ -128,16 +164,28 @@ function introMessage(channel){
   const {p}=studio;
   if(channel==='cli')return `<div class="cli-intro"><div>${icon('Terminal',16)}<b>라온 CLI</b><span>raon-1-mini</span></div>
     <p>질문을 입력하세요. <button data-studio="slash">/</button> 명령어 목록 <button data-studio="settings">/settings</button> 환경 설정</p></div>`;
-  const text=p.type==='probe'?`${esc(p.contact)}에 어떤 점을 확인할까요? 질문을 통해 사건의 단서를 모아 보세요.`:
-    p.type==='top'?'풀이에 필요한 조건을 정리하거나 계산 과정을 검토해 드릴게요.':'프롬프트를 함께 다듬어 봐요. 풀이 힌트가 필요하면 편하게 질문해 주세요.';
+  const text=p.type==='probe'?`${esc(p.contact)}에 확인하고 싶은 내용을 물어보세요. 질문에 해당하는 사실만 알려드려요.`:
+    '이 문제에서 궁금한 조건이나 용어를 물어보세요. 정답과 풀이, 답이 맞는지는 알려드리지 않아요.';
   return `<div class="raon-intro"><div>${raonMark(30)}<b>라온</b></div><p>${text}</p></div>`;
 }
 function aiSuggestions(){
   const {p,s}=studio;
   if(p.type==='probe')return p.clues.filter((_,i)=>!s.opened.includes(i)).map(c=>c[0]).slice(0,2);
   if(s.chats.length)return [];
-  return p.type==='top'?['계산 순서만 알려 줘','놓치기 쉬운 조건이 있어?']:
-    ['풀이 힌트를 알려 줘','예외 조건을 정리해 줘'];
+  const prompts={
+    1002:['기호도 바뀌나요?','어떤 키 배열을 쓰나요?'],
+    1004:['쿠폰은 몇 번 적용하나요?','금액에 쉼표를 넣나요?'],
+    1006:['몇 장까지 기억할 수 있나요?','한 장은 몇 자인가요?'],
+    1008:['회의는 몇 분인가요?','일정의 시작과 끝이 겹쳐도 되나요?'],
+    1009:['분류 단위는 무엇인가요?','감정 분류가 뭔가요?'],
+    1011:['공통 설정은 몇 번 쓰나요?','토큰이 뭔가요?'],
+    1013:['수량의 자료형은 뭔가요?','필수 키는 무엇인가요?'],
+    1015:['ISO 형식이 뭔가요?','날짜는 어떤 기준으로 비교하나요?'],
+    1017:['어떤 정보를 가려야 하나요?','몇 줄로 요약하나요?'],
+    1019:['중복의 기준은 뭔가요?','어떤 형식으로 제출하나요?'],
+    1020:['시간 단위는 무엇인가요?','구분자는 뭘 쓰나요?']
+  };
+  return prompts[p.id]||(p.type==='top'?['답안 형식은 무엇인가요?']:['최대 몇 자까지 입력할 수 있나요?']);
 }
 function updateSuggestions(){
   const {s,p}=studio;
@@ -165,11 +213,11 @@ function drawTurn(channel,turn,i){
   return `<article class="ai-turn" data-channel="${channel}" data-index="${i}">
     <div class="ai-user">${cli?icon('ChevronRight',16):''}<div>${turn.fileName?`<small>${icon('Paperclip',12)}${esc(turn.fileName)}</small>`:''}${esc(turn.text)}</div></div>
     <div class="ai-assistant">
-      ${clue&&i>=0?`<div class="ai-source"><b>${icon('FileCheck2',15)}${esc(studio.p.contact)} · 단서 ${turn.clue+1}</b>${esc(clue[1])}</div>`:''}
-      <div class="ai-by">${cli?icon('Sparkles',14):raonMark(25)}${clue?'라온의 해석':'라온'}</div>
-      <div class="ai-reply">${i<0?'<span class="ai-writing">답변을 작성하고 있어요…</span>':formatReply(turn.reply)}</div>
+      <div class="ai-by">${cli?icon('Sparkles',14):raonMark(25)}라온</div>
+      ${clue?`<div class="ai-source"><b>${icon('FileCheck2',15)}${esc(studio.p.contact)} · 단서 ${turn.clue+1}</b><div class="ai-reply">${esc(turn.reply)}</div></div>`:
+        `<div class="ai-reply">${i<0?'<span class="ai-writing">답변을 작성하고 있어요…</span>':cli?formatReply(turn.reply):esc(turn.reply)}</div>`}
       ${turn.truncated?'<small>응답 길이 한도에 도달했어요. 이어서 설명해 달라고 요청하세요.</small>':''}
-      ${i<0?'':`<div class="ai-turn-actions">${toolButton('copy','답변 복사','Copy','',14)}<button data-studio="insert">${icon('FileInput',14)}편집기에 삽입</button></div>`}
+      ${i<0||turn.kind==='notice'?'':`<div class="ai-turn-actions">${toolButton('copy','답변 복사','Copy','',14)}${cli?`<button data-studio="insert">${icon('FileInput',14)}편집기에 삽입</button>`:''}</div>`}
     </div></article>`;
 }
 function drawConversation(channel,justFinished=false){
@@ -188,7 +236,7 @@ function drawConversation(channel,justFinished=false){
   btn.classList.toggle('st-stop',!!req);
   aiInput(channel).readOnly=!!req;
   $('[data-studio=clear][data-channel='+channel+']').disabled=!!req||(!turns.length&&!err);
-  $('[data-studio=attach][data-channel='+channel+']').disabled=!!req;
+  if(channel==='cli')$('[data-studio=attach][data-channel=cli]').disabled=!!req;
   if(channel==='raon')updateSuggestions();
   resizeAIInput(channel);
   const last=log.lastElementChild;
@@ -199,7 +247,7 @@ function drawConversation(channel,justFinished=false){
 }
 
 function attachFile(channel,remove=false){
-  if(studio.pending[channel])return;
+  if(channel!=='cli'||studio.pending[channel])return;
   const file=currentStudioFile();
   if(!remove&&!studio.attach[channel]){
     const selection=studio.editor.selection();
@@ -211,28 +259,42 @@ function attachFile(channel,remove=false){
   displayAttached(channel);
 }
 function displayAttached(channel){
+  if(channel!=='cli')return;
   const attach=studio.attach[channel],chip=$('#'+channel+'-attached');
   chip.hidden=!attach||!!studio.pending[channel];
   chip.innerHTML=attach?`<button data-studio="attach" data-channel="${channel}" title="첨부 해제">${icon('Paperclip',12)}<span>${esc(attach.name)} · ${fmt(attach.text.length)}자</span>${icon('X',13)}</button>`:'';
   $('[data-studio=attach][data-channel='+channel+']').setAttribute('aria-pressed',String(!!attach));
 }
-function matchClue(p,s,text){
-  const exact=p.clues.findIndex(([label])=>clean(label)===clean(text));
-  if(exact>=0)return exact;
-  const matches=p.clues.flatMap(([,reply,pattern],i)=>new RegExp(pattern,'i').test(text)?[i]:[]);
-  return matches.find(i=>!s.opened.includes(i))??matches[0]??-1;
-}
-function requestData(channel,question,clue){
-  const {p,settings,attach}=studio;
-  const attachment=attach[channel];
+function requestData(channel,question){
+  const {p,s,settings,attach}=studio;
+  if(channel==='raon'){
+    const previous=s.chats.filter(t=>Number.isInteger(t.topic)).slice(-2).map(t=>t.topic);
+    const data={channel,question,problemId:p.id,previous};
+    if(me.authored.some(item=>item.id===p.id)){
+      data.custom={type:p.type,title:p.title,topics:p.clues?.map(([label])=>label)};
+      if(p.type==='top'&&p.format&&!p.format.includes(p.answer))data.custom.format=p.format;
+    }
+    return data;
+  }
+  const attachment=attach.cli;
   const context=[p.title,p.question,p.input&&'입력 자료\n'+p.input,p.target&&'목표 출력\n'+p.target,p.format,
-    p.type==='probe'?'담당자 '+p.contact+'. 확인된 사실과 추측을 구분하세요. 보고 시점이나 변경 시점을 사건 발생 시점이라고 단정하지 마세요.':'',
-    clue>=0?'담당자 원문은 답변 바로 위에 따로 표시됩니다. 현재 질문에 관한 단서의 의미만 한두 문장으로 짧게 설명하세요. 요청받지 않은 원인과 해결 방안은 제안하지 마세요.':''
+    p.type==='probe'?'미확인 정보는 사실로 단정하지 마세요.':''
   ].filter(Boolean).join('\n').slice(0,12000);
-  const history=aiTurns(channel).slice(-5).map(t=>({text:t.text.slice(0,2000),reply:t.reply.slice(0,6000)}));
+  const history=s.terminal.slice(-5).map(t=>({text:t.text.slice(0,2000),reply:t.reply.slice(0,6000)}));
   return {channel,style:settings.style,question,context,history,
-    currentFile:attachment?attachment.name+'\n'+attachment.text:'',
-    clue:clue>=0?p.clues[clue][1]:''};
+    currentFile:attachment?attachment.name+'\n'+attachment.text:''};
+}
+// A question about the problem only accepts an approved, non-streamed reply.
+// An older server streaming unrestricted text must never be used as a fallback.
+async function readProblemReply(res,p){
+  if(!res.headers.get('content-type')?.includes('application/json'))throw raonFailure('version');
+  const info=await res.json();
+  if(!res.ok)throw raonFailure(info.error||'upstream');
+  if(info.problemId!==p.id||!['notice','fact','author'].includes(info.kind))throw raonFailure('version');
+  const clue=Number.isInteger(info.clue)&&p.clues?.[info.clue]?info.clue:-1;
+  const reply=info.kind==='author'&&clue>=0?p.clues[clue][1]:info.reply;
+  if(typeof reply!=='string'||!reply.trim())throw raonFailure('upstream');
+  return {reply,kind:info.kind,topic:info.topic,clue,usedModel:info.usedModel};
 }
 function raonFailure(code){return Object.assign(new Error('RAON request failed'),{raonCode:code});}
 async function streamRAON(res,onDelta){
@@ -269,10 +331,9 @@ async function sendAI(channel,suggestion){
   const oldDraft=suggestion?box.value:'';
   if(!question)return box.focus();
   if(channel==='cli'&&question.startsWith('/'))return runTypedCommand(question);
-  const clue=p.type==='probe'&&channel==='raon'?matchClue(p,s,question):-1;
   const controller=new AbortController();
-  const request={text:question,fileName:workspace.attach[channel]?.name,controller,clue};
-  const data=requestData(channel,question,clue);
+  const request={text:question,fileName:workspace.attach[channel]?.name,controller};
+  const data=requestData(channel,question);
   pending[channel]=request;
   errors[channel]='';box.value='';
   s.draftsAI[channel]=oldDraft||question;save();
@@ -283,7 +344,7 @@ async function sendAI(channel,suggestion){
   try {
     const res=await aiRequest('chat',controller.signal,data);
     responded=true;
-    const answer=await streamRAON(res,part=>{
+    const answer=channel==='raon'?await readProblemReply(res,p):await streamRAON(res,part=>{
       if(studio!==workspace||controller.signal.aborted)return;
       const log=$('#'+channel+'-log');
       const nearEnd=log.scrollHeight-log.scrollTop-log.clientHeight<85;
@@ -291,19 +352,24 @@ async function sendAI(channel,suggestion){
       if(nearEnd)log.scrollTop=log.scrollHeight;
     });
     if(studio!==workspace||controller.signal.aborted)return;
-    aiTurns(channel).push({text:question,...answer,fileName:request.fileName,clue});
-    if(clue>=0&&!s.opened.includes(clue))s.opened.push(clue);
+    aiTurns(channel).push({text:question,...answer,fileName:request.fileName});
+    if(answer.clue>=0){
+      const {clue,reply}=answer;
+      if(!s.opened.includes(clue))s.opened.push(clue);
+      const known=s.evidence[clue]??=[];
+      if(!known.includes(reply))known.push(reply);
+    }
     box.value=s.draftsAI[channel]=oldDraft;
     delete workspace.attach[channel];
-    workspace.sequence++;
-    aiStatus('connected');updateStudioResult();
+    if(answer.usedModel!==false){workspace.sequence++;aiStatus('connected');}
+    updateStudioResult();
   } catch(err){
     if(studio!==workspace)return;
     const reason=controller.signal.reason;
     const code=controller.signal.aborted?(reason==='timeout'?'timeout':'cancelled'):
       err.raonCode||(responded?'upstream':'offline');
     errors[channel]=Object.hasOwn(aiErrors,code)?code:'upstream';
-    if(['offline','file','unconfigured','credentials','network'].includes(code)){
+    if(['offline','file','unconfigured','credentials','network','version'].includes(code)){
       workspace.sequence++;aiStatus(code);
     }
     box.value=oldDraft||question;
@@ -329,7 +395,7 @@ function clearAIDialog(channel,confirmed=false){
 function showCollectedClues(){
   const {p,s}=studio;
   openModal('확인한 단서',`<div class="guide"><p>${esc(p.contact)} · ${s.opened.length} / ${p.clues.length}개</p>
-    ${s.opened.length?s.opened.map(i=>`<h3>${i+1}. ${esc(p.clues[i][0])}</h3><p>${esc(p.clues[i][1])}</p>`).join(''):'<p>라온 채팅에서 담당자에게 질문하면 확인한 단서가 여기에 모입니다.</p>'}</div>
+    ${s.opened.length?s.opened.map(i=>`<h3>단서 ${i+1}</h3>${s.evidence[i].map(f=>`<p>${esc(f)}</p>`).join('')}`).join(''):'<p>라온 채팅에서 담당자에게 질문하면 확인한 단서가 여기에 모입니다.</p>'}</div>
     <div class="actions"><button class="btn primary" data-action="close">확인</button></div>`);
 }
 function chatPrivacy(){
@@ -337,15 +403,15 @@ function chatPrivacy(){
     <h3>실제 라온 API · raon-1-mini</h3>
     <p>채팅과 CLI는 이 PC의 로컬 서버를 통해 라온에 연결됩니다. 두 창은 대화 기록을 공유하지 않습니다.</p>
     <h3>전송하는 내용</h3>
-    <p>질문을 보낼 때 문제 설명과 입출력 자료, 해당 채널의 최근 대화 최대 5회, 질문과 관련된 담당자 단서를 전송합니다.</p>
-    <p>편집기 내용은 클립 버튼이나 /file로 직접 첨부한 경우에만 전송됩니다. 선택 영역이 있으면 해당 부분만 첨부합니다. 비밀번호, API 키 등은 입력하지 마세요.</p>
+    <p>오른쪽 채팅에서는 라온이 현재 문제의 정보 항목 중 질문에 맞는 항목을 고릅니다. 현재 질문과 문제명, 항목 제목과 최근 주제만 전달합니다. 정답이나 풀이를 요청하면 안내하지 않습니다.</p>
+    <p>하단 CLI는 질문과 문제 설명, 공개된 입출력 자료, CLI 대화 최대 5회를 전송합니다. 편집기 내용은 클립 버튼이나 /file로 첨부할 때만 전송합니다. 민감한 내용은 보내지 마세요.</p>
     <h3>기록과 채점</h3><p>대화와 작업 파일은 이 브라우저에 저장됩니다. 실습의 실행 버튼과 채점은 시연용이며 라온 요청과 구분됩니다.</p>
   </div><div class="actions"><button class="btn primary" data-action="close">확인</button></div>`);
 }
 
 
 const cliActions=[
-  ['settings','설정','글자 크기, 줄 바꿈, 라온 답변 길이','Settings',studioSettings],
+  ['settings','설정','글자 크기, 줄 바꿈, CLI 답변 길이','Settings',studioSettings],
   ['file','첨부','현재 파일이나 선택한 부분 첨부 · 해제','Paperclip',()=>attachFile('cli')],
   ['new','새파일','새 작업 파일 만들기','FilePlus2',studioNewFile],
   ['wrap','줄바꿈','편집기 자동 줄 바꿈 전환','WrapText',()=>{
