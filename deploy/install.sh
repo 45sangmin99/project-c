@@ -15,10 +15,10 @@ install -d -m 0755 /usr/local/lib/project-c
 if [ ! -e /usr/local/lib/project-c/pre-deploy.html ]; then
   install -m 0644 /opt/web-test/index.html /usr/local/lib/project-c/pre-deploy.html
 fi
-install -m 0644 sync.py /usr/local/lib/project-c/sync.py
+install -m 0644 sync.py /usr/local/lib/project-c/release.py
 chgrp projectc-web /opt/web-test
 chmod 0775 /opt/web-test
-cat >/etc/systemd/system/project-c-dev.service <<'UNIT'
+cat >/etc/systemd/system/project-c-release@.service <<'UNIT'
 [Unit]
 Description=Publish verified project-c dev static files
 Wants=network-online.target
@@ -28,8 +28,8 @@ After=network-online.target
 Type=oneshot
 User=projectc-web
 Group=projectc-web
-ExecStart=/usr/bin/python3 -I /usr/local/lib/project-c/sync.py --sync
-TimeoutStartSec=90
+ExecStart=/usr/bin/flock --wait 70 /opt/web-test /usr/bin/python3 -I /usr/local/lib/project-c/release.py --deploy %i
+TimeoutStartSec=165
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/opt/web-test
@@ -45,19 +45,5 @@ IPAddressDeny=169.254.169.254/32
 IPAddressDeny=fd00:ec2::254/128
 MemoryMax=192M
 UNIT
-cat >/etc/systemd/system/project-c-dev.timer <<'UNIT'
-[Unit]
-Description=Check project-c dev Actions every two minutes
-
-[Timer]
-OnActiveSec=10s
-OnUnitActiveSec=2min
-AccuracySec=5s
-Unit=project-c-dev.service
-
-[Install]
-WantedBy=timers.target
-UNIT
 systemctl daemon-reload
-systemctl enable --now project-c-dev.timer
-systemctl is-active project-c-dev.timer
+systemd-analyze verify project-c-release@0000000000000000000000000000000000000000.service

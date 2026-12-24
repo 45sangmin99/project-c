@@ -6,11 +6,11 @@ from pathlib import Path
 import re
 import shutil
 import sys
+from time import time_ns
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 REPO = "45sangmin99/project-c"
-WORKFLOW = ".github/workflows/dev-site.yml"
 ROOT = Path("/opt/web-test")
 MAX_BYTES = 32 * 1024 * 1024
 EXTRA = ("assets/PretendardVariable.woff2", "assets/LICENSE-Pretendard.txt",
@@ -53,18 +53,13 @@ def download(url, limit):
     return data
 
 
-def latest_success():
-    url = f"https://api.github.com/repos/{REPO}/actions/runs?branch=dev&event=push&per_page=20"
-    runs = json.loads(download(url, 2 * 1024 * 1024))["workflow_runs"]
-    # A failed or pending newer push must not roll the site back.
-    matches = [r for r in runs if r["path"] == WORKFLOW and r["head_branch"] == "dev"
-               and r["event"] == "push" and (r.get("head_repository") or {}).get("full_name") == REPO]
-    if not matches:
-        return None
-    run = max(matches, key=lambda r: r["id"])
-    if run["conclusion"] == "success" and run["status"] == "completed":
-        return run["head_sha"]
-    return None
+def require_dev_head(sha):
+    # Check the live ref for this delivery, including on reruns of old workflows.
+    url = f"https://api.github.com/repos/{REPO}/git/ref/heads/dev?delivery={time_ns()}"
+    ref = json.loads(download(url, 64 * 1024))
+    if (ref["ref"] != "refs/heads/dev" or ref["object"]["type"] != "commit"
+            or ref["object"]["sha"] != sha):
+        raise ValueError("Refusing to publish a stale or unrelated revision")
 
 
 def publish(root, sha, index, files):
@@ -89,10 +84,9 @@ def publish(root, sha, index, files):
     print("Published", sha)
 
 
-def sync():
-    sha = latest_success()
-    if not sha or not re.fullmatch("[0-9a-f]{40}", sha):
-        return
+def sync(sha):
+    if not re.fullmatch("[0-9a-f]{40}", sha):
+        raise ValueError("Invalid revision")
     version = ROOT / "version.txt"
     if version.exists() and version.read_text().strip() == sha:
         return
@@ -110,6 +104,7 @@ def sync():
             return source.read(info)
 
         index, files = build(read, sha)
+    require_dev_head(sha)
     publish(ROOT, sha, index, files)
 
 
@@ -123,7 +118,7 @@ if __name__ == "__main__":
             return path.read_bytes()
         _, assets = build(local, "0" * 40)
         print("Static site checked:", len(assets), "assets")
-    elif sys.argv[1:] == ["--sync"]:
-        sync()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--deploy":
+        sync(sys.argv[2])
     else:
-        raise SystemExit("Use --check or --sync")
+        raise SystemExit("Use --check or --deploy COMMIT")

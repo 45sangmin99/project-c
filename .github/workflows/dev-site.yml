@@ -1,4 +1,4 @@
-name: Verify dev site
+name: Verify and deploy dev site
 on:
   push:
     branches: [dev]
@@ -27,4 +27,43 @@ jobs:
           python3 -B deploy/test_sync.py
           bash -n deploy/install.sh
           for script in *.js assets/*.js; do node --check "$script"; done
-          echo 'EC2 checks successful dev runs every two minutes. See /version.txt on the test server for the live commit.' >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Authenticate to AWS with GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.PROJECT_C_DEV_ROLE_ARN }}
+          role-session-name: project-c-${{ github.run_id }}
+          role-duration-seconds: 900
+          aws-region: ap-northeast-2
+          retry-max-attempts: 3
+      - name: Send the verified revision to EC2
+        env:
+          INSTANCE_ID: ${{ vars.PROJECT_C_DEV_INSTANCE_ID }}
+        run: |
+          set -euo pipefail
+          aws ssm send-command --document-name ProjectC-DeployDevSite \
+            --document-version '1' --instance-ids "$INSTANCE_ID" \
+            --parameters "Commit=$GITHUB_SHA" --timeout-seconds 90 \
+            --query 'Command.CommandId' --output text
+      - name: Verify the live site
+        env:
+          SITE_URL: ${{ vars.PROJECT_C_DEV_SITE_URL }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            live=$(curl --fail --silent --max-time 4 "$SITE_URL/version.txt?run=$GITHUB_RUN_ID-$attempt" || true)
+            if [[ "$live" == "$GITHUB_SHA" ]]; then
+              echo "EC2 is serving $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "::error::EC2 did not serve the requested revision. Check SSM Run Command history."
+          exit 1
