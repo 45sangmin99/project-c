@@ -373,7 +373,8 @@ function studioForm(event){
       form.elements.filename.setCustomValidity(invalid?'올바른 파일 이름을 입력하세요.':'같은 이름의 파일이 이미 있어요.');
       form.elements.filename.reportValidity();return;
     }
-    const id='user-'+crypto.randomUUID();
+    // randomUUID is unavailable on the HTTP test server.
+    const id='user-'+(crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-'));
     s.files.push({id,name,text:''});
     previousTarget=null;closeModal();selectStudioFile(id,true);
   }
