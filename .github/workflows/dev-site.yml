@@ -49,21 +49,25 @@ jobs:
         run: |
           set -euo pipefail
           aws ssm send-command --document-name ProjectC-DeployDevSite \
-            --document-version '1' --instance-ids "$INSTANCE_ID" \
-            --parameters "Commit=$GITHUB_SHA" --timeout-seconds 90 \
+            --document-version '2' --instance-ids "$INSTANCE_ID" \
+            --parameters "Commit=$GITHUB_SHA,Delivery=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --timeout-seconds 90 \
             --query 'Command.CommandId' --output text
-      - name: Verify the live site
-        env:
-          SITE_URL: ${{ vars.PROJECT_C_DEV_SITE_URL }}
+      - name: Check this deployment's EC2 health result
         run: |
           set -euo pipefail
+          expected="$GITHUB_SHA:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           for attempt in {1..30}; do
-            live=$(curl --fail --silent --max-time 4 "$SITE_URL/version.txt?run=$GITHUB_RUN_ID-$attempt" || true)
-            if [[ "$live" == "$GITHUB_SHA" ]]; then
-              echo "EC2 is serving $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+            if ! live=$(aws ssm get-parameter --name /project-c/dev/live --query Parameter.Value --output text 2>&1); then
+              if [[ "$live" != *ParameterNotFound* ]]; then
+                echo "::error::Unable to check the deployment result in SSM."
+                exit 1
+              fi
+            fi
+            if [[ "$live" == "$expected" ]]; then
+              echo "EC2 served $GITHUB_SHA and confirmed this delivery" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 4
           done
-          echo "::error::EC2 did not serve the requested revision. Check SSM Run Command history."
+          echo "::error::EC2 did not confirm this deployment. Check SSM Run Command history."
           exit 1
