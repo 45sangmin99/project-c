@@ -34,6 +34,7 @@ function openProblem(id) {
         ${p.type==='coding'?`<div>${icon('CodeXml',17)}지원 언어<b>Python 3, JavaScript</b></div>`:`<div>${icon('Cpu',17)}${p.type==='practice'?'실습 모델 (모의)':'AI 도우미'}<b>${p.type==='practice'?esc(p.model):isStudioProblem(p)?'라온':'사용 안 함'}</b></div>`}
         <div>${icon('Target',17)}통과 기준<b>${passMark(p)}점 이상</b></div>
       </div>
+      ${p.type!=='coding' && window.skillRadar ? window.skillRadar.preview(p) : ''}
       <details><summary>평가 기준 ${icon('ChevronDown',16)}</summary>${rubricList(p)}</details>
       <div class="intro-cost"><div>${coin(21)}<b>${ongoing?'추가 비용 없음':fmt(p.fee)+' 토큰'}</b></div><span>보유 ${fmt(balance())} 토큰</span></div>
       <small>${ongoing?'작성하던 답안과 진행 상황을 불러옵니다.':enough?'응시를 시작하면 토큰이 차감됩니다. 이어 풀 때는 무료입니다.':'보유 토큰이 부족합니다. 문제를 출제하면 100토큰을 받을 수 있어요.'}</small>

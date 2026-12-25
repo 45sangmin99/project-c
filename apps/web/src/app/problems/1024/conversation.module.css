@@ -1,0 +1,237 @@
+.panel {
+  --bg: #fff;
+  --surface: #f3f4f5;
+  --line: #e2e3e6;
+  --accent: #1d1e20;
+  --ink: #202124;
+  --secondary: #68696e;
+  --radius: 20px;
+  --gutter: clamp(14px, 4cqi, 24px);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  container-type: size;
+  background: var(--bg);
+  color: var(--ink);
+}
+.panel[data-channel='claude'] {
+  --bg: #faf9f5;
+  --surface: #efeee8;
+  --line: #e3e0d7;
+  --accent: #c95f3b;
+  --ink: #38352e;
+  --secondary: #736f67;
+  --radius: 13px;
+}
+.panel[data-dragging='true'] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -5px;
+  background: var(--surface);
+}
+.project,
+.project button,
+.byline,
+.sentFile,
+.examples button,
+.attachment,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.project {
+  flex: none;
+  padding: 10px var(--gutter);
+  min-height: 43px;
+  border-bottom: 1px solid var(--line);
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 530;
+}
+.project button {
+  margin-left: auto;
+  color: var(--accent);
+}
+.project button:hover {
+  text-decoration: underline;
+}
+.log {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px max(var(--gutter), calc((100% - 680px) / 2));
+  scrollbar-width: thin;
+}
+.intro {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.intro h2 {
+  margin-top: 11px;
+  font-size: clamp(19px, 5.7cqi, 27px);
+  font-weight: 620;
+  line-height: 1.4;
+  letter-spacing: -0.04em;
+}
+.panel[data-channel='claude'] .intro h2 {
+  font-family: 'AppleMyungjo', 'Noto Serif KR', serif;
+}
+.intro > svg,
+.byline svg {
+  color: var(--accent);
+}
+.examples {
+  width: min(100%, 292px);
+  margin-top: 21px;
+}
+.examples button {
+  width: 100%;
+  padding: 9px 11px;
+  font-size: 13px;
+  color: var(--secondary);
+  border-radius: 9px;
+  gap: 10px;
+}
+.examples button svg:last-child {
+  margin-left: auto;
+}
+.examples button:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.log p {
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.outgoing {
+  background: var(--surface);
+  padding: 9px 14px;
+  border-radius: var(--radius);
+  width: fit-content;
+  max-width: 86%;
+  margin-left: auto;
+}
+.log p + .outgoing {
+  margin-top: 24px;
+}
+.byline {
+  margin: 17px 0 5px;
+  font-weight: 660;
+  font-size: 13px;
+}
+.sentFile,
+.attachment {
+  font-size: 12px;
+  color: var(--secondary);
+  margin-bottom: 4px;
+}
+.composer {
+  flex: none;
+  margin: 0 auto var(--gutter);
+  padding: 10px;
+  width: min(700px, 100% - 2 * var(--gutter));
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 2px 9px #0000000b;
+}
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line));
+}
+.composer .attachment {
+  background: var(--surface);
+  border-radius: 9px;
+  padding: 5px 8px;
+}
+.composer .attachment:hover {
+  color: var(--ink);
+}
+.composer textarea {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  min-height: 42px;
+  max-height: min(25cqh, 128px);
+  resize: none;
+  border: none;
+  outline: none;
+  padding: 2px 4px;
+  font: inherit;
+  line-height: 1.5;
+  background: transparent;
+}
+.composer textarea::placeholder {
+  color: #888885;
+}
+.actions {
+  margin-top: 6px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.attach,
+.send {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+}
+.attach:hover,
+.attach:focus-within {
+  background: var(--surface);
+  color: var(--accent);
+}
+.attach select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.actions .send {
+  margin-left: auto;
+  color: white;
+  background: var(--accent);
+}
+.panel[data-channel='claude'] .send {
+  border-radius: 8px;
+}
+.send:enabled:hover {
+  filter: brightness(1.2);
+}
+.actions .send:disabled {
+  opacity: 0.35;
+}
+@container (max-height: 300px) {
+  .project {
+    padding-block: 5px;
+    min-height: 32px;
+  }
+  .log {
+    padding-block: 8px;
+  }
+  .intro > svg,
+  .intro h2 {
+    display: none;
+  }
+  .examples {
+    margin-top: 0;
+  }
+  .composer {
+    padding: 6px;
+    margin-bottom: 6px;
+  }
+  .composer textarea {
+    min-height: 27px;
+  }
+  .actions {
+    margin-top: 1px;
+  }
+}

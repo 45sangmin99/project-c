@@ -1,0 +1,280 @@
+.mail {
+  container-type: inline-size;
+  height: 100%;
+  background: white;
+  color: #242426;
+  font-size: 13px;
+}
+.layout {
+  display: flex;
+  height: 100%;
+}
+.sidebar,
+.listPane,
+.reader {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar {
+  width: 164px;
+  background: #eff0f5;
+  border-right: 1px solid #dcdcde;
+  overflow: auto;
+}
+.sidebarTop,
+.listHeader,
+.toolbar {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+}
+.sidebarTop {
+  justify-content: flex-end;
+}
+.sidebar nav {
+  padding: 0 9px;
+}
+.sidebar h3 {
+  font-size: 12px;
+  color: #76777e;
+  margin: 14px 7px 5px;
+}
+.sidebar nav button,
+.attachment,
+.search,
+.attachments > div,
+.attachments button,
+.item > div,
+.reader header,
+.compose div,
+.compose button,
+.toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sidebar nav button {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.sidebar nav svg,
+.dm,
+.attachments > div:first-child button,
+.reader a {
+  color: #0071ec;
+}
+.sidebar nav small,
+.attachments > div:first-child button,
+.item time {
+  margin-left: auto;
+}
+.sidebar nav button[aria-pressed='true'] {
+  background: #d9e6fb;
+}
+.listPane {
+  width: 240px;
+  border-right: 1px solid #dfdfe3;
+}
+.listHeader b {
+  font-size: 16px;
+}
+.mail small {
+  display: block;
+  color: #73737a;
+}
+.search {
+  background: #eeeef0;
+  border-radius: 7px;
+  margin: 0 10px 8px;
+  padding: 5px 8px;
+  color: #75757e;
+}
+.search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+.messages,
+.reader article {
+  flex: 1;
+  overflow: auto;
+}
+.item {
+  position: relative;
+  width: 100%;
+  padding: 10px 12px 10px 20px;
+  text-align: left;
+  border-top: 1px solid #eee;
+}
+.item i {
+  position: absolute;
+  left: 6px;
+  top: 17px;
+  width: 8px;
+  height: 8px;
+  border-radius: 100%;
+  background: #007aff;
+}
+.item span,
+.item b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item span,
+.item time {
+  color: #73737a;
+  font-size: 12px;
+}
+.item[aria-pressed='true'] {
+  background: #e4efff;
+}
+.reader {
+  flex: 1;
+}
+.toolbar {
+  border-bottom: 1px solid #e5e5e9;
+  gap: 2px;
+}
+.toolbar div {
+  flex: 1;
+}
+.toolbar button {
+  padding: 5px;
+  border-radius: 6px;
+}
+.mail button:enabled:hover {
+  background: #8080801a;
+}
+.toolbar svg {
+  width: 17px;
+  height: 17px;
+}
+.reader article {
+  padding: 18px 22px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.reader header {
+  gap: 10px;
+  color: #71717a;
+  font-size: 12px;
+}
+.reader header div {
+  flex: 1;
+}
+.reader header time {
+  float: right;
+}
+.reader header strong {
+  font-size: 15px;
+  color: #222;
+}
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #8c99ab;
+  color: white;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+}
+.reader h1 {
+  font-size: 19px;
+  margin: 18px 0 12px;
+  line-height: 1.4;
+}
+.reader article > p {
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.dm,
+.reader a {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 4px;
+}
+.attachments,
+.previous,
+.compose {
+  border-top: 1px solid #dedee3;
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.attachments > div {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.attachment {
+  text-align: left;
+  background: #f4f5f7;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.compose {
+  padding: 12px 18px;
+}
+.compose div {
+  justify-content: space-between;
+}
+.compose textarea {
+  width: 100%;
+  min-height: 70px;
+  margin: 8px 0;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 8px;
+}
+.compose button[type='submit'] {
+  color: #007aff;
+}
+.empty {
+  margin: auto;
+  text-align: center;
+  color: #777;
+}
+.layout[data-folders='false'] .sidebar,
+.layout[data-folders='true'] .expand,
+.selectBox,
+.toolbar .back {
+  display: none;
+}
+@container (max-width: 885px) {
+  .sidebar,
+  .expand,
+  .listHeader > div {
+    display: none;
+  }
+  .selectBox {
+    display: block;
+    border: 0;
+    background: transparent;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .listPane {
+    width: 215px;
+  }
+}
+@container (max-width: 650px) {
+  .layout[data-list='false'] .listPane,
+  .layout[data-list='true'] .reader {
+    display: none;
+  }
+  .listPane {
+    width: 100%;
+  }
+  .toolbar .back {
+    display: flex;
+    color: #007aff;
+  }
+}

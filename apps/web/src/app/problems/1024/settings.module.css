@@ -1,0 +1,168 @@
+.settings {
+  height: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  background: #f3f3f6;
+  font-size: 13px;
+  word-break: keep-all;
+  color: #252529;
+  container-type: inline-size;
+}
+.inner {
+  max-width: 595px;
+  padding: 16px 19px;
+  margin-inline: auto;
+}
+.group {
+  border-radius: 10px;
+  background: #ffffffd6;
+  box-shadow:
+    0 0 0 1px #00000012,
+    0 1px 3px #00000004;
+  padding-inline: 13px;
+}
+.row,
+.app,
+.heading,
+.settings button,
+.segment,
+.move {
+  display: flex;
+  align-items: center;
+}
+.row,
+.heading,
+.app {
+  justify-content: space-between;
+  gap: 10px;
+}
+.row {
+  padding-block: 10px;
+}
+.settings b {
+  font-weight: 600;
+}
+.row + .row,
+.app + .app {
+  border-top: 1px solid #e9e9ec;
+}
+.settings p {
+  color: #686872;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.inner > p {
+  margin: 9px 4px;
+}
+.segment {
+  border-radius: 8px;
+  background: #eaeaed;
+  padding: 2px;
+}
+.segment button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  gap: 5px;
+  font-size: 12px;
+}
+.segment button[aria-pressed='true'],
+.action {
+  background: white;
+  box-shadow:
+    0 1px 3px #0002,
+    0 0 0 1px #0001;
+}
+.action {
+  padding: 4px 10px;
+  white-space: nowrap;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.action:active,
+.move button:hover:enabled {
+  background: #ebebee;
+}
+.segment button > svg,
+.launch > svg {
+  width: 18px;
+  height: 18px;
+  border-radius: 23%;
+  overflow: hidden;
+  box-shadow: 0 1px 2px #0002;
+}
+.heading {
+  margin: 19px 3px 7px;
+}
+.heading button {
+  font-size: 12px;
+  gap: 4px;
+  color: #076ad5;
+}
+.app {
+  height: 43px;
+}
+.launch {
+  gap: 10px;
+  margin-right: auto;
+  height: 100%;
+}
+.launch:hover {
+  color: #0877f4;
+}
+.launch > svg {
+  width: 27px;
+  height: 27px;
+}
+.move button {
+  width: 28px;
+  height: 26px;
+  justify-content: center;
+  border-radius: 6px;
+  color: #63636b;
+}
+.move button:disabled {
+  opacity: 0.22;
+}
+.toggle {
+  width: 33px;
+  height: 20px;
+  background: #b6b7be;
+  border-radius: 20px;
+  padding: 2px;
+}
+.toggle::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+}
+.toggle[aria-checked='true'] {
+  background: #087ff8;
+}
+.toggle[aria-checked='true']::after {
+  margin-left: auto;
+}
+@container (max-width: 380px) {
+  .inner {
+    padding: 12px 10px;
+  }
+  .group {
+    padding-inline: 10px;
+  }
+  .app {
+    height: 47px;
+    gap: 6px;
+  }
+  .move button {
+    width: 32px;
+    height: 36px;
+  }
+  .launch {
+    gap: 7px;
+  }
+  .segment button {
+    padding-inline: 6px;
+  }
+}

@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AI 백준',
-  description: '요구사항을 알아내는 것부터 평가하는 AI 코딩 연습장',
+  title: 'AI 백준 | AI 활용 역량평가 연습',
+  description:
+    '담당자에게 질문하고 실무 자료를 분석하며 AI 활용 역량평가를 준비하세요.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

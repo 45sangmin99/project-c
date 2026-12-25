@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <title>운영팀 조사실</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f5f9;
+      color: #20324f;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      letter-spacing: -0.02em;
+    }
+    header {
+      background: #1f3458;
+      color: white;
+      padding: 12px 20px;
+      font-weight: bold;
+    }
+    main {
+      padding: 16px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 20px;
+    }
+    h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+    section {
+      background: white;
+      border: 1px solid #dde3ed;
+      border-radius: 10px;
+      padding: 13px;
+      overflow: auto;
+      margin-bottom: 12px;
+    }
+    input,
+    select,
+    button,
+    textarea {
+      border-radius: 6px;
+      padding: 7px;
+      border: 1px solid #ccd6e6;
+      color: inherit;
+      font: inherit;
+      background: white;
+    }
+    select,
+    input {
+      max-width: 48%;
+    }
+    table {
+      margin-top: 10px;
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      padding: 7px;
+      border-bottom: 1px solid #edf0f5;
+    }
+    th {
+      font-size: 12px;
+      color: #60728d;
+    }
+    tr[aria-selected='true'] {
+      background: #e6f1ff;
+    }
+    button,
+    tr {
+      cursor: pointer;
+    }
+    td button {
+      padding: 0;
+      border: 0;
+      color: #1663c0;
+      font-weight: bold;
+      background: transparent;
+    }
+    textarea {
+      display: block;
+      margin: 9px 0;
+      width: 100%;
+    }
+    pre {
+      overflow: auto;
+      max-height: 140px;
+      white-space: pre-wrap;
+      font: inherit;
+    }
+    #save {
+      background: #1864cf;
+      color: white;
+      border: none;
+      padding: 7px 14px;
+    }
+    output {
+      color: #087957;
+    }
+  </style>
+  <header>라이브 운영팀　/　계정 조사</header>
+  <main>
+    <h1>오늘의 조사 대상</h1>
+    <section>
+      <input
+        id="query"
+        placeholder="캐릭터 이름 또는 ID"
+        aria-label="계정 검색"
+      />
+      <select id="order" aria-label="조사 순서">
+        <option value="reports">신고순</option>
+        <option value="senders">신규 송금자순</option>
+        <option value="minutes">사냥 시간순</option>
+      </select>
+      <table>
+        <thead>
+          <tr>
+            <th>계정</th>
+            <th id="count"></th>
+            <th id="time"></th>
+            <th>신규 송금자</th>
+            <th>검토 상태</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <section>
+      <h2 id="account"></h2>
+      <select id="evidence" aria-label="기록 선택">
+        <option value="reports">신고 원문</option>
+        <option value="combat">전투 기록</option>
+        <option value="movement">이동 경로</option>
+        <option value="trades">거래 내역</option>
+      </select>
+      <pre></pre>
+      <label
+        >운영자 메모<textarea
+          rows="2"
+          maxlength="2000"
+          placeholder="검토한 내용과 사유를 적어 주세요."
+        ></textarea>
+      </label>
+      <select id="status" aria-label="검토 상태">
+        <option>미검토</option>
+        <option>검토 보류</option>
+        <option>조사 요청</option>
+        <option>검토 종료</option>
+      </select>
+      <button type="button" id="save">기록 저장</button> <output></output>
+    </section>
+  </main>
+  <script>
+    // prettier-ignore
+    const options = {"sort":"reports","unique":false,"manual":false};
+    const accounts = [];
+    const reviews = new Map();
+    const find = (selector) => document.querySelector(selector);
+    const reports = (row) => (options.unique ? row.unique : row.count);
+    const minutes = (row) =>
+      options.manual ? row.total - row.auto : row.total;
+    const metrics = { reports, minutes, senders: (row) => row.senders };
+    let selected;
+    find('#order').value = options.sort;
+    find('#count').textContent = options.unique ? '신고자' : '신고 건수';
+    find('#time').textContent = options.manual ? '직접 사냥' : '사냥 시간';
+
+    function showEvidence() {
+      const key = find('#evidence').value;
+      find('pre').textContent =
+        key === 'combat'
+          ? '전체 ' +
+            selected.total +
+            '분 · 공식 자동 사냥 ' +
+            selected.auto +
+            '분'
+          : selected[key].join('\n') || '기록이 없습니다.';
+    }
+    function select(row) {
+      selected = row;
+      find('#account').textContent = row.name + ' · ' + row.id;
+      find('textarea').value = reviews.get(row.id)?.note ?? '';
+      find('#status').value = reviews.get(row.id)?.status ?? '미검토';
+      find('output').textContent = '';
+      showEvidence();
+    }
+    function render() {
+      const metric = metrics[find('#order').value];
+      const rows = accounts
+        .filter((row) =>
+          (row.name + row.id).includes(find('#query').value.trim()),
+        )
+        .sort((a, b) => metric(b) - metric(a) || reports(b) - reports(a));
+      if (rows.length && !rows.includes(selected)) select(rows[0]);
+      find('section + section').hidden = !rows.length;
+      const table = find('tbody');
+      table.replaceChildren();
+      if (!rows.length)
+        table.insertRow().insertCell().textContent = '결과 없음';
+      for (const row of rows) {
+        const tr = table.insertRow();
+        tr.setAttribute('aria-selected', row === selected);
+        const button = document.createElement('button');
+        button.textContent = row.name;
+        tr.insertCell().append(button);
+        tr.onclick = () => {
+          select(row);
+          render();
+        };
+        const status = reviews.get(row.id)?.status ?? '미검토';
+        for (const value of [
+          reports(row),
+          minutes(row) + '분',
+          row.senders,
+          status,
+        ])
+          tr.insertCell().textContent = value;
+      }
+    }
+    find('#query').oninput = render;
+    find('#order').onchange = render;
+    find('#evidence').onchange = showEvidence;
+    find('#save').onclick = () => {
+      const entry = {
+        id: selected.id,
+        note: find('textarea').value,
+        status: find('#status').value,
+      };
+      reviews.set(entry.id, entry);
+      if (parent !== window) parent.postMessage(entry, '*');
+      find('output').textContent = '기록됨';
+      render();
+    };
+    window.addEventListener('message', (event) => {
+      if (event.source !== parent || !Array.isArray(event.data)) return;
+      for (const review of event.data) reviews.set(review.id, review);
+      if (selected) select(selected);
+      render();
+    });
+    render();
+  </script>
+</html>

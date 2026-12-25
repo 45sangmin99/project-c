@@ -1,0 +1,126 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: clamp(44px, 25dvh, 320px) auto auto;
+  padding: 0;
+  width: min(640px, calc(100vw - 28px));
+  max-width: none;
+  max-height: 72dvh;
+  overflow: hidden;
+  border: 1px solid #ffffffad;
+  border-radius: 17px;
+  font: inherit;
+  color: #202124;
+  background: #f7f7f9e6;
+  box-shadow:
+    0 0 0 1px #0002,
+    0 12px 48px #10131a45,
+    0 2px 8px #0002;
+  backdrop-filter: blur(35px) saturate(175%);
+}
+.dialog::backdrop {
+  background: transparent;
+}
+.search,
+.results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.search {
+  height: 65px;
+  padding: 0 19px;
+  color: #6c6c70;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  padding: 0;
+  color: #1d1d1f;
+  font-size: clamp(20px, 4vw, 24px);
+  font-weight: 420;
+  caret-color: #0878ed;
+}
+.search input::placeholder {
+  color: #78787e;
+}
+.search button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #85858b;
+  color: white;
+}
+.search button:hover {
+  background: #545458;
+}
+.results,
+.empty {
+  border-top: 1px solid #0002;
+}
+.results {
+  padding: 7px;
+  max-height: min(386px, calc(72dvh - 68px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 7px;
+}
+.results button {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  outline-offset: -3px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+}
+.results button:hover {
+  background: #0000000a;
+}
+.results button[aria-selected='true'] {
+  background: #0879ef;
+  color: white;
+}
+.results button > svg:first-child {
+  width: 27px;
+  height: 27px;
+  filter: drop-shadow(0 1px 1px #0003);
+}
+.results span,
+.results small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.results small {
+  max-width: 40%;
+  flex: none;
+  margin-left: auto;
+  opacity: 0.76;
+  font-size: 12px;
+  font-weight: 450;
+}
+.empty {
+  color: #636367;
+  padding: 21px;
+  text-align: center;
+}
+@media (max-width: 640px), (max-height: 500px) {
+  .dialog {
+    margin-top: 12dvh;
+  }
+  .search {
+    height: 54px;
+    padding: 0 14px;
+    gap: 9px;
+  }
+  .results button {
+    font-size: 14px;
+    gap: 8px;
+  }
+}

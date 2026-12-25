@@ -205,11 +205,9 @@ function getFiltered() {
 function banner() {
   const ids=banks[bank].recommendations;
   const p=getProblem(ids[filters.slide]);
-  const variant=(filters.slide+(bank==='coding'?1:0))%3;
-  return `<section class="featured variant-${variant}" aria-label="오늘의 추천 문제">
-    ${scene(variant,bank==='coding')}
+  return `<section class="featured" aria-label="오늘의 추천 문제">
     <button class="feature-open" data-action="problem" data-id="${p.id}">
-      <span class="kicker">${bank==='coding'?icon('CodeXml',18)+'오늘의 코테 문제':icon('Sparkles',17)+'오늘의 추천 문제'}</span>
+      <span class="kicker">${bank==='coding'?'오늘의 코테 문제':(window.skillRadar?.reason(p) || '오늘의 추천 문제')}</span>
       <strong>${esc(p.title)} ${icon('ArrowRight',23)}</strong>
       <span class="feature-meta">${level(p.lv)}<i></i><span>${topic(p)}${subtopic(p)?`<span class="feature-mode"> · ${subtopic(p)}</span>`:''}</span><i></i>${icon('Clock3',15)}<span>${p.time}분</span><i></i>${coin(16)}<span>${p.fee} 토큰</span></span>
     </button>
@@ -297,9 +295,15 @@ function refreshTable() {
   $('#filters').innerHTML=filterControls();
   $('#problem-results').innerHTML=problemRows(rows);
   $('#clear-filters').hidden=!hasFilters();
+  if(bank==='problems') window.skillRadar?.reset();
   $('#feature').hidden=!!hasFilters() || filters.page>1;
 }
 function listPage() {
+  const skills=bank==='problems' && window.skillRadar;
+  if(skills) {
+    banks.problems.recommendations=skills.recommend();
+    filters.slide%=banks.problems.recommendations.length;
+  }
   const rows=getFiltered();
   return `<div class="container main-grid">
     <div class="bank">
@@ -313,6 +317,6 @@ function listPage() {
         <div id="problem-results">${problemRows(rows)}</div>
       </section>
     </div>
-    <aside class="sidebar">${statsCard()}${rankingCard()}${communityCard()}</aside>
+    <aside class="sidebar">${skills?skills.card():''}${statsCard()}${rankingCard()}${communityCard()}</aside>
   </div>`;
 }

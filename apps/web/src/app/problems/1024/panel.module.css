@@ -1,0 +1,130 @@
+.panel {
+  width: min(420px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px);
+  border: 1px solid #fff9;
+  border-radius: 18px;
+  padding: 22px;
+  color: #19191e;
+  background: #f6f6f8f5;
+  backdrop-filter: blur(30px);
+  box-shadow:
+    0 15px 60px #0004,
+    0 0 0 1px #0002;
+  font: inherit;
+  overflow: auto;
+}
+.panel::backdrop {
+  background: #0c0b1d37;
+}
+.panel h2 {
+  font-size: 18px;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.panel p {
+  color: #515158;
+  font-size: 14px;
+  line-height: 1.52;
+  margin: 10px 0 0;
+  word-break: keep-all;
+}
+.panel footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+.panel footer button,
+.panel footer a {
+  border-radius: 7px;
+  background: white;
+  color: #252529;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  line-height: 1.45;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow:
+    0 0 0 1px #1111,
+    0 1px 3px #1112;
+}
+.panel footer .primary {
+  background: linear-gradient(#258fff, #0071ef);
+  color: white;
+}
+.panel footer .danger {
+  background: #d1352c;
+  color: white;
+}
+.panel footer button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.panel footer button:enabled:hover,
+.panel footer a:hover {
+  filter: brightness(0.94);
+}
+.panel textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 100px;
+  max-height: 42vh;
+  padding: 10px 12px;
+  font: inherit;
+  margin-top: 16px;
+  border-radius: 8px;
+  border: 1px solid #8885;
+  background: #fff;
+  display: block;
+}
+.panel textarea:focus {
+  outline: 3px solid #148aff44;
+  border-color: #148aff;
+}
+.rows {
+  display: grid;
+  margin-top: 16px;
+  border-radius: 10px;
+  background: white;
+  border: 1px solid #0001;
+  overflow: hidden;
+}
+.rows > * {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.rows > * + * {
+  border-top: 1px solid #eee;
+}
+.rows button:hover {
+  background: #edf4ff;
+}
+.rows svg {
+  height: 16px;
+  width: 16px;
+  color: #0879ec;
+}
+.rows b,
+.rows svg:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rows svg:last-child {
+  color: #98989e;
+}
+.progress {
+  display: block;
+  color: #086bce;
+  font-size: 13px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}

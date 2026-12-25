@@ -1,0 +1,255 @@
+.page {
+  max-width: 920px;
+  padding: 36px 0 80px;
+}
+.back,
+.heading,
+.actions,
+.actions a,
+.actions button,
+.dialog footer,
+.note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.back {
+  width: fit-content;
+  color: var(--copy);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 28px;
+}
+.back:hover {
+  color: var(--blue);
+}
+.heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 24px;
+}
+.heading p {
+  color: var(--blue);
+  font-size: 15px;
+  font-weight: 650;
+}
+.page h1 {
+  margin-top: 3px;
+  font-size: clamp(27px, 4vw, 36px);
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.actions a,
+.actions button {
+  font-weight: 620;
+  font-size: 15px;
+  border-radius: 9px;
+  padding: 10px 15px;
+  border: 1px solid var(--line);
+}
+.actions button:hover,
+.actions a:hover {
+  background: #f1f6fc;
+}
+.actions .primary {
+  color: white;
+  background: var(--blue);
+  border-color: transparent;
+}
+.actions .primary:hover {
+  background: var(--hover);
+}
+.summary {
+  display: grid;
+  grid-template-columns: 29% 1fr;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 5px 20px #112c5408;
+}
+.score {
+  position: relative;
+  justify-self: center;
+  width: min(71%, 168px);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.score svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: #eaf0fa;
+  stroke-width: 8;
+}
+.score circle:last-child {
+  stroke: var(--blue);
+  stroke-linecap: round;
+}
+.score strong {
+  font-weight: 770;
+  letter-spacing: -0.05em;
+  font-size: 44px;
+  line-height: 1.1;
+}
+.score strong span {
+  font-size: 0.52em;
+  margin-left: 2px;
+}
+.score b {
+  color: #a14d0b;
+  background: #fff1df;
+  font-size: 14px;
+  padding: 2px 10px;
+  border-radius: 20px;
+}
+.score[data-passed='true'] b {
+  background: #e4f8ef;
+  color: #0c7652;
+}
+.parts {
+  margin: 10px 36px 10px 0;
+}
+.parts > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  padding: 16px 0;
+}
+.parts > div + div {
+  border-top: 1px solid var(--line);
+}
+.parts h2 {
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.parts span,
+.parts p,
+.note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.parts p {
+  grid-column: 1 / -1;
+}
+.parts span {
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+}
+.parts strong {
+  font-size: 19px;
+  color: var(--blue);
+}
+.note {
+  align-items: flex-start;
+  margin-top: 14px;
+}
+.note svg {
+  margin-top: 3px;
+}
+.answers {
+  margin-top: 42px;
+}
+.answers h2 {
+  font-size: 24px;
+  padding-bottom: 16px;
+  border-bottom: 2px solid var(--ink);
+}
+.answers article {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.answers span {
+  color: var(--blue);
+  font-size: 17px;
+  font-weight: 700;
+}
+.answers h3 {
+  font-size: 17px;
+  font-weight: 660;
+}
+.answers p {
+  grid-column: 2;
+  color: var(--copy);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.empty p,
+.dialog p {
+  color: var(--copy);
+  margin: 12px 0 24px;
+}
+.dialog {
+  width: min(420px, 90%);
+  border: none;
+  border-radius: 16px;
+  padding: 26px;
+  color: var(--ink);
+}
+.dialog::backdrop {
+  background: #0e213c70;
+}
+.dialog h2 {
+  font-size: 21px;
+}
+.dialog footer {
+  justify-content: flex-end;
+}
+.dialog .danger {
+  background: #c93636;
+  border-color: transparent;
+  color: white;
+}
+.dialog .danger:hover {
+  background: #ac2323;
+}
+.warning {
+  margin-bottom: 20px;
+  color: #a14d0b;
+}
+@media (max-width: 720px) {
+  .page {
+    padding-top: 24px;
+  }
+  .actions a,
+  .actions button {
+    padding: 9px 11px;
+    font-size: 14px;
+  }
+  .summary {
+    grid-template-columns: 1fr;
+    padding: 24px 20px 4px;
+  }
+  .score {
+    width: 134px;
+  }
+  .score strong {
+    font-size: 36px;
+  }
+  .parts {
+    margin: 6px 0 0;
+  }
+  .parts h2 {
+    font-size: 16px;
+  }
+  .answers article {
+    gap: 9px;
+  }
+  .answers p {
+    grid-column: 1 / -1;
+  }
+}
