@@ -1,15 +1,18 @@
 import { HelperText } from '../ui/layout';
 import styles from './tool-picker.module.css';
 
-const TOOLS = [
-  { value: 'claude-code', label: 'Claude Code' },
-  { value: 'codex', label: 'Codex' },
-] as const;
+export type AgentTool = 'claude-code' | 'codex';
 
-export type AgentTool = (typeof TOOLS)[number]['value'];
+export const TOOL_NAMES: Readonly<Record<AgentTool, string>> = {
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+};
+
+const TOOLS: readonly AgentTool[] = ['claude-code', 'codex'];
 
 interface ToolPickerProps {
-  readonly value: AgentTool;
+  /** 아직 고르지 않았으면 null이다. */
+  readonly value: AgentTool | null;
   readonly onChange: (tool: AgentTool) => void;
 }
 
@@ -19,16 +22,16 @@ export function ToolPicker({ value, onChange }: ToolPickerProps) {
       <legend className={`label-field ${styles.legend}`}>사용할 AI 도구</legend>
       <div className={styles.options}>
         {TOOLS.map((tool) => (
-          <label key={tool.value}>
+          <label key={tool}>
             <input
               type="radio"
               name="tool"
-              value={tool.value}
-              checked={tool.value === value}
-              onChange={() => onChange(tool.value)}
+              value={tool}
+              checked={tool === value}
+              onChange={() => onChange(tool)}
             />
             <span>
-              <strong>{tool.label}</strong>
+              <strong>{TOOL_NAMES[tool]}</strong>
               <small>본인 계정으로 로그인합니다</small>
             </span>
           </label>
