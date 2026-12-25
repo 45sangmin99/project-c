@@ -18,6 +18,7 @@ export default async function QuestionsPage({
   }
   return (
     <AnswerSession
+      problemId={problem.id}
       problemTitle={problem.title}
       questions={getSampleQuestions(problemId)}
       secondsLeft={SAMPLE_SECONDS_LEFT}

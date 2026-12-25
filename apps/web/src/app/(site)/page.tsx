@@ -1,8 +1,10 @@
+import { IconBriefcase } from '@tabler/icons-react';
 import { FeaturedProblem } from '@/components/problems/featured-problem';
 import { PausedProblem } from '@/components/problems/paused-problem';
 import { ProblemSearch } from '@/components/problems/problem-search';
 import { ProblemTable } from '@/components/problems/problem-table';
 import { ButtonLink, TextLink } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { EmptyState } from '@/components/ui/layout';
 import {
   sampleProblems,
@@ -17,7 +19,13 @@ export default async function Home({ searchParams }: PageProps<'/'>) {
     <main className="container pt-10 pb-18">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,540px)] items-end gap-x-12 gap-y-[22px] max-lg:grid-cols-1">
         <div>
-          <h1 className="title-page">어떤 부탁부터 들어볼까요?</h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="title-page">어떤 부탁부터 들어볼까요?</h1>
+            <ButtonLink href="/company/interviewer" size="small">
+              <Icon icon={IconBriefcase} size={16} />
+              기업용
+            </ButtonLink>
+          </div>
           <p className="mt-[5px]">
             고객의 말은 짧습니다. 필요한 조건은 물어서 알아냅니다.
           </p>
