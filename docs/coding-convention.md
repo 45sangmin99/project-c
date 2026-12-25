@@ -165,6 +165,25 @@ DB를 다루는 자세한 규칙은 [Drizzle 사용 규칙](drizzle-convention.m
 2. 상태와 setter는 같은 이름을 쓴다. 예: `const [isOpen, setIsOpen] = useState(false);`
 3. 요소를 직접 다뤄야 할 때만 `ref`를 만들고, 이름은 `Ref`로 끝낸다.
 
+## 10. 스타일
+
+`apps/web`에 적용한다. 색, 글자, 모서리 값은 `src/app/tokens.css`에 있고, `src/app/theme.css`가 이 값을 Tailwind 클래스에 연결한다.
+
+1. **새 화면은 Tailwind로 만든다.** CSS Modules로 된 기존 컴포넌트는 그대로 두고, 옮길 때는 그 컴포넌트를 통째로 옮긴다.
+2. **한 컴포넌트에서 Tailwind와 CSS Modules를 섞지 않는다.** CSS Modules가 항상 이기므로 Tailwind 클래스가 적용되지 않을 수 있다. `title-page`나 `container` 같은 공통 클래스는 함께 써도 된다.
+3. 디자인 토큰에 연결된 클래스를 쓴다. `bg-red-500`, `text-sm`, `rounded-lg` 같은 Tailwind의 기본 색, 글자 크기, 모서리는 없앴으므로 써도 적용되지 않는다.
+
+    | 대상 | 쓰는 클래스 |
+    |---|---|
+    | 색 | `text-ink`, `bg-soft`, `border-line` |
+    | 글자 | `title-page`, `text-reading`, `label-field` |
+    | 모서리 | `rounded-small`(2px), `rounded-control`(4px), `rounded-panel`(6px) |
+    | 간격 | `p-1`(4px), `gap-3.5`(14px) |
+    | 화면 너비 | `max-md:`(700px 이하), `max-lg:`(1040px 이하) |
+
+4. `theme.css`에 없는 토큰은 `bg-(--st-bg)`처럼 변수 이름으로 쓴다. 여러 화면에서 쓰게 되면 `theme.css`에 추가한다.
+5. 클래스 이름은 전체를 적는다. `` `bg-${color}` ``처럼 이어 붙이면 Tailwind가 찾지 못한다.
+
 ## 검사
 
 | 명령 | 하는 일 |

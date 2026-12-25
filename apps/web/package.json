@@ -11,12 +11,15 @@
   },
   "dependencies": {
     "@project-c/contracts": "*",
+    "@tabler/icons-react": "3.57.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/react": "^19",
-    "@types/react-dom": "^19"
+    "@types/react-dom": "^19",
+    "tailwindcss": "4.3.5"
   }
 }

@@ -1,0 +1,60 @@
+/* 표 안의 숨긴 글자가 이 상자를 벗어나 화면을 넓히지 않도록 기준을 여기에 둔다. */
+.scroll {
+  position: relative;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+.table th {
+  height: var(--row-head);
+  padding: 8px 12px;
+  border-block: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--head-ink);
+  font-size: 0.84375rem;
+  font-weight: 590;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.table td {
+  height: var(--row);
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--line-row);
+}
+
+/* 좁은 화면에서 이름이 한 글자씩 끊기지 않게 하고 표를 옆으로 민다. */
+.table td:first-child:not(.divider) {
+  min-width: 120px;
+}
+
+.table td:not(:first-child) {
+  white-space: nowrap;
+}
+
+.table strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.table small {
+  font-size: 0.8125rem;
+}
+
+.table .number {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.table .divider {
+  height: auto;
+  background: var(--soft);
+  font-size: 0.8125rem;
+}

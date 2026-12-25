@@ -1,0 +1,65 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-block-end: 16px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-18);
+}
+
+.code {
+  display: grid;
+  min-height: 300px;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  font-size: 0.8125rem;
+  font-weight: 590;
+}
+
+.numbers {
+  display: flex;
+  gap: var(--space-6);
+}
+
+.numbers button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+}
+
+.numbers .answered {
+  border-color: var(--pass-border);
+  background: var(--pass-bg);
+}
+
+.numbers button[aria-current] {
+  border-color: var(--blue-hover);
+  background: var(--blue-hover);
+  color: var(--on-fill);
+}
+
+.question {
+  margin-block: 14px 12px;
+}
+
+@media (max-width: 700px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

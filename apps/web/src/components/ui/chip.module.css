@@ -1,0 +1,45 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: 26px;
+  padding-inline: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  color: var(--body);
+  font-size: 0.8125rem;
+  font-weight: 590;
+  white-space: nowrap;
+}
+
+.neutral svg {
+  color: var(--muted);
+}
+
+.active {
+  background: var(--blue-bg);
+}
+
+.active svg {
+  color: var(--blue);
+}
+
+.done {
+  background: var(--pass-bg);
+}
+
+.done svg {
+  color: var(--pass-ink);
+}
+
+.warning {
+  background: var(--retry-bg);
+}
+
+.warning svg {
+  color: var(--retry-ink);
+}
+
+.failed svg {
+  color: var(--red);
+}

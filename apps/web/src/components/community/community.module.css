@@ -1,0 +1,147 @@
+.thread {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-18);
+  padding: 21px 5px;
+  border-block-end: 1px solid var(--line-row);
+}
+
+.threadText {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.category {
+  color: var(--post-tag);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.thread h3 {
+  margin-block: var(--space-4) var(--space-10);
+}
+
+.thread:hover h3 {
+  color: var(--blue-hover);
+}
+
+.author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-7);
+}
+
+.counts {
+  display: flex;
+  gap: var(--space-14);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.counts span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.postHeader {
+  padding-block-end: 20px;
+  border-block-end: 1px solid var(--line);
+}
+
+.postHeader h1 {
+  margin-block: var(--space-5) var(--space-14);
+}
+
+.problem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-block-start: 22px;
+  padding: 13px 15px;
+  border-radius: var(--radius-control);
+  background: var(--blue-bg);
+  color: var(--related-ink);
+  font-size: 0.875rem;
+}
+
+.problem:hover {
+  background: var(--blue-bg-hover);
+}
+
+.body {
+  margin-block: 25px 30px;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.like[aria-pressed='true'] {
+  border-color: var(--like-border);
+  color: var(--like);
+}
+
+.like[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+.replies {
+  margin-block-start: 35px;
+  padding-block-start: 22px;
+  border-block-start: 1px solid var(--line);
+}
+
+.replies li {
+  padding-block: 17px;
+  border-block-end: 1px solid var(--line-row);
+}
+
+.replies li p {
+  margin-block-start: var(--space-8);
+  white-space: pre-wrap;
+}
+
+.replies form {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-12);
+  margin-block-start: 20px;
+}
+
+.popularHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+}
+
+.popularHeading svg {
+  color: var(--muted);
+}
+
+.popular li a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-10);
+  margin-block-start: 15px;
+  font-size: 0.875rem;
+}
+
+.popular li a > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popular a:hover,
+.popularHeading:hover h2 {
+  color: var(--blue-hover);
+}
+
+.replyCount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--blue-hover);
+  font-size: 0.75rem;
+}

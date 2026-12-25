@@ -1,0 +1,31 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+
+.tiles > div {
+  padding: 17px 20px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.tiles dt {
+  font-size: 0.8125rem;
+}
+
+.tiles dd {
+  margin-block-start: var(--space-2);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tiles .missing {
+  color: var(--body);
+  font-size: 0.9375rem;
+  font-weight: 590;
+  letter-spacing: -0.02em;
+  line-height: 2.1;
+}
