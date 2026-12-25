@@ -49,7 +49,7 @@ interface ScoreRadarProps {
   readonly onSelect?: (skill: Skill) => void;
 }
 
-/** 한 차트에는 한 사람만 그린다. 여러 사람은 ApplicantCompare의 표로 비교한다. */
+/** 한 차트에는 한 사람만 그린다. 두 사람은 CompareRadar로 비교한다. */
 export function ScoreRadar({
   scores,
   improvement,

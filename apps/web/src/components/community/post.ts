@@ -1,7 +1,11 @@
+export type PostCategory = '질문' | '풀이 공유';
+
 export interface PostSummary {
   readonly id: string;
-  readonly category: string;
+  readonly category: PostCategory;
   readonly title: string;
+  /** 숨은 조건이 들어 있고 그 문제를 제출하지 않았으면 null이다. 서버가 본문을 보내지 않는다. */
+  readonly preview: string | null;
   readonly author: string;
   /** 예: 12분 전 */
   readonly postedAt: string;
@@ -15,5 +19,12 @@ export interface PostReply {
   readonly id: string;
   readonly author: string;
   readonly postedAt: string;
-  readonly text: string;
+  /** 숨은 조건이 들어 있어 볼 수 없으면 null이다. */
+  readonly text: string | null;
+}
+
+export interface PostDetails extends PostSummary {
+  /** 볼 수 없는 글이면 비어 있다. */
+  readonly paragraphs: readonly string[];
+  readonly replies: readonly PostReply[];
 }
