@@ -140,6 +140,8 @@ function header() {
 function footer() {
   $('#site-footer').innerHTML = `<div class="container foot">
     <span>AI 백준 <span class="secondary">· ${volatile?'임시 세션으로 이용 중':'연습용 데모'}</span></span>
+    <button data-action="welcome">첫 화면 다시 보기</button>
+    <button data-action="placement">배치고사</button>
     <button data-action="guide">이용 가이드</button><a href="#/wallet">토큰 안내</a>
     <button data-action="reset">데모 초기화</button>
   </div>`;

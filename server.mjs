@@ -14,7 +14,7 @@ const model='raon-1-mini';
 const upstream='https://raon-api.krafton.ai/v1/chat/completions';
 const files = new Set([
   'index.html','style.css','studio.css','app.js','art.js','data.js','coding.js','events.js','community.js',
-  'practice.js','studio.js','studio-chat.js','assets/icons.js','assets/editor.js',
+  'practice.js','studio.js','studio-chat.js','welcome.js','welcome.css','assets/icons.js','assets/editor.js',
   'assets/PretendardVariable.woff2','assets/LICENSE-Lucide.txt','assets/LICENSE-Pretendard.txt','assets/LICENSE-Editor.txt'
 ]);
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',txt:'text/plain; charset=utf-8',woff2:'font/woff2'};

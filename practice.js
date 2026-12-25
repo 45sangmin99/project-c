@@ -118,6 +118,29 @@ function updateStatement(p,s,next) {
   tab=next;
   $('#statement').innerHTML=statementTabs(p,s);
 }
+// 문항당 20점. 목표 출력만 복사했거나 비워 둔 답은 조건 점수를 주지 않는다.
+function analyzePlacement(questions,answers) {
+  const normalize = text=>text.normalize('NFKC').replace(/\s+/g,' ').trim();
+  const rows = questions.map(({skill,checks,target},index)=>{
+    const prompt = normalize(answers[index]);
+    const copied = prompt && prompt.toLowerCase()===normalize(target).toLowerCase();
+    const met = [], missing = [];
+    for(const [label,pattern] of checks) {
+      (prompt && !copied && pattern.test(prompt) ? met : missing).push(label);
+    }
+    const points = 20*met.length/checks.length;
+    const tip = !prompt ? '건너뛴 문항이에요.' : copied ? '목표 답 대신 AI에게 할 일을 설명해 보세요.' : '';
+    return {skill,points,met,missing,tip};
+  });
+  const score = rows.reduce((sum,row)=>sum+row.points,0);
+  // 상위 레벨은 총점과 함께 해당 난이도에서 확인한 조건 수를 반영한다.
+  let lv = 1;
+  for(const [index,threshold] of [30,50,70,90].entries()) {
+    if(score>=threshold && rows[index+1].points>=10) lv = index+2;
+  }
+  return {score,lv,rows};
+}
+
 function mockRun(p,s) {
   const text=s.answer.trim();
   const keys=p.keys || [/.{8,}/s,/출력|반환|설명|요약|결과|변환/,/.{18,}/s];

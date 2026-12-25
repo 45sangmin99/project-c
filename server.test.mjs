@@ -11,6 +11,31 @@ import {pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
 
 const sample={channel:'cli',style:'brief',question:'질문',context:'문제',history:[],currentFile:''};
+
+test('배치고사는 답 복사와 미응시를 구분하고 조건 충족도에 맞는 시작 레벨을 추천한다',()=>{
+  const source = ['data.js','practice.js'].map(file=>readFileSync(new URL(file,import.meta.url),'utf8')).join('\n');
+  const {placementTasks,analyzePlacement} = runInNewContext(source+'\n({placementTasks,analyzePlacement})',{setInterval(){}});
+  assert.equal(placementTasks.length,5);
+  const questions = placementTasks.map(task=>({...task,target:task.samples[0][1]}));
+  const prompts = [
+    '동물 이름을 영어 한 단어로 번역해 줘.',
+    '이메일 주소만 추출하고 없으면 없음이라고 적어.',
+    '긍정, 부정, 중립 중 하나로 분류하고 둘 다 있으면 중립으로 해 줘.',
+    'JSON으로 item은 상품명, count는 숫자형 수량으로 쓰고 수량이 빠지면 1로 해.',
+    '80점 이상에서 점수 내림차순, 동점이면 가나다순으로 최대 두 명의 이름만 출력해.'
+  ];
+  for(let n=0;n<=5;n++) {
+    const result=analyzePlacement(questions,prompts.map((p,i)=>i<n?p:''));
+    assert.equal(result.score,n*20);
+    assert.equal(result.lv,Math.max(n,1));
+  }
+  const copies=analyzePlacement(questions,questions.map(q=>q.target));
+  assert.equal(copies.score,0);
+  assert.ok(copies.rows.every(row=>row.tip.includes('목표 답')));
+  const partial=analyzePlacement(questions,['영어로 바꿔 줘','이메일 주소만 추출해','','','']);
+  assert.equal(partial.score,20);
+  assert.equal(partial.rows[1].missing.length,2);
+});
 const fragment='data: {"choices":[{"delta":{"content":"라온 응답"}}]}\r\n\r\n';
 const success=()=>new Response(fragment+'data: [DONE]\n\n');
 

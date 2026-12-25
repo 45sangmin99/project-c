@@ -128,6 +128,8 @@ document.addEventListener('click',event=>{
     case 'read':markRead();toast('모든 알림을 읽었어요.');break;
     case 'close':closeModal();break;
     case 'guide':guide();break;
+    case 'welcome':welcome.show();break;
+    case 'placement':welcome.startPlacement();break;
     case 'join':joinOrReturn();break;
     case 'reset':
       openModal('데모 초기화',`<p>이 브라우저에 저장한 풀이, 출제, 게시글과 토큰 내역을 지우고 처음의 예시 데이터로 돌아갑니다.</p>
@@ -238,7 +240,7 @@ document.addEventListener('submit',event=>{
   }
 });
 document.addEventListener('keydown',event=>{
-  if(event.isComposing||modal.open) return;
+  if(event.isComposing||modal.open||$('#welcome').open) return;
   if(event.key==='Escape'&&openedMenu) {
     const trigger=$('[data-action=menu][aria-expanded=true]');closeMenus();trigger?.focus();return;
   }
@@ -252,3 +254,4 @@ window.addEventListener('hashchange',()=>render());
 window.addEventListener('pagehide',()=>{unmountStudio();stopClock();});
 window.addEventListener('pageshow',e=>{if(e.persisted)render(true);});
 render();
+welcome.start();

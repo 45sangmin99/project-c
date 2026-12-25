@@ -15,6 +15,7 @@ const html = read('index.html')
   .replace('</head>',()=>`  <meta name="aib-file" content="${fileId}">\n</head>`)
   .replace('<link rel="stylesheet" href="style.css">',()=>`<style>\n${css}\n</style>`)
   .replace('<link rel="stylesheet" href="studio.css">',()=>`<style>\n${read('studio.css')}\n</style>`)
+  .replace('<link rel="stylesheet" href="welcome.css">',()=>`<style>\n${read('welcome.css')}\n</style>`)
   .replace(/<script src="([^"]+)"><\/script>/g,(_,name)=>{
     const js = read(name).replace(/<\/script/gi,'<\\/script');
     return `<script>\n// ${name}\n${js}\n</script>`;
