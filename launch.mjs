@@ -17,12 +17,11 @@ if(!await ready()){
   for(let i=0;i<32&&!await ready();i++)await wait(150);
 }
 if(!await ready()){
-  console.error('Cannot start AI Baekjoon. Check Node.js 22+ and port 5190.');
+  console.error('Cannot start Sphinx. Check Node.js 22+ and port 5190.');
   process.exitCode=1;
 }else{
-  console.log('AI Baekjoon '+url);
+  console.log('Sphinx '+url);
   if(!process.argv.includes('--no-browser')&&process.platform==='win32'){
-    // Use the same entry as a double-click so drafts keep the same file origin.
     const explorer=spawn('explorer.exe',[fileURLToPath(new URL('./index.html',import.meta.url))],hidden);
     explorer.on('error',()=>console.error('Open this URL in your browser: '+url));
     explorer.unref();

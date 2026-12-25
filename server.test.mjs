@@ -32,8 +32,14 @@ test('only public assets and safe model status are served',async t=>{
   const {get}=await fixture(t);
   const home=await get('/');
   assert.equal(home.status,200);
-  assert.match(await home.text(),/studio-chat.js/);
-  for(const path of ['/.env','/.local/file-id','/.local/file-access.js','/file-access.mjs','/problem-info.mjs','/server.mjs','/launch.mjs','/package.json']){
+  const html=await home.text();
+  assert.doesNotMatch(html,/studio|coding|community|editor/);
+  assert.match(html,/<title>.*Sphinx<\/title>/);
+  for(const file of ['app.js','assets/icons.js','style.css','report-samples.js','reports.js','reports.css']){
+    assert.ok(html.includes('"'+file+'"'));
+    assert.equal((await get('/'+file)).status,200);
+  }
+  for(const path of ['/studio.js','/studio-chat.js','/assets/editor.js','/data.js','/coding.js','/practice.js','/community.js','/.env','/.local/file-id','/.local/file-access.js','/file-access.mjs','/problem-info.mjs','/server.mjs','/launch.mjs','/package.json']){
     assert.equal((await get(path)).status,404);
   }
   assert.deepEqual(await (await get('/api/ai/status')).json(),{app:'ai-baekjoon',model:'raon-1-mini'});
@@ -106,7 +112,7 @@ test('a local index.html can pair without a bundle and other pages cannot reuse 
     runInNewContext(script,{URL,location,document:{currentScript}});
     return currentScript.dataset.id;
   }
-  const file=run(new URL('../index.html#/solve/1002',local));
+  const file=run(new URL('../index.html#/report/example',local));
   assert.equal(file,id);
   assert.equal(run(new URL('../other.html',local)),undefined);
   assert.equal(run(new URL('https://example.invalid/index.html')),undefined);
@@ -182,24 +188,28 @@ test('the same source can disclose one requested fact at a time, without suggest
 });
 
 test('optimization probe questions select the intended facts without exposing the scenario in advance',()=>{
-  const catalog=readFileSync(new URL('./data.js',import.meta.url),'utf8');
-  const problems=runInNewContext(catalog+'\nproblems');
-  for(const id of [1101,1102]){
-    const [p,...duplicates]=problems.filter(item=>item.id===id);
-    assert.equal(duplicates.length,0);
-    assert.equal(p.type,'probe');
-    assert.equal(p.rubric.reduce((sum,[,points])=>sum+points,0),100);
-    assert.equal(p.rubric.length,p.checks.length+1);
-    assert.ok(!p.example&&!p.answer);
-    const replies=p.clues.map(([question],index)=>{
+  const scenarios=[
+    {id:1101,title:'항만 크레인 제어 알고리즘',questions:[
+      '컨테이너 입고 순서를 알려 주세요.','출구별 출고 순서는 어떻게 되나요?','크레인은 어디서 출발하나요?',
+      '한 턴에 어떤 동작을 할 수 있나요?','어떤 경우를 충돌로 보나요?','크레인별로 통과 규칙이 다른가요?',
+      '화물을 어디에 내려놓을 수 있나요?','출고 순서와 작업 시간은 어떻게 평가하나요?'
+    ]},
+    {id:1102,title:'Google 데이터센터 서버 재배치',questions:[
+      '서버별 CPU와 메모리 용량은 얼마인가요?','현재 프로세스 배치는 어떻게 되나요?','프로세스별 자원 사용량을 알려 주세요.',
+      '어떤 서비스들을 함께 배치할 수 없나요?','프로세스 이전 비용은 얼마인가요?','과부하를 어떻게 측정하나요?',
+      '재배치 후 반드시 지켜야 할 조건은 무엇인가요?'
+    ]}
+  ];
+  for(const {id,title,questions} of scenarios){
+    const replies=questions.map((question,index)=>{
       const job=problemInquiry(inquiry(id,question));
       assert.ok(job?.messages,question);
       const prompt=job.messages.at(-1).content;
-      assert.ok(prompt.includes(p.title));
+      assert.ok(prompt.includes(title));
       const result=job.select(`F${index+1}`,false);
       assert.equal(result.kind,'fact',question);
       assert.equal(result.clue,index,question);
-      assert.ok(!catalog.includes(result.reply)&&!prompt.includes(result.reply));
+      assert.ok(!prompt.includes(result.reply));
       return result.reply;
     });
     if(id===1101){
