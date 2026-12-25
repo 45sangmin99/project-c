@@ -1,32 +1,24 @@
-import {
-  IconChevronDown,
-  IconEdit,
-  IconHelpCircle,
-  IconLogout,
-  IconUser,
-} from '@tabler/icons-react';
+import { IconChevronDown, IconLogout } from '@tabler/icons-react';
 import Link from 'next/link';
+import { AREA_VIEWS, type SiteArea } from '../site-area';
 import { Avatar } from '../ui/avatar';
 import { Icon } from '../ui/icon';
 import { Popover } from '../ui/popover';
 import popoverStyles from '../ui/popover.module.css';
 import styles from './account.module.css';
 
-const LINKS = [
-  { href: '/activity', label: '내 활동', icon: IconUser },
-  { href: '/author', label: '문제 출제', icon: IconEdit },
-  { href: '/guide', label: '이용 가이드', icon: IconHelpCircle },
-];
-
 interface ProfileMenuProps {
+  readonly area?: SiteArea;
   readonly name: string;
-  readonly completedCount: number;
+  /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
+  readonly note: string;
   readonly onSignOut: () => void;
 }
 
 export function ProfileMenu({
+  area = 'personal',
   name,
-  completedCount,
+  note,
   onSignOut,
 }: ProfileMenuProps) {
   return (
@@ -38,7 +30,7 @@ export function ProfileMenu({
       trigger={
         <>
           <Avatar name={name} size={34} />
-          {name}
+          <span className={styles.triggerName}>{name}</span>
           <Icon icon={IconChevronDown} size={16} />
         </>
       }
@@ -47,10 +39,10 @@ export function ProfileMenu({
         <Avatar name={name} size={38} />
         <span>
           <strong>{name}</strong>
-          <small>마친 응시 {completedCount}회</small>
+          <small>{note}</small>
         </span>
       </div>
-      {LINKS.map(({ href, label, icon }) => (
+      {AREA_VIEWS[area].profileLinks.map(({ href, label, icon }) => (
         <Link key={href} href={href} className={popoverStyles.item}>
           <Icon icon={icon} />
           {label}

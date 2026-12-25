@@ -10,6 +10,17 @@
   color: var(--muted);
 }
 
+.triggerName {
+  white-space: nowrap;
+}
+
+/* 가장 좁은 휴대폰에서는 로고와 한 줄에 들어가도록 첫 글자만 남긴다. */
+@media (max-width: 374px) {
+  .triggerName {
+    display: none;
+  }
+}
+
 .profileMenu {
   width: 200px;
 }
