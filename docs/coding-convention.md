@@ -1,6 +1,6 @@
 # 코딩 컨벤션
 
-`apps/`와 `packages/`의 TypeScript 코드에 적용한다. 루트에 있는 기존 사이트에는 적용하지 않는다.
+`apps/`와 `packages/`의 TypeScript 코드에 적용한다.
 
 TypeScript 코딩 표준 초안에서 이 프로젝트의 도구(NestJS, Next.js, Drizzle, Zod)와 맞고 실수를 줄여 주는 규칙만 골랐다. 고르지 않은 규칙과 이유는 [맨 아래](#가져오지-않은-규칙)에 있다.
 

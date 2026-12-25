@@ -11,13 +11,13 @@ AI 코딩 도구가 이 저장소에서 지킬 규칙이다. 폴더 구조와 �
 ## 지킬 것
 
 - 이 저장소는 공개되어 있다. 키, 공개하면 안 되는 문제 데이터, `docs/private/`의 내용을 커밋하지 않는다.
-- 루트의 `index.html`, `*.js`, `*.mjs`, `*.css`, `assets/`, `editor/`, `deploy/`는 지금 배포 중인 기존 사이트다. 요청받았을 때만 고치고 옮기지 않는다. 새 기능은 `apps/`에 만든다.
+- 웹 화면은 `apps/web`에 만든다. `deploy/`는 개발 서버의 배포 코드다. 요청받았을 때만 고친다.
 - 여러 앱이 함께 쓰는 형식은 `packages/contracts`에, DB 코드는 `packages/database`에 둔다. 앱끼리 서로의 코드를 import하지 않는다.
 - `packages/`의 코드를 고치면 `npm run prepare`를 실행해야 앱에 반영된다.
 
 ## 끝내기 전에
 
-`npm run lint`, `npm run typecheck`, `npm run test:apps`를 실행한다. `packages/database`를 고쳤으면 `npm run db:up` 뒤에 `npm run test:db`도, 기존 사이트를 고쳤으면 `npm test`도 실행한다.
+`npm run lint`, `npm run typecheck`, `npm run test:apps`를 실행한다. `packages/database`를 고쳤으면 `npm run db:up` 뒤에 `npm run test:db`도 실행한다. 배포 코드를 고쳤으면 `deploy/README.md`의 테스트를 실행한다.
 
 ## 커밋
 
