@@ -7,14 +7,18 @@
     "dev": "next dev",
     "build": "next build",
     "start": "node start.mjs",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@project-c/contracts": "*",
     "@tabler/icons-react": "3.57.0",
+    "lucide-react": "0.539.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-rnd": "10.5.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.5",

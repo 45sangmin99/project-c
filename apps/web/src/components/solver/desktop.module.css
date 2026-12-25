@@ -1,0 +1,378 @@
+.desktop {
+  flex: 1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #244cce;
+  --dock-space: 90px;
+}
+.desktop > svg {
+  position: absolute;
+  inset: 0;
+}
+.area {
+  position: absolute;
+  inset: 0 0 calc(var(--dock-space) + env(safe-area-inset-bottom));
+}
+.folders {
+  position: absolute;
+  top: 5%;
+  right: 10px;
+  display: grid;
+  gap: 24px;
+}
+.desktop .folders button {
+  flex-direction: column;
+  color: white;
+  text-shadow: 0 1px 4px #10164caa;
+  font-weight: 650;
+  padding: 6px;
+  gap: 4px;
+  filter: drop-shadow(0 3px 4px #15377644);
+}
+.desktop .folders button:hover {
+  background: #fff2;
+  color: white;
+}
+.folders svg {
+  width: 72px;
+}
+.window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: default;
+  background: var(--paper);
+  border-radius: 16px;
+  box-shadow:
+    0 15px 36px -5px #10144355,
+    0 2px 10px #10215433,
+    0 0 0 1px #0b0a211f;
+}
+.bar {
+  height: 40px;
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--edge);
+  background: var(--pale);
+  font-weight: 680;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.bar:active {
+  cursor: grabbing;
+}
+.bar > span {
+  max-width: calc(100% - 150px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.lights {
+  position: absolute;
+  left: 11px;
+  display: flex;
+}
+.desktop .lights button {
+  width: 20px;
+  height: 28px;
+  position: relative;
+  color: #281223;
+}
+.desktop .lights button:hover {
+  background: none;
+}
+.lights button:before {
+  content: '';
+  position: absolute;
+  height: 12px;
+  width: 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0001;
+  background: #ff5f57;
+}
+.lights button:nth-child(2):before {
+  background: #ffbd2e;
+}
+.lights button:nth-child(3):before {
+  background: #28c840;
+}
+.lights svg {
+  opacity: 0;
+  width: 9px;
+  height: 9px;
+  stroke-width: 3;
+  z-index: 1;
+}
+.lights:hover svg,
+.lights button:focus-visible svg {
+  opacity: 0.8;
+}
+.window[data-app='slack'],
+.window[data-app='slack'] .bar {
+  background: #381339;
+  border: none;
+}
+.window[data-app='slack'] .bar {
+  color: white;
+}
+.dock {
+  position: absolute;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #ecf5ff59;
+  backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid #ffffff85;
+  border-radius: 21px;
+  padding: 8px 11px 13px;
+  box-shadow:
+    0 8px 25px #0d13572b,
+    inset 0 1px 1px #ffffff66;
+}
+.desktop .dock button {
+  position: relative;
+  color: white;
+}
+.desktop .dock button:hover {
+  background: transparent;
+  color: white;
+}
+.dock button[data-running='true']:after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #172556;
+  position: absolute;
+  bottom: -9px;
+}
+.dock span {
+  width: 50px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 23%;
+  background: white;
+  box-shadow:
+    inset 0 1px 2px #ffffff99,
+    0 2px 5px #0c245533;
+}
+.dock [data-app='files'] {
+  background: linear-gradient(#47caff, #1782fa);
+}
+.dock [data-app='assistant'],
+.welcome > svg {
+  background: linear-gradient(145deg, #42bfff, #178afa 46%, #1265f7 90%);
+  color: white;
+}
+.dock [data-app='document'] {
+  background: linear-gradient(#7ad2ff, #1572d4);
+}
+.dock [data-app='answer'] {
+  background: linear-gradient(#ffcf45, #ffbc15 26%, white 27%, #fff9ed);
+  color: #5e4b2d;
+}
+.dock [data-app='answer'] svg {
+  margin-top: 9px;
+}
+.dock [data-app='assistant'] svg {
+  width: 32px;
+  height: 32px;
+}
+.dock button:last-child {
+  border-left: 1px solid #ffffff85;
+  padding: 9px 4px 9px 13px;
+  border-radius: 0;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dock span {
+    transition: transform 0.15s;
+  }
+  .dock button:hover span {
+    transform: translateY(-5px) scale(1.1);
+  }
+}
+.messenger {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 5px 5px 0;
+  container-type: inline-size;
+}
+.channels {
+  width: 52px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  gap: 13px;
+  overflow: auto;
+}
+.messenger .channels button {
+  color: white;
+  font-weight: 640;
+  width: 36px;
+  height: 35px;
+  flex: none;
+  background: #ffffff17;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.messenger .channels button:is([aria-pressed='true'], :hover) {
+  background: #ffffff40;
+  color: white;
+  box-shadow: 0 0 0 1px #fff6;
+}
+.channels button:last-child {
+  margin-top: auto;
+}
+.channel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border-radius: 11px;
+  min-width: 0;
+  overflow: hidden;
+}
+.topic {
+  border-bottom: 1px solid var(--edge);
+  padding: 12px 18px;
+  font-size: 17px;
+  font-weight: 720;
+}
+.messages {
+  flex: 1;
+  overflow: auto;
+  padding: 19px 16px 12px;
+  overscroll-behavior: contain;
+}
+.messages article[data-highlighted='true'] {
+  background: var(--tint);
+  outline: 6px solid var(--tint);
+  border-radius: 8px;
+}
+.brief {
+  display: flex;
+  gap: 11px;
+  margin-bottom: 18px;
+  font-size: 15px;
+}
+.brief small {
+  display: block;
+  margin-bottom: 5px;
+}
+.brief p {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  margin-top: 3px;
+}
+.brief p + p {
+  margin-top: 9px;
+}
+.messages .brief p + button,
+.desktop .welcome button {
+  border: 1px solid var(--edge);
+  padding: 7px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 570;
+  margin-top: 11px;
+}
+.messages .brief p + button svg:first-child {
+  color: var(--accent);
+}
+.channel > div:last-child {
+  margin: 10px 14px 14px;
+  border-radius: 13px;
+  padding: 10px 10px 7px;
+}
+.welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 10px;
+}
+.welcome > svg {
+  border-radius: 16px;
+  padding: 10px;
+  stroke-width: 3;
+  box-shadow: 0 5px 13px #2d89f933;
+}
+.welcome h2 {
+  font-weight: 720;
+  font-size: clamp(19px, 5.3cqw, 26px);
+  margin: 15px 0 4px;
+}
+@container (max-width:420px) {
+  .channels {
+    width: 41px;
+  }
+  .messenger .channels button {
+    width: 32px;
+    height: 31px;
+    font-size: 11px;
+  }
+  .brief {
+    font-size: 14px;
+    gap: 7px;
+  }
+  .brief > svg {
+    width: 27px;
+    height: 27px;
+  }
+  .messages {
+    padding: 15px 10px;
+  }
+  .channel > div:last-child {
+    margin: 7px;
+  }
+  .channel > div:last-child small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 720px), (max-height: 460px) {
+  .desktop {
+    --dock-space: 68px;
+  }
+  .area {
+    inset: 6px 6px calc(var(--dock-space) + env(safe-area-inset-bottom));
+  }
+  .dock {
+    padding: 5px 9px 10px;
+    gap: 10px;
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    border-radius: 16px;
+  }
+  .dock span {
+    width: 38px;
+  }
+  .dock [data-app='assistant'] svg {
+    width: 26px;
+    height: 26px;
+  }
+  .dock button:last-child {
+    padding-block: 5px;
+  }
+  .bar {
+    height: 34px;
+  }
+  .lights button {
+    margin-right: 5px;
+  }
+}

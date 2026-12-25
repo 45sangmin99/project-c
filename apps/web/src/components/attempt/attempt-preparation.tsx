@@ -136,9 +136,11 @@ export function AttemptPreparation({
             title="응시 시작"
             state={getState(4)}
             action={
-              isReady ? (
-                // 응시 화면이 정해지면 그 주소로 바꾼다. 지금은 다음 화면인 제출 후 질문으로 간다.
-                <ButtonLink href={`${problemHref}/questions`} variant="primary">
+              isReady && tool ? (
+                <ButtonLink
+                  href={`${problemHref}/solve?tool=${tool}${invite ? '&mode=exam' : ''}`}
+                  variant="primary"
+                >
                   시작하기
                 </ButtonLink>
               ) : (
