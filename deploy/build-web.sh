@@ -5,12 +5,14 @@ set -euo pipefail
 image="project-c-dev-web:$GITHUB_SHA"
 test -s apps/web/.next/standalone/apps/web/server.js
 mkdir -p apps/web/public
-docker build --build-arg "REVISION=$GITHUB_SHA" --tag "$image" apps/web
+docker build --provenance=false --build-arg "REVISION=$GITHUB_SHA" --tag "$image" apps/web
 container=$(docker run -d --user node --cap-drop=ALL --security-opt no-new-privileges \
   --memory 320m -e NODE_OPTIONS=--max-old-space-size=192 -p 127.0.0.1::3000 "$image")
 trap 'docker rm -f "$container" >/dev/null' EXIT
 base="http://$(docker port "$container" 3000/tcp)"
-if ! curl -fsS --max-time 5 --retry 12 --retry-connrefused --retry-delay 1 "$base/" -o "$RUNNER_TEMP/web.html"; then
+# Docker can reset the connection before the Node.js process has started listening.
+if ! curl -fsS --max-time 5 --retry 16 --retry-all-errors --retry-delay 1 --retry-max-time 25 \
+  "$base/" -o "$RUNNER_TEMP/web.html"; then
   docker logs --tail 20 "$container"
   exit 1
 fi
