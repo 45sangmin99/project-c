@@ -1,0 +1,121 @@
+import { expect, test } from 'vitest';
+import { PROBLEMS } from './catalog';
+import {
+  answerFileName,
+  archiveStudio,
+  createChat,
+  createStudio,
+  getContacts,
+  getContactReply,
+  getFeedback,
+  getFileError,
+  getSource,
+  getThread,
+  sendPrompt,
+  studioSchema,
+  updateChat,
+  updateThread,
+} from './solver';
+
+test('모든 서술형 문제는 제출 파일 하나와 역할이 다른 담당자를 제공한다', () => {
+  for (const problem of PROBLEMS.filter((problem) => !problem.answers)) {
+    const contacts = getContacts(problem);
+    expect(new Set(contacts.map((contact) => contact.person)).size).toBe(3);
+    expect(answerFileName(problem)).toMatch(/\.(md|txt|js)$/);
+    expect(getContactReply(contacts[0], '자료를 확인해 주세요.')).toBe(
+      problem.scenario,
+    );
+    expect(getContactReply(contacts[1], '요구 사항은 무엇인가요?')).toBe(
+      problem.task,
+    );
+    expect(getContactReply(contacts[2], '배점은 어떻게 되나요?')).toContain(
+      '점',
+    );
+    if (problem.solution) {
+      expect(getFeedback(problem, problem.solution)).toBe(
+        getFeedback(problem, '다른 답'),
+      );
+    }
+  }
+});
+
+test('담당자별 원문과 작성 중인 질문을 보존하고 인용은 선택한 대화에만 연결한다', () => {
+  const [problem] = PROBLEMS;
+  const [owner, planner] = getContacts(problem);
+  const first = updateThread(createStudio(), {
+    person: owner.person,
+    draft: '이어서 묻기',
+    turns: [{ time: 1, question: '원문', reply: '원문 내용' }],
+  });
+  const second = updateThread(first, {
+    person: planner.person,
+    draft: '',
+    turns: [{ time: 2, question: '형식', reply: '제출 형식' }],
+  });
+  const source = { person: planner.person, index: 0 };
+  const original = updateChat(second, {
+    draft: '첫 탭',
+    source,
+    attachment: { name: 'notes.md', text: '배송 결제 기타' },
+  });
+  const switched = {
+    ...original,
+    active: 1,
+    chats: [...original.chats, createChat()],
+  };
+  const sent = sendPrompt(
+    problem,
+    updateChat(switched, { draft: '다른 대화' }),
+    3,
+  );
+  const loaded = studioSchema.parse(JSON.parse(JSON.stringify(sent)));
+  expect(loaded.chats[0]).toEqual(original.chats[0]);
+  expect(loaded.chats[1].turns[0]).toMatchObject({
+    file: null,
+    source: null,
+    question: '다른 대화',
+  });
+  expect(getThread(loaded, owner.person).draft).toBe('이어서 묻기');
+  expect(getSource(loaded, loaded.chats[0].source)).toBe('제출 형식');
+  const submitted = sendPrompt(problem, { ...loaded, active: 0 }, 4);
+  expect(submitted.chats[0].turns[0]).toMatchObject({
+    file: 'notes.md',
+    source,
+  });
+  expect(submitted.chats[0].turns[0].reply).toContain('모의 점검');
+  expect(submitted.chats[0].attachment).toBeNull();
+  expect(submitted.chats[0].source).toBeNull();
+  expect(loaded.chats[0].draft).toBe('첫 탭');
+});
+
+test('제출 기록은 전송한 대화와 원문을 보관하고 미전송 초안과 첨부를 제외한다', () => {
+  const studio = updateThread(createStudio(), {
+    person: '기획 담당자',
+    draft: '미전송 질문',
+    turns: [{ time: 1, question: '작업', reply: '원문' }],
+  });
+  const source = { person: '기획 담당자', index: 0 };
+  const sent = sendPrompt(
+    PROBLEMS[0],
+    updateChat(studio, { draft: '확인', source }),
+    2,
+  );
+  const record = archiveStudio(
+    updateChat(sent, {
+      draft: '미전송 프롬프트',
+      attachment: { name: 'notes.md', text: '미전송 메모' },
+    }),
+  );
+  expect(getSource(record, record.chats[0].turns[0].source)).toBe('원문');
+  expect(JSON.stringify(record)).not.toContain('미전송');
+  expect(createStudio().threads).toHaveLength(0);
+  expect(createStudio().chats[0].turns).toHaveLength(0);
+});
+
+test('파일 이름은 중복되거나 경로를 포함할 수 없다', () => {
+  const studio = createStudio();
+  for (const name of ['NOTES.md', '../example.md', '..', 'src/main.js']) {
+    expect(getFileError(name, studio.files)).not.toBe('');
+  }
+  expect(getFileError('실험 기록.md', studio.files)).toBe('');
+});
