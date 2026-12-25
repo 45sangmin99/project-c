@@ -9,3 +9,7 @@ AI-백준.html
 .playwright/
 .nook/
 *.tsbuildinfo
+.next/
+next-env.d.ts
+.DS_Store
+docs/private/

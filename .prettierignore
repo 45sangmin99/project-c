@@ -1,0 +1,9 @@
+# 기존 정적 사이트는 원래 형식을 유지한다
+/*
+!/apps
+!/packages
+dist
+.next
+next-env.d.ts
+AGENTS.md
+packages/database/migrations

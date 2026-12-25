@@ -8,9 +8,32 @@
     "start": "node server.mjs",
     "preview": "node server.mjs",
     "build": "node bundle.mjs",
-    "test": "node --test server.test.mjs"
+    "test": "node --test server.test.mjs",
+    "dev:web": "npm run dev -w @project-c/web",
+    "dev:api": "npm run dev -w @project-c/api",
+    "prepare": "npm run build -w @project-c/contracts -w @project-c/database",
+    "build:apps": "npm run build --workspaces",
+    "test:apps": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "oxlint apps packages",
+    "format": "prettier --write apps packages",
+    "db:up": "docker compose up -d --wait",
+    "db:generate": "npm run generate -w @project-c/database",
+    "db:migrate": "npm run migrate -w @project-c/database",
+    "test:db": "npm run test:db -w @project-c/database"
   },
   "engines": {
     "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "oxlint": "^1.99.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   }
 }
