@@ -170,7 +170,7 @@
   --font-sans:
     var(--font-pretendard), 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --font-mono:
-    'Cascadia Mono', Consolas, 'SFMono-Regular', var(--font-pretendard),
+    'Cascadia Mono', Consolas, 'SFMono-Regular', Menlo, var(--font-pretendard),
     monospace;
 }
 

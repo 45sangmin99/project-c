@@ -1,21 +1,28 @@
-import Link from 'next/link';
+import type { UserAlert } from './account/alerts-menu';
+import { HeaderAccount, type Account } from './account/header-account';
+import { BrandLink } from './brand-link';
+import type { SiteArea } from './site-area';
 import styles from './site-header.module.css';
-import { BrandMark } from './ui/brand-mark';
-import { ButtonLink } from './ui/button';
+import { SiteNav } from './site-nav';
 
-export function SiteHeader() {
+interface SiteHeaderProps {
+  readonly area?: SiteArea;
+  /** 로그인하지 않았으면 null이다. */
+  readonly account: Account | null;
+  readonly alerts: readonly UserAlert[];
+}
+
+export function SiteHeader({
+  area = 'personal',
+  account,
+  alerts,
+}: SiteHeaderProps) {
   return (
     <header className={styles.header}>
       <div className={`container ${styles.bar}`}>
-        <Link href="/" className={`label-brand ${styles.brand}`}>
-          <BrandMark />
-          AI 백준
-        </Link>
-        <nav className={`label-nav ${styles.nav}`} aria-label="주요 메뉴">
-          <Link href="/#problems">문제</Link>
-          <Link href="/#process">진행 방식</Link>
-        </nav>
-        <ButtonLink href="/login">로그인</ButtonLink>
+        <BrandLink area={area} />
+        <SiteNav area={area} />
+        <HeaderAccount area={area} account={account} alerts={alerts} />
       </div>
     </header>
   );

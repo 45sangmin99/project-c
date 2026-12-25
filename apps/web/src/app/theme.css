@@ -35,6 +35,8 @@
   --color-pass-ink: var(--pass-ink);
   --color-pass-bg: var(--pass-bg);
   --color-pass-border: var(--pass-border);
+  --color-retry-ink: var(--retry-ink);
+  --color-retry-bg: var(--retry-bg);
   --color-caution-ink: var(--caution-ink);
   --color-caution-bg: var(--caution-bg);
   --color-improve: var(--improve);

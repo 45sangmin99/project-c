@@ -1,73 +1,57 @@
-import { IconCopy } from '@tabler/icons-react';
-import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
-import { Button, ButtonLink } from '../ui/button';
+import { IconLink, IconX } from '@tabler/icons-react';
+import { IconButton } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Icon } from '../ui/icon';
-
-export interface Invite {
-  readonly id: string;
-  readonly applicant: string;
-  readonly state: AttemptState;
-  readonly deadline: string;
-}
+import { formatMonthDay } from './exam-dates';
 
 interface InviteTableProps {
-  readonly invites: readonly Invite[];
-  readonly onCopyLink: (inviteId: string) => void;
+  readonly names: readonly string[];
+  /** YYYY-MM-DD. 아직 정하지 않았으면 null이다. */
+  readonly endsOn: string | null;
+  readonly onRemove: (name: string) => void;
 }
 
-export function InviteTable({ invites, onCopyLink }: InviteTableProps) {
+/** 시험을 만들면 링크를 받을 지원자. 발급한 링크는 시험 목록에서 복사한다. */
+export function InviteTable({ names, endsOn, onRemove }: InviteTableProps) {
   return (
-    <DataTable caption="응시 링크">
+    <DataTable caption="응시 링크를 받을 지원자">
       <thead>
         <tr>
           <th scope="col">지원자</th>
-          <th scope="col">상태</th>
+          <th scope="col" className="max-md:hidden">
+            응시 링크
+          </th>
           <th scope="col">마감</th>
-          <th scope="col">응시 링크</th>
+          <th scope="col">
+            <span className="visually-hidden">할 일</span>
+          </th>
         </tr>
       </thead>
       <tbody>
-        {invites.map((invite) => (
-          <tr key={invite.id}>
+        {names.map((name) => (
+          <tr key={name}>
             <td>
-              <strong>{invite.applicant}</strong>
+              <strong>{name}</strong>
+              {/* 좁은 화면에서는 링크 열을 감추고 이름 아래에 보여 준다. */}
+              <span className="text-caption md:hidden">
+                1회용 링크, 발급 전
+              </span>
             </td>
-            <td>
-              <AttemptStatus state={invite.state} />
+            <td className="max-md:hidden">
+              <span className="flex items-center gap-[7px]">
+                <Icon icon={IconLink} size={16} className="text-muted" />
+                1회용 링크, 발급 전
+              </span>
             </td>
-            <td>{invite.deadline}</td>
-            <td>
-              <InviteLink invite={invite} onCopyLink={onCopyLink} />
+            <td>{endsOn ? formatMonthDay(endsOn) : '정하지 않음'}</td>
+            <td className="w-[60px]">
+              <IconButton label={`${name} 빼기`} onClick={() => onRemove(name)}>
+                <Icon icon={IconX} size={17} />
+              </IconButton>
             </td>
           </tr>
         ))}
       </tbody>
     </DataTable>
   );
-}
-
-interface InviteLinkProps {
-  readonly invite: Invite;
-  readonly onCopyLink: (inviteId: string) => void;
-}
-
-/** 링크는 한 번만 쓸 수 있어서 응시를 시작하면 복사 버튼을 없앤다. */
-function InviteLink({ invite, onCopyLink }: InviteLinkProps) {
-  if (invite.state === 'not-started') {
-    return (
-      <Button size="small" onClick={() => onCopyLink(invite.id)}>
-        <Icon icon={IconCopy} size={15} />
-        링크 복사
-      </Button>
-    );
-  }
-  if (invite.state === 'completed') {
-    return (
-      <ButtonLink size="small" href={`/reports/${invite.id}`}>
-        결과 보기
-      </ButtonLink>
-    );
-  }
-  return '사용한 링크';
 }

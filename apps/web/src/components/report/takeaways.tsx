@@ -38,7 +38,7 @@ export function Takeaways({ strength, improvement }: TakeawaysProps) {
         <h3 className="title-section">{improvement.title}</h3>
         <p>{improvement.description}</p>
         <blockquote className={styles.quote}>
-          “{improvement.suggestion}”
+          <small>다음에는 이렇게 써 보세요</small>“{improvement.suggestion}”
         </blockquote>
       </section>
     </>

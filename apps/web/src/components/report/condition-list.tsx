@@ -1,44 +1,41 @@
 import {
   IconAlertTriangle,
-  IconCircleCheck,
   IconMessageCircle,
   IconSearch,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
-import { Chip, type ChipTone } from '../ui/chip';
+import { joinClassNames } from '@/lib/class-names';
 import { Icon } from '../ui/icon';
-import { Panel, PanelHeading } from '../ui/layout';
-import styles from './condition-list.module.css';
 
 export type ConditionResult = 'asked' | 'discovered' | 'missed';
 
-interface ConditionResultView {
+interface ConditionGroup {
+  readonly result: ConditionResult;
   readonly label: string;
-  readonly tone: ChipTone;
   readonly icon: TablerIcon;
-  readonly chipIcon: TablerIcon;
+  readonly iconClassName: string;
 }
 
-const VIEWS: Readonly<Record<ConditionResult, ConditionResultView>> = {
-  asked: {
-    label: '물어서 알아냄',
-    tone: 'done',
-    icon: IconCircleCheck,
-    chipIcon: IconMessageCircle,
+const GROUPS: readonly ConditionGroup[] = [
+  {
+    result: 'asked',
+    label: '물어서 알아낸 조건',
+    icon: IconMessageCircle,
+    iconClassName: 'text-pass-ink',
   },
-  discovered: {
-    label: '스스로 알아냄',
-    tone: 'active',
+  {
+    result: 'discovered',
+    label: '스스로 알아낸 조건',
     icon: IconSearch,
-    chipIcon: IconSearch,
+    iconClassName: 'text-blue',
   },
-  missed: {
-    label: '놓침',
-    tone: 'warning',
+  {
+    result: 'missed',
+    label: '놓친 조건',
     icon: IconAlertTriangle,
-    chipIcon: IconAlertTriangle,
+    iconClassName: 'text-retry-ink',
   },
-};
+];
 
 export interface HiddenCondition {
   readonly id: string;
@@ -55,25 +52,38 @@ interface ConditionListProps {
 /** 응시를 마친 뒤의 리포트에서만 쓴다. */
 export function ConditionList({ conditions }: ConditionListProps) {
   return (
-    <Panel>
-      <PanelHeading title="고객의 숨은 조건" />
-      <ul className={styles.conditions}>
-        {conditions.map((condition) => {
-          const { label, tone, icon, chipIcon } = VIEWS[condition.result];
-          return (
-            <li key={condition.id} className={styles[condition.result]}>
-              <Icon icon={icon} size={19} />
-              <span>
-                <strong>{condition.text}</strong>
-                <small>{condition.explanation}</small>
-              </span>
-              <Chip icon={chipIcon} tone={tone}>
-                {label}
-              </Chip>
-            </li>
-          );
-        })}
-      </ul>
-    </Panel>
+    <div className="divide-y divide-line-row">
+      {GROUPS.map(({ result, label, icon, iconClassName }) => {
+        const matches = conditions.filter(
+          (condition) => condition.result === result,
+        );
+        return (
+          matches.length > 0 && (
+            <div
+              key={result}
+              className={joinClassNames(
+                'grid grid-cols-[220px_minmax(0,1fr)] gap-x-5 gap-y-2 px-4 py-5 max-md:grid-cols-1',
+                result === 'missed' && 'rounded-control bg-retry-bg',
+              )}
+            >
+              <h3 className="label-field flex min-h-6 items-center gap-2 self-start">
+                <Icon icon={icon} className={iconClassName} />
+                {label} {matches.length}개
+              </h3>
+              <ul className="grid gap-[18px]">
+                {matches.map(({ id, text, explanation }) => (
+                  <li key={id}>
+                    <strong className="block text-[1rem] font-semibold text-ink">
+                      {text}
+                    </strong>
+                    <p className="text-chat mt-[3px]">{explanation}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        );
+      })}
+    </div>
   );
 }

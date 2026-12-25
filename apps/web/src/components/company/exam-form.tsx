@@ -1,69 +1,313 @@
-import type { FormAction } from '@/lib/form-action';
-import { Button } from '../ui/button';
-import { Field, FieldRow, FormLayout, Select, TextInput } from '../ui/fields';
-import { ActionRow, Note } from '../ui/layout';
+'use client';
 
-interface ExamFormOption {
-  readonly value: string;
-  readonly label: string;
+import { IconAlertCircle, IconCpu } from '@tabler/icons-react';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { TOOL_NAMES, type AgentTool } from '../attempt/tool-picker';
+import type { ProblemSummary } from '../problems/problem';
+import { Button, TextButton } from '../ui/button';
+import { Dialog } from '../ui/dialog';
+import { Select, TextInput } from '../ui/fields';
+import { Icon } from '../ui/icon';
+import { ActionRow, BackLink, MetaLine } from '../ui/layout';
+import { Toast, type ToastMessage } from '../ui/toast';
+import { ApplicantFields } from './applicant-fields';
+import type { CompanyExam } from './exam';
+import { formatPeriod } from './exam-dates';
+import {
+  createExamValues,
+  FIELD_NAMES,
+  findExamIssues,
+  type ExamDraft,
+  type ExamField,
+  type ExamValues,
+  type ModelOptions,
+} from './exam-draft';
+import { addExam, createExamId, saveDraft } from './exam-session';
+import { FieldError } from './field-error';
+import { InvitePreview } from './invite-preview';
+import { PeriodPicker } from './period-picker';
+import { ProblemPicker } from './problem-picker';
+import { WeightSliders } from './weight-sliders';
+
+const MAX_NAME_LENGTH = 60;
+const TOOLS: readonly AgentTool[] = ['claude-code', 'codex'];
+const FIELDS: readonly ExamField[] = [
+  'name',
+  'problem',
+  'period',
+  'applicants',
+];
+
+/** 빠진 항목을 알릴 때 초점을 옮길 요소 */
+const FIELD_IDS: Readonly<Record<ExamField, string>> = {
+  name: 'exam-name',
+  problem: 'exam-problem',
+  period: 'exam-period',
+  applicants: 'exam-applicants',
+};
+
+function focusField(field: ExamField): void {
+  document.getElementById(FIELD_IDS[field])?.focus();
 }
 
-interface ExamFormProps {
-  readonly problems: readonly ExamFormOption[];
-  /** 모든 지원자가 쓸 수 있는 모델 */
-  readonly models: readonly ExamFormOption[];
-  /** name, problem, startsOn, endsOn, model을 보낸다. */
-  readonly action: FormAction;
-  readonly onCancel: () => void;
+export interface ExamFormProps {
+  /** 이어서 만들 초안. 새로 만들 때는 넣지 않는다. */
+  readonly draft?: ExamDraft;
+  readonly problems: readonly ProblemSummary[];
+  readonly modelOptions: ModelOptions;
+  readonly userName: string;
+  /** YYYY-MM-DD */
+  readonly today: string;
 }
 
 export function ExamForm({
+  draft,
   problems,
-  models,
-  action,
-  onCancel,
+  modelOptions,
+  userName,
+  today,
 }: ExamFormProps) {
+  const router = useRouter();
+  const [values, setValues] = useState<ExamValues>(
+    () => draft?.values ?? createExamValues(modelOptions),
+  );
+  /** 새로 만드는 시험은 처음 저장할 때 id가 생긴다. */
+  const [examId, setExamId] = useState(draft?.id ?? null);
+  const [hasTriedCreate, setHasTriedCreate] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const { name, startsOn, endsOn, applicantNames } = values;
+  const problem = problems.find(({ id }) => id === values.problemId) ?? null;
+  const issues = findExamIssues(values, today);
+  const visibleIssues = hasTriedCreate ? issues : {};
+  const issueFields = FIELDS.filter((field) => visibleIssues[field]);
+
+  function change(changes: Partial<ExamValues>): void {
+    setValues({ ...values, ...changes });
+  }
+
+  function save(): void {
+    const id = examId ?? createExamId();
+    saveDraft({ id, values, savedOn: today, savedBy: userName });
+    setExamId(id);
+    setToast({
+      text: '임시 저장했어요. 시험 목록에서 이어서 만들 수 있어요.',
+      tone: 'success',
+    });
+  }
+
+  function requestCreate(): void {
+    setHasTriedCreate(true);
+    const firstField = FIELDS.find((field) => issues[field]);
+    if (firstField) {
+      focusField(firstField);
+    } else {
+      setIsConfirming(true);
+    }
+  }
+
+  // 시험 API가 생기면 여기서 보내고 응시 링크를 받는다.
+  function create(): void {
+    if (!problem) {
+      throw new Error('문제를 고르지 않은 시험은 만들 수 없습니다.');
+    }
+    const id = examId ?? createExamId();
+    const exam: CompanyExam = {
+      id,
+      name: name.trim(),
+      state: 'open',
+      problemId: problem.id,
+      problemTitle: problem.title,
+      timeLimitMinutes: problem.timeLimitMinutes,
+      startsOn,
+      endsOn,
+      weights: values.weights,
+      applicants: applicantNames.map((applicantName, index) => ({
+        id: `${index + 1}`,
+        name: applicantName,
+        state: 'not-started',
+        finishedOn: null,
+        usedMinutes: null,
+      })),
+    };
+    addExam(
+      exam,
+      `시험을 만들고 응시 링크 ${applicantNames.length}개를 발급했어요.`,
+    );
+    router.push('/company/exams');
+  }
+
   return (
-    <FormLayout action={action}>
-      <Field label="시험 이름">
-        <TextInput name="name" required maxLength={60} />
-      </Field>
-      <Field label="문제">
-        <Select name="problem" required>
-          {problems.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <FieldRow>
-        <Field label="시작">
-          <TextInput type="date" name="startsOn" required />
-        </Field>
-        <Field label="마감">
-          <TextInput type="date" name="endsOn" required />
-        </Field>
-      </FieldRow>
-      <Field label="사용할 모델">
-        <Select name="model" required>
-          {models.map(({ value, label }) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Note>
-        모든 지원자가 같은 모델을 씁니다. 지원자는 본인 계정과 비용으로 AI
-        도구를 사용합니다.
-      </Note>
-      <ActionRow>
-        <Button onClick={onCancel}>취소</Button>
-        <Button type="submit" variant="primary">
-          시험 만들기
-        </Button>
-      </ActionRow>
-    </FormLayout>
+    <>
+      <BackLink href="/company/exams">시험 목록</BackLink>
+      <h1 className="title-page mt-2 mb-[22px]">기업 시험 만들기</h1>
+      <div className="max-w-[620px]">
+        <label
+          htmlFor={FIELD_IDS.name}
+          className="label-field mb-[7px] block text-ink"
+        >
+          시험 이름
+        </label>
+        <TextInput
+          id={FIELD_IDS.name}
+          value={name}
+          maxLength={MAX_NAME_LENGTH}
+          autoComplete="off"
+          placeholder="예: 백엔드 개발자 1차 시험"
+          aria-invalid={visibleIssues.name !== undefined}
+          aria-describedby={`${FIELD_IDS.name}-error`}
+          className="text-[1.125rem]! font-semibold!"
+          onChange={(event) => change({ name: event.target.value })}
+        />
+        <FieldError id={`${FIELD_IDS.name}-error`}>
+          {visibleIssues.name}
+        </FieldError>
+      </div>
+
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)_372px] gap-x-14 gap-y-10 max-lg:grid-cols-1">
+        <div>
+          <ProblemPicker
+            id={FIELD_IDS.problem}
+            problems={problems}
+            value={values.problemId}
+            error={visibleIssues.problem}
+            onChange={(problemId) => change({ problemId })}
+          />
+          <section aria-labelledby="exam-models" className="mt-[34px]">
+            <h2 id="exam-models" className="title-studio">
+              AI 도구의 모델
+            </h2>
+            <p className="text-chat mt-1.5 mb-2 text-muted">
+              요금제와 관계없이 모두가 쓸 수 있는 모델만 고를 수 있습니다. 응시
+              중에는 바꿀 수 없습니다.
+            </p>
+            {TOOLS.map((tool) => (
+              <label
+                key={tool}
+                className="grid grid-cols-[130px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-1.5 py-2.5 max-md:grid-cols-1"
+              >
+                <span className="label-field flex items-center gap-2 text-ink">
+                  <Icon icon={IconCpu} className="text-muted" />
+                  {TOOL_NAMES[tool]}
+                </span>
+                <Select
+                  value={values.models[tool]}
+                  onChange={(event) =>
+                    change({
+                      models: { ...values.models, [tool]: event.target.value },
+                    })
+                  }
+                >
+                  {modelOptions[tool].map((model) => (
+                    <option key={model}>{model}</option>
+                  ))}
+                </Select>
+              </label>
+            ))}
+          </section>
+        </div>
+        <PeriodPicker
+          id={FIELD_IDS.period}
+          startsOn={startsOn}
+          endsOn={endsOn}
+          today={today}
+          timeLimitMinutes={problem?.timeLimitMinutes ?? null}
+          error={visibleIssues.period}
+          onChange={change}
+        />
+      </div>
+
+      <div className="mt-15">
+        <WeightSliders
+          weights={values.weights}
+          onChange={(weights) => change({ weights })}
+        />
+      </div>
+
+      <div className="mt-15 grid grid-cols-2 gap-x-14 gap-y-11 max-lg:grid-cols-1">
+        <ApplicantFields
+          id={FIELD_IDS.applicants}
+          names={applicantNames}
+          endsOn={endsOn}
+          error={visibleIssues.applicants}
+          onChange={(names) => change({ applicantNames: names })}
+        />
+        <InvitePreview
+          name={name}
+          startsOn={startsOn}
+          endsOn={endsOn}
+          timeLimitMinutes={problem?.timeLimitMinutes ?? null}
+        />
+      </div>
+
+      <div className="mt-13 border-t border-ink pt-[22px]">
+        {issueFields.length > 0 && (
+          <div className="mb-[22px] flex items-start gap-2.5 rounded-control bg-caution-bg px-[15px] py-[13px] text-caution-ink">
+            <Icon icon={IconAlertCircle} className="mt-0.5" />
+            <div>
+              <p className="font-semibold">
+                시험을 만들기 전에 확인할 항목이 {issueFields.length}개
+                있습니다.
+              </p>
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                {issueFields.map((field) => (
+                  <li key={field}>
+                    <TextButton onClick={() => focusField(field)}>
+                      {FIELD_NAMES[field]}
+                    </TextButton>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <MetaLine>
+            <span>{problem ? '문제 1개' : '문제를 고르지 않음'}</span>
+            <span>
+              {startsOn && endsOn
+                ? formatPeriod(startsOn, endsOn)
+                : '응시 기간을 정하지 않음'}
+            </span>
+            <span>지원자 {applicantNames.length}명</span>
+          </MetaLine>
+          <div className="flex flex-wrap gap-[9px]">
+            <Button size="large" onClick={save}>
+              임시 저장
+            </Button>
+            <Button size="large" variant="primary" onClick={requestCreate}>
+              {applicantNames.length > 0
+                ? `시험 만들고 링크 ${applicantNames.length}개 발급`
+                : '시험 만들기'}
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <Dialog
+        title="시험을 만들까요?"
+        isOpen={isConfirming}
+        onClose={() => setIsConfirming(false)}
+      >
+        <p>
+          “{name.trim()}”의 응시 링크를 {applicantNames.length}개 발급합니다.
+          만든 뒤에는 문제, 응시 기간, 모델, 평가 비중을 이 화면에서 바꿀 수
+          없습니다.
+        </p>
+        <p className="mt-2.5">
+          AI 백준은 지원자에게 메일을 보내지 않습니다. 시험 목록에서 링크를
+          복사해 직접 전해 주세요.
+        </p>
+        <ActionRow>
+          <Button onClick={() => setIsConfirming(false)}>더 고치기</Button>
+          <Button variant="primary" onClick={create}>
+            시험 만들기
+          </Button>
+        </ActionRow>
+      </Dialog>
+      <Toast message={toast} onHide={() => setToast(null)} />
+    </>
   );
 }
