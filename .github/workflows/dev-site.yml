@@ -1,16 +1,21 @@
 name: Verify and deploy dev site
 on:
+  pull_request:
+    branches: [dev]
   push:
     branches: [dev]
 permissions:
   contents: read
 concurrency:
-  group: project-c-dev-site
+  group: project-c-dev-site-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -19,20 +24,44 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Run project tests
-        run: node --test server.test.mjs
-      - name: Check deployable HTML and assets
+      - name: Check the web and API workspaces
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
         run: |
-          python3 deploy/sync.py --check
-          python3 -B deploy/test_sync.py
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run typecheck
+          npm run test:apps
+          npm run build:apps
+      - name: Check the release service
+        run: |
           bash -n deploy/install.sh
-          for script in *.js assets/*.js; do node --check "$script"; done
+          bash -n deploy/build-web.sh
+          python3 -B -m unittest discover -s deploy -p 'test_*.py'
+          python3 -m json.tool deploy/ssm-document.json >/dev/null
+      - name: Build and smoke-test the web container
+        run: bash deploy/build-web.sh
+      - name: Export the tested image
+        if: github.event_name == 'push'
+        run: docker save "project-c-dev-web:$GITHUB_SHA" -o "$RUNNER_TEMP/web.tar"
+      - name: Keep this delivery for one day
+        if: github.event_name == 'push'
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web.tar
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
 
   deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     permissions:
+      actions: read
       id-token: write
     steps:
       - name: Authenticate to AWS with GitHub OIDC
@@ -43,26 +72,38 @@ jobs:
           role-duration-seconds: 900
           aws-region: ap-northeast-2
           retry-max-attempts: 3
-      - name: Send the verified revision to EC2
+      - name: Send the verified build to EC2
         env:
           INSTANCE_ID: ${{ vars.PROJECT_C_DEV_INSTANCE_ID }}
+          RECIPIENT: ${{ vars.PROJECT_C_DEV_RECIPIENT }}
+          ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          echo "$RECIPIENT" | base64 -d | openssl x509 -inform DER -out "$RUNNER_TEMP/recipient.crt"
+          openssl x509 -in "$RUNNER_TEMP/recipient.crt" -checkend 600 -noout
+          # Only the EC2 service can open this short-lived URL. Never send the GitHub token.
+          url=$(curl -fsS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip")
+          [[ "$url" == https://* ]]
+          echo "::add-mask::$url"
+          sealed=$(printf '%s' "$url" | openssl cms -encrypt -binary -outform DER -aes256 \
+            "$RUNNER_TEMP/recipient.crt" | base64 -w0)
+          jq -n --arg sha "$GITHUB_SHA" --arg delivery "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --arg artifact "$sealed" --arg digest "$DIGEST" \
+            '{Commit:[$sha],Delivery:[$delivery],Artifact:[$artifact],Digest:[$digest]}' > "$RUNNER_TEMP/delivery.json"
           aws ssm send-command --document-name ProjectC-DeployDevSite \
-            --document-version '2' --instance-ids "$INSTANCE_ID" \
-            --parameters "Commit=$GITHUB_SHA,Delivery=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --timeout-seconds 90 \
+            --document-version '3' --instance-ids "$INSTANCE_ID" \
+            --parameters "file://$RUNNER_TEMP/delivery.json" --timeout-seconds 90 \
             --query 'Command.CommandId' --output text
-      - name: Check this deployment's EC2 health result
+      - name: Require a fresh EC2 health receipt
         run: |
           set -euo pipefail
           expected="$GITHUB_SHA:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          for attempt in {1..30}; do
-            if ! live=$(aws ssm get-parameter --name /project-c/dev/live --query Parameter.Value --output text 2>&1); then
-              if [[ "$live" != *ParameterNotFound* ]]; then
-                echo "::error::Unable to check the deployment result in SSM."
-                exit 1
-              fi
-            fi
+          for attempt in {1..60}; do
+            live=$(aws ssm get-parameter --name /project-c/dev/live --query Parameter.Value --output text)
             if [[ "$live" == "$expected" ]]; then
               echo "EC2 served $GITHUB_SHA and confirmed this delivery" >> "$GITHUB_STEP_SUMMARY"
               exit 0
