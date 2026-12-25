@@ -1,0 +1,138 @@
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-9);
+  color: var(--ink);
+  font-weight: 635;
+}
+
+.trigger > svg {
+  color: var(--muted);
+}
+
+.triggerName {
+  white-space: nowrap;
+}
+
+/* 가장 좁은 휴대폰에서는 로고와 한 줄에 들어가도록 첫 글자만 남긴다. */
+@media (max-width: 374px) {
+  .triggerName {
+    display: none;
+  }
+}
+
+.profileMenu {
+  width: 200px;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin-block-end: var(--space-5);
+  padding: 9px 10px 14px;
+  border-block-end: 1px solid var(--line);
+}
+
+.user strong {
+  display: block;
+  color: var(--ink);
+}
+
+.user small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.alertsTrigger {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--icon-button);
+  height: var(--icon-button);
+  border-radius: var(--radius-control);
+}
+
+.alertsTrigger:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.dot {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 6px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--surface);
+  border-radius: var(--radius-round);
+  background: var(--alert-dot);
+}
+
+.alertsMenu {
+  width: min(330px, 100vw - 28px);
+}
+
+.alertsHeading {
+  display: flex;
+  justify-content: space-between;
+  padding: 11px 11px 14px;
+  color: var(--ink);
+  font-weight: 680;
+}
+
+.alert {
+  display: block;
+  padding: 9px 11px;
+  border-radius: var(--radius-small);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.alert:hover {
+  background: var(--soft);
+}
+
+.alert strong {
+  display: block;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 640;
+}
+
+.alert small {
+  display: block;
+  margin-block-start: var(--space-3);
+  font-size: 0.75rem;
+}
+
+.noAlerts {
+  padding: 9px 11px 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-15);
+}
+
+.card p {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.card > a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-7);
+  margin-inline-start: auto;
+  color: var(--ink);
+  font-weight: 640;
+}
+
+.card > a:hover {
+  color: var(--blue-hover);
+}

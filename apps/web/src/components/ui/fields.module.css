@@ -1,0 +1,112 @@
+.control {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 445;
+  letter-spacing: inherit;
+}
+
+.control::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.control:focus-visible {
+  border-color: var(--input-focus);
+  outline: 0;
+  box-shadow: var(--shadow-focus);
+}
+
+textarea.control {
+  display: block;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+/* 버튼 줄은 양식의 간격만 쓴다. */
+.form > :last-child {
+  margin-block-start: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-9);
+  width: 100%;
+  max-width: 280px;
+  min-height: var(--control-filter);
+  padding: 6px 11px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.search:focus-within {
+  border-color: var(--input-focus);
+  box-shadow: var(--shadow-focus);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  letter-spacing: inherit;
+}
+
+.search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search kbd {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 21px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--soft);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+.search:focus-within kbd {
+  visibility: hidden;
+}
+
+@media (max-width: 700px) {
+  .search {
+    max-width: none;
+  }
+}

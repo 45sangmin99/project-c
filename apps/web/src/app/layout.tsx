@@ -1,30 +1,23 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
-import { LearnerProvider } from '@/session';
-import { Header } from '@/common';
 import './globals.css';
-import './assessment.css';
-import './mobile.css';
 
 const pretendard = localFont({
-  src: '../../../../assets/PretendardVariable.woff2',
-  weight: '100 900',
+  src: './fonts/pretendard-variable.woff2',
+  weight: '45 920',
   display: 'swap',
+  variable: '--font-pretendard',
 });
+
 export const metadata: Metadata = {
   title: 'AI 백준',
-  description: '나에게 필요한 역량을 실전 문제로 연습하세요.',
+  description: '요구사항을 알아내는 것부터 평가하는 AI 코딩 연습장',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="ko">
-      <body className={pretendard.className}>
-        <LearnerProvider>
-          <Header />
-          <main className="wrap">{children}</main>
-        </LearnerProvider>
-      </body>
+    <html lang="ko" className={pretendard.variable}>
+      <body>{children}</body>
     </html>
   );
 }

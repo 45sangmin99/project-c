@@ -1,0 +1,13 @@
+**
+!.next/
+.next/*
+!.next/standalone/
+!.next/standalone/**
+!.next/static/
+!.next/static/**
+!public/
+!public/**
+**/.env
+**/.env.*
+**/.git
+**/.npmrc

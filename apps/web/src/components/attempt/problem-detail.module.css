@@ -1,0 +1,38 @@
+.detail {
+  padding: 26px;
+}
+
+.detail h1 {
+  margin-block: var(--space-5) var(--space-10);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-18);
+  margin-block: 20px;
+  padding: 17px 20px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+
+.facts dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: 0.8125rem;
+}
+
+.facts svg {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin-block-start: var(--space-3);
+  color: var(--ink);
+  font-weight: 630;
+}
+
+.detail h2 {
+  margin-block-end: var(--space-12);
+}

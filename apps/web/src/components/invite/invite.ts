@@ -1,0 +1,38 @@
+import type { AttemptState } from '../attempt/attempt-status';
+
+/** 지원자 한 명에게 보낸 응시 링크 */
+export interface Invite {
+  readonly token: string;
+  readonly applicantName: string;
+  readonly company: string;
+  /** 시험에 관해 물어볼 채용 담당자의 연락처 */
+  readonly contact: string;
+  readonly examName: string;
+  readonly problemId: string;
+  readonly timeLimitMinutes: number;
+  /** 시작할 수 있는 첫날과 마지막 날. YYYY-MM-DD */
+  readonly startsOn: string;
+  readonly endsOn: string;
+  /** 기업이 정한 응시 기록의 보관 기간 */
+  readonly retentionDays: number;
+  readonly state: AttemptState;
+  /** 마친 날. YYYY-MM-DD. 마치지 않았으면 null이다. */
+  readonly finishedOn: string | null;
+}
+
+/** 제출한 뒤 질문에 답하는 시간 */
+export const QUESTION_MINUTES = 10;
+
+export type InvitePhase = 'upcoming' | 'open' | 'closed' | 'used';
+
+/** 응시는 한 번뿐이라, 시작한 초대는 기간과 관계없이 다시 쓸 수 없다. */
+export function getInvitePhase(invite: Invite, today: string): InvitePhase {
+  if (invite.state !== 'not-started' && invite.state !== 'preparing') {
+    return 'used';
+  }
+  // YYYY-MM-DD는 글자 순서가 날짜 순서와 같다.
+  if (today < invite.startsOn) {
+    return 'upcoming';
+  }
+  return today > invite.endsOn ? 'closed' : 'open';
+}

@@ -6,7 +6,10 @@ const root = path.join(import.meta.dirname, '../..');
 const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
-  turbopack: { root },
+  turbopack: {
+    root,
+    rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },
+  },
   // 브라우저가 화면과 같은 주소로 API를 부를 수 있도록 /api를 API 서버로 보낸다.
   async rewrites() {
     const api = process.env.API_ORIGIN ?? 'http://127.0.0.1:4000';

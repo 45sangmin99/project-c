@@ -1,0 +1,240 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { useId, type ReactNode } from 'react';
+import { findSampleResult } from '@/app/sample-applicant-results';
+import { findSampleExam } from '@/app/sample-exams';
+import { AttemptStatus } from '@/components/attempt/attempt-status';
+import type { ApplicantResult } from '@/components/company/applicant-result';
+import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
+import type { CompanyExam, ExamApplicant } from '@/components/company/exam';
+import { formatMonthDay } from '@/components/company/exam-dates';
+import {
+  Mismatches,
+  MismatchNote,
+} from '@/components/company/unscored-records';
+import { ConditionList } from '@/components/report/condition-list';
+import { EvidenceTimeline } from '@/components/report/evidence-timeline';
+import { ScoreRadar } from '@/components/report/score-radar';
+import { calculateTotal, SKILLS } from '@/components/report/skills';
+import { ButtonLink } from '@/components/ui/button';
+import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
+
+type ApplicantPageProps =
+  PageProps<'/company/exams/[examId]/applicants/[applicantId]'>;
+
+interface ExamEntry {
+  readonly exam: CompanyExam;
+  readonly applicant: ExamApplicant;
+}
+
+async function findEntry(
+  params: ApplicantPageProps['params'],
+): Promise<ExamEntry | null> {
+  const { examId, applicantId } = await params;
+  const exam = findSampleExam(examId);
+  const applicant = exam?.applicants.find(({ id }) => id === applicantId);
+  return exam && applicant ? { exam, applicant } : null;
+}
+
+export async function generateMetadata({
+  params,
+}: ApplicantPageProps): Promise<Metadata> {
+  const entry = await findEntry(params);
+  return entry ? { title: `${entry.applicant.name} 결과 · AI 백준` } : {};
+}
+
+export default async function ApplicantPage({ params }: ApplicantPageProps) {
+  const entry = await findEntry(params);
+  if (!entry) {
+    notFound();
+  }
+  const { exam, applicant } = entry;
+  const result = findSampleResult(exam, applicant);
+  return (
+    <main className="container pt-[30px] pb-18">
+      <div className="mx-auto max-w-[1000px]">
+        <BackLink href={`/company/exams/${exam.id}/compare`}>
+          지원자 비교
+        </BackLink>
+        <h1 className="mt-3 mb-2.5 text-[1.875rem] leading-[1.35] font-[750] tracking-[-0.04em]">
+          {applicant.name}
+        </h1>
+        <MetaLine>
+          <span>{exam.name}</span>
+          <span>{exam.problemTitle}</span>
+          {result ? (
+            <span>채점 기준 버전 {result.rubricVersion}</span>
+          ) : (
+            <AttemptStatus state={applicant.state} />
+          )}
+        </MetaLine>
+        {result ? (
+          <Result exam={exam} result={result} />
+        ) : (
+          <div className="mt-[34px] border-t border-line">
+            <EmptyState
+              title="아직 볼 수 있는 결과가 없어요"
+              description={describeMissingResult(exam, applicant)}
+              action={
+                <ButtonLink href="/company/exams">시험 목록 보기</ButtonLink>
+              }
+            />
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function describeMissingResult(
+  exam: CompanyExam,
+  applicant: ExamApplicant,
+): string {
+  if (applicant.state !== 'not-started') {
+    return '시험을 마치고 채점이 끝나면 역량별 점수와 근거를 볼 수 있습니다.';
+  }
+  if (exam.state === 'closed') {
+    return '시험을 시작하지 않은 채로 응시 기간이 끝났습니다.';
+  }
+  return exam.endsOn
+    ? `아직 시험을 시작하지 않았습니다. ${formatMonthDay(exam.endsOn)}까지 시작할 수 있습니다.`
+    : '아직 시험을 시작하지 않았습니다.';
+}
+
+interface ResultProps {
+  readonly exam: CompanyExam;
+  readonly result: ApplicantResult;
+}
+
+/** 기업이 보는 결과. 개인 연습의 조언과 다음 문제 추천은 넣지 않는다. */
+function Result({ exam, result }: ResultProps) {
+  const { scores, conditions, criteria, records } = result;
+  const foundCount = conditions.filter(
+    ({ result: found }) => found !== 'missed',
+  ).length;
+  return (
+    <>
+      <div className="mt-[34px] grid grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] items-start gap-x-13 gap-y-9 border-t border-line pt-9 max-lg:grid-cols-1">
+        <section aria-labelledby="scores-title">
+          <SectionHeading
+            id="scores-title"
+            title="역량별 점수"
+            aside="각 100점 만점"
+          />
+          <ScoreRadar scores={scores} />
+        </section>
+        <div>
+          <section aria-labelledby="total-title">
+            <SectionHeading
+              id="total-title"
+              title="비중을 넣은 총점"
+              aside="시험의 평가 비중으로 계산"
+            />
+            <p className="mt-2 text-[2.75rem] leading-[1.2] font-[740] tracking-[-0.045em] text-ink tabular-nums">
+              {calculateTotal(scores, exam.weights)}점
+            </p>
+            <dl className="text-cell mt-3 grid grid-cols-3 gap-x-5 gap-y-2.5 tabular-nums">
+              {SKILLS.map((skill) => (
+                <div
+                  key={skill}
+                  className="flex justify-between gap-2 border-t border-line-row pt-2"
+                >
+                  <dt>{skill}</dt>
+                  <dd className="font-medium text-ink">
+                    {exam.weights[skill]}%
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section aria-labelledby="facts-title" className="mt-9">
+            <h2 id="facts-title" className="title-dialog">
+              점수에 넣지 않은 기록
+            </h2>
+            <dl className="mt-3 divide-y divide-line-row border-y border-line">
+              <Fact name="도구와 모델">{result.tool}</Fact>
+              <Fact name="응시">
+                {formatMonthDay(result.finishedOn)}, {exam.timeLimitMinutes}분
+                중 {result.usedMinutes}분 사용
+              </Fact>
+              <Fact name="기록 불일치">
+                <Mismatches applicant={result} baseHref="" />
+              </Fact>
+            </dl>
+          </section>
+        </div>
+      </div>
+      <ResultSection
+        title="채점 근거"
+        aside="역량마다 세부 항목 점수를 더합니다"
+      >
+        <CriterionEvidenceTabs scores={scores} criteria={criteria} />
+      </ResultSection>
+      <ResultSection
+        title="고객의 숨은 조건"
+        aside={`${conditions.length}개 중 ${foundCount}개를 알아냈습니다`}
+      >
+        <ConditionList conditions={conditions} />
+      </ResultSection>
+      <ResultSection
+        title="행동 기록"
+        aside="시험을 시작한 때부터 잰 시간입니다"
+      >
+        <EvidenceTimeline records={records} />
+      </ResultSection>
+      <div className="mt-9">
+        <MismatchNote />
+      </div>
+    </>
+  );
+}
+
+interface FactProps {
+  readonly name: string;
+  readonly children: ReactNode;
+}
+
+function Fact({ name, children }: FactProps) {
+  return (
+    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3 leading-[1.6]">
+      <dt className="label-field text-ink">{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+interface SectionHeadingProps {
+  readonly id: string;
+  readonly title: string;
+  readonly aside: string;
+}
+
+function SectionHeading({ id, title, aside }: SectionHeadingProps) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
+      <h2 id={id} className="title-dialog">
+        {title}
+      </h2>
+      <p className="text-caption text-muted">{aside}</p>
+    </div>
+  );
+}
+
+interface ResultSectionProps {
+  readonly title: string;
+  readonly aside: string;
+  readonly children: ReactNode;
+}
+
+function ResultSection({ title, aside, children }: ResultSectionProps) {
+  const titleId = useId();
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="mt-13 border-t border-line pt-9"
+    >
+      <SectionHeading id={titleId} title={title} aside={aside} />
+      <div className="mt-3.5">{children}</div>
+    </section>
+  );
+}

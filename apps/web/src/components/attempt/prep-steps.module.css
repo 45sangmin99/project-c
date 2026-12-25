@@ -1,0 +1,47 @@
+.steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 58px;
+  padding-block: 10px;
+}
+
+.steps li + li {
+  border-block-start: 1px solid var(--line-row);
+}
+
+.steps strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.steps small {
+  font-size: 0.8125rem;
+}
+
+.marker {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  font-size: 0.8125rem;
+  font-weight: 640;
+}
+
+.done .marker {
+  background: var(--done-bg);
+  color: var(--pass-ink);
+}
+
+.current .marker {
+  background: var(--blue-hover);
+  color: var(--on-fill);
+}
+
+.failed .marker {
+  color: var(--red);
+}
