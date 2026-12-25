@@ -39,10 +39,6 @@
     gap: var(--space-20);
   }
 
-  .brand {
-    font-size: 1.3125rem;
-  }
-
   .nav {
     gap: var(--space-18);
   }

@@ -193,197 +193,200 @@
   }
 }
 
-/* 글자 스타일. 크기는 브라우저의 글자 크기 설정을 따르도록 rem으로 적는다. */
-.title-page {
+/*
+ * 글자 스타일. 크기는 브라우저의 글자 크기 설정을 따르도록 rem으로 적는다.
+ * 코드에서 쓴 것만 CSS로 나오고, md:title-page처럼 화면 너비에 따라 쓸 수도 있다.
+ */
+@utility title-page {
   font-size: 1.5625rem;
   font-weight: 750;
   line-height: 1.35;
   letter-spacing: -0.04em;
 }
 
-.title-list {
+@utility title-list {
   font-size: 1.4375rem;
   font-weight: 750;
   line-height: 1.35;
   letter-spacing: -0.04em;
 }
 
-.title-banner {
+@utility title-banner {
   font-size: 1.5rem;
   font-weight: 720;
   line-height: 1.35;
   letter-spacing: -0.035em;
 }
 
-.title-verdict {
+@utility title-verdict {
   font-size: 1.375rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.035em;
 }
 
-.title-dialog {
+@utility title-dialog {
   font-size: 1.3125rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.035em;
 }
 
-.title-studio {
+@utility title-studio {
   font-size: 1.25rem;
   font-weight: 730;
   line-height: 1.36;
   letter-spacing: -0.035em;
 }
 
-.title-section {
+@utility title-section {
   font-size: 1.1875rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.035em;
 }
 
-.title-part {
+@utility title-part {
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.035em;
 }
 
-.title-panel {
+@utility title-panel {
   font-size: 1.09375rem;
   font-weight: 705;
   line-height: 1.4;
   letter-spacing: -0.035em;
 }
 
-.title-sub {
+@utility title-sub {
   font-size: 1.0625rem;
   font-weight: 700;
   line-height: 1.4;
   letter-spacing: -0.02em;
 }
 
-.text-base {
+@utility text-base {
   font-size: 0.9375rem;
   font-weight: 450;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.text-reading {
+@utility text-reading {
   font-size: 0.9375rem;
   font-weight: 450;
   line-height: 1.75;
   letter-spacing: -0.02em;
 }
 
-.text-post {
+@utility text-post {
   font-size: 1rem;
   font-weight: 450;
   line-height: 1.85;
   letter-spacing: -0.02em;
 }
 
-.text-chat {
+@utility text-chat {
   font-size: 0.875rem;
   font-weight: 450;
   line-height: 1.68;
   letter-spacing: -0.02em;
 }
 
-.text-cell {
+@utility text-cell {
   font-size: 0.875rem;
   font-weight: 450;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.text-caption {
+@utility text-caption {
   font-size: 0.8125rem;
   font-weight: 450;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.text-micro {
+@utility text-micro {
   font-size: 0.75rem;
   font-weight: 450;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.label-brand {
+@utility label-brand {
   font-size: 1.5rem;
   font-weight: 825;
   line-height: 1.5;
   letter-spacing: -0.055em;
 }
 
-.label-nav {
+@utility label-nav {
   font-size: 1rem;
   font-weight: 590;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.label-row {
+@utility label-row {
   font-size: 0.96875rem;
   font-weight: 610;
   line-height: 1.45;
   letter-spacing: -0.02em;
 }
 
-.label-tab {
+@utility label-tab {
   font-size: 0.9375rem;
   font-weight: 570;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.label-field {
+@utility label-field {
   font-size: 0.9375rem;
   font-weight: 630;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.label-button {
+@utility label-button {
   font-size: 0.875rem;
   font-weight: 590;
   line-height: 1.4;
   letter-spacing: -0.02em;
 }
 
-.label-primary {
+@utility label-primary {
   font-size: 0.875rem;
   font-weight: 640;
   line-height: 1.4;
   letter-spacing: -0.02em;
 }
 
-.label-head {
+@utility label-head {
   font-size: 0.84375rem;
   font-weight: 590;
   line-height: 1.5;
   letter-spacing: -0.02em;
 }
 
-.number-score {
+@utility number-score {
   font-size: 1.125rem;
   font-weight: 760;
   line-height: 1.4;
   letter-spacing: -0.02em;
 }
 
-.number-stat {
+@utility number-stat {
   font-size: 1.3125rem;
   font-weight: 720;
   line-height: 1.5;
   letter-spacing: -0.035em;
 }
 
-.code-studio {
+@utility code-studio {
   font-family: var(--font-mono);
   font-size: 0.9375rem;
   font-weight: 450;
@@ -391,7 +394,7 @@
   letter-spacing: 0;
 }
 
-.code-terminal {
+@utility code-terminal {
   font-family: var(--font-mono);
   font-size: 0.84375rem;
   font-weight: 450;
@@ -399,7 +402,7 @@
   letter-spacing: 0;
 }
 
-.code-sample {
+@utility code-sample {
   font-family: var(--font-mono);
   font-size: 0.84375rem;
   font-weight: 450;

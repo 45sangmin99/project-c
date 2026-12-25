@@ -1,0 +1,84 @@
+/*
+ * tokens.css의 값을 Tailwind 클래스에 연결한다. 예: --ink는 text-ink, bg-ink가 된다.
+ * 디자인 시스템에 없는 값을 쓰지 않도록 Tailwind의 기본 색, 글자 크기, 모서리, 그림자는 지운다.
+ * 여기에 없는 토큰은 bg-(--st-bg)처럼 변수 이름으로 쓴다.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-ink: var(--ink);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-dim: var(--dim);
+  --color-surface: var(--surface);
+  --color-on-fill: var(--on-fill);
+  --color-soft: var(--soft);
+  --color-row-hover: var(--row-hover);
+  --color-track: var(--track);
+  --color-line: var(--line);
+  --color-line-row: var(--line-row);
+  --color-divider: var(--divider);
+  --color-control-border: var(--control-border);
+  --color-control-border-hover: var(--control-border-hover);
+  --color-input-border: var(--input-border);
+  --color-blue: var(--blue);
+  --color-blue-hover: var(--blue-hover);
+  --color-blue-bg: var(--blue-bg);
+  --color-blue-bg-hover: var(--blue-bg-hover);
+  --color-blue-border: var(--blue-border);
+  --color-blue-selected: var(--blue-selected);
+  --color-focus: var(--focus);
+  --color-note-ink: var(--note-ink);
+  --color-note-bg: var(--note-bg);
+  --color-green: var(--green);
+  --color-red: var(--red);
+  --color-red-hover: var(--red-hover);
+  --color-pass-ink: var(--pass-ink);
+  --color-pass-bg: var(--pass-bg);
+  --color-pass-border: var(--pass-border);
+  --color-caution-ink: var(--caution-ink);
+  --color-caution-bg: var(--caution-bg);
+  --color-improve: var(--improve);
+
+  /* 글자 크기는 tokens.css의 title-page, text-caption 같은 글자 스타일을 쓴다. */
+  --text-*: initial;
+
+  --font-*: initial;
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --font-weight-*: initial;
+  --font-weight-normal: 450;
+  --font-weight-medium: 590;
+  --font-weight-semibold: 640;
+  --font-weight-bold: 700;
+
+  --radius-*: initial;
+  --radius-small: var(--radius-small);
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-round: var(--radius-round);
+
+  --shadow-*: initial;
+  --shadow-menu: var(--shadow-menu);
+  --shadow-toast: var(--shadow-toast);
+  --shadow-dialog: var(--shadow-dialog);
+
+  --container-*: initial;
+  --container-page: var(--container);
+  --container-result: var(--container-result);
+  --container-form: var(--container-form);
+
+  /* p-1은 4px, p-3.5는 14px이다. */
+  --spacing: 4px;
+  --spacing-gap: var(--gap);
+  --spacing-control: var(--control);
+  --spacing-control-sm: var(--control-sm);
+  --spacing-control-lg: var(--control-lg);
+
+  /* CSS Modules에서 쓰는 max-width 700px, 1040px과 같은 자리에서 나뉜다. */
+  --breakpoint-*: initial;
+  --breakpoint-md: 701px;
+  --breakpoint-lg: 1041px;
+
+  --default-transition-duration: 0.14s;
+}
