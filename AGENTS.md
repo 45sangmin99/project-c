@@ -4,6 +4,7 @@ AI 코딩 도구가 이 저장소에서 지킬 규칙이다. 폴더 구조와 �
 
 ## 작업 전에 읽을 문서
 
+- `dev` 대상 PR 준비, 충돌 해결, 병합 또는 직접 푸시 전에는 [dev 병합과 배포 체크리스트](agent.md)를 읽고 따른다.
 - TypeScript 코드를 쓸 때: [docs/coding-convention.md](docs/coding-convention.md)
 - DB를 다룰 때: [docs/drizzle-convention.md](docs/drizzle-convention.md)
 - `apps/web`을 고칠 때: [apps/web/AGENTS.md](apps/web/AGENTS.md)
