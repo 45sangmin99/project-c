@@ -1,49 +1,25 @@
 #!/bin/bash
-# Run this trusted script as root from a reviewed local copy on the test EC2.
+# Run once from a reviewed copy on the Amazon Linux test host.
 set -euo pipefail
 cd "$(dirname "$0")"
 test "$(id -u)" = 0
-test -f sync.py
-test -f /opt/web-test/health.txt
-test -f /opt/web-test/index.html
-test ! -L /opt/web-test
-test "$(docker inspect web-test --format '{{range .Mounts}}{{if eq .Destination "/usr/share/nginx/html"}}{{.Source}}{{end}}{{end}}')" = /opt/web-test
-if ! id projectc-web >/dev/null 2>&1; then
-  useradd --system --user-group --no-create-home --shell /sbin/nologin projectc-web
+for tool in docker python3 aws openssl flock curl; do command -v "$tool" >/dev/null; done
+docker inspect web-test >/dev/null
+test "$(uname -m)" = x86_64
+umask 077
+install -d -m 0700 /etc/project-c
+pushd /etc/project-c >/dev/null
+if [ ! -e recipient.key ] && [ ! -e recipient.crt ]; then
+  openssl req -x509 -newkey rsa:3072 -noenc -days 1825 -subj /CN=project-c-dev-artifacts -keyout recipient.key -out recipient.crt 2>/dev/null
 fi
-install -d -m 0755 /usr/local/lib/project-c
-if [ ! -e /usr/local/lib/project-c/pre-deploy.html ]; then
-  install -m 0644 /opt/web-test/index.html /usr/local/lib/project-c/pre-deploy.html
-fi
-install -m 0644 sync.py /usr/local/lib/project-c/release.py
-chgrp projectc-web /opt/web-test
-chmod 0775 /opt/web-test
-cat >/etc/systemd/system/project-c-release@.service <<'UNIT'
-[Unit]
-Description=Publish verified project-c dev static files
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=oneshot
-User=projectc-web
-Group=projectc-web
-ExecStart=/usr/bin/flock --wait 70 /opt/web-test /usr/bin/python3 -I /usr/local/lib/project-c/release.py --deploy %i
-TimeoutStartSec=165
-NoNewPrivileges=yes
-ProtectSystem=strict
-ReadWritePaths=/opt/web-test
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectKernelTunables=yes
-ProtectControlGroups=yes
-ProtectKernelModules=yes
-RestrictSUIDSGID=yes
-CapabilityBoundingSet=
-IPAddressDeny=169.254.169.254/32
-IPAddressDeny=fd00:ec2::254/128
-MemoryMax=192M
-UNIT
+test -s recipient.key
+openssl x509 -in recipient.crt -noout -checkend 86400
+popd >/dev/null
+install -d -m 0755 /usr/local/lib/project-c/web
+install -m 0644 release.py image.py /usr/local/lib/project-c/web/
+install -m 0644 project-c-web@.service /etc/systemd/system/
 systemctl daemon-reload
-systemd-analyze verify project-c-release@0000000000000000000000000000000000000000.service
+systemd-analyze verify project-c-web@0000000000000000000000000000000000000000.service
+echo 'Public certificate for the GitHub Actions variable PROJECT_C_DEV_RECIPIENT'
+openssl x509 -in /etc/project-c/recipient.crt -outform DER | base64 -w0
+echo

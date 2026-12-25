@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.2",
-  "description": "Publish the current project-c dev revision with the locally installed unprivileged publisher",
+  "description": "Install the verified project-c dev web image using the local release service",
   "parameters": {
     "Commit": {
       "type": "String",
@@ -11,6 +11,16 @@
       "type": "String",
       "allowedPattern": "^[0-9]{1,20}-[0-9]{1,8}$",
       "interpolationType": "ENV_VAR"
+    },
+    "Artifact": {
+      "type": "String",
+      "allowedPattern": "^[A-Za-z0-9+/=]+$",
+      "interpolationType": "ENV_VAR"
+    },
+    "Digest": {
+      "type": "String",
+      "allowedPattern": "^[a-f0-9]{64}$",
+      "interpolationType": "ENV_VAR"
     }
   },
   "mainSteps": [
@@ -18,11 +28,19 @@
       "action": "aws:runShellScript",
       "name": "publishDev",
       "inputs": {
-        "timeoutSeconds": "180",
+        "timeoutSeconds": "240",
         "runCommand": [
           "set -eu",
-          "/usr/bin/systemctl start \"project-c-release@${SSM_Commit}.service\"",
+          "umask 077",
+          "install -d -m 0700 /run/project-c",
+          "exec 9>/run/project-c/release.lock",
+          "flock --wait 20 9",
+          "file=\"/run/project-c/$SSM_Commit.env\"",
+          "trap 'rm -f \"$file\"' EXIT",
+          "printf 'ARTIFACT=%s\\nDIGEST=%s\\n' \"$SSM_Artifact\" \"$SSM_Digest\" > \"$file\"",
+          "/usr/bin/systemctl start \"project-c-web@${SSM_Commit}.service\"",
           "test \"$(curl -fsS --max-time 5 http://127.0.0.1/version.txt)\" = \"$SSM_Commit\"",
+          "test \"$(curl -fsS --max-time 5 http://127.0.0.1/health.txt)\" = ok",
           "/usr/bin/aws --region ap-northeast-2 ssm put-parameter --name /project-c/dev/live --tier Standard --type String --value \"${SSM_Commit}:${SSM_Delivery}\" --overwrite --no-cli-pager >/dev/null",
           "echo \"Published $SSM_Commit\""
         ]
