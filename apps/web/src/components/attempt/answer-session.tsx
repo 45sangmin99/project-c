@@ -1,32 +1,36 @@
 'use client';
 
-import { IconListCheck } from '@tabler/icons-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Chip } from '../ui/chip';
+import { saveAnswers } from '../report/submitted-answers';
 import { MetaLine } from '../ui/layout';
-import { GradingNotice } from './grading-notice';
 import { PostQuestions } from './post-questions';
 import { TimeLeft } from './time-left';
 
 const SOON_SECONDS = 60;
 
 interface AnswerSessionProps {
+  readonly problemId: string;
   readonly problemTitle: string;
   readonly questions: readonly string[];
   readonly secondsLeft: number;
 }
 
-/** 답변을 제출하거나 시간이 끝나면 같은 자리에서 채점 중으로 바뀐다. */
+/** 수동 제출과 시간 만료 모두 같은 리포트로 이동한다. */
 export function AnswerSession({
+  problemId,
   problemTitle,
   questions,
   secondsLeft,
 }: AnswerSessionProps) {
+  const router = useRouter();
   const [answers, setAnswers] = useState<readonly string[]>(() =>
     questions.map(() => ''),
   );
-  // 답변 API가 생기면 제출할 때 answers를 보낸다.
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  function submit() {
+    saveAnswers(problemId, answers);
+    router.replace(`/problems/${encodeURIComponent(problemId)}/result`);
+  }
 
   return (
     <>
@@ -38,32 +42,20 @@ export function AnswerSession({
             <span>연습</span>
           </MetaLine>
         </div>
-        {isSubmitted ? (
-          <Chip icon={IconListCheck} tone="active">
-            채점 중
-          </Chip>
-        ) : (
-          <TimeLeft
-            seconds={secondsLeft}
-            soonSeconds={SOON_SECONDS}
-            onEnd={() => setIsSubmitted(true)}
-          />
-        )}
+        <TimeLeft
+          seconds={secondsLeft}
+          soonSeconds={SOON_SECONDS}
+          onEnd={submit}
+        />
       </header>
-      {isSubmitted ? (
-        <main className="flex">
-          <GradingNotice />
-        </main>
-      ) : (
-        <main className="px-10 pt-12 pb-14 max-lg:px-(--page-margin) max-lg:pt-[30px] max-lg:pb-10">
-          <PostQuestions
-            questions={questions}
-            answers={answers}
-            onChange={setAnswers}
-            onSubmit={() => setIsSubmitted(true)}
-          />
-        </main>
-      )}
+      <main className="px-10 pt-12 pb-14 max-lg:px-(--page-margin) max-lg:pt-[30px] max-lg:pb-10">
+        <PostQuestions
+          questions={questions}
+          answers={answers}
+          onChange={setAnswers}
+          onSubmit={submit}
+        />
+      </main>
     </>
   );
 }
