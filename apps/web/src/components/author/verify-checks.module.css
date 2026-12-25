@@ -1,0 +1,38 @@
+.checks {
+  margin-block-start: var(--space-8);
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: 58px;
+  padding-block: 10px;
+}
+
+.checks li + li {
+  border-block-start: 1px solid var(--line-row);
+}
+
+.passed > svg {
+  color: var(--pass-ink);
+}
+
+.failed > svg {
+  color: var(--red);
+}
+
+.checks strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.checks small {
+  font-size: 0.8125rem;
+}
+
+.reason {
+  margin-inline-end: auto;
+}

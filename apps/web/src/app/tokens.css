@@ -1,0 +1,408 @@
+/* 디자인 시스템의 토큰. 값과 이름은 디자인 시스템의 tokens.json과 같게 유지한다. */
+:root {
+  /* 색 */
+  --ink: #15233b;
+  --body: #34455e;
+  --muted: #65758c;
+  --dim: #8491a4;
+  --brand-ink: #101f35;
+  --nav-ink: #47566d;
+  --row-ink: #192d47;
+  --cell-ink: #4e6079;
+  --head-ink: #596b83;
+  --placeholder: #8a98aa;
+  --surface: #ffffff;
+  --on-fill: #ffffff;
+  --soft: #f6f8fb;
+  --row-hover: #f8fbff;
+  --track: #eff3f8;
+  --line: #e0e6ee;
+  --line-row: #e8edf3;
+  --line-faint: #edf1f6;
+  --divider: #d6deea;
+  --control-border: #d7dfe8;
+  --control-border-hover: #c1cede;
+  --input-border: #d8e0ea;
+  --menu-border: #dce4ee;
+  --blue: #0874ee;
+  --blue-hover: #0061cf;
+  --blue-bg: #eef6ff;
+  --blue-bg-hover: #dcedff;
+  --blue-border: #d8eaff;
+  --blue-selected: #f1f7ff;
+  --mark-blue: #0875f5;
+  --focus: #4e9dff;
+  --input-focus: #67a8fc;
+  --selection: #cde6ff;
+  --selection-ink: #19365c;
+  --filter-on-border: #8abfff;
+  --filter-on-bg: #f2f8ff;
+  --type-on-bg: #eaf4ff;
+  --type-on-ink: #076ce1;
+  --note-ink: #335a88;
+  --note-icon: #3285e5;
+  --note-bg: #eff6ff;
+  --related-ink: #145fab;
+  --post-tag: #086edb;
+  --green: #00a277;
+  --ongoing: #ee9c18;
+  --red: #ed5360;
+  --red-hover: #d93d4d;
+  --alert-dot: #ff545c;
+  --like: #e14966;
+  --like-border: #fcc1cd;
+  --pass-ink: #008961;
+  --pass-bg: #e9faf3;
+  --pass-border: #c2eedc;
+  --retry-ink: #a96409;
+  --retry-bg: #fffaed;
+  --retry-border: #f8e2b4;
+  --done-bg: #dcf7ed;
+  --caution-ink: #8a5600;
+  --caution-bg: #fff8e5;
+  --toast-bg: #182b42;
+  --backdrop: #0f1e35a1;
+  --st-edge: #dce3ec;
+  --st-bg: #191f2c;
+  --st-toolbar: #121825;
+  --st-panel: #131925;
+  --st-line: #303a4b;
+  --st-hover: #303b4e;
+  --st-active-line: #202a3b;
+  --st-ink: #e4ebf5;
+  --st-dim: #9babc2;
+  --st-gutter: #7587a3;
+  --st-blue: #7bb8ff;
+  --st-green: #69d6aa;
+  --st-run-bg: #1b3c3c;
+  --st-run-bg-hover: #235250;
+  --st-tab-on: #499dfc;
+  --st-console-on: #529eff;
+  --st-handle: #308dff;
+  --st-footer: #145ba9;
+  --st-selection: #315981;
+  --syn-heading: #76b5ff;
+  --syn-strong: #ffd59f;
+  --syn-mono: #a4dbb0;
+  --syn-keyword: #cf95ea;
+  --syn-string: #b2db93;
+  --syn-number: #f6bd89;
+  --syn-name: #9ed8fc;
+  --syn-type: #72dad3;
+  --syn-function: #ffdc98;
+  --syn-comment: #92a7ba;
+  --syn-punctuation: #c8d6e5;
+  --improve: #bf4f0c;
+  --improve-mark: #e06413;
+  --chart-line: #c3d8f3;
+  --chart-band: #f3f9ff;
+  --quote-ink: #1a4580;
+  --chat-user: #1276eb;
+  --reply-bg: #f3f6fa;
+  --ai-accent: #0c70df;
+  --client-ready: #15b789;
+  --client-ready-halo: #e0f8ee;
+  --client-waiting: #f6a32c;
+  --client-checking: #9baaba;
+  --client-warn-ink: #835329;
+  --client-warn-bg: #fffaee;
+  --suggest-ink: #146cd2;
+  --suggest-bg: #f6faff;
+  --suggest-border: #d4e7ff;
+  --composer-border: #ccd7e6;
+  --composer-focus: #5c9cf1;
+  --chat-error: #b84941;
+
+  /* 그림자 */
+  --shadow-focus: 0 0 0 3px #1380f616;
+  --shadow-menu: 0 8px 30px #17345f1a, 0 2px 6px #17345f07;
+  --shadow-toast: 0 5px 30px #12243c1c;
+  --shadow-dialog: 0 16px 70px #0f213a38;
+  --shadow-composer: 0 2px 7px #243e5a08;
+  --shadow-composer-focus: 0 0 0 3px #167dfe10;
+  --shadow-ready: 0 0 0 3px #e0f8ee;
+
+  /* 간격 */
+  --space-2: 2px;
+  --space-3: 3px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-15: 15px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --gap: 28px;
+
+  /* 모서리 */
+  --radius-small: 2px;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+  --radius-round: 50%;
+
+  /* 크기 */
+  --header: 70px;
+  --side: 284px;
+  --container: 1200px;
+  --container-result: 940px;
+  --container-form: 780px;
+  --control-lg: 46px;
+  --control: 40px;
+  --control-filter: 39px;
+  --control-sm: 34px;
+  --icon-button: 36px;
+  --row: 60px;
+  --row-head: 44px;
+
+  /* 쌓는 순서 */
+  --z-menu: 5;
+  --z-header: 10;
+  --z-skip: 50;
+  --z-toast: 80;
+
+  /* 글꼴 */
+  --font-sans:
+    var(--font-pretendard), 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --font-mono:
+    'Cascadia Mono', Consolas, 'SFMono-Regular', var(--font-pretendard),
+    monospace;
+}
+
+@media (max-width: 1210px) {
+  :root {
+    --side: 258px;
+    --gap: 22px;
+  }
+}
+
+@media (max-width: 1040px) {
+  :root {
+    --header: 64px;
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --gap: 26px;
+  }
+}
+
+/* 글자 스타일. 크기는 브라우저의 글자 크기 설정을 따르도록 rem으로 적는다. */
+.title-page {
+  font-size: 1.5625rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.04em;
+}
+
+.title-list {
+  font-size: 1.4375rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.04em;
+}
+
+.title-banner {
+  font-size: 1.5rem;
+  font-weight: 720;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+}
+
+.title-verdict {
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.title-dialog {
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.title-studio {
+  font-size: 1.25rem;
+  font-weight: 730;
+  line-height: 1.36;
+  letter-spacing: -0.035em;
+}
+
+.title-section {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.title-part {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.title-panel {
+  font-size: 1.09375rem;
+  font-weight: 705;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+
+.title-sub {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.text-base {
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.text-reading {
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.75;
+  letter-spacing: -0.02em;
+}
+
+.text-post {
+  font-size: 1rem;
+  font-weight: 450;
+  line-height: 1.85;
+  letter-spacing: -0.02em;
+}
+
+.text-chat {
+  font-size: 0.875rem;
+  font-weight: 450;
+  line-height: 1.68;
+  letter-spacing: -0.02em;
+}
+
+.text-cell {
+  font-size: 0.875rem;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.text-caption {
+  font-size: 0.8125rem;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.text-micro {
+  font-size: 0.75rem;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.label-brand {
+  font-size: 1.5rem;
+  font-weight: 825;
+  line-height: 1.5;
+  letter-spacing: -0.055em;
+}
+
+.label-nav {
+  font-size: 1rem;
+  font-weight: 590;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.label-row {
+  font-size: 0.96875rem;
+  font-weight: 610;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+}
+
+.label-tab {
+  font-size: 0.9375rem;
+  font-weight: 570;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.label-field {
+  font-size: 0.9375rem;
+  font-weight: 630;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.label-button {
+  font-size: 0.875rem;
+  font-weight: 590;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.label-primary {
+  font-size: 0.875rem;
+  font-weight: 640;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.label-head {
+  font-size: 0.84375rem;
+  font-weight: 590;
+  line-height: 1.5;
+  letter-spacing: -0.02em;
+}
+
+.number-score {
+  font-size: 1.125rem;
+  font-weight: 760;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+
+.number-stat {
+  font-size: 1.3125rem;
+  font-weight: 720;
+  line-height: 1.5;
+  letter-spacing: -0.035em;
+}
+
+.code-studio {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.68;
+  letter-spacing: 0;
+}
+
+.code-terminal {
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  font-weight: 450;
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+
+.code-sample {
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  font-weight: 450;
+  line-height: 1.68;
+  letter-spacing: 0;
+}

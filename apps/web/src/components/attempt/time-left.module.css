@@ -1,0 +1,25 @@
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: 0.875rem;
+  font-weight: 590;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.time strong {
+  color: var(--ink);
+  font-weight: 680;
+}
+
+.soon {
+  padding: 5px 10px;
+  border-radius: var(--radius-control);
+  background: var(--caution-bg);
+  color: var(--caution-ink);
+}
+
+.soon strong {
+  color: inherit;
+}

@@ -1,0 +1,55 @@
+.timeline {
+  margin-block-start: var(--space-10);
+}
+
+.timeline li {
+  display: grid;
+  grid-template-columns: 46px 28px minmax(0, 1fr);
+  gap: var(--space-10);
+  align-items: start;
+  padding: 10px 8px;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  scroll-margin-block: 80px;
+}
+
+/* 근거에서 넘어온 기록을 표시한다. */
+.timeline li:target {
+  background: var(--blue-selected);
+}
+
+.timeline time {
+  padding-block-start: 4px;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+
+.question .icon {
+  background: var(--blue-bg);
+  color: var(--blue-hover);
+}
+
+.unrecorded .icon {
+  background: var(--caution-bg);
+  color: var(--caution-ink);
+}
+
+.timeline strong {
+  display: block;
+  padding-block-start: 3px;
+  color: var(--ink);
+  font-weight: 590;
+}
+
+.timeline small {
+  font-size: 0.8125rem;
+}

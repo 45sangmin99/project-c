@@ -1,0 +1,21 @@
+.bookmark {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  color: var(--dim);
+}
+
+.bookmark:hover {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+
+.bookmark[aria-pressed='true'] {
+  color: var(--blue);
+}
+
+.bookmark[aria-pressed='true'] svg {
+  fill: currentColor;
+}
