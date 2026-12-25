@@ -1,4 +1,6 @@
+/* 표 안의 숨긴 글자가 이 상자를 벗어나 화면을 넓히지 않도록 기준을 여기에 둔다. */
 .scroll {
+  position: relative;
   overflow-x: auto;
 }
 
