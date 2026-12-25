@@ -10,11 +10,10 @@ import { PostView } from '@/components/community/post-view';
 import { Thread } from '@/components/community/thread';
 import { Demo, Group, type DemoGroupProps } from './demo';
 import styles from './gallery.module.css';
-import { alerts, posts, replies, TITLE } from './samples';
+import { alerts, posts, TITLE } from './samples';
 
 export function MemberDemos({ notify }: DemoGroupProps) {
   const [hasUnread, setHasUnread] = useState(true);
-  const [isLiked, setIsLiked] = useState(false);
   const [firstPost] = posts;
   return (
     <>
@@ -27,7 +26,7 @@ export function MemberDemos({ notify }: DemoGroupProps) {
           />
           <ProfileMenu
             name="ljm"
-            completedCount={3}
+            note="마친 응시 3회"
             onSignOut={() => notify('로그아웃했어요.')}
           />
         </Demo>
@@ -60,14 +59,7 @@ export function MemberDemos({ notify }: DemoGroupProps) {
         </Demo>
         {firstPost && (
           <Demo name="PostView">
-            <PostView
-              post={firstPost}
-              body="의뢰가 짧아서 어디부터 물어야 할지 모르겠어요. 여러분은 첫 질문으로 무엇을 고르시나요?"
-              replies={replies}
-              isLiked={isLiked}
-              onLike={setIsLiked}
-              replyAction={() => notify('댓글을 등록했어요.')}
-            />
+            <PostView post={firstPost} attemptState="paused" viewerName="ljm" />
           </Demo>
         )}
       </Group>

@@ -1,39 +1,62 @@
 'use client';
 
 import { useState } from 'react';
+import type {
+  ConditionDraft,
+  VerifyCheck,
+} from '@/components/author/authored-problem';
 import { ConditionFields } from '@/components/author/condition-fields';
 import { ProblemStats } from '@/components/author/problem-stats';
-import {
-  VerifyChecks,
-  type VerifyCheck,
-} from '@/components/author/verify-checks';
+import { VerifyChecks } from '@/components/author/verify-checks';
 import { ApplicantCompare } from '@/components/company/applicant-compare';
-import { ExamForm } from '@/components/company/exam-form';
 import { InviteTable } from '@/components/company/invite-table';
 import { WeightSliders } from '@/components/company/weight-sliders';
 import { AgreementTable } from '@/components/operator/agreement-table';
 import { BlindCompare } from '@/components/operator/blind-compare';
-import { BlindGrading } from '@/components/operator/blind-grading';
 import { ReviewRow } from '@/components/operator/review-row';
 import { SandboxStatus } from '@/components/operator/sandbox-status';
 import type { SkillWeights } from '@/components/report/skills';
 import { Demo, Group, type DemoGroupProps } from './demo';
 import styles from './gallery.module.css';
-import { applicants, invites, TITLE, weights } from './samples';
+import { applicants, TITLE, weights } from './samples';
 
-const INITIAL_CHECKS: readonly VerifyCheck[] = [
-  { id: 'answer', result: '정답 예시가 통과함', hasPassed: true },
+const CHECKS: readonly VerifyCheck[] = [
   {
-    id: 'wrong-answer',
-    result: '오답 예시가 통과함',
-    hasPassed: false,
-    description: '떨어져야 하는 예시입니다. 검사 프로그램을 고쳐 주세요.',
+    id: 'correct',
+    group: 'grader',
+    status: 'passed',
+    result: '정답 예시 1개가 통과했습니다',
+    description: '숨긴 데이터로 실행했습니다.',
+    failure: null,
   },
   {
-    id: 'client',
-    result: '고객이 규칙대로 답함',
-    hasPassed: true,
-    description: '확인 질문 24개를 모두 통과했습니다.',
+    id: 'wrong',
+    group: 'grader',
+    status: 'failed',
+    result: '오답 예시 1개가 통과했습니다',
+    description: '떨어져야 하는 예시입니다. 채점기를 고쳐 주세요.',
+    failure: null,
+  },
+  {
+    id: 'related',
+    group: 'client',
+    status: 'passed',
+    result: '관련된 질문 8개에 맞는 조건을 알려 줬습니다',
+    description: '조건마다 질문 2개로 확인했습니다.',
+    failure: null,
+  },
+];
+
+const INITIAL_CONDITIONS: readonly ConditionDraft[] = [
+  {
+    id: 1,
+    topic: '상담원 수',
+    answer: '점심시간에는 상담원이 절반만 남는다',
+  },
+  {
+    id: 2,
+    topic: '문의 종류',
+    answer: '환불 문의는 다른 문의보다 두 배 오래 걸린다',
   },
 ];
 
@@ -41,7 +64,7 @@ export function ManagementDemos({ notify }: DemoGroupProps) {
   return (
     <>
       <Group title="기업">
-        <CompanyDemos notify={notify} />
+        <CompanyDemos />
       </Group>
       <Group title="출제">
         <AuthorDemos notify={notify} />
@@ -53,24 +76,18 @@ export function ManagementDemos({ notify }: DemoGroupProps) {
   );
 }
 
-function CompanyDemos({ notify }: DemoGroupProps) {
+function CompanyDemos() {
   const [currentWeights, setCurrentWeights] = useState<SkillWeights>(weights);
+  const [invitedNames, setInvitedNames] = useState(['지원자 A', '지원자 B']);
   return (
     <>
-      <Demo name="ExamForm" className={styles.narrow}>
-        <ExamForm
-          problems={[{ value: '1007', label: TITLE }]}
-          models={[{ value: 'sonnet', label: 'Claude Sonnet 5.6' }]}
-          action={(formData) =>
-            notify(`“${String(formData.get('name'))}” 시험을 만들었어요.`)
-          }
-          onCancel={() => notify('시험 만들기를 취소했어요.')}
-        />
-      </Demo>
       <Demo name="InviteTable">
         <InviteTable
-          invites={invites}
-          onCopyLink={() => notify('응시 링크를 복사했어요.')}
+          names={invitedNames}
+          endsOn="2027-01-17"
+          onRemove={(name) =>
+            setInvitedNames(invitedNames.filter((item) => item !== name))
+          }
         />
       </Demo>
       <Demo name="WeightSliders" className={styles.narrow}>
@@ -84,45 +101,25 @@ function CompanyDemos({ notify }: DemoGroupProps) {
 }
 
 function AuthorDemos({ notify }: DemoGroupProps) {
-  const [checks, setChecks] = useState(INITIAL_CHECKS);
-
-  function retry(checkId: string): void {
-    setChecks(
-      checks.map((check) =>
-        check.id === checkId
-          ? { id: checkId, result: '오답 예시가 떨어짐', hasPassed: true }
-          : check,
-      ),
-    );
-  }
-
+  const [conditions, setConditions] = useState(INITIAL_CONDITIONS);
   return (
     <>
       <Demo name="ConditionFields">
-        <ConditionFields
-          initialConditions={[
-            {
-              topic: '상담원 수',
-              answer: '점심시간에는 상담원이 절반만 남는다',
-            },
-            {
-              topic: '문의 종류',
-              answer: '환불 문의는 다른 문의보다 두 배 오래 걸린다',
-            },
-          ]}
-        />
+        <ConditionFields conditions={conditions} onChange={setConditions} />
       </Demo>
-      <Demo name="VerifyChecks" className={styles.narrow}>
+      <Demo name="VerifyChecks">
         <VerifyChecks
-          checks={checks}
-          onRetry={retry}
+          checks={CHECKS}
+          blockedReason="모두 통과해야 공개를 신청할 수 있습니다."
+          onRun={() => notify('공개 전 확인을 다시 합니다.')}
           onRequestPublish={() => notify('공개를 신청했어요.')}
         />
       </Demo>
       <Demo name="ProblemStats">
         <ProblemStats
           attemptCount={48}
-          completionRate={72}
+          attemptNote="지금 공개한 버전의 풀이입니다."
+          completedCount={35}
           averageRating={4.2}
           discrimination={null}
           gradingStability={null}
@@ -153,17 +150,6 @@ function OperatorDemos({ notify }: DemoGroupProps) {
           rejectionReason="시작 파일에 실행 방법을 적어 주세요."
           onApprove={() => notify('문제를 승인했어요.')}
           onReject={() => notify('돌려보내는 이유를 받습니다.')}
-        />
-      </Demo>
-      <Demo name="BlindGrading" className={styles.narrow}>
-        <BlindGrading
-          submissionLabel="제출물 07"
-          graderLabel="채점자 2"
-          criteria={[
-            { id: 'duplicate', name: '중복 판별 기준', maxPoints: 50 },
-            { id: 'exception', name: '예외 조건 설계', maxPoints: 50 },
-          ]}
-          action={() => notify('채점을 제출했어요.')}
         />
       </Demo>
       <Demo name="AgreementTable" className={styles.narrow}>

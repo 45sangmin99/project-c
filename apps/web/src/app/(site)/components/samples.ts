@@ -1,9 +1,8 @@
 import type { UserAlert } from '@/components/account/alerts-menu';
 import type { ChatMessage } from '@/components/attempt/client-chat';
 import type { ProblemDetailContent } from '@/components/attempt/problem-detail';
-import type { PostReply, PostSummary } from '@/components/community/post';
+import type { PostDetails } from '@/components/community/post';
 import type { ApplicantScores } from '@/components/company/applicant-compare';
-import type { Invite } from '@/components/company/invite-table';
 import type { HiddenCondition } from '@/components/report/condition-list';
 import type { ActivityRecord } from '@/components/report/evidence-timeline';
 import type { PastAttempt } from '@/components/report/growth-history';
@@ -167,7 +166,7 @@ export const records: readonly ActivityRecord[] = [
     id: 'question',
     time: '01:08',
     kind: 'question',
-    text: '“같은 주문이 두 번 들어오는 이유가 있나요?”',
+    text: '같은 주문이 두 번 들어오는 이유가 있나요?',
   },
   {
     id: 'instruction',
@@ -254,56 +253,42 @@ export const applicants: readonly ApplicantScores[] = [
   { id: 'b', name: '지원자 B', tool: 'Claude Code', scores: myScores },
 ];
 
-export const invites: readonly Invite[] = [
-  {
-    id: 'a',
-    applicant: '지원자 A',
-    state: 'completed',
-    deadline: '1월 17일',
-  },
-  {
-    id: 'b',
-    applicant: '지원자 B',
-    state: 'in-progress',
-    deadline: '1월 17일',
-  },
-  {
-    id: 'c',
-    applicant: '지원자 C',
-    state: 'not-started',
-    deadline: '1월 17일',
-  },
-];
-
-export const posts: readonly PostSummary[] = [
+export const posts: readonly PostDetails[] = [
   {
     id: '1',
     category: '질문',
     title: '고객에게 첫 질문으로 무엇을 묻나요?',
+    preview: '의뢰가 한 줄뿐이라 어디서부터 물어야 할지 모르겠습니다.',
     author: 'minsoo',
     postedAt: '12분 전',
     likeCount: 32,
-    replyCount: 12,
+    replyCount: 2,
     problem: { id: '1007', title: TITLE },
+    paragraphs: [
+      '의뢰가 짧아서 어디부터 물어야 할지 모르겠어요. 여러분은 첫 질문으로 무엇을 고르시나요?',
+    ],
+    replies: [
+      {
+        id: '1',
+        author: 'devjun',
+        postedAt: '방금 전',
+        text: '지금 가장 불편한 점이 언제 생기는지부터 물어봐요.',
+      },
+      { id: '2', author: 'haneul', postedAt: '3분 전', text: null },
+    ],
   },
   {
     id: '2',
     category: '풀이 공유',
-    title: '데이터에서 숨은 조건을 찾은 방법',
-    author: 'jungle_01',
-    postedAt: '38분 전',
-    likeCount: 48,
-    replyCount: 8,
-    problem: null,
-  },
-];
-
-export const replies: readonly PostReply[] = [
-  {
-    id: '1',
-    author: 'devjun',
-    postedAt: '방금 전',
-    text: '지금 가장 불편한 점이 언제 생기는지부터 물어봐요.',
+    title: '대기 순서를 다시 짠 과정',
+    preview: null,
+    author: 'haneul',
+    postedAt: '2시간 전',
+    likeCount: 11,
+    replyCount: 0,
+    problem: { id: '1007', title: TITLE },
+    paragraphs: [],
+    replies: [],
   },
 ];
 

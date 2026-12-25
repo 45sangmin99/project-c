@@ -43,6 +43,9 @@ const REPLY_DELAY_MS = 800;
 export function AttemptDemos({ notify }: DemoGroupProps) {
   const [tool, setTool] = useState<AgentTool>('claude-code');
   const [isBookmarked, setIsBookmarked] = useState(false);
+  const [answers, setAnswers] = useState<readonly string[]>(() =>
+    questions.map(() => ''),
+  );
   return (
     <>
       <Group title="응시 준비">
@@ -122,12 +125,12 @@ export function AttemptDemos({ notify }: DemoGroupProps) {
             preview="앱을 실행하면 여기에 보입니다."
           />
         </Demo>
-        <Demo name="PostQuestions, CodeView">
+        <Demo name="PostQuestions">
           <PostQuestions
             questions={questions}
-            code={code}
-            secondsLeft={444}
-            onSubmit={(answers) =>
+            answers={answers}
+            onChange={setAnswers}
+            onSubmit={() =>
               notify(
                 `${answers.filter((answer) => answer.trim() !== '').length}개의 답을 제출했어요.`,
               )
