@@ -12,6 +12,7 @@ import {
 import {
   type Database,
   proctoringPhones,
+  proctoringPhotos,
   proctoringSessions,
 } from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
@@ -419,6 +420,17 @@ test('기업 시험은 휴대폰이 촬영하고 있어야 시작한다', async 
     problemId: '1003',
     inviteToken: `test-${randomUUID()}`,
   });
+  // 사진은 photos.db.spec.ts에서 확인한다. 여기서는 휴대폰만 모자라게 한다.
+  await db.insert(proctoringPhotos).values(
+    (['face', 'id-card'] as const).map((kind) => ({
+      id: randomUUID(),
+      sessionId: computer.sessionId,
+      kind,
+      mimeType: 'image/jpeg',
+      byteSize: 1,
+      uploadedAt: sql`now()`,
+    })),
+  );
   expect((await computer.send('POST', '/start')).status).toBe(409);
   const phone = await connectPhone(computer);
   expect((await computer.send('POST', '/start')).status).toBe(409);
