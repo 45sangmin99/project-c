@@ -34,6 +34,13 @@ interface Take {
 
 /** 이만큼 녹화했는데 영상이 비어 있으면 실패한 것으로 본다. */
 const MIN_FILLED_MS = 1000;
+/**
+ * 기기가 바쁘면 Chrome이 화면 없이 머리말만 있는 110바이트 안팎의 파일을 만들기도 한다.
+ * 움직임이 없는 화면도 1KB는 넘으므로, 이보다 작으면 영상이 없는 것으로 본다.
+ */
+const MIN_VIDEO_BYTES = 500;
+/** 화면 없는 조각이 이만큼 이어지면 다시 시작해도 소용없는 것으로 본다. */
+const MAX_BLANK_TAKES = 3;
 
 /**
  * 약 10초마다 녹화를 새로 시작해, 조각 하나만으로도 재생되는 파일을 만든다.
@@ -44,6 +51,7 @@ export class ChannelRecorder {
   private readonly timer: ReturnType<typeof setInterval>;
   private current: Take | null;
   private hasFailed = false;
+  private blankCount = 0;
 
   constructor(private readonly options: ChannelRecorderOptions) {
     this.current = this.record();
@@ -84,6 +92,20 @@ export class ChannelRecorder {
     queueMicrotask(this.options.onFailed);
   }
 
+  /**
+   * 영상이 없는 조각을 넘기면 녹화한 것으로 기록되어 빈 구간이 감춰진다. 넘기지 않으면 빈 구간으로 남는다.
+   * 다음 조각은 이미 새 녹화기로 찍고 있으므로 한두 번은 이어 간다.
+   */
+  private dropBlank(video: Blob): void {
+    this.blankCount += 1;
+    const error = new Error(`녹화한 영상이 비어 있습니다: ${video.size}바이트`);
+    if (video.size === 0 || this.blankCount >= MAX_BLANK_TAKES) {
+      this.fail(error);
+    } else {
+      reportError(error);
+    }
+  }
+
   private record(): Take | null {
     const { stream, videoBitsPerSecond, getNow, onRecorded } = this.options;
     let recorder: MediaRecorder;
@@ -113,10 +135,11 @@ export class ChannelRecorder {
       // 녹화하는 동안 기기의 시계가 바뀌어도 길이가 어긋나지 않게 시계 대신 흐른 시간을 잰다.
       const endedTick = take.endedTick ?? performance.now();
       const durationMs = Math.max(1, Math.round(endedTick - startedTick));
-      if (video.size > 0) {
+      if (video.size >= MIN_VIDEO_BYTES) {
+        this.blankCount = 0;
         onRecorded({ video, startedAt: new Date(startedAt), durationMs });
       } else if (durationMs >= MIN_FILLED_MS) {
-        this.fail(new Error('녹화한 영상이 비어 있습니다.'));
+        this.dropBlank(video);
       }
     });
     try {

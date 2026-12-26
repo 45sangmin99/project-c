@@ -1,4 +1,8 @@
 import type { ReactNode } from 'react';
+import {
+  HIDDEN_ON_ALL,
+  HIDDEN_ON_DRIVER,
+} from '../proctoring/identity/id-card-layout';
 import { InviteConsent } from './invite-consent';
 
 const RECORDED = [
@@ -36,17 +40,37 @@ export function RecordingNotice({
               ))}
               {isProctored && (
                 <li>
+                  시작하기 전에 웹캠으로 찍은 얼굴 사진과 휴대폰으로 찍은 신분증
+                  사진. 같은 사람인지 담당자가 비교합니다
+                </li>
+              )}
+              {isProctored && (
+                <li>
                   시작한 때부터 제출 후 질문이 끝날 때까지 전체 화면, 웹캠,
                   마이크와 휴대폰으로 찍은 옆모습을 녹화한 영상. 휴대폰은 끝난
                   것을 몇 초 늦게 알아 최대 10초 더 녹화할 수 있습니다
                 </li>
               )}
+              {isProctored && (
+                <li>
+                  자동으로 확인한 창을 벗어난 시각, 모니터가 추가된 시각, 웹캠에
+                  나온 얼굴 수. 표시만 하고 담당자가 판단합니다
+                </li>
+              )}
             </ul>
           </Term>
+          {isProctored && (
+            <Term name="신분증에서 가리는 것">
+              주민등록증과 운전면허증 모두 {HIDDEN_ON_ALL.join(', ')}을 가리고,
+              운전면허증은 {HIDDEN_ON_DRIVER.join(', ')}도 가립니다. 휴대폰에서
+              검게 칠한 사진을 직접 확인한 다음에 올립니다. 가리기 전의 사진은
+              휴대폰에 저장하지 않고, 휴대폰 밖으로 보내지 않습니다.
+            </Term>
+          )}
           <Term name="하지 않는 것">
             AI 도구의 로그인 정보는 저장하지 않습니다.{' '}
             {isProctored
-              ? '휴대폰의 소리는 녹음하지 않습니다. 녹화한 영상은 점수에 넣지 않습니다.'
+              ? '휴대폰의 소리는 녹음하지 않습니다. 얼굴의 수만 세고, 누구인지 알아보거나 사진과 자동으로 대조하지 않습니다. 녹화한 영상, 사진, 자동으로 확인한 내용은 점수에 넣지 않습니다.'
               : '카메라나 화면 녹화로 감독하지 않습니다.'}
           </Term>
           <Term name="확인할 수 없는 것">

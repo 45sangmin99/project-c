@@ -19,7 +19,10 @@ export function InviteConsent({
   const router = useRouter();
   const [hasConsented, setHasConsented] = useState(false);
   const [hasConsentedRecording, setHasConsentedRecording] = useState(false);
-  const isReady = hasConsented && (hasConsentedRecording || !isProctored);
+  const [hasConsentedPhotos, setHasConsentedPhotos] = useState(false);
+  const isReady =
+    hasConsented &&
+    ((hasConsentedRecording && hasConsentedPhotos) || !isProctored);
   return (
     <form
       className="mt-8 grid grid-cols-2 items-start gap-x-18 gap-y-[18px] max-lg:grid-cols-1"
@@ -35,11 +38,18 @@ export function InviteConsent({
           onChange={setHasConsented}
         />
         {isProctored && (
-          <ConsentBox
-            title="화면, 웹캠, 마이크, 휴대폰 카메라 녹화에 동의합니다"
-            isChecked={hasConsentedRecording}
-            onChange={setHasConsentedRecording}
-          />
+          <>
+            <ConsentBox
+              title="화면, 웹캠, 마이크, 휴대폰 카메라 녹화에 동의합니다"
+              isChecked={hasConsentedRecording}
+              onChange={setHasConsentedRecording}
+            />
+            <ConsentBox
+              title="얼굴 사진과 개인정보를 가린 신분증 사진 수집에 동의합니다"
+              isChecked={hasConsentedPhotos}
+              onChange={setHasConsentedPhotos}
+            />
+          </>
         )}
       </div>
       <div>

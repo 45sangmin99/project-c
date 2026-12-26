@@ -41,7 +41,8 @@ export function PracticeRecording() {
             감독 기록
           </h2>
           <p className="text-chat mt-1">
-            나만 볼 수 있습니다. 점수에는 넣지 않습니다.
+            나만 볼 수 있습니다. 점수에는 넣지 않습니다. 시작하기 전에 찍은
+            사진은 보여 주지 않고, 영상과 함께 지웁니다.
           </p>
         </div>
         {lastPracticeId !== null && !isFinishing && (
@@ -52,7 +53,7 @@ export function PracticeRecording() {
               remove(lastPracticeId).catch(reportError);
             }}
           >
-            영상 지우기
+            영상과 사진 지우기
           </Button>
         )}
       </div>

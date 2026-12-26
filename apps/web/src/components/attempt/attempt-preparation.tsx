@@ -4,7 +4,9 @@ import type { CreateProctoringSession } from '@project-c/contracts';
 import {
   IconCheck,
   IconCpu,
+  IconEye,
   IconFilePlus,
+  IconId,
   IconLock,
   IconMessages,
   IconVideo,
@@ -15,6 +17,12 @@ import { joinClassNames } from '@/lib/class-names';
 import type { ProblemDetails } from '../problems/problem';
 import { CameraPreview } from '../proctoring/camera-preview';
 import { ConnectButton } from '../proctoring/connect-button';
+import { FacePhoto } from '../proctoring/identity/face-photo';
+import {
+  HIDDEN_ON_ALL,
+  HIDDEN_ON_DRIVER,
+} from '../proctoring/identity/id-card-layout';
+import { useOwnPhotos } from '../proctoring/identity/use-own-photos';
 import {
   findBrowserIssue,
   hasSecondMonitor,
@@ -32,6 +40,7 @@ import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { ConsentPanel } from './consent-panel';
+import { IdCardStatus } from './id-card-status';
 import { PhoneStep } from './phone-step';
 
 const SAMPLE_WORKSPACE_DELAY_MS = 1200;
@@ -66,7 +75,9 @@ export function AttemptPreparation({
   const [isProctored, setIsProctored] = useState(
     canProctor && invite?.isProctored === true,
   );
+  const [isFaceSkipped, setIsFaceSkipped] = useState(false);
   const [isPhoneSkipped, setIsPhoneSkipped] = useState(false);
+  const [isIdCardSkipped, setIsIdCardSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -84,6 +95,10 @@ export function AttemptPreparation({
       : null;
   /** 푸는 중에 뒤로 가기로 돌아왔으면 새로 만들지 않고 이어 간다. */
   const isInProgress = active?.mode === mode && active.problemId === problemId;
+  const photos = useOwnPhotos(prepared?.id);
+  const hasFace = photos.ids.face !== undefined;
+  const hasIdCard = photos.ids['id-card'] !== undefined;
+  const isWaitingIdCard = !hasIdCard && !isIdCardSkipped && !isInProgress;
   const shouldPrepare =
     isLoaded &&
     isProctored &&
@@ -144,7 +159,7 @@ export function AttemptPreparation({
         setIsStarting(false);
         setStartError(
           error instanceof RequestError && error.status === 409
-            ? '휴대폰이 촬영하고 있지 않습니다. 휴대폰 화면을 켜고 다시 눌러 주세요.'
+            ? '휴대폰이 촬영하고 있지 않거나 얼굴 사진, 신분증이 없습니다. 휴대폰 화면에 나온 대로 한 다음 다시 눌러 주세요.'
             : '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
         );
         return;
@@ -179,12 +194,44 @@ export function AttemptPreparation({
           },
           {
             title: '웹캠과 마이크',
-            isDone: streams.camera !== null,
-            content: <CameraStep stream={streams.camera} />,
+            isDone:
+              streams.camera !== null &&
+              (hasFace || isFaceSkipped || isInProgress),
+            content: (
+              <CameraStep stream={streams.camera}>
+                {streams.camera &&
+                  !isInProgress &&
+                  (isFaceSkipped ? (
+                    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <p className="text-chat">얼굴 사진 없이 연습합니다.</p>
+                      <Button
+                        size="small"
+                        onClick={() => setIsFaceSkipped(false)}
+                      >
+                        얼굴 사진 찍기
+                      </Button>
+                    </div>
+                  ) : (
+                    <FacePhoto
+                      stream={streams.camera}
+                      sessionId={prepared?.id}
+                      photoId={photos.ids.face}
+                      onUploaded={photos.refresh}
+                      onSkip={invite ? undefined : () => setIsFaceSkipped(true)}
+                      hasPrepareFailed={hasPrepareFailed}
+                      onRetryPrepare={() => setHasPrepareFailed(false)}
+                    />
+                  ))}
+              </CameraStep>
+            ),
           },
           {
             title: '휴대폰 연결',
-            isDone: phone === 'active' || isPhoneSkipped,
+            // 신분증을 찍는 동안에는 휴대폰이 촬영 중이 아니라고 알린다. 다음 단계의 안내를 보여 준다.
+            isDone:
+              phone === 'active' ||
+              isPhoneSkipped ||
+              (phone === 'camera-off' && isWaitingIdCard),
             content: (
               <PhoneStep
                 sessionId={prepared?.id ?? active?.id}
@@ -197,6 +244,24 @@ export function AttemptPreparation({
               />
             ),
           },
+          // 이미 시작했으면 다시 찍을 수 없다.
+          ...(isInProgress
+            ? []
+            : [
+                {
+                  title: '신분증',
+                  isDone: hasIdCard || isIdCardSkipped || isPhoneSkipped,
+                  content: (
+                    <IdCardStatus
+                      isUploaded={hasIdCard}
+                      hasPhone={!isPhoneSkipped}
+                      canSkip={!invite}
+                      isSkipped={isIdCardSkipped}
+                      onSkipChange={setIsIdCardSkipped}
+                    />
+                  ),
+                },
+              ]),
         ]
       : []),
     {
@@ -269,7 +334,9 @@ export function AttemptPreparation({
             isOn={isProctored}
             onChange={(isOn) => {
               setIsProctored(isOn);
+              setIsFaceSkipped(false);
               setIsPhoneSkipped(false);
+              setIsIdCardSkipped(false);
               if (!isOn) {
                 leavePreparation();
               }
@@ -313,6 +380,26 @@ export function AttemptPreparation({
                       영상. 시작하기를 누른 때부터 제출 후 질문이 끝날 때까지
                       녹화합니다. 휴대폰은 끝난 것을 몇 초 늦게 알아 최대 10초
                       더 녹화할 수 있습니다
+                    </li>
+                  )}
+                  {isProctored && (
+                    <li className="flex gap-[11px]">
+                      <Icon icon={IconEye} className="mt-0.5" />
+                      자동으로 확인한 창을 벗어난 시각, 모니터가 추가된 시각,
+                      웹캠에 나온 얼굴 수. 얼굴이 누구인지는 알아보지 않습니다.
+                      표시만 하고 점수에 넣지 않습니다.{' '}
+                      {invite
+                        ? '판단은 담당자가 합니다'
+                        : '기업 시험에서는 담당자가 판단하고, 연습에서는 나만 봅니다'}
+                    </li>
+                  )}
+                  {isProctored && (
+                    <li className="flex gap-[11px]">
+                      <Icon icon={IconId} className="mt-0.5" />
+                      시작하기 전에 찍은 얼굴 사진과 신분증 사진. 신분증은{' '}
+                      {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠한 다음에
+                      올립니다. 운전면허증은 {HIDDEN_ON_DRIVER.join(', ')}도
+                      칠합니다. 가리기 전의 사진은 휴대폰 밖으로 나가지 않습니다
                     </li>
                   )}
                 </ul>
@@ -376,9 +463,11 @@ function ScreenStep({ isConnected }: ScreenStepProps) {
 
 interface CameraStepProps {
   readonly stream: MediaStream | null;
+  /** 연결한 다음에 보여 준다. */
+  readonly children: ReactNode;
 }
 
-function CameraStep({ stream }: CameraStepProps) {
+function CameraStep({ stream, children }: CameraStepProps) {
   if (stream) {
     return (
       <>
@@ -387,6 +476,7 @@ function CameraStep({ stream }: CameraStepProps) {
           주세요.
         </StepNote>
         <CameraPreview stream={stream} />
+        {children}
       </>
     );
   }
@@ -430,9 +520,13 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
           기업 시험처럼 감독을 켜고 연습하기
         </h2>
         <p className="text-chat mt-1">
-          전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화합니다.
-          휴대폰은 건너뛸 수 있습니다. 영상은 나만 볼 수 있고, 연습을 마친 뒤
-          바로 지울 수 있습니다. 지우지 않으면 90일 뒤에 삭제합니다.
+          전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화하고, 시작하기
+          전에 얼굴과 가린 신분증을 찍습니다. 창을 벗어난 시각, 모니터가 추가된
+          시각, 웹캠에 나온 얼굴 수도 자동으로 확인합니다. 얼굴이 누구인지는
+          알아보지 않고, 표시만 하며 점수에 넣지 않습니다. 얼굴 사진, 휴대폰,
+          신분증은 건너뛸 수 있습니다. 영상은 연습을 마친 뒤 나만 다시 볼 수
+          있습니다. 얼굴 사진과 신분증은 다시 보여 주지 않습니다. 영상과 사진은
+          연습을 마친 뒤 함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>

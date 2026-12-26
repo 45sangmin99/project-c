@@ -1,0 +1,430 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  type CreateProctoringSession,
+  type PhotoKind,
+  phonePairingSchema,
+  photoUploadSchema,
+  proctoringPhotosSchema,
+  proctoringSessionSchema,
+} from '@project-c/contracts';
+import {
+  type Database,
+  proctoringPhotos,
+  proctoringSessions,
+} from '@project-c/database';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { AppModule } from '../../app.module.js';
+import { configureApp } from '../../configure-app.js';
+import { DATABASE } from '../../database/database.module.js';
+import { ProctoringService } from '../proctoring.service.js';
+import { RecordingStorage } from '../recording-storage.js';
+
+// 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
+
+const IMAGE = Buffer.from('사진 대신 쓰는 내용');
+/** 이 컴퓨터에서 온 요청은 담당자로 보므로, 임시 HTTPS 주소를 거친 것처럼 보낸다. */
+const REMOTE = { 'cf-connecting-ip': '203.0.113.7' };
+
+let app: INestApplication;
+let baseUrl: string;
+let db: Database;
+
+beforeAll(async () => {
+  const module = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+  app = module.createNestApplication();
+  configureApp(app, { hasDocs: false });
+  await app.get(RecordingStorage).createLocalBucket();
+  await app.listen(0, '127.0.0.1');
+  baseUrl = `${await app.getUrl()}/api/proctoring`;
+  db = app.get<Database>(DATABASE);
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+/** 컴퓨터나 휴대폰. 받은 쿠키만 보내고, 사진은 자기 주소로 올린다. */
+interface Device {
+  readonly sessionId: string;
+  readonly photosPath: '/photos' | '/phone/photos';
+  send(method: string, path: string, body?: unknown): Promise<Response>;
+}
+
+function request(
+  method: string,
+  path: string,
+  { body, headers = {} }: { body?: unknown; headers?: HeadersInit } = {},
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    redirect: 'manual',
+    headers: { 'content-type': 'application/json', ...REMOTE, ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function readDevice(
+  response: Response,
+  photosPath: Device['photosPath'],
+): Promise<Device> {
+  const { id } = proctoringSessionSchema.parse(await response.json());
+  const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? '';
+  return {
+    sessionId: id,
+    photosPath,
+    send: (method, path, body) =>
+      request(method, `/sessions/${id}${path}`, { body, headers: { cookie } }),
+  };
+}
+
+const practice: CreateProctoringSession = {
+  mode: 'practice',
+  problemId: '1003',
+  inviteToken: null,
+};
+
+function createExam(): CreateProctoringSession {
+  return {
+    mode: 'exam',
+    problemId: '1003',
+    inviteToken: `test-${randomUUID()}`,
+  };
+}
+
+async function createComputer(
+  input: CreateProctoringSession = practice,
+): Promise<Device> {
+  const response = await request('POST', '/sessions', { body: input });
+  return readDevice(response, '/photos');
+}
+
+async function connectPhone(computer: Device): Promise<Device> {
+  const pairing = await computer.send('POST', '/phone/pairing');
+  const { token } = phonePairingSchema.parse(await pairing.json());
+  const response = await request('POST', '/phone/connect', { body: { token } });
+  return readDevice(response, '/phone/photos');
+}
+
+function createPhoto(kind: PhotoKind) {
+  return {
+    id: randomUUID(),
+    kind,
+    mimeType: 'image/jpeg',
+    byteSize: IMAGE.length,
+  };
+}
+
+async function reserve(device: Device, photo: object): Promise<string | null> {
+  const response = await device.send('POST', device.photosPath, photo);
+  expect(response.status).toBe(200);
+  return photoUploadSchema.parse(await response.json()).uploadUrl;
+}
+
+function upload(url: string | null): Promise<Response> {
+  if (url === null) {
+    throw new Error('업로드 주소가 없습니다.');
+  }
+  return fetch(url, {
+    method: 'PUT',
+    headers: { 'content-type': 'image/jpeg', 'if-none-match': '*' },
+    body: new Uint8Array(IMAGE),
+  });
+}
+
+function confirm(device: Device, photoId: string): Promise<Response> {
+  return device.send('POST', `${device.photosPath}/${photoId}/confirm`);
+}
+
+async function addPhoto(device: Device, kind: PhotoKind): Promise<string> {
+  const photo = createPhoto(kind);
+  expect((await upload(await reserve(device, photo))).status).toBe(200);
+  expect((await confirm(device, photo.id)).status).toBe(204);
+  return photo.id;
+}
+
+async function findPhotos(device: Device): Promise<[PhotoKind, string][]> {
+  const response = await device.send('GET', device.photosPath);
+  const { photos } = proctoringPhotosSchema.parse(await response.json());
+  return photos.map(({ kind, id }) => [kind, id]);
+}
+
+/** 저장소에서 파일을 바로 읽을 주소 */
+async function findFileUrl(device: Device, photoId: string): Promise<string> {
+  const response = await device.send('GET', `/photos/${photoId}/image`);
+  expect(response.status).toBe(302);
+  return response.headers.get('location') ?? '';
+}
+
+test('컴퓨터의 얼굴 사진과 휴대폰의 신분증을 받아 본인에게 보여 준다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const photo = createPhoto('face');
+  const url = await reserve(computer, photo);
+  // 올리기 전에는 받은 것으로 적지 않는다.
+  expect((await confirm(computer, photo.id)).status).toBe(409);
+  expect(await findPhotos(computer)).toEqual([]);
+
+  expect((await upload(url)).status).toBe(200);
+  expect((await confirm(computer, photo.id)).status).toBe(204);
+  // 응답을 받지 못해 다시 보내도 된다.
+  expect(await reserve(computer, photo)).toBeNull();
+  expect((await confirm(computer, photo.id)).status).toBe(204);
+  const idCardId = await addPhoto(phone, 'id-card');
+
+  const expected = [
+    ['face', photo.id],
+    ['id-card', idCardId],
+  ];
+  expect(await findPhotos(computer)).toEqual(expected);
+  expect(await findPhotos(phone)).toEqual(expected);
+  const file = await fetch(await findFileUrl(computer, idCardId));
+  expect(file.headers.get('content-type')).toBe('image/jpeg');
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
+});
+
+test('컴퓨터는 신분증을, 휴대폰은 얼굴 사진을 올릴 수 없다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const face = createPhoto('face');
+  const idCard = createPhoto('id-card');
+
+  const fromPhone = await phone.send('POST', '/phone/photos', face);
+  expect(fromPhone.status).toBe(400);
+  const fromComputer = await computer.send('POST', '/photos', idCard);
+  expect(fromComputer.status).toBe(400);
+  // 쿠키가 달라 서로의 주소를 쓸 수 없다.
+  expect((await phone.send('POST', '/photos', face)).status).toBe(404);
+  const asPhone = await computer.send('POST', '/phone/photos', idCard);
+  expect(asPhone.status).toBe(404);
+
+  // 상대가 올린 사진을 대신 확인할 수도 없다.
+  await upload(await reserve(computer, face));
+  await upload(await reserve(phone, idCard));
+  expect((await confirm(phone, face.id)).status).toBe(404);
+  expect((await confirm(computer, idCard.id)).status).toBe(404);
+  expect(await findPhotos(computer)).toEqual([]);
+});
+
+test('다른 감독이거나 쿠키가 없으면 사진을 올리거나 볼 수 없다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const other = await createComputer();
+  const faceId = await addPhoto(computer, 'face');
+  const image = `/photos/${faceId}/image`;
+  const path = `/sessions/${computer.sessionId}`;
+
+  // 다른 감독의 사진은 ID를 알아도 가로채거나 볼 수 없다.
+  const stolen = { ...createPhoto('face'), id: faceId };
+  expect((await other.send('POST', '/photos', stolen)).status).toBe(404);
+  expect((await confirm(other, faceId)).status).toBe(404);
+  expect((await other.send('GET', image)).status).toBe(404);
+
+  const body = createPhoto('face');
+  const anonymous = [
+    request('GET', `${path}/photos`),
+    request('POST', `${path}/photos`, { body }),
+    request('POST', `${path}/photos/${faceId}/confirm`),
+    request('GET', `${path}${image}`),
+    request('GET', `${path}/phone/photos`),
+    request('POST', `${path}/phone/photos`, { body: createPhoto('id-card') }),
+    request('POST', `${path}/phone/photos/${faceId}/confirm`),
+  ];
+  for (const response of await Promise.all(anonymous)) {
+    expect(response.status).toBe(404);
+  }
+  // 휴대폰은 올렸는지만 알 수 있고 사진은 볼 수 없다.
+  expect((await phone.send('GET', image)).status).toBe(404);
+});
+
+test('다시 찍으면 마지막 사진만 남고 먼저 찍은 파일은 지운다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const faceId = await addPhoto(computer, 'face');
+  const firstId = await addPhoto(phone, 'id-card');
+  const firstUrl = await findFileUrl(computer, firstId);
+  const late = createPhoto('id-card');
+  const lateUrl = await reserve(phone, late);
+
+  const lastId = await addPhoto(phone, 'id-card');
+
+  const expected = [
+    ['face', faceId],
+    ['id-card', lastId],
+  ];
+  expect(await findPhotos(computer)).toEqual(expected);
+  expect((await fetch(firstUrl)).status).toBe(404);
+  const firstImage = await computer.send('GET', `/photos/${firstId}/image`);
+  expect(firstImage.status).toBe(404);
+  // 먼저 찍은 사진이 늦게 도착해도 마지막 것을 바꾸지 못한다.
+  await upload(lateUrl);
+  expect((await confirm(phone, late.id)).status).toBe(404);
+  expect(await findPhotos(computer)).toEqual(expected);
+});
+
+test('바꾼 휴대폰은 신분증을 올릴 수 없다', async () => {
+  const computer = await createComputer();
+  const previous = await connectPhone(computer);
+  const photo = createPhoto('id-card');
+  await upload(await reserve(previous, photo));
+
+  const phone = await connectPhone(computer);
+
+  expect((await confirm(previous, photo.id)).status).toBe(403);
+  const another = createPhoto('id-card');
+  const reserved = await previous.send('POST', '/phone/photos', another);
+  expect(reserved.status).toBe(403);
+  await addPhoto(phone, 'id-card');
+});
+
+test('신분증을 치우기 전이라 촬영 중이 아니면 두 사진이 있어도 기업 시험을 시작하지 않는다', async () => {
+  const computer = await createComputer(createExam());
+  const phone = await connectPhone(computer);
+  const beat = (isActive: boolean) =>
+    phone.send('POST', '/phone/heartbeat', { isActive });
+  await beat(true);
+  await addPhoto(computer, 'face');
+  await beat(false);
+  await addPhoto(phone, 'id-card');
+  expect((await computer.send('POST', '/start')).status).toBe(409);
+
+  await beat(true);
+
+  expect((await computer.send('POST', '/start')).status).toBe(200);
+});
+
+test('기업 시험은 얼굴 사진과 신분증이 모두 있어야 시작한다', async () => {
+  const computer = await createComputer(createExam());
+  const phone = await connectPhone(computer);
+  await phone.send('POST', '/phone/heartbeat', { isActive: true });
+  const start = async () => (await computer.send('POST', '/start')).status;
+  expect(await start()).toBe(409);
+  await addPhoto(computer, 'face');
+  expect(await start()).toBe(409);
+  // 주소만 받고 올리지 않은 신분증은 없는 것으로 본다.
+  await reserve(phone, createPhoto('id-card'));
+  expect(await start()).toBe(409);
+
+  await addPhoto(phone, 'id-card');
+
+  expect(await start()).toBe(200);
+});
+
+test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const pendingIdCard = createPhoto('id-card');
+  await upload(await reserve(phone, pendingIdCard));
+  const faceId = await addPhoto(computer, 'face');
+  const pending = createPhoto('face');
+  await upload(await reserve(computer, pending));
+
+  // 연습은 신분증 없이도 시작한다.
+  expect((await computer.send('POST', '/start')).status).toBe(200);
+
+  expect((await confirm(computer, pending.id)).status).toBe(409);
+  const next = await computer.send('POST', '/photos', createPhoto('face'));
+  expect(next.status).toBe(409);
+  expect((await confirm(phone, pendingIdCard.id)).status).toBe(409);
+  // 시작한 뒤에 다시 연결한 휴대폰도 마찬가지다.
+  const reconnected = await connectPhone(computer);
+  const idCard = createPhoto('id-card');
+  const late = await reconnected.send('POST', '/phone/photos', idCard);
+  expect(late.status).toBe(409);
+  expect(await findPhotos(computer)).toEqual([['face', faceId]]);
+});
+
+test('사진을 확인하는 중에 시작해도 순서가 정해져, 시작한 뒤에 사진이 바뀌지 않는다', async () => {
+  const computer = await createComputer();
+  const firstId = await addPhoto(computer, 'face');
+  const next = createPhoto('face');
+  await upload(await reserve(computer, next));
+  let confirming: Promise<Response> | undefined;
+  let starting: Promise<Response> | undefined;
+  let isStartedFirst = false;
+
+  // 사진의 행을 잠가, 확인이 상태를 본 다음 사진을 고치기 직전에 멈추게 한다.
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: proctoringPhotos.id })
+      .from(proctoringPhotos)
+      .where(eq(proctoringPhotos.id, next.id))
+      .for('update');
+    confirming = confirm(computer, next.id);
+    await setTimeout(300);
+    starting = computer.send('POST', '/start');
+    isStartedFirst = await Promise.race([
+      starting.then(() => true),
+      setTimeout(700, false),
+    ]);
+  });
+
+  expect((await starting)?.status).toBe(200);
+  expect((await confirming)?.status).toBe(isStartedFirst ? 409 : 204);
+  expect(await findPhotos(computer)).toEqual([
+    ['face', isStartedFirst ? firstId : next.id],
+  ]);
+});
+
+test('담당자는 초대로 마지막 응시의 사진을 보고, 다른 곳에서는 볼 수 없다', async () => {
+  const exam = createExam();
+  const path = `/invites/${exam.inviteToken}/photos`;
+  const findAsReviewer = () => fetch(`${baseUrl}${path}`);
+  const startExam = async () => {
+    const computer = await createComputer(exam);
+    const phone = await connectPhone(computer);
+    await phone.send('POST', '/phone/heartbeat', { isActive: true });
+    const faceId = await addPhoto(computer, 'face');
+    const idCardId = await addPhoto(phone, 'id-card');
+    // 시작하지 않은 응시는 감독 기록이 없는 것과 같다.
+    const before = (await findAsReviewer()).status;
+    expect((await computer.send('POST', '/start')).status).toBe(200);
+    return { computer, faceId, idCardId, before };
+  };
+  expect((await startExam()).before).toBe(404);
+  const { computer, faceId, idCardId } = await startExam();
+
+  const response = await findAsReviewer();
+
+  const found = proctoringPhotosSchema.parse(await response.json());
+  expect(found.sessionId).toBe(computer.sessionId);
+  expect(found.photos.map(({ kind, id }) => [kind, id])).toEqual([
+    ['face', faceId],
+    ['id-card', idCardId],
+  ]);
+  const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
+  const viewed = await fetch(`${baseUrl}${image}`, { redirect: 'manual' });
+  expect(viewed.status).toBe(302);
+  expect((await request('GET', path)).status).toBe(404);
+  expect((await request('GET', image)).status).toBe(404);
+});
+
+test('보관 기간이 지나면 사진도 볼 수 없고, 감독과 함께 지운다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const faceUrl = await findFileUrl(computer, await addPhoto(computer, 'face'));
+  const idCardId = await addPhoto(phone, 'id-card');
+  const idCardUrl = await findFileUrl(computer, idCardId);
+  await db
+    .update(proctoringSessions)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(proctoringSessions.id, computer.sessionId));
+
+  const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
+  expect((await fetch(`${baseUrl}${image}`)).status).toBe(404);
+
+  await app.get(ProctoringService).deleteExpiredSessions();
+
+  expect((await fetch(faceUrl)).status).toBe(404);
+  expect((await fetch(idCardUrl)).status).toBe(404);
+  const rows = await db
+    .select({ id: proctoringPhotos.id })
+    .from(proctoringPhotos)
+    .where(eq(proctoringPhotos.sessionId, computer.sessionId));
+  expect(rows).toEqual([]);
+});

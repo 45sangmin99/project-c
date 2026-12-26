@@ -37,7 +37,7 @@ export function ExamFlow({ timeLimitMinutes, isProctored }: ExamFlowProps) {
           <Step when="다음 화면" title="응시 준비">
             <p className="mt-[5px] leading-[1.7]">
               {isProctored
-                ? '화면 공유와 웹캠, 휴대폰을 연결합니다.'
+                ? '화면 공유와 웹캠, 휴대폰을 연결하고 얼굴 사진과 신분증을 찍습니다.'
                 : '작업 공간을 준비합니다.'}{' '}
               준비에 걸린 시간은 제한 시간에 넣지 않습니다.
             </p>

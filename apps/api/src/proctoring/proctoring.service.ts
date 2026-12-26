@@ -37,6 +37,7 @@ import {
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { isPhoneActive } from './phone.service.js';
+import { hasRequiredPhotos } from './photos/required-photos.js';
 import { findRecordingGaps } from './recording-gaps.js';
 import { RecordingStorage } from './recording-storage.js';
 import {
@@ -137,7 +138,7 @@ export class ProctoringService {
 
   /**
    * 다시 불러도 처음 시작한 시각이 바뀌지 않는다.
-   * 기업 시험은 휴대폰이 촬영하고 있어야 시작한다. 연습은 휴대폰 없이도 시작한다.
+   * 기업 시험은 휴대폰이 촬영하고 있고 얼굴 사진과 신분증이 있어야 시작한다. 연습은 모두 없어도 시작한다.
    */
   async startSession(sessionId: string): Promise<SessionState> {
     await this.db
@@ -153,24 +154,29 @@ export class ProctoringService {
           isNotExpired,
           or(
             eq(proctoringSessions.mode, 'practice'),
-            exists(
-              this.db
-                .select({ id: proctoringPhones.id })
-                .from(proctoringPhones)
-                .where(
-                  and(
-                    eq(proctoringPhones.sessionId, proctoringSessions.id),
-                    isNull(proctoringPhones.replacedAt),
-                    isPhoneActive,
+            and(
+              exists(
+                this.db
+                  .select({ id: proctoringPhones.id })
+                  .from(proctoringPhones)
+                  .where(
+                    and(
+                      eq(proctoringPhones.sessionId, proctoringSessions.id),
+                      isNull(proctoringPhones.replacedAt),
+                      isPhoneActive,
+                    ),
                   ),
-                ),
+              ),
+              hasRequiredPhotos(this.db),
             ),
           ),
         ),
       );
     const session = await this.findSession(sessionId);
     if (session.startedAt === null) {
-      throw new ConflictException('휴대폰을 연결해야 시작할 수 있습니다.');
+      throw new ConflictException(
+        '휴대폰을 연결하고 얼굴 사진과 신분증을 올려야 시작할 수 있습니다.',
+      );
     }
     return session;
   }

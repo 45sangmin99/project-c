@@ -33,8 +33,8 @@ export function PhoneStep({
   if (status === 'active') {
     return (
       <p className="text-chat mt-[3px]">
-        휴대폰이 옆모습을 비추고 있어요. 모니터, 상반신, 손이 모두 보이는지
-        휴대폰 화면에서 확인해 주세요.
+        휴대폰을 연결했어요. 시작하기 전에 모니터, 상반신, 손이 모두 보이게 옆에
+        세워 주세요.
       </p>
     );
   }
@@ -88,7 +88,8 @@ export function PhoneStep({
       {status === 'camera-off' && !wantsNewCode ? (
         <>
           <p role="status" className="leading-[1.7] text-ink">
-            휴대폰을 연결했습니다. 휴대폰 화면에서 카메라를 켜 주세요.
+            휴대폰을 연결했습니다. 휴대폰 화면에 나온 대로 카메라를 켜고,
+            신분증을 찍었으면 치웠다고 눌러 주세요.
           </p>
           <Button
             size="small"
