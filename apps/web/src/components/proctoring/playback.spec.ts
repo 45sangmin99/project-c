@@ -62,6 +62,23 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
         endedAt: '2026-12-26T09:00:05.000Z',
       },
     ],
+    flags: [
+      {
+        key: 'window-left:2026-12-26T09:00:20.000Z',
+        type: 'window-left',
+        channel: null,
+        startedAt: '2026-12-26T09:00:12.000Z',
+        endedAt: '2026-12-26T09:00:20.000Z',
+        verdict: 'ok',
+      },
+    ],
+    uncheckedFaces: [
+      {
+        startedAt: '2026-12-26T09:00:05.000Z',
+        endedAt: '2026-12-26T09:00:15.000Z',
+        status: 'waiting',
+      },
+    ],
   });
 
   expect(playback.durationMs).toBe(15_000);
@@ -71,6 +88,13 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
   });
   expect(playback.gaps).toEqual([
     { channel: 'camera', startMs: 0, endMs: 5000 },
+  ]);
+  // 마지막 영상보다 늦게 끝난 장면은 재생할 수 있는 데까지만 보여 준다.
+  expect(playback.scenes).toMatchObject([
+    { type: 'window-left', verdict: 'ok', startMs: 12_000, endMs: 15_000 },
+  ]);
+  expect(playback.uncheckedFaces).toEqual([
+    { startMs: 5000, endMs: 15_000, status: 'waiting' },
   ]);
 });
 

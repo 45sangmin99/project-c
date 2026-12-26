@@ -1,7 +1,8 @@
 import type {
+  ProctoringFlag,
   ProctoringRecord,
   RecordingChannel,
-  RecordingGap,
+  UncheckedFaces,
 } from '@project-c/contracts';
 
 /** 녹화를 시작한 때부터 잰 구간 */
@@ -18,6 +19,17 @@ export interface PlaybackGap extends PlaybackRange {
   readonly channel: RecordingChannel;
 }
 
+/** 재생 막대와 목록에 보여 줄 의심 장면 */
+export interface PlaybackScene
+  extends PlaybackRange, Pick<ProctoringFlag, 'key' | 'type' | 'channel'> {
+  /** 기록을 읽을 때 저장되어 있던 판단 */
+  readonly verdict: ProctoringFlag['verdict'];
+}
+
+export interface UncheckedRange extends PlaybackRange {
+  readonly status: UncheckedFaces['status'];
+}
+
 export interface Playback {
   readonly durationMs: number;
   readonly segments: Readonly<
@@ -25,6 +37,10 @@ export interface Playback {
   >;
   /** 시작한 순서 */
   readonly gaps: readonly PlaybackGap[];
+  /** 시작한 순서 */
+  readonly scenes: readonly PlaybackScene[];
+  /** 웹캠의 얼굴 수를 모르는 구간 */
+  readonly uncheckedFaces: readonly UncheckedRange[];
 }
 
 export function createPlayback(record: ProctoringRecord): Playback {
@@ -43,22 +59,40 @@ export function createPlayback(record: ProctoringRecord): Playback {
       .filter((segment) => segment.channel === channel)
       .toSorted((a, b) => a.startMs - b.startMs);
   }
+  const durationMs = record.endedAt
+    ? Date.parse(record.endedAt) - origin
+    : Math.max(0, ...segments.map(({ endMs }) => endMs));
+  /** 끝내지 않고 나간 기록에서는 마지막 영상보다 늦게 시작한 장면이 있을 수 있다. */
+  function toRange(range: {
+    readonly startedAt: string;
+    readonly endedAt: string;
+  }): PlaybackRange {
+    return {
+      startMs: Math.min(Date.parse(range.startedAt) - origin, durationMs),
+      endMs: Math.min(Date.parse(range.endedAt) - origin, durationMs),
+    };
+  }
   return {
-    durationMs: record.endedAt
-      ? Date.parse(record.endedAt) - origin
-      : Math.max(0, ...segments.map(({ endMs }) => endMs)),
+    durationMs,
     segments: {
       screen: pick('screen'),
       camera: pick('camera'),
       phone: pick('phone'),
     },
     gaps: record.gaps
-      .map((gap: RecordingGap) => ({
-        channel: gap.channel,
-        startMs: Date.parse(gap.startedAt) - origin,
-        endMs: Date.parse(gap.endedAt) - origin,
-      }))
+      .map((gap) => ({ channel: gap.channel, ...toRange(gap) }))
       .toSorted((a, b) => a.startMs - b.startMs),
+    scenes: record.flags.map((flag) => ({
+      key: flag.key,
+      type: flag.type,
+      channel: flag.channel,
+      verdict: flag.verdict,
+      ...toRange(flag),
+    })),
+    uncheckedFaces: record.uncheckedFaces.map((range) => ({
+      status: range.status,
+      ...toRange(range),
+    })),
   };
 }
 

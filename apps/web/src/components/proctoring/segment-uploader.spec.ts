@@ -1,26 +1,39 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { endSession, RequestError, uploadSegment } from './proctoring-api';
+import {
+  endSession,
+  RequestError,
+  sendEvent,
+  uploadSegment,
+} from './proctoring-api';
 import { SegmentUploader, type UploadStatus } from './segment-uploader';
 import {
   readEndings,
+  readEvents,
   readSegments,
+  removeEvent,
   removeSegment,
   saveEnding,
+  saveEvent,
   saveSegment,
+  type StoredEvent,
   type StoredSegment,
 } from './upload-store';
 
 vi.mock('./proctoring-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./proctoring-api')>()),
   endSession: vi.fn(async () => undefined),
+  sendEvent: vi.fn(async () => undefined),
   uploadSegment: vi.fn(async () => undefined),
 }));
 vi.mock('./upload-store', () => ({
   readEndings: vi.fn(async () => []),
+  readEvents: vi.fn(async () => []),
   readSegments: vi.fn(async () => []),
   removeEnding: vi.fn(async () => undefined),
+  removeEvent: vi.fn(async () => undefined),
   removeSegment: vi.fn(async () => undefined),
   saveEnding: vi.fn(async () => undefined),
+  saveEvent: vi.fn(async () => undefined),
   saveSegment: vi.fn(async () => undefined),
 }));
 
@@ -44,6 +57,22 @@ function createSegment(id: string): StoredSegment {
   };
 }
 
+function createEvent(endedAt: string | null): StoredEvent {
+  return {
+    id: 'e',
+    sessionId: SESSION_ID,
+    event: {
+      id: 'e',
+      type: 'window-left',
+      startedAt: '2026-12-26T09:00:00.000Z',
+      endedAt,
+    },
+  };
+}
+
+const sentEnds = () =>
+  vi.mocked(sendEvent).mock.calls.map(([, { endedAt }]) => endedAt);
+
 const sentIds = () =>
   vi.mocked(uploadSegment).mock.calls.map(([, segment]) => segment.id);
 
@@ -58,6 +87,7 @@ beforeEach(() => {
       status = next;
     },
     ({ segment }) => segment.channel === 'camera',
+    true,
   );
 });
 
@@ -183,4 +213,70 @@ test('새로고침 전에 보내지 못한 영상과 끝낸 시각을 이어서 
   expect(sentIds()).toEqual(['a']);
   expect(endSession).toHaveBeenCalledExactlyOnceWith(SESSION_ID, { endedAt });
   expect(status.isComplete).toBe(true);
+});
+
+test('영상을 올리고 있어도 사건은 바로 보낸다', async () => {
+  vi.mocked(uploadSegment).mockReturnValueOnce(new Promise(() => undefined));
+  uploader.addSegment(createSegment('a'));
+  await vi.advanceTimersByTimeAsync(0);
+
+  uploader.addEvent(createEvent(null));
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(sentEnds()).toEqual([null]);
+  expect(removeEvent).toHaveBeenCalledExactlyOnceWith('e');
+});
+
+test('네트워크가 끊긴 동안의 사건은 디스크에 두고 돌아오면 마지막 상태를 보낸다', async () => {
+  const endedAt = '2026-12-26T09:00:05.000Z';
+  vi.mocked(sendEvent).mockRejectedValue(new TypeError('네트워크 끊김'));
+  uploader.addEvent(createEvent(null));
+  await vi.advanceTimersByTimeAsync(2000);
+  uploader.addEvent(createEvent(endedAt));
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(vi.mocked(saveEvent).mock.lastCall).toEqual([createEvent(endedAt)]);
+  expect(removeEvent).not.toHaveBeenCalled();
+  expect(status.isComplete).toBe(false);
+
+  vi.mocked(sendEvent).mockClear().mockResolvedValue(undefined);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(sentEnds()).toEqual([endedAt]);
+  expect(removeEvent).toHaveBeenCalledExactlyOnceWith('e');
+  expect(status.isComplete).toBe(true);
+});
+
+test('벗어난 것을 보내는 사이에 돌아오면 돌아온 시각까지 보낸 뒤에 지운다', async () => {
+  let respond = (): void => undefined;
+  vi.mocked(sendEvent).mockReturnValueOnce(
+    new Promise((resolve) => {
+      respond = resolve;
+    }),
+  );
+  const endedAt = '2026-12-26T09:00:05.000Z';
+  uploader.addEvent(createEvent(null));
+  await vi.advanceTimersByTimeAsync(0);
+  vi.mocked(sendEvent).mockRejectedValue(new TypeError('네트워크 끊김'));
+  uploader.addEvent(createEvent(endedAt));
+  respond();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(removeEvent).not.toHaveBeenCalled();
+  vi.mocked(sendEvent).mockResolvedValue(undefined);
+
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(sentEnds().at(-1)).toBe(endedAt);
+  expect(removeEvent).toHaveBeenCalledExactlyOnceWith('e');
+});
+
+test('창을 닫아 보내지 못한 사건을 다음에 이어서 보낸다', async () => {
+  vi.mocked(readEvents).mockResolvedValueOnce([createEvent(null)]);
+  await uploader.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sentEnds()).toEqual([null]);
+  expect(status.isComplete).toBe(true);
+});
+
+test('휴대폰 화면은 컴퓨터 화면의 사건을 읽지 않는다', async () => {
+  const phoneUploader = new SegmentUploader(vi.fn(), () => true);
+  await phoneUploader.resume();
+  expect(readEvents).not.toHaveBeenCalled();
 });

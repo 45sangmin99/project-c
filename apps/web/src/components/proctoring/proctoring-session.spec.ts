@@ -9,8 +9,8 @@ import {
   startSession,
   endSession,
 } from './proctoring-api';
-import { connectCamera, stopStream } from './media-connection';
-import { saveEnding } from './upload-store';
+import { connectCamera, connectScreen, stopStream } from './media-connection';
+import { saveEnding, saveEvent } from './upload-store';
 
 vi.mock('react', () => ({
   useSyncExternalStore: (_: unknown, getState: () => unknown) => getState(),
@@ -23,12 +23,21 @@ vi.mock('./proctoring-api', async (importOriginal) => ({
   findSession: vi.fn(),
   startSession: vi.fn(),
   endSession: vi.fn(async () => undefined),
+  sendEvent: vi.fn(async () => undefined),
+}));
+vi.mock('./channel-recorder', () => ({
+  ChannelRecorder: class {
+    stop = async () => undefined;
+  },
 }));
 vi.mock('./upload-store', () => ({
   readEndings: async () => [],
+  readEvents: async () => [],
   readSegments: async () => [],
   removeEnding: async () => undefined,
+  removeEvent: async () => undefined,
   saveEnding: vi.fn(async () => undefined),
+  saveEvent: vi.fn(async () => undefined),
 }));
 vi.mock('./media-connection', () => ({
   connectCamera: vi.fn(),
@@ -60,6 +69,9 @@ function reload(): Promise<typeof import('./proctoring-session')> {
 beforeEach(() => {
   const storage = new Map<string, string>();
   vi.stubGlobal('reportError', vi.fn());
+  vi.stubGlobal('addEventListener', vi.fn());
+  vi.stubGlobal('removeEventListener', vi.fn());
+  vi.mocked(endSession).mockResolvedValue(undefined);
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
@@ -191,6 +203,8 @@ test('이미 시작한 감독이라 취소하지 못하면 잊지 않고 이어 
 });
 
 test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으로 마저 끝낸다', async () => {
+  // 다시 보내려고 기다리는 타이머가 테스트가 끝난 뒤에 돌지 않게 한다.
+  vi.useFakeTimers();
   const proctoring = await reload();
   await proctoring.prepareProctoring(practice);
   vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
@@ -209,4 +223,130 @@ test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으�
   expect(vi.mocked(saveEnding).mock.lastCall).toEqual([first]);
   expect(reloaded.useProctoring().active).toBeNull();
   expect(reloaded.useProctoring().lastPracticeId).toBe(FIRST_ID);
+});
+
+/** 두 영상을 연결하고 감독을 시작한다. */
+async function startRecording() {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  await connectAll(proctoring);
+  vi.mocked(startSession).mockResolvedValueOnce({
+    ...createResponse(FIRST_ID),
+    serverTime: new Date().toISOString(),
+  });
+  await proctoring.startProctoring(practice);
+  return proctoring;
+}
+
+type Proctoring = Awaited<ReturnType<typeof reload>>;
+
+/** 화면 공유가 끊긴 것처럼 만들 때 부를 함수를 돌려준다. */
+async function connectAll(proctoring: Proctoring): Promise<() => void> {
+  const track = Object.assign(new EventTarget(), { kind: 'video' });
+  const screen = { getTracks: () => [track] } as unknown as MediaStream;
+  const camera = { getTracks: () => [] } as unknown as MediaStream;
+  vi.mocked(connectScreen).mockResolvedValueOnce({
+    success: true,
+    stream: screen,
+  });
+  vi.mocked(connectCamera).mockResolvedValueOnce({
+    success: true,
+    stream: camera,
+  });
+  await proctoring.connectChannel('screen');
+  await proctoring.connectChannel('camera');
+  return () => track.dispatchEvent(new Event('ended'));
+}
+
+const track = (proctoring: Proctoring, isFocused: boolean) =>
+  proctoring.trackEvents({ isFocused, hasExtraMonitor: false });
+
+/** 저장한 사건을 [ID, 걸린 시간]으로 줄인다. 이어지고 있으면 null이다. */
+const savedEvents = () =>
+  vi
+    .mocked(saveEvent)
+    .mock.calls.map(([{ event }]) => [
+      event.id,
+      event.endedAt && Date.parse(event.endedAt) - Date.parse(event.startedAt),
+    ]);
+
+test('벗어난 때 바로 적고, 돌아오면 같은 사건에 끝을 적고 알린다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  track(proctoring, true);
+  expect(saveEvent).not.toHaveBeenCalled();
+
+  track(proctoring, false);
+  track(proctoring, false);
+  expect(savedEvents()).toEqual([[expect.any(String), null]]);
+  await vi.advanceTimersByTimeAsync(3001);
+  expect(proctoring.useProctoring().notices).toEqual([]);
+  track(proctoring, true);
+
+  const [[id], ended] = savedEvents();
+  expect(ended).toEqual([id, 3001]);
+  expect(proctoring.useProctoring().notices).toMatchObject([
+    { id: 'window-left' },
+  ]);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(proctoring.useProctoring().notices).toEqual([]);
+});
+
+test('벗어난 채로 새로고침해도 처음 벗어난 사건을 끝맺는다', async () => {
+  vi.useFakeTimers();
+  track(await startRecording(), false);
+  await vi.advanceTimersByTimeAsync(5000);
+
+  const reloaded = await reload();
+  reloaded.resumeProctoring();
+  track(reloaded, false);
+
+  const [[id], ended] = savedEvents();
+  expect(savedEvents()).toHaveLength(2);
+  expect(ended).toEqual([id, 5000]);
+});
+
+test('녹화가 끊겨 화면을 가린 동안은 벗어난 것으로 보지 않는다', async () => {
+  vi.useFakeTimers();
+  await startRecording();
+  const proctoring = await reload();
+  proctoring.resumeProctoring();
+  // 다시 연결하느라 브라우저의 창으로 초점이 옮겨 갔다.
+  track(proctoring, false);
+  expect(saveEvent).not.toHaveBeenCalled();
+  const stopSharing = await connectAll(proctoring);
+  track(proctoring, true);
+
+  // 벗어난 사이에 공유가 끊기면 그때까지만 센다.
+  track(proctoring, false);
+  await vi.advanceTimersByTimeAsync(4000);
+  stopSharing();
+  track(proctoring, false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  track(proctoring, true);
+  expect(savedEvents().map(([, durationMs]) => durationMs)).toEqual([
+    null,
+    4000,
+  ]);
+});
+
+test('끝내면 이어지던 사건도 같은 시각에 끝낸다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  proctoring.trackEvents({ isFocused: true, hasExtraMonitor: true });
+  expect(proctoring.useProctoring().notices).toMatchObject([
+    { id: 'monitor-added' },
+  ]);
+  await vi.advanceTimersByTimeAsync(2000);
+
+  await proctoring.finishProctoring();
+  proctoring.trackEvents({ isFocused: false, hasExtraMonitor: true });
+
+  expect(savedEvents().map(([, durationMs]) => durationMs)).toEqual([
+    null,
+    2000,
+  ]);
+  const [ending] = vi.mocked(saveEnding).mock.lastCall ?? [];
+  const [stored] = vi.mocked(saveEvent).mock.lastCall ?? [];
+  expect(stored?.event.endedAt).toBe(ending?.endedAt);
 });

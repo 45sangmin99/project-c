@@ -1,11 +1,15 @@
 import {
   type CreateProctoringSession,
   type EndProctoringSession,
+  faceFlagsSchema,
+  type FlagVerdict,
   phoneConnectionSchema,
   type PhoneHeartbeat,
   type PhonePairing,
   phonePairingSchema,
   type PhoneStatus,
+  type ProctoringEvent,
+  type ProctoringFlag,
   type ProctoringRecord,
   proctoringRecordSchema,
   type ProctoringSession,
@@ -29,7 +33,7 @@ export class RequestError extends Error {
 
 async function send(
   path: string,
-  method: 'GET' | 'POST' | 'DELETE' = 'GET',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
   body?: unknown,
   options: RequestInit = {},
 ): Promise<Response> {
@@ -74,6 +78,38 @@ export async function endSession(
   ending: EndProctoringSession,
 ): Promise<void> {
   await send(`/sessions/${sessionId}/end`, 'POST', ending);
+}
+
+/** 벗어난 때와 돌아온 때 같은 ID로 부른다. 여러 번 불러도 한 번만 저장된다. */
+export async function sendEvent(
+  sessionId: string,
+  event: ProctoringEvent,
+): Promise<void> {
+  // 창을 닫는 순간에 보낸 것도 도착하게 한다.
+  await send(`/sessions/${sessionId}/events`, 'POST', event, {
+    keepalive: true,
+  });
+}
+
+/** 응시 중에 서버가 웹캠 영상에서 찾은 장면 */
+export async function findFaceFlags(
+  sessionId: string,
+): Promise<ProctoringFlag[]> {
+  const response = await send(`/sessions/${sessionId}/face-flags`);
+  return faceFlagsSchema.parse(await response.json()).flags;
+}
+
+/** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로 실패한다. */
+export async function setFlagVerdict(
+  sessionId: string,
+  flagKey: string,
+  verdict: FlagVerdict,
+): Promise<void> {
+  await send(
+    `/sessions/${sessionId}/flags/${encodeURIComponent(flagKey)}/verdict`,
+    'PUT',
+    { verdict },
+  );
 }
 
 /** 준비만 하고 나갔을 때 부른다. 이미 시작했으면 409로 실패한다. */

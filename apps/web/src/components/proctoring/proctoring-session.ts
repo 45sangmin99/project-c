@@ -7,6 +7,8 @@ import {
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { ChannelRecorder } from './channel-recorder';
+import { EventTracker } from './flags/event-tracker';
+import { createEventNotice, NOTICE_MS, type Notice } from './flags/notice';
 import {
   connectCamera,
   connectScreen,
@@ -76,6 +78,8 @@ interface ProctoringState {
   readonly phone: PhoneStatus | null;
   readonly streams: Readonly<Record<ComputerChannel, MediaStream | null>>;
   readonly upload: UploadStatus;
+  /** 화면 구석에 잠깐 보여 주는 알림 */
+  readonly notices: readonly Notice[];
   /** 방금 마친 연습의 감독 */
   readonly lastPracticeId: string | null;
 }
@@ -87,6 +91,7 @@ const INITIAL_STATE: ProctoringState = {
   phone: null,
   streams: { screen: null, camera: null },
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
+  notices: [],
   lastPracticeId: null,
 };
 
@@ -99,7 +104,11 @@ let finishing: Promise<void> | null = null;
 const uploader = new SegmentUploader(
   (upload) => updateState({ upload }),
   ({ segment }) => segment.channel !== 'phone',
+  true,
 );
+/** 녹화하는 동안에만 있다. */
+let eventTracker: EventTracker | null = null;
+const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** 감독을 만들고 지우는 요청이 뒤섞이면 둘을 만들 수 있어 차례로 보낸다. */
 const runInOrder = createSerialQueue();
 
@@ -132,10 +141,14 @@ export function resumeProctoring(): void {
     active: stored?.endedAt === undefined ? stored : null,
     lastPracticeId: readStored('sessionStorage', LAST_PRACTICE_KEY, z.string()),
   });
-  uploader.resume().catch(reportError);
-  if (stored?.endedAt !== undefined) {
-    completeEnding(stored, stored.endedAt).catch(reportError);
+  if (stored) {
+    eventTracker = createEventTracker(stored);
+    if (stored.endedAt !== undefined) {
+      finishEvents(stored.endedAt);
+      completeEnding(stored, stored.endedAt).catch(reportError);
+    }
   }
+  uploader.resume().catch(reportError);
 }
 
 /** 실패하면 응시자에게 보여 줄 문구를 돌려준다. */
@@ -343,6 +356,7 @@ export async function startProctoring(
   const active: ActiveSession = { id, mode, problemId, clockOffsetMs };
   writeStored('sessionStorage', ACTIVE_KEY, active);
   removeStored('sessionStorage', PREPARED_KEY);
+  eventTracker = createEventTracker(active);
   updateState({ active, prepared: null });
   recordConnectedChannels();
 }
@@ -377,6 +391,7 @@ async function finish(): Promise<void> {
   const endedAt = new Date(getServerNow(active)).toISOString();
   // 디스크에 다 적기 전에 새로고침해도 끝난 시각을 잃지 않게 먼저 남긴다.
   writeStored('sessionStorage', ACTIVE_KEY, { ...active, endedAt });
+  finishEvents(endedAt);
   // 마지막 조각을 넘겨받을 때까지 진행 중으로 두어, 그 전에 창을 닫으려 하면 막는다.
   await Promise.all(CHANNELS.map(stopRecorder));
   await completeEnding(active, endedAt);
@@ -403,6 +418,66 @@ export async function deleteLastPractice(id: string): Promise<void> {
   await deleteSession(id);
   removeStored('sessionStorage', LAST_PRACTICE_KEY);
   updateState({ lastPracticeId: null });
+}
+
+/**
+ * 창의 초점이나 모니터가 바뀌었을 수 있을 때마다 부른다.
+ * 녹화가 끊겨 화면을 가린 동안에는 다시 연결하느라 브라우저의 창으로 초점이 옮겨 가므로 이탈로 보지 않는다.
+ */
+export function trackEvents({
+  isFocused,
+  hasExtraMonitor,
+}: {
+  readonly isFocused: boolean;
+  readonly hasExtraMonitor: boolean;
+}): void {
+  const { screen, camera } = state.streams;
+  const isCovered = !screen || !camera;
+  eventTracker?.update({
+    'window-left': !isFocused && !isCovered,
+    'monitor-added': hasExtraMonitor,
+  });
+}
+
+function createEventTracker(active: ActiveSession): EventTracker {
+  return new EventTracker({
+    sessionId: active.id,
+    getNow: () => getServerNow(active),
+    onChange: (event) => {
+      uploader.addEvent({ id: event.id, sessionId: active.id, event });
+      const notice = createEventNotice(event);
+      if (notice) {
+        showNotice(notice);
+      }
+    },
+  });
+}
+
+function finishEvents(endedAt: string): void {
+  eventTracker?.finish(endedAt);
+  eventTracker = null;
+}
+
+/** 같은 알림이 떠 있으면 새로 바꾸고 시간을 다시 잰다. */
+export function showNotice(notice: Notice, durationMs = NOTICE_MS): void {
+  clearTimeout(noticeTimers.get(notice.id));
+  noticeTimers.set(
+    notice.id,
+    setTimeout(() => {
+      noticeTimers.delete(notice.id);
+      updateState({
+        notices: state.notices.filter(({ id }) => id !== notice.id),
+      });
+    }, durationMs),
+  );
+  updateState({
+    notices: [...state.notices.filter(({ id }) => id !== notice.id), notice],
+  });
+}
+
+/** 응시를 녹화하는 동안 서버에 맞춘 지금 시각. 녹화하지 않으면 null이다. */
+export function getAttemptNow(): number | null {
+  return state.active && getServerNow(state.active);
 }
 
 function recordConnectedChannels(): void {

@@ -16,9 +16,11 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  proctoringEvents,
   proctoringPhones,
   proctoringSegments,
   proctoringSessions,
+  proctoringVerdicts,
 } from '@project-c/database';
 import {
   and,
@@ -36,6 +38,16 @@ import {
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { createFaceSpans, findUncheckedFaces } from './flags/face-spans.js';
+import {
+  type BrowserEvent,
+  findFaceFlags,
+  findFlags,
+  getPeriod,
+  type UnjudgedFlag,
+} from './flags/find-flags.js';
+import { groupBySession } from './flags/group-by-session.js';
+import { addVerdicts } from './flags/match-verdicts.js';
 import { isPhoneActive } from './phone.service.js';
 import { hasRequiredPhotos } from './photos/required-photos.js';
 import { findRecordingGaps } from './recording-gaps.js';
@@ -55,6 +67,7 @@ import {
 const RETENTION_DAYS = 90;
 /** 제한 시간이 가장 긴 문제의 조각 수보다 넉넉하게 잡는다. */
 const MAX_SEGMENTS = 10_000;
+const MAX_EVENTS = 10_000;
 const CLEANUP_LIMIT = 100;
 /** 준비만 하고 시작하지 않은 감독은 이 기간이 지나면 지운다. */
 const UNSTARTED_RETENTION_DAYS = 1;
@@ -75,6 +88,30 @@ export interface Uploader {
 export interface CreatedSession {
   readonly session: SessionState;
   readonly accessToken: string;
+}
+
+interface StartedSession {
+  readonly id: string;
+  readonly startedAt: Date;
+  readonly endedAt: Date | null;
+}
+
+interface SessionSegment {
+  readonly id: string;
+  readonly channel: RecordingChannel;
+  readonly startedAt: Date;
+  readonly durationMs: number;
+  readonly uploadedAt: Date | null;
+  readonly faceCounts: number[] | null;
+  readonly analysisFailures: number;
+}
+
+/** 의심 장면을 계산하는 데 쓰는, 판단하지 않은 사실 */
+interface SessionFacts {
+  readonly channels: readonly RecordingChannel[];
+  /** 시작한 순서 */
+  readonly segments: readonly SessionSegment[];
+  readonly events: readonly BrowserEvent[];
 }
 
 /** 종료 전에 시작했고, 끝난 뒤의 영상은 조금만 담고 있는 조각 */
@@ -379,15 +416,84 @@ export class ProctoringService {
     return this.storage.createDownloadUrl(getSegmentKey(sessionId, segmentId));
   }
 
-  findRecord(sessionId: string): Promise<ProctoringRecord> {
-    return this.findLatestRecord(eq(proctoringSessions.id, sessionId));
+  /** 응시자가 자기 기록을 볼 때 쓴다. 담당자의 판단은 알리지 않는다. */
+  async findRecord(sessionId: string): Promise<ProctoringRecord> {
+    const { record, flags } = await this.findLatestRecord(
+      eq(proctoringSessions.id, sessionId),
+    );
+    return { ...record, flags: addVerdicts(flags, []) };
   }
 
   /** 같은 초대로 여러 번 시작했으면 마지막 것을 돌려준다. */
-  findRecordByInvite(inviteToken: string): Promise<ProctoringRecord> {
-    return this.findLatestRecord(
+  async findRecordByInvite(inviteToken: string): Promise<ProctoringRecord> {
+    const { record, flags } = await this.findLatestRecord(
       eq(proctoringSessions.inviteToken, inviteToken),
     );
+    const verdicts = await this.db
+      .select({
+        flagKey: proctoringVerdicts.flagKey,
+        verdict: proctoringVerdicts.verdict,
+      })
+      .from(proctoringVerdicts)
+      .where(eq(proctoringVerdicts.sessionId, record.id));
+    return { ...record, flags: addVerdicts(flags, verdicts) };
+  }
+
+  /** 시작한 감독의 의심 장면을 감독의 ID로 찾을 수 있게 돌려준다. */
+  async findFlagsBySession(
+    sessionIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly UnjudgedFlag[]>> {
+    const sessions = await this.db
+      .select({
+        id: proctoringSessions.id,
+        startedAt: proctoringSessions.startedAt,
+        endedAt: proctoringSessions.endedAt,
+      })
+      .from(proctoringSessions)
+      .where(inArray(proctoringSessions.id, [...sessionIds]));
+    const started = sessions.flatMap(({ id, startedAt, endedAt }) =>
+      startedAt ? [{ id, startedAt, endedAt }] : [],
+    );
+    const factsById = await this.readFacts(started);
+    return new Map(
+      started.map((session) => [
+        session.id,
+        findSessionFlags(session, getFacts(factsById, session.id)),
+      ]),
+    );
+  }
+
+  /** 응시 중에 자주 부르므로 웹캠 조각만 읽는다. */
+  async findFaceFlags(sessionId: string): Promise<readonly UnjudgedFlag[]> {
+    const { startedAt, endedAt } = await this.findSession(sessionId);
+    if (startedAt === null) {
+      return [];
+    }
+    const cameraSegments = await this.db
+      .select({
+        startedAt: proctoringSegments.startedAt,
+        durationMs: proctoringSegments.durationMs,
+        uploadedAt: proctoringSegments.uploadedAt,
+        faceCounts: proctoringSegments.faceCounts,
+        analysisFailures: proctoringSegments.analysisFailures,
+      })
+      .from(proctoringSegments)
+      .where(
+        and(
+          eq(proctoringSegments.sessionId, sessionId),
+          eq(proctoringSegments.channel, 'camera'),
+          isNotNull(proctoringSegments.uploadedAt),
+          isNotNull(proctoringSegments.faceCounts),
+        ),
+      )
+      .orderBy(asc(proctoringSegments.startedAt))
+      .limit(MAX_SEGMENTS);
+    return findFaceFlags({
+      startedAt,
+      endedAt,
+      now: new Date(),
+      cameraSegments,
+    });
   }
 
   /**
@@ -486,7 +592,10 @@ export class ProctoringService {
     return segment;
   }
 
-  private async findLatestRecord(condition: SQL): Promise<ProctoringRecord> {
+  private async findLatestRecord(condition: SQL): Promise<{
+    record: Omit<ProctoringRecord, 'flags'>;
+    flags: readonly UnjudgedFlag[];
+  }> {
     const [session] = await this.db
       .select({
         ...sessionColumns,
@@ -499,56 +608,133 @@ export class ProctoringService {
     if (!session || session.startedAt === null) {
       throw new NotFoundException();
     }
-    const [phone] = await this.db
-      .select({ id: proctoringPhones.id })
-      .from(proctoringPhones)
-      .where(eq(proctoringPhones.sessionId, session.id))
-      .limit(1);
-    const segments = await this.db
-      .select({
-        id: proctoringSegments.id,
-        channel: proctoringSegments.channel,
-        startedAt: proctoringSegments.startedAt,
-        durationMs: proctoringSegments.durationMs,
-      })
-      .from(proctoringSegments)
-      .innerJoin(
-        proctoringSessions,
-        eq(proctoringSessions.id, proctoringSegments.sessionId),
-      )
-      .where(
-        and(
-          isWithinSession,
-          eq(proctoringSegments.sessionId, session.id),
-          isNotNull(proctoringSegments.uploadedAt),
-        ),
-      )
-      .orderBy(asc(proctoringSegments.startedAt))
-      .limit(MAX_SEGMENTS);
-    const endMs = session.endedAt?.getTime() ?? Infinity;
+    const { id, startedAt, endedAt } = session;
+    const facts = getFacts(
+      await this.readFacts([{ id, startedAt, endedAt }]),
+      id,
+    );
+    const now = new Date();
+    const period = getPeriod({ startedAt, endedAt, now });
+    const cameraSegments = pickCamera(facts);
+    const endMs = endedAt?.getTime() ?? Infinity;
     return {
-      id: session.id,
-      startedAt: session.startedAt.toISOString(),
-      endedAt: session.endedAt?.toISOString() ?? null,
-      expiresAt: session.expiresAt.toISOString(),
-      segments: segments.map((segment) => ({
-        id: segment.id,
-        channel: segment.channel,
-        startedAt: segment.startedAt.toISOString(),
-        // 끝에 걸친 조각은 끝난 시각까지만 보여 준다.
-        durationMs: Math.max(
-          1,
-          Math.min(segment.durationMs, endMs - segment.startedAt.getTime()),
+      record: {
+        id,
+        startedAt: startedAt.toISOString(),
+        endedAt: endedAt?.toISOString() ?? null,
+        expiresAt: session.expiresAt.toISOString(),
+        segments: facts.segments.map((segment) => ({
+          id: segment.id,
+          channel: segment.channel,
+          startedAt: segment.startedAt.toISOString(),
+          // 끝에 걸친 조각은 끝난 시각까지만 보여 준다.
+          durationMs: Math.max(
+            1,
+            Math.min(segment.durationMs, endMs - segment.startedAt.getTime()),
+          ),
+        })),
+        gaps: findRecordingGaps({ startedAt, endedAt, ...facts }),
+        uncheckedFaces: findUncheckedFaces(
+          cameraSegments,
+          createFaceSpans(cameraSegments, period),
+          { ...period, now },
         ),
-      })),
-      gaps: findRecordingGaps({
-        startedAt: session.startedAt,
-        endedAt: session.endedAt,
-        channels: phone ? recordingChannelSchema.options : COMPUTER_CHANNELS,
-        segments,
-      }),
+      },
+      flags: findSessionFlags({ id, startedAt, endedAt }, facts),
     };
   }
+
+  private async readFacts(
+    sessions: readonly StartedSession[],
+  ): Promise<ReadonlyMap<string, SessionFacts>> {
+    const ids = sessions.map(({ id }) => id);
+    const [phones, segments, events] = await Promise.all([
+      this.db
+        .selectDistinct({ sessionId: proctoringPhones.sessionId })
+        .from(proctoringPhones)
+        .where(inArray(proctoringPhones.sessionId, ids)),
+      this.db
+        .select({
+          sessionId: proctoringSegments.sessionId,
+          id: proctoringSegments.id,
+          channel: proctoringSegments.channel,
+          startedAt: proctoringSegments.startedAt,
+          durationMs: proctoringSegments.durationMs,
+          uploadedAt: proctoringSegments.uploadedAt,
+          faceCounts: proctoringSegments.faceCounts,
+          analysisFailures: proctoringSegments.analysisFailures,
+        })
+        .from(proctoringSegments)
+        .innerJoin(
+          proctoringSessions,
+          eq(proctoringSessions.id, proctoringSegments.sessionId),
+        )
+        .where(
+          and(
+            isWithinSession,
+            inArray(proctoringSegments.sessionId, ids),
+            isNotNull(proctoringSegments.uploadedAt),
+          ),
+        )
+        .orderBy(asc(proctoringSegments.startedAt))
+        .limit(MAX_SEGMENTS * ids.length),
+      this.db
+        .select({
+          sessionId: proctoringEvents.sessionId,
+          type: proctoringEvents.type,
+          startedAt: proctoringEvents.startedAt,
+          endedAt: proctoringEvents.endedAt,
+        })
+        .from(proctoringEvents)
+        .where(inArray(proctoringEvents.sessionId, ids))
+        .orderBy(asc(proctoringEvents.startedAt))
+        .limit(MAX_EVENTS * ids.length),
+    ]);
+    const withPhone = new Set(phones.map(({ sessionId }) => sessionId));
+    const segmentsById = groupBySession(segments);
+    const eventsById = groupBySession(events);
+    return new Map(
+      ids.map((id) => [
+        id,
+        {
+          channels: withPhone.has(id)
+            ? recordingChannelSchema.options
+            : COMPUTER_CHANNELS,
+          segments: segmentsById.get(id) ?? [],
+          events: eventsById.get(id) ?? [],
+        },
+      ]),
+    );
+  }
+}
+
+function getFacts(
+  factsById: ReadonlyMap<string, SessionFacts>,
+  sessionId: string,
+): SessionFacts {
+  const facts = factsById.get(sessionId);
+  if (!facts) {
+    throw new Error(`읽지 않은 감독: ${sessionId}`);
+  }
+  return facts;
+}
+
+function pickCamera({ segments }: SessionFacts): SessionSegment[] {
+  return segments.filter(({ channel }) => channel === 'camera');
+}
+
+function findSessionFlags(
+  { startedAt, endedAt }: StartedSession,
+  facts: SessionFacts,
+): UnjudgedFlag[] {
+  return findFlags({
+    startedAt,
+    endedAt,
+    now: new Date(),
+    events: facts.events,
+    cameraSegments: pickCamera(facts),
+    gaps: findRecordingGaps({ startedAt, endedAt, ...facts }),
+  });
 }
 
 function getSessionPrefix(sessionId: string): string {
