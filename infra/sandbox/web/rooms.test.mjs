@@ -43,6 +43,7 @@ function fixture() {
       live.add(slot)
       return {cid:slot}
     },
+    async removeFiles() {},
     async stop(slot) { live.delete(slot) },
     async snapshot() {return [{name:'solution.md',text:'saved'}]},
   }
@@ -104,4 +105,18 @@ test('idle timeout, saved recovery, expired invites and hard deadline',async () 
   await rooms.sweep()
   assert.equal(live.size,0)
   assert.equal((await rooms.run(b,'status',short)).online,false)
+})
+
+test('a failed archive at expiry releases credentials but retains the private volume', async () => {
+  const {rooms,provider,live,invite,advance} = fixture()
+  const a = invite()
+  let erased = false
+  provider.removeFiles = async () => {erased = true}
+  provider.snapshot = async () => {throw Error('storage unavailable')}
+  await rooms.run(a,'start',{problem:'1001'})
+  advance(31)
+  await rooms.sweep()
+  assert.equal(a.quarantined, true)
+  assert.equal(live.size,0)
+  assert.equal(erased,false)
 })

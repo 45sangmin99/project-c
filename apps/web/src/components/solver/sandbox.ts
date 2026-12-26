@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import pilot from '@/lib/sandbox-target.json';
 
-// The signed build sets the destination. Never take an API address from the invitation.
-const TARGET = process.env.NEXT_PUBLIC_SANDBOX_ORIGIN ?? '';
+// The web build sets the destination. Never take an API address from the invitation.
+const TEST_ORIGIN = process.env.NEXT_PUBLIC_SANDBOX_ORIGIN;
+const TARGET = TEST_ORIGIN ?? pilot.origin;
 const STORAGE = 'sphinx:workspace-session';
 const KEY = z.string().regex(/^[\w-]{43}$/);
 const ERRORS: Readonly<Record<number, string>> = {
@@ -11,12 +13,17 @@ const ERRORS: Readonly<Record<number, string>> = {
   410: '작업 시간이 끝났습니다. 저장한 제출 기록을 확인해 주세요.',
   412: '확인한 뒤 파일이 바뀌었습니다. 제출 파일을 다시 확인해 주세요.',
   422: '파일을 저장하지 못했습니다. 비밀 정보, 바이너리, 300개 또는 2MB를 넘는 파일을 확인해 주세요.',
+  507: '원본을 복구용으로 보관했습니다. 테스트 관리자에게 문의해 주세요.',
   429: '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
 };
 
 export function sandboxOrigin(): string {
   const parsed = z.url({ protocol: /^https$/ }).safeParse(TARGET);
-  if (!parsed.success || new URL(parsed.data).origin !== TARGET) {
+  if (
+    (!TEST_ORIGIN && Date.now() >= pilot.expiresAt) ||
+    !parsed.success ||
+    new URL(parsed.data).origin !== TARGET
+  ) {
     throw new Error(
       '현재 작업 서버를 운영하지 않습니다. 운영 시간에 다시 시도해 주세요.',
     );

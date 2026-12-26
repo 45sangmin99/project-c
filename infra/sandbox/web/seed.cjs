@@ -5,6 +5,7 @@ const path = require('node:path')
 const root = process.getuid() === 0
 if (process.cwd() !== '/workspace' || (!root && process.getuid() !== 1000)) process.exit(1)
 process.umask(0o022)
+if (root) fs.chmodSync('/workspace', 0o1777)
 for (const {name,text,readOnly} of JSON.parse(fs.readFileSync(0, 'utf8'))) {
   if (readOnly !== root || !path.resolve(name).startsWith('/workspace/')) process.exit(1)
   const dir = path.dirname(name)

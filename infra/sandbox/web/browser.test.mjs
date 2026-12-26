@@ -52,8 +52,20 @@ test('invite to result through the browser, including a VS Code terminal', {
     const frame = ide.frameLocator('iframe[title="VS Code"]')
     await frame.locator('.monaco-workbench').first().waitFor({timeout:45000})
     await ide.bringToFront()
-    const trust = frame.getByRole('button',{name:/Yes, I trust|I trust the authors/i}).first()
-    if (await trust.isVisible()) await trust.click()
+    // Code Server can ask for workspace trust asynchronously. Only the CI catalog is used here.
+    const dialog = frame.locator('.monaco-dialog-modal-block:visible').first()
+    async function handleDialog() {
+      if (!await dialog.isVisible()) return
+      const options = dialog.locator('.monaco-button')
+      const labels = await options.allTextContents()
+      console.log('Editor question',labels.map(text=>text.slice(0,60)))
+      const accept = labels.findIndex(text=>/trust the authors|yes,? i trust|trust folder|작성자를 신뢰/i.test(text))
+      if (accept >= 0) await options.nth(accept).click()
+      else await ide.keyboard.press('Escape')
+      await dialog.waitFor({state:'hidden',timeout:5000})
+    }
+    await dialog.waitFor({timeout:3500}).catch(()=>{})
+    await handleDialog()
     await frame.locator('.monaco-workbench').first().click({position:{x:40,y:70}})
     await ide.keyboard.press('Control+Shift+Backquote')
     const terminal = frame.locator('.terminal-wrapper .xterm, .terminal-instance .xterm').first()
@@ -61,8 +73,11 @@ test('invite to result through the browser, including a VS Code terminal', {
     // A terminal panel can be visible before the remote PTY takes keyboard input.
     const written = async () => (await rooms.snapshot(first)).some(f=>f.name==='main.py' && f.text==='print(42)')
     for(let attempt=0;attempt<3;attempt++){
-      if (await trust.isVisible()) await trust.click()
-      await terminal.click()
+      await handleDialog()
+      await terminal.click({timeout:4000}).catch(async ()=>{
+        await handleDialog()
+        await terminal.click({timeout:5000})
+      })
       await ide.keyboard.press('Control+c')
       await ide.keyboard.type('printf "print(42)" > /workspace/main.py && python3 /workspace/main.py',{delay:35})
       await ide.keyboard.press('Enter')
@@ -91,6 +106,6 @@ test('invite to result through the browser, including a VS Code terminal', {
   } finally {
     await browser.close()
     service.close()
-    for (const session of rooms.sessions.values()) if (session.target) await provider.stop(session.target.cid)
+    for (const session of rooms.sessions.values()) if (session.target) {await provider.stop(session.target.cid);await provider.removeFiles(session.id)}
   }
 })

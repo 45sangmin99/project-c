@@ -21,7 +21,9 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check problems and session handling
-        run: node --test infra/sandbox/web/rooms.test.mjs
+        run: |
+          bash -n infra/sandbox/web/install.sh
+          node --test infra/sandbox/web/rooms.test.mjs
       - name: Build disposable test image
         run: |
           docker build -t aiboj-workspace:pilot - < infra/sandbox/Dockerfile

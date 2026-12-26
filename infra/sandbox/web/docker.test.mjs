@@ -62,7 +62,7 @@ test('three real IDEs, TLS, terminal commands, recovery and cleanup', {skip:proc
     run(d,'sh','-ec','test ! -f ~/.codex/auth.json && test ! -e .env && test ! -s solution.md && test -f data/orders.csv')
   } finally {
     service.close()
-    for(const s of [a,b,c,d]) if(s.target) await provider.stop(s.target.cid)
+    for(const s of [a,b,c,d]) if(s.target) {await provider.stop(s.target.cid);await provider.removeFiles(s.id)}
     assert.equal((await provider.list()).length,0)
   }
 })

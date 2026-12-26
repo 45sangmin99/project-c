@@ -11,6 +11,7 @@ const rooms = new Rooms(provider, database('/var/lib/sphinx/records.db'), '/run/
 const server = gateway({rooms, site:'https://sphinxjudge.duckdns.org', origin:'https://' + ip,
   cert:readFileSync(process.env.CREDENTIALS_DIRECTORY + '/cert'),
   key:readFileSync(process.env.CREDENTIALS_DIRECTORY + '/key')})
+await rooms.reconcile()
 await rooms.sweep()
 setInterval(() => rooms.sweep().catch(() => console.error('Workspace recovery pending')), 10000)
 server.listen(443, '0.0.0.0')

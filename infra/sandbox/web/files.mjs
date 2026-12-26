@@ -7,6 +7,10 @@ import { validateSnapshot } from './catalog.mjs'
 const load = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const image = 'aiboj-workspace:team'
 const label = 'sphinx.managed=web'
+const volumeName = id => {
+  if (!/^[a-f0-9]{32}$/.test(id)) throw Error('Invalid volume')
+  return 'sphinx-work-' + id
+}
 
 
 function docker(args, input, env = process.env) {
@@ -46,16 +50,20 @@ export const provider = {
     const result = await docker(['ps', '--no-trunc', '--filter', 'label=' + label, '--format', '{{.ID}}'])
     return result.split('\n').filter(cid => /^[a-f0-9]{64}$/.test(cid))
   },
-  async create(files, slot) {
+  async create(files, slot, id) {
     if (![0, 1, 2].includes(slot)) throw Error('Invalid slot')
     const port = 18443 + slot
     const upstream = 'http://127.0.0.1:' + port
     const password = randomBytes(32).toString('base64url')
-    const cid = await docker(['run','-d','--pull=never','--init','--rm','--name','sphinx-workspace-' + slot,
+    const volume = volumeName(id)
+    await docker(['volume','create','--label',label,volume])
+    let cid
+    try {
+      cid = await docker(['run','-d','--pull=never','--init','--rm','--name','sphinx-workspace-' + slot,
       '--label',label,'--env','PASSWORD','--log-driver=none',
       '--cgroup-parent=sphinx.slice','--cpus=2','--cpu-shares=1024','--memory=4g','--memory-swap=4g','--pids-limit=256','--user','1000:1000',
       '--cap-drop=ALL','--security-opt=no-new-privileges','--read-only',
-      '--tmpfs','/workspace:rw,exec,nosuid,nodev,uid=0,gid=0,mode=1777,size=1536m',
+      '--mount','type=volume,src=' + volume + ',dst=/workspace,volume-nocopy',
       '--tmpfs','/tmp:rw,exec,nosuid,nodev,mode=1777,size=512m',
       '--tmpfs','/home/node:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=256m',
       '-e','HOME=/home/node','-e','npm_config_cache=/tmp/npm-cache',
@@ -64,7 +72,6 @@ export const provider = {
       '--disable-telemetry','--disable-update-check','--disable-proxy','--disable-getting-started-override',
       '/workspace'], undefined, {...process.env, PASSWORD:password})
     if (!/^[a-f0-9]{64}$/.test(cid)) throw Error('Invalid container ID')
-    try {
       for (const readOnly of [true, false]) {
         const subset = files.filter(f => f.readOnly === readOnly)
         await docker(['exec','-i','--user',readOnly ? '0:0' : '1000:1000',cid,
@@ -72,7 +79,8 @@ export const provider = {
       }
       return {cid, port, cookie: await login(password, upstream)}
     } catch (error) {
-      await this.stop(cid)
+      if (cid && /^[a-f0-9]{64}$/.test(cid)) await this.stop(cid)
+      await this.removeFiles(id)
       throw error
     }
   },
@@ -80,6 +88,11 @@ export const provider = {
     const ignored = files.filter(f => f.readOnly).map(f => f.name)
     const output = await docker(['exec','-i',cid,'/usr/local/bin/node','-e',load('./collect.cjs')], JSON.stringify(ignored))
     return validateSnapshot(JSON.parse(output), files)
+  },
+  async removeFiles(id) {
+    const name = volumeName(id)
+    const volumes = await docker(['volume','ls','--filter','label=' + label,'--format','{{.Name}}'])
+    if (volumes.split('\n').includes(name)) await docker(['volume','rm',name])
   },
   async stop(cid) {
     if ((await this.list()).includes(cid)) await docker(['rm','-f',cid])

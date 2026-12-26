@@ -71,6 +71,7 @@ export class Rooms {
     const {problem, language = '', id} = body
     if (action === 'expire') return this.expire(s)
     requireThat(s.expires > now && this.sessions.has(s.owner))
+    requireThat(!s.quarantined, 507)
     if (s.closed) {
       requireThat(action === 'confirm' && id === s.id && body.version === s.version, 410)
       return {closed:true}
@@ -87,13 +88,16 @@ export class Rooms {
         Object.assign(s, {slot, problem, language, id:randomBytes(16).toString('hex')})
         this.persist(s)
         try {
-          s.target = await this.provider.create(spec.files, slot)
+          s.target = await this.provider.create(spec.files, slot, s.id)
           s.started = this.clock()
           s.deadline = s.started + Math.min(480, spec.minutes) * minute
           s.expires = s.deadline + 60 * minute
           this.touch(s)
         } catch (error) {
-          if (s.target) await this.provider.stop(s.target.cid)
+          if (s.target) {
+            await this.provider.stop(s.target.cid)
+            await this.provider.removeFiles(s.id)
+          }
           for (const k of ['id','slot','target']) delete s[k]
           this.persist(s)
           throw error
@@ -175,13 +179,15 @@ export class Rooms {
     s.version = digest(body)
     this.persist(s)
   }
-  async release(s) {
+  async release(s, preserve = false) {
     s.closing = true
     delete s.browser
     delete s.ticket
     this.persist(s)
     this.disconnect?.(s.id)
     await this.provider.stop(s.target.cid)
+    if (preserve) s.quarantined = true
+    else await this.provider.removeFiles(s.id)
     delete s.target
     delete s.slot
     this.persist(s)
@@ -189,13 +195,35 @@ export class Rooms {
   async expire(s) {
     if (s.target && !this.active(s)) {
       this.disconnect?.(s.id)
-      if (!s.closing) await this.save(s)
-      await this.release(s)
+      if (!s.closing) {
+        try { await this.save(s) }
+        catch {
+          // Remove the IDE and its tmpfs home even when the archive is invalid or the store is full.
+          s.quarantined = true
+          console.error('Workspace retained for administrator recovery:', s.id)
+        }
+      }
+      await this.release(s, s.quarantined === true)
     }
     if (this.clock() >= s.expires && !s.target) {
       this.sessions.delete(s.owner)
       this.runtime.prepare('DELETE FROM sessions WHERE owner=?').run(s.owner)
     }
+  }
+  async reconcile() {
+    const live = new Set(await this.provider.list())
+    for (const s of this.sessions.values()) {
+      if (s.target && live.delete(s.target.cid)) continue
+      if (s.id && !s.closed && (s.target || s.slot !== undefined)) {
+        // Crash or OOM. Never route a stale session to a later occupant of the same port.
+        delete s.target
+        delete s.slot
+        s.quarantined = true
+        this.persist(s)
+      }
+    }
+    // Only this service's labeled orphan processes, never any other user's files.
+    for (const cid of live) await this.provider.stop(cid)
   }
   async sweep() {
     for (const s of this.sessions.values()) {
