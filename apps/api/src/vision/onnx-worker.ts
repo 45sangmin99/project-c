@@ -5,10 +5,11 @@ import { InferenceSession, Tensor } from 'onnxruntime-node';
 // 모델 하나를 돌리는 워커 스레드. onnxruntime-node의 run()은 부른 스레드를 멈추므로 따로 돌린다.
 // 테스트에서는 Node가 이 파일을 그대로 실행하므로 다른 파일을 import하지 않는다.
 
-/** 워커와 주고받는 텐서 */
-export type TensorData =
-  | { type: 'float32'; data: Float32Array<ArrayBuffer>; dims: number[] }
-  | { type: 'int64'; data: BigInt64Array<ArrayBuffer>; dims: number[] };
+/** 워커와 주고받는 float32 텐서 */
+export interface TensorData {
+  data: Float32Array<ArrayBuffer>;
+  dims: number[];
+}
 
 export type Tensors = Record<string, TensorData>;
 
@@ -55,11 +56,9 @@ async function respond(inputs: Tensors): Promise<OnnxReply> {
 }
 
 async function runModel(inputs: Tensors): Promise<Tensors> {
-  const feeds = Object.entries(inputs).map(([name, tensor]) => [
+  const feeds = Object.entries(inputs).map(([name, { data, dims }]) => [
     name,
-    tensor.type === 'float32'
-      ? new Tensor(tensor.type, tensor.data, tensor.dims)
-      : new Tensor(tensor.type, tensor.data, tensor.dims),
+    new Tensor('float32', data, dims),
   ]);
   const results = await session.run(
     Object.fromEntries(feeds),
@@ -71,7 +70,6 @@ async function runModel(inputs: Tensors): Promise<Tensors> {
       throw new Error(`${name}의 결과가 float32가 아닙니다`);
     }
     outputs[name] = {
-      type: 'float32',
       data: new Float32Array(data),
       dims: [...dims],
     };

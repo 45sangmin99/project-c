@@ -1,9 +1,14 @@
-import { type PhotoCheck, placementPartSchema } from '@project-c/contracts';
+import {
+  type PhotoCheck,
+  type PlacementPart,
+  placementPartSchema,
+} from '@project-c/contracts';
 import { OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
 import {
   describeChecking,
   isChecking,
+  listMissingParts,
   pickPlacementParts,
 } from './preparation-progress';
 
@@ -23,23 +28,19 @@ export function PlacementResult({ photoUrl, check }: PlacementResultProps) {
           <p className="leading-[1.7]">{describeChecking(check)}</p>
         ) : check.status === 'done' ? (
           <>
-            <p className="leading-[1.7]">{describeParts(parts)}</p>
+            <p className="leading-[1.7]">{describeParts(check)}</p>
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-              {placementPartSchema.options.map((part) => {
-                const isFound = parts.some(({ name }) => name === part);
-                return (
-                  <li key={part}>
-                    <span className="font-semibold text-ink">
-                      {OBJECT_NAMES[part]}
-                    </span>{' '}
-                    <span
-                      className={isFound ? 'text-pass-ink' : 'text-caution-ink'}
-                    >
-                      {isFound ? '찾음' : '찾지 못함'}
-                    </span>
-                  </li>
-                );
-              })}
+              {placementPartSchema.options.map((part) => (
+                <li key={part}>
+                  <span className="font-semibold text-ink">
+                    {OBJECT_NAMES[part]}
+                  </span>{' '}
+                  <PartStatus
+                    part={part}
+                    isFound={parts.some(({ name }) => name === part)}
+                  />
+                </li>
+              ))}
             </ul>
           </>
         ) : (
@@ -53,8 +54,24 @@ export function PlacementResult({ photoUrl, check }: PlacementResultProps) {
   );
 }
 
-function describeParts(parts: PhotoCheck['objects']): string {
-  return parts.length === placementPartSchema.options.length
-    ? '세 가지를 모두 찾았습니다. 사진에서도 한 번 더 확인해 주세요.'
-    : '찾지 못한 것이 있습니다. 사진에 보이지 않으면 휴대폰의 자리를 옮겨 다시 찍고, 보이면 그대로 넘어가 주세요. 자동 확인은 틀릴 수 있습니다.';
+interface PartStatusProps {
+  readonly part: PlacementPart;
+  readonly isFound: boolean;
+}
+
+function PartStatus({ part, isFound }: PartStatusProps) {
+  if (part === 'hand') {
+    return <span className="text-ink">직접 확인해 주세요</span>;
+  }
+  return isFound ? (
+    <span className="text-pass-ink">찾음</span>
+  ) : (
+    <span className="text-caution-ink">찾지 못함</span>
+  );
+}
+
+function describeParts(check: PhotoCheck): string {
+  return listMissingParts(check).length === 0
+    ? '모니터와 상반신을 찾았습니다. 손은 자동으로 찾지 않으니 사진에 보이는지 직접 확인해 주세요.'
+    : '찾지 못한 것이 있습니다. 사진에 보이지 않으면 휴대폰의 자리를 옮겨 다시 찍고, 보이면 그대로 넘어가 주세요. 자동 확인은 틀릴 수 있습니다. 손은 자동으로 찾지 않으니 직접 확인해 주세요.';
 }

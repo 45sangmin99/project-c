@@ -1,16 +1,12 @@
 import {
   type DeskItem,
   deskItemSchema,
-  type FoundObject,
   type PhotoCheck,
   type PhotoCheckStatus,
   type PhotoKind,
 } from '@project-c/contracts';
 import { proctoringPhotos } from '@project-c/database';
 import { type SQL, sql } from 'drizzle-orm';
-import { deskObjects } from '../../vision/desk-objects.js';
-import type { ObjectDescription } from '../../vision/object-detector.js';
-import { placementParts } from '../../vision/placement-parts.js';
 
 /** 서버가 물건을 찾아 보고, 응시자가 결과를 확인해야 다음으로 넘어가는 사진 */
 export type CheckedKind = Extract<PhotoKind, 'desk' | 'placement'>;
@@ -20,28 +16,6 @@ export const CHECKED_KINDS: readonly CheckedKind[] = ['desk', 'placement'];
 const CHECK_TIMEOUT_SECONDS = 30;
 
 export const isCheckExpired: SQL<boolean> = sql<boolean>`${proctoringPhotos.uploadedAt} <= now() - make_interval(secs => ${CHECK_TIMEOUT_SECONDS})`;
-
-/**
- * 책상에서 이 점수부터 치우라고 알린다. 공개 사진 60장에서 0.3은 물건 65개 중 54개를 찾고 31건을 잘못 찾았고,
- * 0.4는 49개를 찾고 11건을 잘못 찾았다. 놓친 것은 체크리스트와 주변 영상이 보완한다.
- */
-const MIN_DESK_SCORE = 0.4;
-
-export function describeTargets(
-  kind: CheckedKind,
-): readonly ObjectDescription<FoundObject['name']>[] {
-  switch (kind) {
-    case 'desk':
-      return deskObjects.map((target) => ({
-        ...target,
-        minScore: MIN_DESK_SCORE,
-      }));
-    case 'placement':
-      return placementParts;
-    default:
-      throw new Error(`처리하지 않은 종류: ${kind satisfies never}`);
-  }
-}
 
 interface CheckedPhoto {
   readonly checkStartedAt: Date | null;

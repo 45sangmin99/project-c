@@ -57,7 +57,6 @@ const saveModel = (content: Buffer) =>
 
 const createInputs = (values: number[]): Tensors => ({
   x: {
-    type: 'float32',
     data: Float32Array.from(values),
     dims: [values.length],
   },
@@ -76,8 +75,8 @@ test('함께 부른 요청마다 자기 결과를 받는다', async () => {
   ]);
 
   expect(results).toEqual([
-    { y: { type: 'float32', data: Float32Array.of(-1, -2), dims: [2] } },
-    { y: { type: 'float32', data: Float32Array.of(-3), dims: [1] } },
+    { y: { data: Float32Array.of(-1, -2), dims: [2] } },
+    { y: { data: Float32Array.of(-3), dims: [1] } },
   ]);
 });
 

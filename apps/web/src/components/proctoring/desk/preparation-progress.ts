@@ -1,5 +1,7 @@
 import {
   deskItemSchema,
+  type DetectedPart,
+  detectedPartSchema,
   type PhotoCheck,
   type PhotoKind,
   placementPartSchema,
@@ -58,7 +60,7 @@ export function describeChecking({
     : '사진에서 물건을 찾고 있습니다. 보통 몇 초 걸리고, 길어도 30초 안에 넘어갑니다.';
 }
 
-/** 배치 사진에서 손이나 화면을 여러 개 찾아도 하나씩만 고른다. 점수가 높은 것이 앞에 있다. */
+/** 배치 사진에서 사람이나 화면을 여러 개 찾아도 하나씩만 고른다. 점수가 높은 것이 앞에 있다. */
 export function pickPlacementParts({
   objects,
 }: Pick<PhotoCheck, 'objects'>): PhotoCheck['objects'] {
@@ -67,11 +69,19 @@ export function pickPlacementParts({
   );
 }
 
+/** 서버가 자동으로 찾는 것 가운데 배치 사진에서 찾지 못한 것. 손은 응시자가 직접 확인하므로 넣지 않는다. */
+export function listMissingParts({
+  objects,
+}: Pick<PhotoCheck, 'objects'>): DetectedPart[] {
+  return detectedPartSchema.options.filter(
+    (part) => !objects.some(({ name }) => name === part),
+  );
+}
+
 /** 다시 찍는 쪽을 먼저 권할지. 모델이 틀릴 수 있으므로 권하기만 하고 넘어가는 것을 막지는 않는다. */
 export function shouldRetakePlacement(check: PhotoCheck): boolean {
   return (
     check.status === 'unreadable' ||
-    (check.status === 'done' &&
-      pickPlacementParts(check).length < placementPartSchema.options.length)
+    (check.status === 'done' && listMissingParts(check).length > 0)
   );
 }

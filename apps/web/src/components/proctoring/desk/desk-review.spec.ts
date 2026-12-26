@@ -62,8 +62,48 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
     );
   }
   expect(page).toContain('‘없는 물건입니다’를 고름');
-  expect(page).toContain('찾지 못한 것: 상반신, 손');
+  expect(page).toContain(
+    '찾지 못한 것: 상반신. 손은 자동으로 찾지 않습니다. 지원자는 모두 보인다고',
+  );
   expect(page).toContain('자동 확인은 자주 틀립니다');
+});
+
+test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 적는다', () => {
+  const describe = (names: ('monitor' | 'person' | 'hand')[]) =>
+    render({
+      sessionId: 's1',
+      files: kept,
+      clearedItems: [],
+      photos: [
+        {
+          id: 'side',
+          kind: 'placement',
+          createdAt,
+          acceptedAt: createdAt,
+          check: {
+            status: 'done',
+            aheadCount: 0,
+            objects: names.map((name) => ({
+              name,
+              score: 0.7,
+              box,
+              isDismissed: false,
+            })),
+          },
+        },
+      ],
+    });
+
+  expect(describe(['monitor', 'person'])).toContain(
+    '자동 확인에서 모니터와 상반신을 찾았습니다. 손은 지원자가 보인다고 확인했습니다.',
+  );
+  // 손도 자동으로 찾던 때의 기록
+  expect(describe(['monitor', 'person', 'hand'])).toContain(
+    '자동 확인에서 모니터, 상반신, 손을 찾았습니다. 지원자는 모두 보인다고 확인했습니다.',
+  );
+  expect(describe(['hand', 'monitor'])).toContain(
+    '찾지 못한 것: 상반신. 지원자는 모두 보인다고 확인했습니다.',
+  );
 });
 
 test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는다', () => {

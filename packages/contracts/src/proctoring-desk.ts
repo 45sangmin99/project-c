@@ -15,6 +15,13 @@ export type DeskItem = z.infer<typeof deskItemSchema>;
 export const placementPartSchema = z.enum(['monitor', 'person', 'hand']);
 export type PlacementPart = z.infer<typeof placementPartSchema>;
 
+/**
+ * 그중 서버가 자동으로 찾는 것. 손은 응시자가 사진을 보고 직접 확인한다. 예전에는 손도 찾았으므로 그때 확인한
+ * 사진의 기록에는 손이 있을 수 있다.
+ */
+export const detectedPartSchema = placementPartSchema.exclude(['hand']);
+export type DetectedPart = z.infer<typeof detectedPartSchema>;
+
 export const deskChecklistSchema = z.object({
   /** 응시자가 치웠다고 하나씩 확인한 물건 */
   clearedItems: z.array(deskItemSchema).max(deskItemSchema.options.length),

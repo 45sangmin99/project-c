@@ -38,12 +38,14 @@ import { PhotoChecker } from './photo-checker.js';
 type Find = () => Promise<DetectedObject<string>[]>;
 /** 사진의 내용마다 모델이 할 일 */
 const results = new Map<string, Find>();
+const find = (jpeg: Buffer) =>
+  results.get(jpeg.toString())?.() ?? Promise.resolve([]);
 const vision = {
-  prepareObjectModel: async () => {
+  prepareObjectModels: async () => {
     throw new ModelUnavailableError('모델을 준비하지 못했습니다');
   },
-  findObjects: (jpeg: Buffer) =>
-    results.get(jpeg.toString())?.() ?? Promise.resolve([]),
+  findDeskObjects: vi.fn(find),
+  findPlacementParts: vi.fn(find),
   countFaces: async () => 0,
 };
 
@@ -283,7 +285,7 @@ test('다른 사진이 밀려 있다고 하면 잠시 뒤에 다시 찾는다', 
   expect(find).toHaveBeenCalledTimes(2);
 });
 
-test('배치 사진은 모델이 손을 찾지 못해도 응시자가 컴퓨터에서 확인하고 넘어간다', async () => {
+test('배치 사진에서는 모니터와 상반신만 찾고, 응시자가 컴퓨터에서 확인하고 넘어간다', async () => {
   const { computer, addPhoto, waitFor, readPhoto } = await prepare();
   const id = await addPhoto('placement', async () => [
     { name: 'monitor', score: 0.7, box },
@@ -291,6 +293,9 @@ test('배치 사진은 모델이 손을 찾지 못해도 응시자가 컴퓨터�
   ]);
   const { objects } = await waitFor(id, 'done');
   expect(objects.map(({ name }) => name)).toEqual(['monitor', 'person']);
+  const checked = Buffer.from(id);
+  expect(vision.findPlacementParts).toHaveBeenCalledWith(checked);
+  expect(vision.findDeskObjects).not.toHaveBeenCalledWith(checked);
 
   const accepted = await computer.send('POST', `/photos/${id}/accept`, {
     dismissedIndexes: [],

@@ -30,7 +30,6 @@ import { areFilesClosed } from '../session-files.js';
 import {
   CHECKED_KINDS,
   type CheckedKind,
-  describeTargets,
   isCheckExpired,
 } from './photo-check.js';
 import { getPhotoKey } from './photo-key.js';
@@ -88,7 +87,7 @@ export class PhotoChecker implements BeforeApplicationShutdown {
     const { signal } = this.stopping;
     // 실패해도 사진마다 다시 해 본다. 그때도 쓸 수 없으면 확인하지 못한 것으로 적는다.
     await this.vision
-      .prepareObjectModel()
+      .prepareObjectModels()
       .catch((error: unknown) => this.report(error));
     while (!signal.aborted) {
       const delayMs = await this.checkNext().catch((error: unknown) => {
@@ -165,10 +164,7 @@ export class PhotoChecker implements BeforeApplicationShutdown {
   }: ClaimedPhoto): Promise<CheckResult> {
     try {
       const jpeg = await this.download(getPhotoKey(sessionId, id));
-      const objects = await this.vision.findObjects(
-        jpeg,
-        describeTargets(kind),
-      );
+      const objects = await this.findObjects(kind, jpeg);
       return { status: 'found', objects };
     } catch (error) {
       if (error instanceof VisionBusyError) {
@@ -179,6 +175,20 @@ export class PhotoChecker implements BeforeApplicationShutdown {
       }
       this.report(error);
       return { status: 'unavailable' };
+    }
+  }
+
+  private findObjects(
+    kind: CheckedKind,
+    jpeg: Buffer,
+  ): Promise<readonly FoundObject[]> {
+    switch (kind) {
+      case 'desk':
+        return this.vision.findDeskObjects(jpeg);
+      case 'placement':
+        return this.vision.findPlacementParts(jpeg);
+      default:
+        throw new Error(`처리하지 않은 종류: ${kind satisfies never}`);
     }
   }
 
