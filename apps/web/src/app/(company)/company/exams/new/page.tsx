@@ -4,6 +4,7 @@ import { sampleModelOptions } from '@/app/sample-exam-drafts';
 import { SAMPLE_TODAY } from '@/app/sample-exams';
 import { sampleProblems } from '@/app/sample-problems';
 import { ExamForm } from '@/components/company/exam-form';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = { title: '기업 시험 만들기 · AI 백준' };
 
@@ -15,6 +16,7 @@ export default function NewExamPage() {
         modelOptions={sampleModelOptions}
         userName={sampleCompanyAccount.name}
         today={SAMPLE_TODAY}
+        canProctor={isProctoringEnabled()}
       />
     </main>
   );

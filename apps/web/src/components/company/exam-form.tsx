@@ -59,6 +59,8 @@ export interface ExamFormProps {
   readonly userName: string;
   /** YYYY-MM-DD */
   readonly today: string;
+  /** 이 서버에서 시험을 감독할 수 있는지. 없으면 감독 설정을 보여 주지 않는다. */
+  readonly canProctor: boolean;
 }
 
 export function ExamForm({
@@ -67,6 +69,7 @@ export function ExamForm({
   modelOptions,
   userName,
   today,
+  canProctor,
 }: ExamFormProps) {
   const router = useRouter();
   const [values, setValues] = useState<ExamValues>(
@@ -124,7 +127,7 @@ export function ExamForm({
       startsOn,
       endsOn,
       weights: values.weights,
-      isProctored: values.isProctored,
+      isProctored: canProctor && values.isProctored,
       applicants: applicantNames.map((applicantName, index) => ({
         id: `${index + 1}`,
         name: applicantName,
@@ -227,29 +230,33 @@ export function ExamForm({
         />
       </div>
 
-      <section aria-labelledby="exam-proctoring" className="mt-15">
-        <h2 id="exam-proctoring" className="title-studio">
-          시험 감독
-        </h2>
-        <label className="mt-3 flex max-w-[620px] cursor-pointer items-start gap-[13px]">
-          <input
-            type="checkbox"
-            className="mt-0.5! size-5!"
-            checked={values.isProctored}
-            onChange={(event) => change({ isProctored: event.target.checked })}
-          />
-          <span>
-            <span className="label-field block text-ink">
-              지원자의 화면, 웹캠, 휴대폰으로 찍은 옆모습을 녹화합니다
+      {canProctor && (
+        <section aria-labelledby="exam-proctoring" className="mt-15">
+          <h2 id="exam-proctoring" className="title-studio">
+            시험 감독
+          </h2>
+          <label className="mt-3 flex max-w-[620px] cursor-pointer items-start gap-[13px]">
+            <input
+              type="checkbox"
+              className="mt-0.5! size-5!"
+              checked={values.isProctored}
+              onChange={(event) =>
+                change({ isProctored: event.target.checked })
+              }
+            />
+            <span>
+              <span className="label-field block text-ink">
+                지원자의 화면, 웹캠, 휴대폰으로 찍은 옆모습을 녹화합니다
+              </span>
+              <span className="text-chat mt-0.5 block text-muted">
+                영상은 지원자별 결과에서 볼 수 있고 점수에는 넣지 않습니다.
+                지원자는 웹캠과 마이크가 있는 컴퓨터와 휴대폰이 있어야 응시할 수
+                있습니다.
+              </span>
             </span>
-            <span className="text-chat mt-0.5 block text-muted">
-              영상은 지원자별 결과에서 볼 수 있고 점수에는 넣지 않습니다.
-              지원자는 웹캠과 마이크가 있는 컴퓨터와 휴대폰이 있어야 응시할 수
-              있습니다.
-            </span>
-          </span>
-        </label>
-      </section>
+          </label>
+        </section>
+      )}
 
       <div className="mt-15 grid grid-cols-2 gap-x-14 gap-y-11 max-lg:grid-cols-1">
         <ApplicantFields
