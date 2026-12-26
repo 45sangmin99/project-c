@@ -69,6 +69,9 @@ function reload(): Promise<typeof import('./proctoring-session')> {
 beforeEach(() => {
   const storage = new Map<string, string>();
   vi.stubGlobal('reportError', vi.fn());
+  vi.stubGlobal('addEventListener', vi.fn());
+  vi.stubGlobal('removeEventListener', vi.fn());
+  vi.mocked(endSession).mockResolvedValue(undefined);
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
@@ -200,6 +203,8 @@ test('이미 시작한 감독이라 취소하지 못하면 잊지 않고 이어 
 });
 
 test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으로 마저 끝낸다', async () => {
+  // 다시 보내려고 기다리는 타이머가 테스트가 끝난 뒤에 돌지 않게 한다.
+  vi.useFakeTimers();
   const proctoring = await reload();
   await proctoring.prepareProctoring(practice);
   vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
