@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { getPhonePhase } from './phone-phase';
+import { getPhonePhase, getVisionTask } from './phone-phase';
 
 const session = {
   id: '019b5a00-0000-7000-8000-000000000000',
@@ -113,4 +113,21 @@ test('남은 영상을 모두 보내기 전에는 닫아도 된다고 하지 않
   expect(getPhonePhase({ ...ended, isResumed: false })).toBe('sending');
   expect(getPhonePhase({ ...ended, upload })).toBe('sending');
   expect(getPhonePhase(ended)).toBe('done');
+});
+
+test('사진을 찍는 단계에서만 그 단계의 모델을 켜 둔다', () => {
+  const taskOf = (
+    phase: Parameters<typeof getVisionTask>[0],
+    idCard: 'missing' | 'uploaded' = 'missing',
+  ) => getVisionTask(phase, { idCard });
+
+  expect(taskOf('camera')).toBe('faces');
+  expect(taskOf('camera', 'uploaded')).toBeNull();
+  expect(taskOf('id-card', 'uploaded')).toBe('faces');
+  expect(taskOf('id-card-out')).toBe('objects');
+  expect(taskOf('desk')).toBe('objects');
+  expect(taskOf('placement')).toBe('objects');
+  for (const phase of ['waiting', 'recording', 'sending'] as const) {
+    expect(taskOf(phase)).toBeNull();
+  }
 });

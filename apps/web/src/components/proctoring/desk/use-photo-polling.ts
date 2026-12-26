@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 const CHECK_MS = 1000;
 
-/** 서버가 물건을 찾았는지, 컴퓨터에서 확인했는지 되풀이해서 묻는다. */
+/** 배치 사진을 컴퓨터에서 확인했는지 되풀이해서 묻는다. */
 export function usePhotoPolling(
   isActive: boolean,
   refresh: () => Promise<void>,

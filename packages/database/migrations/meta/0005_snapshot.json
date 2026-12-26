@@ -1,0 +1,744 @@
+{
+  "id": "e4eba55a-bd0b-4122-8c50-9d5dabf4a1be",
+  "prevId": "83195dc8-1840-4081-90b5-bec7f588e67d",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.proctoring_events": {
+      "name": "proctoring_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_events_session_id_started_at_index": {
+          "name": "proctoring_events_session_id_started_at_index",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_events_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_events_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_events",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_events_type_check": {
+          "name": "proctoring_events_type_check",
+          "value": "\"proctoring_events\".\"type\" in ('window-left', 'monitor-added')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_phones": {
+      "name": "proctoring_phones",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "proctoring_phones_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token_hash": {
+          "name": "access_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaced_at": {
+          "name": "replaced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_phones_session_id_index": {
+          "name": "proctoring_phones_session_id_index",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proctoring_phones_current_unique": {
+          "name": "proctoring_phones_current_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"proctoring_phones\".\"replaced_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_phones_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_phones_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_phones",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proctoring_phones_access_token_hash_unique": {
+          "name": "proctoring_phones_access_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "access_token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.proctoring_photos": {
+      "name": "proctoring_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "found_objects": {
+          "name": "found_objects",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "face_match": {
+          "name": "face_match",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dismissed_indexes": {
+          "name": "dismissed_indexes",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::integer[]"
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_photos_session_id_index": {
+          "name": "proctoring_photos_session_id_index",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_photos_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_photos_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_photos",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_photos_kind_check": {
+          "name": "proctoring_photos_kind_check",
+          "value": "\"proctoring_photos\".\"kind\" in ('face', 'id-card', 'surroundings', 'desk', 'placement')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_segments": {
+      "name": "proctoring_segments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mime_type": {
+          "name": "mime_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "byte_size": {
+          "name": "byte_size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uploaded_at": {
+          "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "face_counts": {
+          "name": "face_counts",
+          "type": "integer[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "analysis_failures": {
+          "name": "analysis_failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_segments_session_id_started_at_index": {
+          "name": "proctoring_segments_session_id_started_at_index",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proctoring_segments_analysis_queue_index": {
+          "name": "proctoring_segments_analysis_queue_index",
+          "columns": [
+            {
+              "expression": "uploaded_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"proctoring_segments\".\"channel\" = 'camera' and \"proctoring_segments\".\"uploaded_at\" is not null and \"proctoring_segments\".\"face_counts\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_segments_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_segments_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_segments",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_segments_channel_check": {
+          "name": "proctoring_segments_channel_check",
+          "value": "\"proctoring_segments\".\"channel\" in ('camera', 'screen', 'phone')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_sessions": {
+      "name": "proctoring_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "problem_id": {
+          "name": "problem_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invite_token": {
+          "name": "invite_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_hash": {
+          "name": "access_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phone_pairing_hash": {
+          "name": "phone_pairing_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phone_pairing_expires_at": {
+          "name": "phone_pairing_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cleared_items": {
+          "name": "cleared_items",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "placement_shot_id": {
+          "name": "placement_shot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "placement_shot_at": {
+          "name": "placement_shot_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "files_expire_at": {
+          "name": "files_expire_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "files_discard_reason": {
+          "name": "files_discard_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "files_deleted_at": {
+          "name": "files_deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "files_swept_at": {
+          "name": "files_swept_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_sessions_invite_token_index": {
+          "name": "proctoring_sessions_invite_token_index",
+          "columns": [
+            {
+              "expression": "invite_token",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proctoring_sessions_expires_at_index": {
+          "name": "proctoring_sessions_expires_at_index",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proctoring_sessions_files_expire_at_index": {
+          "name": "proctoring_sessions_files_expire_at_index",
+          "columns": [
+            {
+              "expression": "files_expire_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"proctoring_sessions\".\"files_swept_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proctoring_sessions_phone_pairing_hash_unique": {
+          "name": "proctoring_sessions_phone_pairing_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "phone_pairing_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_sessions_mode_check": {
+          "name": "proctoring_sessions_mode_check",
+          "value": "(\"proctoring_sessions\".\"mode\" = 'exam' and \"proctoring_sessions\".\"invite_token\" is not null) or (\"proctoring_sessions\".\"mode\" = 'practice' and \"proctoring_sessions\".\"invite_token\" is null)"
+        },
+        "proctoring_sessions_phone_pairing_check": {
+          "name": "proctoring_sessions_phone_pairing_check",
+          "value": "(\"proctoring_sessions\".\"phone_pairing_hash\" is null) = (\"proctoring_sessions\".\"phone_pairing_expires_at\" is null)"
+        },
+        "proctoring_sessions_files_expire_at_check": {
+          "name": "proctoring_sessions_files_expire_at_check",
+          "value": "\"proctoring_sessions\".\"started_at\" is null or \"proctoring_sessions\".\"files_expire_at\" is not null"
+        },
+        "proctoring_sessions_files_discard_reason_check": {
+          "name": "proctoring_sessions_files_discard_reason_check",
+          "value": "\"proctoring_sessions\".\"files_discard_reason\" in ('expired', 'reviewed')"
+        },
+        "proctoring_sessions_files_deleted_at_check": {
+          "name": "proctoring_sessions_files_deleted_at_check",
+          "value": "\"proctoring_sessions\".\"files_deleted_at\" is null or \"proctoring_sessions\".\"files_discard_reason\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_verdicts": {
+      "name": "proctoring_verdicts",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flag_key": {
+          "name": "flag_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proctoring_verdicts_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_verdicts_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_verdicts",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "proctoring_verdicts_session_id_flag_key_pk": {
+          "name": "proctoring_verdicts_session_id_flag_key_pk",
+          "columns": [
+            "session_id",
+            "flag_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_verdicts_verdict_check": {
+          "name": "proctoring_verdicts_verdict_check",
+          "value": "\"proctoring_verdicts\".\"verdict\" in ('ok', 'suspicious')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

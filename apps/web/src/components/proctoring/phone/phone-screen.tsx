@@ -13,8 +13,14 @@ import {
   hasFinishedPlacement,
 } from '../desk/preparation-progress';
 import { IdCardStep } from '../identity/id-card-step';
+import { prepareVision } from '../vision/phone-vision';
 import { PHONE_LABELS } from './phone-labels';
-import { type PhonePhase, getPhonePhase, hasSentAll } from './phone-phase';
+import {
+  type PhonePhase,
+  getPhonePhase,
+  getVisionTask,
+  hasSentAll,
+} from './phone-phase';
 import { PhonePreview } from './phone-preview';
 import {
   closeDesk,
@@ -41,6 +47,7 @@ export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
   const title = getTitle(phase, state);
+  const visionTask = getVisionTask(phase, state);
   /** 휴대폰을 눕혀 찍는 단계에서는 카메라 화면을 크게 보여 준다. */
   const hasWideCamera = phase === 'id-card' || phase === 'placement';
   const isUnsafeToClose =
@@ -49,6 +56,9 @@ export function PhoneScreen() {
     (phase === 'replaced' && !hasSentAll(state));
 
   useEffect(openPhone, []);
+
+  // 사진을 찍기 전에 확인할 모델을 받아 두고, 녹화하는 동안에는 메모리를 돌려준다.
+  useEffect(() => prepareVision(visionTask), [visionTask]);
 
   useEffect(() => {
     if (!isUnsafeToClose) {
@@ -270,7 +280,6 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             sessionId={state.session.id}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
-            photos={state.photos}
             shotId={state.pendingShotId}
             onShotTaken={takePendingShot}
             cameraControls={<CameraControls state={state} />}

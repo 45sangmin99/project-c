@@ -222,6 +222,12 @@ interface FoundObject {
   };
 }
 
+/** 신분증의 얼굴과 facePhotoId의 얼굴을 비교한 결과. 얼굴을 찾지 못했으면 similarity가 null이다. */
+interface FaceMatch {
+  readonly facePhotoId: string;
+  readonly similarity: number | null;
+}
+
 /** 시작하기 전에 찍은 사진과 짧은 영상. 파일은 저장소에 있다. 파일을 폐기해도 확인한 결과를 볼 수 있도록 행은 남긴다. */
 export const proctoringPhotos = pgTable(
   'proctoring_photos',
@@ -239,15 +245,11 @@ export const proctoringPhotos = pgTable(
     byteSize: integer('byte_size').notNull(),
     /** 저장소에 파일이 있는 것을 서버가 확인한 시각 */
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
-    /** 물건을 찾기 시작한 시각. 차례를 기다리면 null이다. */
-    checkStartedAt: timestamp('check_started_at', { withTimezone: true }),
-    /** 물건을 찾지 못한 이유. 올린 뒤 오래 지난 것은 적지 않아도 unavailable로 본다. */
-    checkFailure: text('check_failure', {
-      enum: ['unavailable', 'unreadable'],
-    }),
-    /** 확인을 마치기 전에는 null이다. 찾은 것이 없으면 빈 배열이다. */
+    /** 휴대폰이 책상이나 배치 사진에서 찾은 것. 확인하지 못했거나 다른 종류면 null이고, 찾은 것이 없으면 빈 배열이다. */
     foundObjects: jsonb('found_objects').$type<readonly FoundObject[]>(),
-    /** 응시자가 “없는 물건입니다”를 고른 물건이 foundObjects에서 몇 번째인지 */
+    /** 휴대폰이 신분증과 얼굴 사진을 비교한 결과. 비교하지 못했거나 다른 종류면 null이다. */
+    faceMatch: jsonb('face_match').$type<FaceMatch>(),
+    /** 응시자가 치울 물건이 아니라고 답한 물건이 foundObjects에서 몇 번째인지 */
     dismissedIndexes: integer('dismissed_indexes')
       .array()
       .notNull()
@@ -263,16 +265,6 @@ export const proctoringPhotos = pgTable(
       'proctoring_photos_kind_check',
       sql`${table.kind} in ('face', 'id-card', 'surroundings', 'desk', 'placement')`,
     ),
-    check(
-      'proctoring_photos_check_failure_check',
-      sql`${table.checkFailure} in ('unavailable', 'unreadable')`,
-    ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
-    // 물건을 찾을 사진을 올라온 순서대로 꺼내는 대기열
-    index('proctoring_photos_check_queue_index')
-      .on(table.uploadedAt)
-      .where(
-        sql`${table.kind} in ('desk', 'placement') and ${table.foundObjects} is null and ${table.checkFailure} is null`,
-      ),
   ],
 );

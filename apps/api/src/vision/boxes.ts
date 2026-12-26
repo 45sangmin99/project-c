@@ -11,23 +11,14 @@ export interface ScoredBox {
   readonly box: Box;
 }
 
-/**
- * 같은 것을 여러 번 찾은 결과에서 점수가 가장 높은 것만 남긴다. canReplace가 false를
- * 돌려주면 겹쳐도 서로 다른 것으로 본다.
- */
+/** 같은 것을 여러 번 찾은 결과에서 점수가 가장 높은 것만 남긴다. */
 export function removeOverlaps<T extends ScoredBox>(
   found: readonly T[],
   maxOverlap: number,
-  canReplace: (kept: T, candidate: T) => boolean = () => true,
 ): T[] {
   const kept: T[] = [];
   for (const candidate of found.toSorted((a, b) => b.score - a.score)) {
-    const isRepeated = kept.some(
-      (other) =>
-        canReplace(other, candidate) &&
-        getOverlap(other.box, candidate.box) > maxOverlap,
-    );
-    if (!isRepeated) {
+    if (!kept.some(({ box }) => getOverlap(box, candidate.box) > maxOverlap)) {
       kept.push(candidate);
     }
   }

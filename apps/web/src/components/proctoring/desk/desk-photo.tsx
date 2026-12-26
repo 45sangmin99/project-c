@@ -1,21 +1,30 @@
 'use client';
 
+import type { FoundObject } from '@project-c/contracts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { uploadPhoto } from '../identity/photo-api';
+import { findObjects } from '../vision/phone-vision';
 import { StepCamera } from './step-camera';
 import { takePhoto } from './take-photo';
 import { useObjectUrl } from './use-object-url';
+
+/** 올린 사진과, 이 휴대폰이 찾은 물건. 확인하지 못했으면 null이다. */
+export interface UploadedDesk {
+  readonly id: string;
+  readonly image: Blob;
+  readonly foundObjects: readonly FoundObject[] | null;
+}
 
 interface DeskPhotoProps {
   readonly sessionId: string;
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
   readonly controls: ReactNode;
-  readonly onUploaded: (photoId: string, image: Blob) => void;
+  readonly onUploaded: (desk: UploadedDesk) => void;
 }
 
-/** 책상 전체를 한 장 찍고, 확인한 사진만 올린다. */
+/** 책상 전체를 한 장 찍고, 응시자가 확인한 사진에서 물건을 찾아 함께 올린다. */
 export function DeskPhoto({
   sessionId,
   stream,
@@ -25,7 +34,9 @@ export function DeskPhoto({
 }: DeskPhotoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [image, setImage] = useState<Blob | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [progress, setProgress] = useState<'checking' | 'uploading' | null>(
+    null,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const url = useObjectUrl(image);
 
@@ -40,19 +51,22 @@ export function DeskPhoto({
   }
 
   async function upload(photo: Blob): Promise<void> {
-    setIsUploading(true);
+    setProgress('checking');
     setMessage(null);
+    const foundObjects = await findObjects('desk', photo);
+    setProgress('uploading');
     try {
       const id = await uploadPhoto({
         device: 'phone',
         sessionId,
         kind: 'desk',
         image: photo,
+        foundObjects,
       });
-      onUploaded(id, photo);
+      onUploaded({ id, image: photo, foundObjects });
     } catch (error) {
       reportError(error);
-      setIsUploading(false);
+      setProgress(null);
       setMessage(
         '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
       );
@@ -65,8 +79,8 @@ export function DeskPhoto({
         <h1 className="title-page">이 사진을 올릴까요?</h1>
         <p className="mt-2 leading-[1.7]">
           책상 전체가 또렷하게 나오고, 신분증이나 보이면 안 되는 개인정보가
-          없으면 올려 주세요. 서버가 치워야 할 물건이 있는지 찾아 봅니다. 사진은
-          담당자도 봅니다.
+          없으면 올려 주세요. 올리기 전에 이 휴대폰이 치워야 할 물건이 있는지
+          찾아 봅니다. 사진은 담당자도 봅니다.
         </p>
         <img
           src={url}
@@ -76,10 +90,14 @@ export function DeskPhoto({
         <p role="alert" className="text-chat mt-3 text-red empty:hidden">
           {message}
         </p>
+        <p role="status" className="text-chat mt-3 empty:hidden">
+          {progress === 'checking' &&
+            '보통 몇 초 걸립니다. 처음에는 확인에 쓸 파일을 받느라 더 걸릴 수 있고, 길어도 30초 안에 넘어갑니다.'}
+        </p>
         <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
           <Button
             size="large"
-            disabled={isUploading}
+            disabled={progress !== null}
             onClick={() => {
               setImage(null);
               setMessage(null);
@@ -90,12 +108,16 @@ export function DeskPhoto({
           <Button
             variant="primary"
             size="large"
-            disabled={isUploading}
+            disabled={progress !== null}
             onClick={() => {
               upload(image).catch(reportError);
             }}
           >
-            {isUploading ? '올리는 중' : '이 사진 올리기'}
+            {progress === 'checking'
+              ? '물건을 찾는 중'
+              : progress === 'uploading'
+                ? '올리는 중'
+                : '이 사진 올리기'}
           </Button>
         </div>
       </>

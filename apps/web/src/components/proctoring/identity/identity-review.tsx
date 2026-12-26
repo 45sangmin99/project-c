@@ -3,6 +3,7 @@
 import type { PhotoKind, ProctoringPhotos } from '@project-c/contracts';
 import { useState } from 'react';
 import { describeFiles } from '../retention/retention-text';
+import { describeMatchToReviewer } from './face-match-text';
 import { createPhotoUrl } from './photo-api';
 import { useInvitePhotos } from './use-invite-photos';
 
@@ -28,15 +29,25 @@ export function IdentityReview({ inviteToken }: IdentityReviewProps) {
     );
   }
   const { files } = state.found;
+  const match = (
+    <p className="mt-3 text-ink">{describeMatchToReviewer(state.found)}</p>
+  );
   if (files.status !== 'kept') {
-    return <p className="text-chat">{describeFiles(files, Date.now())}</p>;
+    return (
+      <>
+        <p className="text-chat">{describeFiles(files, Date.now())}</p>
+        {match}
+      </>
+    );
   }
   return (
     <>
       <p className="text-chat">
-        같은 사람인지 눈으로 비교해 주세요. 자동으로 대조하지 않습니다. 신분증의
-        검은 부분은 지원자의 휴대폰에서 가린 개인정보입니다.
+        같은 사람인지 눈으로 비교해 주세요. 자동 비교는 지원자의 휴대폰에서 한
+        것이고, 기준도 한국 신분증으로 정한 값이 아니므로 참고만 해 주세요.
+        신분증의 검은 부분은 지원자의 휴대폰에서 가린 개인정보입니다.
       </p>
+      {match}
       <div className="mt-4 grid grid-cols-2 items-start gap-6 max-md:grid-cols-1">
         <Photo found={state.found} kind="id-card" name="신분증" />
         <Photo found={state.found} kind="face" name="시작 전 얼굴 사진" />

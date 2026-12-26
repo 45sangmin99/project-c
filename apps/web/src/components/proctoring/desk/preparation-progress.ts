@@ -46,20 +46,6 @@ export function hasFinishedPlacement(found: ProctoringPhotos | null): boolean {
   return getAcceptedId(found, 'placement') !== null;
 }
 
-export function isChecking(check: PhotoCheck | null | undefined): boolean {
-  return check?.status === 'waiting' || check?.status === 'checking';
-}
-
-/** 서버가 사진을 확인하는 동안 무엇을 기다리는지 알린다. */
-export function describeChecking({
-  status,
-  aheadCount,
-}: Pick<PhotoCheck, 'status' | 'aheadCount'>): string {
-  return status === 'waiting' && aheadCount > 0
-    ? `앞에 있는 사진 ${aheadCount}장을 먼저 확인하고 있습니다. 길어도 30초 안에 넘어갑니다.`
-    : '사진에서 물건을 찾고 있습니다. 보통 몇 초 걸리고, 길어도 30초 안에 넘어갑니다.';
-}
-
 /** 배치 사진에서 사람이나 화면을 여러 개 찾아도 하나씩만 고른다. 점수가 높은 것이 앞에 있다. */
 export function pickPlacementParts({
   objects,
@@ -69,7 +55,7 @@ export function pickPlacementParts({
   );
 }
 
-/** 서버가 자동으로 찾는 것 가운데 배치 사진에서 찾지 못한 것. 손은 응시자가 직접 확인하므로 넣지 않는다. */
+/** 휴대폰이 자동으로 찾는 것 가운데 배치 사진에서 찾지 못한 것. 손은 응시자가 직접 확인하므로 넣지 않는다. */
 export function listMissingParts({
   objects,
 }: Pick<PhotoCheck, 'objects'>): DetectedPart[] {
@@ -80,8 +66,5 @@ export function listMissingParts({
 
 /** 다시 찍는 쪽을 먼저 권할지. 모델이 틀릴 수 있으므로 권하기만 하고 넘어가는 것을 막지는 않는다. */
 export function shouldRetakePlacement(check: PhotoCheck): boolean {
-  return (
-    check.status === 'unreadable' ||
-    (check.status === 'done' && listMissingParts(check).length > 0)
-  );
+  return check.status === 'done' && listMissingParts(check).length > 0;
 }

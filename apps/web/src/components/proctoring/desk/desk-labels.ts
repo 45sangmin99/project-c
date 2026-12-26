@@ -10,8 +10,9 @@ export const CHECKLIST_LABELS: Readonly<Record<DeskItem, string>> = {
   tablet: '태블릿',
 };
 
-/** 사진에서 찾은 것의 이름 */
+/** 사진에서 찾은 것의 이름. 책상에서는 자리만 찾으므로 object다. 물건의 이름은 예전 기록에만 있다. */
 export const OBJECT_NAMES: Readonly<Record<FoundObject['name'], string>> = {
+  object: '물건',
   phone: '휴대폰',
   book: '책이나 공책',
   'sticky-note': '메모지',

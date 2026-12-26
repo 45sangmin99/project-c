@@ -1,8 +1,14 @@
 import { z } from 'zod';
-import { deskItemSchema, photoCheckSchema } from './proctoring-desk.js';
+import {
+  deskItemSchema,
+  foundObjectSchema,
+  photoCheckSchema,
+} from './proctoring-desk.js';
 import { proctoringFilesSchema } from './proctoring-files.js';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+/** 모델이 사진 한 장에서 찾는 자리의 수 */
+const MAX_FOUND_COUNT = 300;
 
 /**
  * 시작하기 전에 찍은 것. id-card는 휴대폰에서 가린 이미지만 보낸다.
@@ -41,14 +47,44 @@ export const reserveComputerPhotoSchema = reservePhotoSchema.extend({
 });
 export type ReserveComputerPhoto = z.infer<typeof reserveComputerPhotoSchema>;
 
+/** 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교한 결과. 같은 사람인지는 담당자가 판단한다. */
+export const faceMatchSchema = z.object({
+  /** 비교한 얼굴 사진. 그 뒤에 얼굴 사진을 다시 찍었으면 이 결과를 쓰지 않는다. */
+  facePhotoId: z.uuid(),
+  /** 두 얼굴의 코사인 유사도. 한쪽에서라도 얼굴을 찾지 못했으면 null이다. */
+  similarity: z.number().min(-1).max(1).nullable(),
+});
+export type FaceMatch = z.infer<typeof faceMatchSchema>;
+
+/** 휴대폰은 사진을 올리기 전에 직접 확인하고, 그 결과를 함께 보낸다. */
 export const reservePhonePhotoSchema = reservePhotoSchema
-  .extend({ kind: phonePhotoKindSchema })
+  .extend({
+    kind: phonePhotoKindSchema,
+    /** desk와 placement에서 찾은 것. 확인하지 못했거나 다른 종류면 null이다. */
+    foundObjects: z.array(foundObjectSchema).max(MAX_FOUND_COUNT).nullable(),
+    /** id-card를 비교한 결과. 비교하지 못했거나 다른 종류면 null이다. */
+    faceMatch: faceMatchSchema.nullable(),
+  })
   .refine(
     ({ kind, mimeType }) =>
       (kind === 'surroundings') === (mimeType !== 'image/jpeg'),
     { message: '책상과 주변은 영상으로, 나머지는 사진으로 올린다' },
-  );
+  )
+  .refine(
+    ({ kind, foundObjects }) =>
+      foundObjects === null || kind === 'desk' || kind === 'placement',
+    { message: '물건은 책상과 배치 사진에서만 찾는다' },
+  )
+  .refine(({ kind, faceMatch }) => faceMatch === null || kind === 'id-card', {
+    message: '얼굴은 신분증에서만 비교한다',
+  });
 export type ReservePhonePhoto = z.infer<typeof reservePhonePhotoSchema>;
+
+/** 휴대폰이 신분증과 비교할 얼굴 사진. 아직 올리지 않았으면 null이다. */
+export const phoneFacePhotoSchema = z.object({
+  photo: z.object({ id: z.uuid(), url: z.url() }).nullable(),
+});
+export type PhoneFacePhoto = z.infer<typeof phoneFacePhotoSchema>;
 
 export const photoUploadSchema = z.object({
   /** 이미 받은 사진이면 null이다. */
@@ -62,8 +98,10 @@ export const proctoringPhotoSchema = z.object({
   createdAt: z.iso.datetime(),
   /** 응시자가 확인하고 넘어간 시각. desk와 placement가 아니거나 아직 확인하지 않았으면 null이다. */
   acceptedAt: z.iso.datetime().nullable(),
-  /** 서버가 물건을 찾은 결과. desk와 placement에만 있다. */
+  /** 휴대폰이 물건을 찾은 결과. desk와 placement에만 있다. */
   check: photoCheckSchema.nullable(),
+  /** 휴대폰이 얼굴을 비교한 결과. id-card에만 있고, 비교하지 못했으면 null이다. */
+  faceMatch: faceMatchSchema.nullable(),
 });
 export type ProctoringPhoto = z.infer<typeof proctoringPhotoSchema>;
 

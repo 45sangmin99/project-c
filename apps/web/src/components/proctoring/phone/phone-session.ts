@@ -441,7 +441,7 @@ async function checkPreparation(sender: PhoneLink): Promise<void> {
 }
 
 /**
- * 사진을 올리거나 확인한 다음과, 서버가 물건을 찾는 동안 부른다.
+ * 사진을 올리거나 확인한 다음과, 배치 사진을 컴퓨터에서 확인하기를 기다리는 동안 부른다.
  * 새로 확인을 마친 단계는 닫는다. 배치는 컴퓨터에서도 확인할 수 있다.
  */
 export async function refreshPhotos(): Promise<void> {

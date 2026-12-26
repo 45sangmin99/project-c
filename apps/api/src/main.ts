@@ -4,8 +4,8 @@ import { AppModule } from './app.module.js';
 import { configureApp } from './configure-app.js';
 import { ExpiredSessionCleaner } from './proctoring/expired-session-cleaner.js';
 import { FaceAnalyzer } from './proctoring/flags/face-analyzer.js';
-import { PhotoChecker } from './proctoring/photos/photo-checker.js';
 import { RecordingStorage } from './proctoring/recording-storage.js';
+import { PhoneModelsService } from './vision/phone-models.service.js';
 
 const app = await NestFactory.create(AppModule);
 configureApp(app, { hasDocs: process.env.API_DOCS === 'true' });
@@ -20,6 +20,9 @@ await app
   );
 app.get(ExpiredSessionCleaner).start();
 app.get(FaceAnalyzer).start();
-// 물건 모델을 뒤에서 준비한다. 받지 못해도 API는 돈다.
-app.get(PhotoChecker).start();
+// 휴대폰에 내려줄 모델을 뒤에서 받아 둔다. 받지 못한 이유는 기록에 남고, API는 돈다.
+app
+  .get(PhoneModelsService)
+  .prepare()
+  .catch(() => undefined);
 await app.listen(process.env.PORT ?? 4000);

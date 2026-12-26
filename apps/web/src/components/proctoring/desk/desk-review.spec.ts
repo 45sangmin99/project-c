@@ -27,6 +27,7 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
         kind: 'surroundings',
         createdAt,
         acceptedAt: null,
+        faceMatch: null,
         check: null,
       },
       {
@@ -34,10 +35,10 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
         kind: 'desk',
         createdAt,
         acceptedAt: createdAt,
+        faceMatch: null,
         check: {
           status: 'done',
-          aheadCount: 0,
-          objects: [{ name: 'book', score: 0.53, box, isDismissed: true }],
+          objects: [{ name: 'object', score: 0.53, box, isDismissed: true }],
         },
       },
       {
@@ -45,9 +46,9 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
         kind: 'placement',
         createdAt,
         acceptedAt: createdAt,
+        faceMatch: null,
         check: {
           status: 'done',
-          aheadCount: 0,
           objects: [{ name: 'monitor', score: 0.7, box, isDismissed: false }],
         },
       },
@@ -61,10 +62,11 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
       `src="/api/proctoring/sessions/s1/photos/${id}/image"`,
     );
   }
-  expect(page).toContain('‘없는 물건입니다’를 고름');
+  expect(page).toContain('‘치울 물건이 아닙니다’를 고름');
   expect(page).toContain(
     '찾지 못한 것: 상반신. 손은 자동으로 찾지 않습니다. 지원자는 모두 보인다고',
   );
+  expect(page).toContain('1 물건');
   expect(page).toContain('자동 확인은 자주 틀립니다');
 });
 
@@ -80,9 +82,9 @@ test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 
           kind: 'placement',
           createdAt,
           acceptedAt: createdAt,
+          faceMatch: null,
           check: {
             status: 'done',
-            aheadCount: 0,
             objects: names.map((name) => ({
               name,
               score: 0.7,
@@ -117,7 +119,8 @@ test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는�
         kind: 'desk',
         createdAt,
         acceptedAt: createdAt,
-        check: { status: 'unavailable', aheadCount: 0, objects: [] },
+        faceMatch: null,
+        check: { status: 'unavailable', objects: [] },
       },
     ],
   });
@@ -142,6 +145,7 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
         kind: 'surroundings',
         createdAt,
         acceptedAt: null,
+        faceMatch: null,
         check: null,
       },
       {
@@ -149,9 +153,9 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
         kind: 'desk',
         createdAt,
         acceptedAt: createdAt,
+        faceMatch: null,
         check: {
           status: 'done',
-          aheadCount: 0,
           objects: [{ name: 'book', score: 0.53, box, isDismissed: true }],
         },
       },
@@ -160,7 +164,8 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
         kind: 'placement',
         createdAt,
         acceptedAt: createdAt,
-        check: { status: 'unavailable', aheadCount: 0, objects: [] },
+        faceMatch: null,
+        check: { status: 'unavailable', objects: [] },
       },
     ],
   });
@@ -171,6 +176,6 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
   expect(page).not.toContain('/image');
   expect(page).not.toContain('직접 봐 주세요');
   expect(page.match(/확인함/g)).toHaveLength(1);
-  expect(page).toContain('‘없는 물건입니다’를 고름');
+  expect(page).toContain('‘치울 물건이 아닙니다’를 고름');
   expect(page).toContain('자동으로 확인하지 못했습니다');
 });

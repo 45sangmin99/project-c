@@ -21,7 +21,6 @@ import type { VisionService } from './vision.service.js';
 
 // 모델을 받지 않는다. 실제 모델은 detection.vision.spec.ts에서 확인한다.
 
-const OBJECT_LIMIT = 10;
 const FACE_LIMIT = 50;
 const BROKEN = Buffer.from('사진이 아닌 내용');
 
@@ -70,16 +69,12 @@ test('밀린 사진이 많으면 읽지 않고 바로 거절한다', async () =>
     await failed;
     throw new Error('연결 실패');
   });
-  const waiting = [
-    ...Array.from({ length: OBJECT_LIMIT }, () =>
-      vision.findDeskObjects(photo),
-    ),
-    ...Array.from({ length: FACE_LIMIT }, () => vision.countFaces(photo)),
-  ];
+  const waiting = Array.from({ length: FACE_LIMIT }, () =>
+    vision.countFaces(photo),
+  );
   const settled = Promise.allSettled(waiting);
 
   // 읽었다면 InvalidImageError가 난다.
-  await expect(vision.findDeskObjects(BROKEN)).rejects.toThrow(VisionBusyError);
   await expect(vision.countFaces(BROKEN)).rejects.toThrow(VisionBusyError);
 
   failDownload();
@@ -88,21 +83,15 @@ test('밀린 사진이 많으면 읽지 않고 바로 거절한다', async () =>
 
 test('사진 문제와 모델 문제를 다른 오류로 알린다', async () => {
   await expect(vision.countFaces(BROKEN)).rejects.toThrow(InvalidImageError);
-  await expect(vision.findDeskObjects(BROKEN)).rejects.toThrow(
-    InvalidImageError,
-  );
   await expect(vision.countFaces(photo)).rejects.toThrow(ModelUnavailableError);
-  await expect(vision.findDeskObjects(photo)).rejects.toThrow(
-    ModelUnavailableError,
-  );
 });
 
 test('모델을 받지 못하면 요청마다 다시 받지 않는다', async () => {
-  const find = () => vision.findDeskObjects(photo);
-  await expect(find()).rejects.toThrow(ModelUnavailableError);
+  const count = () => vision.countFaces(photo);
+  await expect(count()).rejects.toThrow(ModelUnavailableError);
   const downloadCount = download.mock.calls.length;
 
-  await expect(find()).rejects.toThrow(ModelUnavailableError);
+  await expect(count()).rejects.toThrow(ModelUnavailableError);
 
   expect(download).toHaveBeenCalledTimes(downloadCount);
 });

@@ -56,7 +56,7 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
     <>
       <p className="text-chat">
         {hasFiles
-          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 없는 물건을 찾거나 있는 물건을 놓칠 수 있으니, 영상과 사진을 직접 보고 판단해 주세요.'
+          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있고, 지원자의 휴대폰에서 확인한 결과이므로 영상과 사진을 직접 보고 판단해 주세요.'
           : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다. 자동 확인은 자주 틀립니다.`}
       </p>
       <div className="mt-5 grid grid-cols-2 items-start gap-x-6 gap-y-8 max-md:grid-cols-1">
@@ -247,7 +247,7 @@ function DeskFindings({ check, hasFiles }: FindingsProps) {
           </span>
           <span className="text-caution-ink">
             {isDismissed
-              ? '지원자가 ‘없는 물건입니다’를 고름'
+              ? '지원자가 ‘치울 물건이 아닙니다’를 고름'
               : '지원자가 답하지 않음'}
           </span>
         </li>

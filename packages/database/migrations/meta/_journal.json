@@ -36,6 +36,13 @@
       "when": 1798287498811,
       "tag": "0004_proctoring_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798296358159,
+      "tag": "0005_proctoring_phone_vision",
+      "breakpoints": true
     }
   ]
 }

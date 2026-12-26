@@ -7,7 +7,7 @@ import { ensureFile } from './model-files.js';
 import { VisionModule } from './vision.module.js';
 import { VisionService } from './vision.service.js';
 
-// 실제 모델로 예시 사진을 확인한다. 처음 한 번은 모델(약 137MB)과 사진을 .local에 받는다.
+// 실제 모델로 예시 사진의 얼굴을 센다. 처음 한 번은 모델과 사진을 .local에 받는다. 물건은 휴대폰이 찾는다.
 
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 /** 처음에는 모델도 받는다. */
@@ -20,11 +20,6 @@ const photos = {
   desk: {
     url: `${COMMONS}/3/38/Home-office-336377.jpg/1280px-Home-office-336377.jpg`,
     sha256: 'f735586ac649af3a453ec44c7d1805767085d0b179d31b36a602fdaf7d380caf',
-  },
-  // 컴퓨터와 필기구만 있는 책상. Norbert Levajsics, CC0
-  cleanDesk: {
-    url: `${COMMONS}/d/d6/Winter_Workspace_%28Unsplash%29.jpg/1280px-Winter_Workspace_%28Unsplash%29.jpg`,
-    sha256: '58174480eacda5313889e32110a1a75cade4dabf09414a483b8bfcae0443a9f4',
   },
   // 内閣官房内閣広報室, CC BY 4.0
   onePerson: {
@@ -68,58 +63,8 @@ test.for([
   expect(await vision.countFaces(await readPhoto(name))).toBe(count);
 });
 
-test('책상 위의 휴대폰과 책을 찾고 위치를 돌려준다', SLOW, async () => {
-  const objects = await vision.findDeskObjects(await readPhoto('desk'));
-
-  expect(objects.map(({ name }) => name).toSorted()).toEqual(['book', 'phone']);
-  const phone = objects.find(({ name }) => name === 'phone')!;
-  // 휴대폰은 오른쪽 아래에 있다.
-  expect(phone.box.x).toBeCloseTo(0.7, 1);
-  expect(phone.box.y).toBeCloseTo(0.57, 1);
-});
-
-test('사람과 모니터가 있는지 구별한다', SLOW, async () => {
-  const find = async (name: keyof typeof photos) => {
-    const parts = await vision.findPlacementParts(await readPhoto(name));
-    return new Set(parts.map((part) => part.name));
-  };
-
-  expect(await find('onePerson')).toContain('person');
-  const desk = await find('cleanDesk');
-  expect(desk).toContain('monitor');
-  expect(desk).not.toContain('person');
-});
-
-test('치울 것이 없는 책상에서는 찾지 않는다', SLOW, async () => {
-  const objects = await vision.findDeskObjects(await readPhoto('cleanDesk'));
-
-  expect(objects).toEqual([]);
-});
-
 test('읽을 수 없는 사진은 InvalidImageError로 알린다', async () => {
   const broken = Buffer.from('사진이 아닌 내용');
 
   await expect(vision.countFaces(broken)).rejects.toThrow(InvalidImageError);
-  await expect(vision.findDeskObjects(broken)).rejects.toThrow(
-    InvalidImageError,
-  );
-});
-
-test('물건을 찾는 동안에도 다른 요청을 처리한다', SLOW, async () => {
-  const photo = await readPhoto('desk');
-  let isSearching = true;
-  const search = vision.findDeskObjects(photo).finally(() => {
-    isSearching = false;
-  });
-
-  let longestDelayMs = 0;
-  while (isSearching) {
-    const startedAt = performance.now();
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    longestDelayMs = Math.max(longestDelayMs, performance.now() - startedAt);
-  }
-  await search;
-
-  // 추론에는 1초쯤 걸린다. 이벤트 루프에서 돌리면 그동안 타이머가 멈춘다.
-  expect(longestDelayMs).toBeLessThan(500);
 });

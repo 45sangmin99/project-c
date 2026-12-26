@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
+import { PhoneModelsController } from './phone-models.controller.js';
+import { PhoneModelsService } from './phone-models.service.js';
 import { VisionService } from './vision.service.js';
 
-/** 사진에서 얼굴 수를 세고 물건을 찾는다. 쓰는 모듈에서 imports에 넣는다. */
+/** 웹캠 영상에서 얼굴을 세고, 휴대폰이 돌릴 모델을 내려준다. */
 @Module({
-  providers: [VisionService],
+  controllers: [PhoneModelsController],
+  providers: [VisionService, PhoneModelsService],
   exports: [VisionService],
 })
 export class VisionModule {}

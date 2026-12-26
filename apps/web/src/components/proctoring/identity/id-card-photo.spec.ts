@@ -147,12 +147,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const FACE_PHOTO_ID = '019b5a00-0000-7000-8000-00000000000f';
+
 async function uploadIdCard(photo: HTMLCanvasElement): Promise<void> {
   await uploadPhoto({
     device: 'phone',
     sessionId: SESSION_ID,
     kind: 'id-card',
     image: await encodeJpeg(photo),
+    faceMatch: { facePhotoId: FACE_PHOTO_ID, similarity: 0.5 },
   });
 }
 
@@ -194,7 +197,7 @@ test.each<IdCardKind>(['resident', 'driver'])(
     expect(visibleCount / pixels.length).toBeGreaterThan(0.25);
     expect(pixels[0]).toBe(getCameraPixel(frame.x + 0.5, frame.y + 0.5));
 
-    // 나머지 요청에는 사진의 이름과 크기만 있다.
+    // 나머지 요청에는 사진의 이름과 크기, 얼굴 사진과 비슷한 정도만 있다. 얼굴의 특징은 나가지 않는다.
     const others = requests.filter(({ method }) => method !== 'PUT');
     const bodies = await Promise.all(others.map((request) => request.text()));
     expect(
@@ -205,6 +208,8 @@ test.each<IdCardKind>(['resident', 'driver'])(
         kind: 'id-card',
         mimeType: 'image/jpeg',
         byteSize: pixels.byteLength,
+        foundObjects: null,
+        faceMatch: { facePhotoId: FACE_PHOTO_ID, similarity: 0.5 },
       },
       null,
     ]);

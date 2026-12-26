@@ -4,23 +4,16 @@ import type { ProctoringPhotos } from '@project-c/contracts';
 import { useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { DeskChecklist } from './desk-checklist';
-import { DeskPhoto } from './desk-photo';
+import { DeskPhoto, type UploadedDesk } from './desk-photo';
 import { DeskResult } from './desk-result';
 import {
   findPhoto,
   hasFinishedChecklist,
   hasFinishedDesk,
-  isChecking,
 } from './preparation-progress';
 import { useRaisedResolution } from './step-camera';
 import { SurroundingsClip } from './surroundings-clip';
 import { useObjectUrl } from './use-object-url';
-import { usePhotoPolling } from './use-photo-polling';
-
-interface TakenPhoto {
-  readonly id: string;
-  readonly image: Blob;
-}
 
 interface DeskStepProps {
   readonly sessionId: string;
@@ -53,12 +46,9 @@ export function DeskStep({
       hasFinishedDesk(photos) ||
       findPhoto(photos, 'surroundings') === undefined,
   );
-  const [taken, setTaken] = useState<TakenPhoto | null>(null);
+  const [taken, setTaken] = useState<UploadedDesk | null>(null);
   const takenUrl = useObjectUrl(taken?.image ?? null);
-  const desk = findPhoto(photos, 'desk');
-  const check = taken !== null && desk?.id === taken.id ? desk.check : null;
   useRaisedResolution(stream);
-  usePhotoPolling(taken !== null && (!check || isChecking(check)), onChanged);
 
   const controls = (
     <>
@@ -99,8 +89,7 @@ export function DeskStep({
         sessionId={sessionId}
         photoId={taken.id}
         photoUrl={takenUrl}
-        // 올렸지만 아직 서버의 답을 받지 못했다.
-        check={check ?? { status: 'waiting', aheadCount: 0, objects: [] }}
+        foundObjects={taken.foundObjects}
         onRetake={() => setTaken(null)}
         onAccepted={onChanged}
       />
@@ -112,7 +101,7 @@ export function DeskStep({
       stream={stream}
       isCameraLive={isCameraLive}
       controls={controls}
-      onUploaded={(id, image) => setTaken({ id, image })}
+      onUploaded={setTaken}
     />
   );
 }

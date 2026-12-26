@@ -1,42 +1,40 @@
 'use client';
 
-import type { PhotoCheck, PhotoCheckStatus } from '@project-c/contracts';
+import type { FoundObject } from '@project-c/contracts';
 import { useState } from 'react';
 import { Button } from '../../ui/button';
 import { acceptPhoto } from '../identity/photo-api';
-import { listObjectNames, OBJECT_NAMES } from './desk-labels';
+import { OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
-import { describeChecking, isChecking } from './preparation-progress';
 
 interface DeskResultProps {
   readonly sessionId: string;
   readonly photoId: string;
   readonly photoUrl: string;
-  readonly check: PhotoCheck;
+  /** 확인하지 못했으면 null이다. */
+  readonly foundObjects: readonly FoundObject[] | null;
   readonly onRetake: () => void;
   readonly onAccepted: () => Promise<void>;
 }
 
-/** 찾은 물건을 치우고 다시 찍거나, 물건마다 “없는 물건입니다”를 골라 넘어간다. */
+/** 찾은 물건을 치우고 다시 찍거나, 물건마다 “치울 물건이 아닙니다”를 골라 넘어간다. */
 export function DeskResult({
   sessionId,
   photoId,
   photoUrl,
-  check,
+  foundObjects,
   onRetake,
   onAccepted,
 }: DeskResultProps) {
   const [dismissed, setDismissed] = useState<readonly number[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const objects = check.objects.map((object, index) => ({
+  const objects = (foundObjects ?? []).map((object, index) => ({
     ...object,
     isDismissed: dismissed.includes(index),
   }));
-  const isWaiting = isChecking(check);
   const canLeave = objects.every(({ isDismissed }) => isDismissed);
-  const shouldRetake = !canLeave || check.status === 'unreadable';
-  const { title, text } = describeResult(check);
+  const { title, text } = describeResult(foundObjects);
 
   async function accept(): Promise<void> {
     setIsSaving(true);
@@ -83,7 +81,7 @@ export function DeskResult({
                     )
                   }
                 />
-                없는 물건입니다
+                치울 물건이 아닙니다
               </label>
             </li>
           ))}
@@ -92,69 +90,48 @@ export function DeskResult({
       <p role="alert" className="text-chat mt-3 text-red empty:hidden">
         {message}
       </p>
-      {!isWaiting && (
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <Button
-            variant={shouldRetake ? 'primary' : 'secondary'}
-            size="large"
-            disabled={isSaving}
-            onClick={onRetake}
-          >
-            {objects.length > 0 ? '치우고 다시 찍기' : '다시 찍기'}
-          </Button>
-          <Button
-            variant={shouldRetake ? 'secondary' : 'primary'}
-            size="large"
-            disabled={!canLeave || isSaving}
-            onClick={() => {
-              accept().catch(reportError);
-            }}
-          >
-            다음으로
-          </Button>
-        </div>
-      )}
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
+        <Button
+          variant={canLeave ? 'secondary' : 'primary'}
+          size="large"
+          disabled={isSaving}
+          onClick={onRetake}
+        >
+          {objects.length > 0 ? '치우고 다시 찍기' : '다시 찍기'}
+        </Button>
+        <Button
+          variant={canLeave ? 'primary' : 'secondary'}
+          size="large"
+          disabled={!canLeave || isSaving}
+          onClick={() => {
+            accept().catch(reportError);
+          }}
+        >
+          다음으로
+        </Button>
+      </div>
     </>
   );
 }
 
-const TITLES: Readonly<Record<PhotoCheckStatus, string>> = {
-  waiting: '사진을 확인하고 있습니다',
-  checking: '사진을 확인하고 있습니다',
-  done: '치워야 할 물건을 찾지 못했습니다',
-  unavailable: '물건이 있는지 확인하지 못했습니다',
-  unreadable: '사진을 읽지 못했습니다',
-};
-
-function describeResult(check: PhotoCheck): { title: string; text: string } {
-  const { status, objects } = check;
-  if (status === 'done' && objects.length > 0) {
+function describeResult(foundObjects: readonly FoundObject[] | null): {
+  title: string;
+  text: string;
+} {
+  if (foundObjects === null) {
     return {
-      title: '치워야 할 물건이 보입니다',
-      text: `찾은 물건: ${listObjectNames(objects)}. 치우고 다시 찍어 주세요. 자동 확인은 자주 틀립니다. 실제로 없으면 ‘없는 물건입니다’를 고르고 넘어가세요. 고른 내용과 이 사진은 담당자가 봅니다.`,
+      title: '물건이 있는지 확인하지 못했습니다',
+      text: '이대로 넘어가도 시험을 볼 수 있습니다. 담당자에게는 자동으로 확인하지 못했다고 알리고 사진을 보여 줍니다.',
     };
   }
-  const title = TITLES[status];
-  switch (status) {
-    case 'waiting':
-    case 'checking':
-      return { title, text: describeChecking(check) };
-    case 'done':
-      return {
-        title,
-        text: '자동 확인은 물건을 놓칠 수 있습니다. 남은 것이 없는지 한 번 더 보고 넘어가세요.',
-      };
-    case 'unavailable':
-      return {
-        title,
-        text: '이대로 넘어가도 시험을 볼 수 있습니다. 담당자에게는 자동으로 확인하지 못했다고 알리고 사진을 보여 줍니다.',
-      };
-    case 'unreadable':
-      return {
-        title,
-        text: '다시 찍어 주세요. 계속 안 되면 이대로 넘어갈 수 있습니다.',
-      };
-    default:
-      throw new Error(`처리하지 않은 상태: ${status satisfies never}`);
+  if (foundObjects.length === 0) {
+    return {
+      title: '치워야 할 물건을 찾지 못했습니다',
+      text: '자동 확인은 물건을 놓칠 수 있습니다. 남은 것이 없는지 한 번 더 보고 넘어가세요.',
+    };
   }
+  return {
+    title: '치워야 할 물건이 보입니다',
+    text: '모니터, 노트북, 키보드, 마우스, 컴퓨터 본체 말고는 모두 치우고 다시 찍어 주세요. 자동 확인은 틀릴 수 있습니다. 물건이 없는 자리이거나 치울 수 없는 물건이면 ‘치울 물건이 아닙니다’를 고르고 넘어가세요. 고른 내용과 이 사진은 담당자가 봅니다.',
+  };
 }

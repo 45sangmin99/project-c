@@ -55,7 +55,7 @@ export function InviteConsent({
               onChange={setHasConsentedRecording}
             />
             <ConsentBox
-              title="얼굴 사진과 개인정보를 가린 신분증 사진 수집에 동의합니다"
+              title="얼굴 사진과 개인정보를 가린 신분증 사진을 수집하고 두 얼굴을 비교하는 데 동의합니다"
               retention={FILE_RETENTION}
               isChecked={hasConsentedPhotos}
               onChange={setHasConsentedPhotos}

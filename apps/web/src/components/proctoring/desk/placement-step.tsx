@@ -1,6 +1,6 @@
 'use client';
 
-import type { PhotoCheck, ProctoringPhotos } from '@project-c/contracts';
+import type { FoundObject, PhotoCheck } from '@project-c/contracts';
 import {
   useCallback,
   useEffect,
@@ -10,14 +10,11 @@ import {
 } from 'react';
 import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
+import { findObjects } from '../vision/phone-vision';
 import { PlacementOutline } from './placement-outline';
 import { PlacementResult } from './placement-result';
 import { REMOTE_SHOT_SECONDS } from './placement-shot';
-import {
-  findPhoto,
-  isChecking,
-  shouldRetakePlacement,
-} from './preparation-progress';
+import { shouldRetakePlacement } from './preparation-progress';
 import { StepCamera, useRaisedResolution } from './step-camera';
 import { takePhoto } from './take-photo';
 import { useCountdown } from './use-countdown';
@@ -30,6 +27,8 @@ const TIMER_SECONDS = 10;
 interface TakenPhoto {
   readonly id: string;
   readonly image: Blob;
+  /** 이 휴대폰이 확인한 결과 */
+  readonly check: PhotoCheck;
 }
 
 interface PlacementStepProps {
@@ -37,7 +36,6 @@ interface PlacementStepProps {
   /** 카메라를 다시 여는 동안에는 null이다. */
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
-  readonly photos: ProctoringPhotos | null;
   /** 컴퓨터에서 찍으라고 누른 요청. 없으면 null이다. */
   readonly shotId: string | null;
   /** 요청을 받아 찍기 시작할 때 부른다. */
@@ -53,7 +51,6 @@ export function PlacementStep({
   sessionId,
   stream,
   isCameraLive,
-  photos,
   shotId,
   onShotTaken,
   cameraControls,
@@ -79,13 +76,15 @@ export function PlacementStep({
         throw new Error('카메라 화면이 없습니다.');
       }
       const image = await takePhoto(videoRef.current);
+      const foundObjects = await findObjects('placement', image);
       const id = await uploadPhoto({
         device: 'phone',
         sessionId,
         kind: 'placement',
         image,
+        foundObjects,
       });
-      setTaken({ id, image });
+      setTaken({ id, image, check: toCheck(foundObjects) });
     } catch (error) {
       reportError(error);
       setMessage(
@@ -125,15 +124,8 @@ export function PlacementStep({
     setIsBusy(false);
   }
 
-  const placement = findPhoto(photos, 'placement');
   if (taken && takenUrl !== null) {
-    const check: PhotoCheck = (placement?.id === taken.id
-      ? placement.check
-      : null) ?? {
-      status: 'waiting',
-      aheadCount: 0,
-      objects: [],
-    };
+    const { check } = taken;
     return (
       <>
         <h1 className="title-page">세 가지가 모두 보이나요?</h1>
@@ -156,7 +148,7 @@ export function PlacementStep({
           <Button
             variant={shouldRetakePlacement(check) ? 'secondary' : 'primary'}
             size="large"
-            disabled={isBusy || isChecking(check)}
+            disabled={isBusy}
             onClick={() => {
               accept(taken.id).catch(reportError);
             }}
@@ -206,7 +198,7 @@ export function PlacementStep({
           onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
         >
           {isBusy
-            ? '올리는 중'
+            ? '사진을 확인하고 올리는 중'
             : isCounting
               ? '그만 찍기'
               : `${TIMER_SECONDS}초 뒤에 찍기`}
@@ -223,4 +215,16 @@ export function PlacementStep({
       </div>
     </div>
   );
+}
+
+function toCheck(foundObjects: readonly FoundObject[] | null): PhotoCheck {
+  return foundObjects === null
+    ? { status: 'unavailable', objects: [] }
+    : {
+        status: 'done',
+        objects: foundObjects.map((found) => ({
+          ...found,
+          isDismissed: false,
+        })),
+      };
 }

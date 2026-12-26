@@ -19,6 +19,8 @@ interface IdCardReviewProps {
   readonly photo: HTMLCanvasElement;
   readonly kind: IdCardKind;
   readonly isUploading: boolean;
+  /** 얼굴 사진과 비교한 결과 */
+  readonly matchMessage: string;
   readonly errorMessage: string | null;
   readonly leaveButton: ReactNode;
   readonly onRetake: () => void;
@@ -30,6 +32,7 @@ export function IdCardReview({
   photo,
   kind,
   isUploading,
+  matchMessage,
   errorMessage,
   leaveButton,
   onRetake,
@@ -87,6 +90,9 @@ export function IdCardReview({
           가려야 할 정보가 모두 가려졌습니다
         </strong>
       </label>
+      <p role="status" className="mt-4 leading-[1.7]">
+        {matchMessage}
+      </p>
       <p role="alert" className="text-chat mt-3 text-red empty:hidden">
         {errorMessage}
       </p>

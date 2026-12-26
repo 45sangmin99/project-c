@@ -86,6 +86,7 @@ function createPhoto(
     createdAt,
     acceptedAt: isAccepted ? createdAt : null,
     check: null,
+    faceMatch: null,
   };
 }
 

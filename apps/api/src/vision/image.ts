@@ -1,5 +1,4 @@
 import sharp, { type Sharp } from 'sharp';
-import type { Box } from './boxes.js';
 import { InvalidImageError } from './errors.js';
 import type { TensorData } from './onnx-worker.js';
 
@@ -27,31 +26,10 @@ export interface TensorLayout {
 
 const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 
-/** 물건을 찾는 두 모델의 정확도를 이 방법으로 쟀다. */
-const STRETCH = { fit: 'fill', kernel: 'linear' } as const;
-
-/** 원본에서 물건을 잘라 낼 때 펼치는 크기의 한도. 아주 큰 사진이 메모리를 다 쓰지 않게 한다. */
-const MAX_DECODED_SIZE = 4096;
-
 /** 정사각형 안에 비율을 유지해 맞춘다. */
 export function fitImage(jpeg: Buffer, size: number): Promise<RgbImage> {
   return readImage(jpeg, (image) =>
     image.resize(size, size, { fit: 'inside' }),
-  );
-}
-
-/** 비율을 무시하고 정사각형으로 늘린다. */
-export function stretchImage(jpeg: Buffer, size: number): Promise<RgbImage> {
-  return readImage(jpeg, (image) => image.resize(size, size, STRETCH));
-}
-
-/** 줄이지 않고 읽는다. */
-export function decodeImage(jpeg: Buffer): Promise<RgbImage> {
-  return readImage(jpeg, (image) =>
-    image.resize(MAX_DECODED_SIZE, MAX_DECODED_SIZE, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    }),
   );
 }
 
@@ -74,32 +52,6 @@ async function readImage(
   } catch (error) {
     throw new InvalidImageError('사진을 읽지 못했습니다', { cause: error });
   }
-}
-
-/** 상자를 조금이라도 담는 픽셀을 모두 잘라 정사각형으로 늘린다. 사진 밖으로 나간 부분은 뺀다. */
-export async function cropImage(
-  { pixels, width, height }: RgbImage,
-  box: Box,
-  size: number,
-): Promise<RgbImage> {
-  const left = clamp(Math.floor(box.x * width), 0, width - 1);
-  const top = clamp(Math.floor(box.y * height), 0, height - 1);
-  const right = clamp(Math.ceil((box.x + box.width) * width), left + 1, width);
-  const bottom = clamp(
-    Math.ceil((box.y + box.height) * height),
-    top + 1,
-    height,
-  );
-  const cropped = await sharp(pixels, { raw: { width, height, channels: 3 } })
-    .extract({ left, top, width: right - left, height: bottom - top })
-    .resize(size, size, STRETCH)
-    .raw()
-    .toBuffer();
-  return { pixels: cropped, width: size, height: size };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }
 
 /** 사진마다 색을 따로 이어 붙인 정사각형 텐서로 바꾼다. 사진은 왼쪽 위에 둔다. */

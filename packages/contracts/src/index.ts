@@ -1,4 +1,5 @@
 export * from './health.js';
+export * from './phone-models.js';
 export * from './proctoring.js';
 export * from './proctoring-desk.js';
 export * from './proctoring-files.js';

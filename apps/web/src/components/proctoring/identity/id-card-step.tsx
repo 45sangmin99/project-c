@@ -1,7 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import type { FaceMatch } from '@project-c/contracts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
+import { compareWithFacePhoto } from '../vision/phone-vision';
+import {
+  describeMatchToApplicant,
+  type FaceMatchState,
+} from './face-match-text';
 import { IdCardCamera } from './id-card-camera';
 import {
   HIDDEN_ON_ALL,
@@ -32,7 +38,7 @@ interface IdCardStepProps {
 }
 
 /**
- * 신분증을 찍고, 가려진 결과를 응시자가 확인하면 올린다.
+ * 신분증을 찍고, 가려진 결과를 응시자가 확인하면 올린다. 확인하는 동안 가린 사진의 얼굴을 시작 전 얼굴 사진과 비교한다.
  * 찍은 사진은 이 화면의 메모리에만 있다. 올리거나 화면을 벗어나면 바로 버린다.
  */
 export function IdCardStep({
@@ -49,6 +55,9 @@ export function IdCardStep({
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [match, setMatch] = useState<FaceMatchState>();
+  /** 마지막으로 찍은 신분증을 비교하는 일 */
+  const comparingRef = useRef<Promise<FaceMatch | null>>(Promise.resolve(null));
 
   useEffect(
     () => () => {
@@ -77,15 +86,35 @@ export function IdCardStep({
       document.removeEventListener('visibilitychange', discardWhenHidden);
   }, [photo, isUploading]);
 
+  function shoot(video: HTMLVideoElement, chosen: IdCardKind): void {
+    const masked = takeMaskedPhoto(video, chosen);
+    const comparing = compareWithFacePhoto(sessionId, masked);
+    comparingRef.current = comparing;
+    setMessage(null);
+    setMatch(undefined);
+    setPhoto(masked);
+    comparing
+      .then((result) => {
+        // 그사이에 다시 찍었으면 앞의 결과를 보여 주지 않는다.
+        if (comparingRef.current === comparing) {
+          setMatch(result);
+        }
+      })
+      .catch(reportError);
+  }
+
   async function upload(masked: HTMLCanvasElement): Promise<void> {
     setIsUploading(true);
     setMessage(null);
     try {
+      // 다른 앱으로 넘어가면 사진을 버리므로, 비교를 기다리기 전에 파일을 만든다.
+      const image = await encodeJpeg(masked);
       await uploadPhoto({
         device: 'phone',
         sessionId,
         kind: 'id-card',
-        image: await encodeJpeg(masked),
+        image,
+        faceMatch: await comparingRef.current,
       });
     } catch (error) {
       reportError(error);
@@ -113,6 +142,7 @@ export function IdCardStep({
         photo={photo}
         kind={kind}
         isUploading={isUploading}
+        matchMessage={describeMatchToApplicant(match)}
         errorMessage={message}
         leaveButton={leaveButton}
         onRetake={() => {
@@ -160,10 +190,7 @@ export function IdCardStep({
             {leaveButton}
           </>
         }
-        onShoot={(video) => {
-          setMessage(null);
-          setPhoto(takeMaskedPhoto(video, kind));
-        }}
+        onShoot={(video) => shoot(video, kind)}
       />
     );
   }
@@ -171,8 +198,9 @@ export function IdCardStep({
     <>
       <h1 className="title-page">신분증을 찍어 주세요</h1>
       <p className="mt-2 leading-[1.7]">
-        담당자가 신분증의 사진과 시작 전 얼굴 사진을 비교합니다. 가리기 전의
-        사진은 이 휴대폰에 저장하지 않고, 어디로도 보내지 않습니다.
+        이 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교하고, 같은
+        사람인지는 담당자가 직접 보고 판단합니다. 가리기 전의 사진은 이 휴대폰에
+        저장하지 않고, 어디로도 보내지 않습니다.
       </p>
       <dl className="mt-5 divide-y divide-line-row border-y border-line leading-[1.7]">
         <HiddenItems name="모두 가리는 것" items={HIDDEN_ON_ALL} />

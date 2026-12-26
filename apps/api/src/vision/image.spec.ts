@@ -1,14 +1,7 @@
 import sharp from 'sharp';
 import { expect, test } from 'vitest';
 import { InvalidImageError } from './errors.js';
-import {
-  cropImage,
-  decodeImage,
-  fitImage,
-  type RgbImage,
-  stretchImage,
-  toTensor,
-} from './image.js';
+import { fitImage, type RgbImage, toTensor } from './image.js';
 
 const createJpeg = (width: number, height: number, orientation?: number) =>
   sharp({ create: { width, height, channels: 3, background: '#ff0000' } })
@@ -45,44 +38,6 @@ test('JPEG가 아니거나 깨진 사진은 InvalidImageError로 알린다', asy
   for (const photo of [png, jpeg.subarray(0, 100), Buffer.alloc(0)]) {
     await expect(fitImage(photo, 64)).rejects.toThrow(InvalidImageError);
   }
-});
-
-test('늘린 사진은 방향대로 세운 정사각형이고, 줄이지 않은 사진은 원본의 크기다', async () => {
-  const jpeg = await createJpeg(200, 100, 6);
-
-  expect(await stretchImage(jpeg, 64)).toMatchObject({ width: 64, height: 64 });
-  expect(await decodeImage(jpeg)).toMatchObject({ width: 100, height: 200 });
-});
-
-test('아주 큰 사진은 한도까지 줄여 읽는다', async () => {
-  const image = await decodeImage(await createJpeg(8192, 16));
-
-  expect(image).toMatchObject({ width: 4096, height: 8 });
-});
-
-test('상자가 걸친 픽셀까지 자르고 사진 밖은 뺀다', async () => {
-  // 세로줄마다 빨강이 0, 10, 20, ... 90인 사진
-  const image: RgbImage = {
-    pixels: Uint8Array.from({ length: 10 * 2 * 3 }, (_, i) =>
-      i % 3 === 0 ? (Math.floor(i / 3) % 10) * 10 : 0,
-    ),
-    width: 10,
-    height: 2,
-  };
-  const readReds = async (x: number, width: number, size: number) => {
-    const { pixels } = await cropImage(
-      image,
-      { x, y: 0, width, height: 1 },
-      size,
-    );
-    return Array.from({ length: size }, (_, column) => pixels[column * 3]);
-  };
-
-  expect(await readReds(0.35, 0.1, 2)).toEqual([30, 40]);
-  expect(await readReds(-0.5, 0.7, 2)).toEqual([0, 10]);
-  expect(await readReds(0.85, 0.9, 2)).toEqual([80, 90]);
-  // 너비가 없거나 끝에 붙은 상자도 한 픽셀은 자른다.
-  expect(await readReds(1, 0, 1)).toEqual([90]);
 });
 
 test('색마다 나눠 담고 남는 곳을 채운다', () => {

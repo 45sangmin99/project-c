@@ -1,5 +1,8 @@
 import {
   type DeskItem,
+  type FaceMatch,
+  type FoundObject,
+  phoneFacePhotoSchema,
   type PhotoKind,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -83,6 +86,10 @@ interface PhotoToUpload {
   readonly kind: PhotoKind;
   /** JPEG 사진. surroundings만 영상이다. */
   readonly image: Blob;
+  /** 휴대폰이 desk나 placement에서 찾은 것. 확인하지 못했으면 null이다. */
+  readonly foundObjects?: readonly FoundObject[] | null;
+  /** 휴대폰이 id-card를 얼굴 사진과 비교한 결과. 비교하지 못했으면 null이다. */
+  readonly faceMatch?: FaceMatch | null;
 }
 
 /** 부를 때마다 새 사진으로 올리고 그 ID를 돌려준다. 서버는 종류마다 마지막 것만 남긴다. */
@@ -91,6 +98,8 @@ export async function uploadPhoto({
   sessionId,
   kind,
   image,
+  foundObjects = null,
+  faceMatch = null,
 }: PhotoToUpload): Promise<string> {
   const path = getPhotosPath(device, sessionId);
   const photo: ReservePhoto = {
@@ -99,7 +108,11 @@ export async function uploadPhoto({
     mimeType: getMimeType(image),
     byteSize: image.size,
   };
-  const reserved = await send(path, 'POST', photo);
+  const reserved = await send(
+    path,
+    'POST',
+    device === 'phone' ? { ...photo, foundObjects, faceMatch } : photo,
+  );
   const { uploadUrl } = photoUploadSchema.parse(await reserved.json());
   if (uploadUrl !== null) {
     const uploaded = await fetch(uploadUrl, {
@@ -118,6 +131,29 @@ export async function uploadPhoto({
   return photo.id;
 }
 
+interface FacePhotoFile {
+  readonly id: string;
+  readonly image: Blob;
+}
+
+/** 휴대폰에서 부른다. 컴퓨터에서 찍은 얼굴 사진을 받는다. 아직 찍지 않았으면 null이다. */
+export async function findFacePhoto(
+  sessionId: string,
+): Promise<FacePhotoFile | null> {
+  const found = await send(`/sessions/${sessionId}/phone/face-photo`);
+  const { photo } = phoneFacePhotoSchema.parse(await found.json());
+  if (!photo) {
+    return null;
+  }
+  const response = await fetch(photo.url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    throw new Error(`얼굴 사진을 받지 못했습니다: ${response.status}`);
+  }
+  return { id: photo.id, image: await response.blob() };
+}
+
 /** 녹화한 영상의 형식에는 코덱이 함께 적혀 있다. 예: video/webm;codecs=vp9 */
 function getMimeType({ type }: Blob): ReservePhoto['mimeType'] {
   if (type.startsWith('video/mp4')) {
@@ -126,7 +162,7 @@ function getMimeType({ type }: Blob): ReservePhoto['mimeType'] {
   return type.startsWith('video/') ? 'video/webm' : 'image/jpeg';
 }
 
-/** 책상이나 배치 사진을 확인하고 넘어간다. 물건을 아직 찾고 있거나 그사이에 다시 찍었으면 실패한다. */
+/** 책상이나 배치 사진을 확인하고 넘어간다. 답하지 않은 물건이 있거나 그사이에 다시 찍었으면 실패한다. */
 export async function acceptPhoto(
   device: PhotoDevice,
   sessionId: string,

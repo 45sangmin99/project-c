@@ -384,7 +384,13 @@ test('폐기한 뒤에 온 조각과 사진은 예약과 확인을 모두 410으
 
   const photo = { mimeType: 'image/jpeg', byteSize: CONTENT.length };
   const face = { ...photo, id: randomUUID(), kind: 'face' };
-  const desk = { ...photo, id: randomUUID(), kind: 'desk' };
+  const desk = {
+    ...photo,
+    id: randomUUID(),
+    kind: 'desk',
+    foundObjects: null,
+    faceMatch: null,
+  };
   expect(await send('/photos', face)).toBe(410);
   expect(await send(`/photos/${face.id}/confirm`)).toBe(410);
   expect(await send('/phone/photos', desk)).toBe(410);

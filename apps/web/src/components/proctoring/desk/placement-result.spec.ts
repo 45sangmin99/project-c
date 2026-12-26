@@ -16,7 +16,7 @@ function render(names: PhotoCheck['objects'][number]['name'][]): string {
     box,
     isDismissed: false,
   }));
-  const check: PhotoCheck = { status: 'done', aheadCount: 0, objects };
+  const check: PhotoCheck = { status: 'done', objects };
   const page = renderToStaticMarkup(
     createElement(PlacementResult, { photoUrl: 'photo.jpg', check }),
   );

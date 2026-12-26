@@ -5,12 +5,7 @@ import {
 } from '@project-c/contracts';
 import { OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
-import {
-  describeChecking,
-  isChecking,
-  listMissingParts,
-  pickPlacementParts,
-} from './preparation-progress';
+import { listMissingParts, pickPlacementParts } from './preparation-progress';
 
 interface PlacementResultProps {
   readonly photoUrl: string;
@@ -24,9 +19,7 @@ export function PlacementResult({ photoUrl, check }: PlacementResultProps) {
     <>
       <PhotoWithBoxes src={photoUrl} label="배치 사진" objects={parts} />
       <div role="status" className="mt-3">
-        {isChecking(check) ? (
-          <p className="leading-[1.7]">{describeChecking(check)}</p>
-        ) : check.status === 'done' ? (
+        {check.status === 'done' ? (
           <>
             <p className="leading-[1.7]">{describeParts(check)}</p>
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">

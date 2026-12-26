@@ -1,3 +1,4 @@
+import type { VisionTask } from '../vision/phone-vision';
 import type { PhoneState } from './phone-session';
 
 /**
@@ -80,6 +81,25 @@ export function getPhonePhase(
     return 'camera';
   }
   return state.idCard === 'unknown' ? 'connecting' : 'waiting';
+}
+
+/** 이 단계와 바로 다음 단계에서 찍을 사진을 확인할 모델. 필요 없으면 null이다. */
+export function getVisionTask(
+  phase: PhonePhase,
+  { idCard }: Pick<PhoneState, 'idCard'>,
+): VisionTask | null {
+  switch (phase) {
+    case 'camera':
+      return idCard === 'missing' ? 'faces' : null;
+    case 'id-card':
+      return 'faces';
+    case 'id-card-out':
+    case 'desk':
+    case 'placement':
+      return 'objects';
+    default:
+      return null;
+  }
 }
 
 /** 마지막 조각과, 새로고침하기 전에 남은 조각까지 서버가 모두 받았는지 */

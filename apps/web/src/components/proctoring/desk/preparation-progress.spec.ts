@@ -7,7 +7,6 @@ import {
 import { expect, test } from 'vitest';
 import { describeNextStep } from '../../attempt/desk-guide';
 import {
-  describeChecking,
   hasFinishedDesk,
   hasFinishedPlacement,
   pickPlacementParts,
@@ -18,7 +17,6 @@ const createdAt = '2026-12-26T09:00:00.000Z';
 const box = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
 const createCheck = (changes: Partial<PhotoCheck> = {}): PhotoCheck => ({
   status: 'done',
-  aheadCount: 0,
   objects: [],
   ...changes,
 });
@@ -28,7 +26,14 @@ function createPhoto(
   { isAccepted = false, check = null as PhotoCheck | null } = {},
 ): ProctoringPhotos['photos'][number] {
   const acceptedAt = isAccepted ? createdAt : null;
-  return { id: `id-${kind}`, kind, createdAt, acceptedAt, check };
+  return {
+    id: `id-${kind}`,
+    kind,
+    createdAt,
+    acceptedAt,
+    check,
+    faceMatch: null,
+  };
 }
 
 const createFound = (
@@ -61,28 +66,23 @@ test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', ()
   const clip = createPhoto('surroundings');
   const withCheck = (check: PhotoCheck) =>
     describeNextStep(createFound([clip, createPhoto('desk', { check })]));
-  const book = { name: 'book', score: 0.6, box, isDismissed: false } as const;
+  const object = {
+    name: 'object',
+    score: 0.6,
+    box,
+    isDismissed: false,
+  } as const;
 
   expect(describeNextStep(createFound([], ['phone']))).toContain('하나씩');
   expect(describeNextStep(createFound([]))).toContain('주변');
   expect(describeNextStep(createFound([clip]))).toContain('책상 사진');
-  expect(withCheck(createCheck({ status: 'checking' }))).toContain('찾고');
-  expect(withCheck(createCheck({ objects: [book, book] }))).toContain(
-    '찾은 물건: 책이나 공책.',
+  expect(withCheck(createCheck({ objects: [object, object] }))).toContain(
+    '물건 2개를 찾았습니다',
   );
   // 새로고침한 휴대폰에는 결과 화면이 없으므로, 결과 화면에만 있는 버튼을 누르라고 하지 않는다.
   const uploaded = withCheck(createCheck({ status: 'unavailable' }));
   expect(uploaded).toContain('다시 찍어');
   expect(uploaded).not.toContain('다음으로');
-});
-
-test('차례를 기다리면 앞에 있는 사진 수를 알린다', () => {
-  expect(describeChecking({ status: 'waiting', aheadCount: 3 })).toContain(
-    '3장',
-  );
-  expect(describeChecking({ status: 'checking', aheadCount: 0 })).not.toContain(
-    '장을',
-  );
 });
 
 test('배치 사진에서는 점수가 높은 것을 하나씩만 고른다', () => {

@@ -96,7 +96,7 @@ export function FacePhoto({
       {taken ? (
         <>
           <Photo src={taken.url} label="방금 찍은 얼굴 사진">
-            얼굴 전체가 또렷하게 나왔나요? 담당자가 신분증의 사진과 비교합니다.
+            얼굴 전체가 또렷하게 나왔나요? 신분증의 사진과 비교합니다.
           </Photo>
           <div className="mt-3 flex flex-wrap gap-2.5">
             <Button

@@ -7,11 +7,14 @@ import {
 import {
   computerPhotoKindSchema,
   type DeskItem,
+  faceMatchSchema,
   foundObjectSchema,
+  type PhoneFacePhoto,
   phonePhotoKindSchema,
   type PhotoCheck,
   type PhotoKind,
   type ProctoringPhotos,
+  type ReservePhonePhoto,
   type ReservePhoto,
 } from '@project-c/contracts';
 import {
@@ -22,7 +25,6 @@ import {
 } from '@project-c/database';
 import {
   and,
-  asc,
   desc,
   eq,
   exists,
@@ -31,7 +33,6 @@ import {
   isNull,
   lte,
   ne,
-  not,
   or,
   type SQL,
   sql,
@@ -51,9 +52,7 @@ import {
 import { isNotExpired, type Transaction } from '../session-state.js';
 import {
   CHECKED_KINDS,
-  getCheckStatus,
   hasUnansweredObjects,
-  isCheckExpired,
   pickDeskItems,
 } from './photo-check.js';
 import { getPhotoKey } from './photo-key.js';
@@ -70,9 +69,6 @@ const ACCEPTED_KINDS: Readonly<
   Record<Uploader['device'], readonly PhotoKind[]>
 > = { computer: ['placement'], phone: CHECKED_KINDS };
 
-/** 바로 앞의 순서만 알려 주면 되므로 이보다 뒤는 세지 않는다. */
-const MAX_QUEUE_LENGTH = 100;
-
 const foundObjectsSchema = z.array(foundObjectSchema);
 
 /** 시작하기 전에 찍은 사진과 영상. 같은 종류를 다시 찍으면 마지막 것만 남긴다. */
@@ -83,10 +79,14 @@ export class PhotosService {
     private readonly storage: RecordingStorage,
   ) {}
 
-  /** 업로드할 주소를 준다. 이미 받은 사진이면 null을 돌려준다. */
+  /** 업로드할 주소를 준다. 이미 받은 사진이면 null을 돌려준다. results는 휴대폰이 사진을 확인한 결과다. */
   async reservePhoto(
     sessionId: string,
     photo: ReservePhoto,
+    results: Pick<ReservePhonePhoto, 'foundObjects' | 'faceMatch'> = {
+      foundObjects: null,
+      faceMatch: null,
+    },
   ): Promise<string | null> {
     await this.db.transaction(async (tx) => {
       await lockUnstartedSession(tx, sessionId);
@@ -98,6 +98,8 @@ export class PhotosService {
           kind: photo.kind,
           mimeType: photo.mimeType,
           byteSize: photo.byteSize,
+          foundObjects: results.foundObjects,
+          faceMatch: results.faceMatch,
         })
         .onConflictDoNothing();
     });
@@ -202,8 +204,8 @@ export class PhotosService {
   }
 
   /**
-   * 응시자가 책상이나 배치 사진을 확인하고 넘어간다. 확인하고 있는 동안에는 넘어갈 수 없지만, 기한이 있어 곧 풀린다.
-   * 책상에서 찾은 물건은 모두 “없는 물건입니다”로 답해야 한다. 치웠으면 다시 찍어 올린다.
+   * 응시자가 책상이나 배치 사진을 확인하고 넘어간다. 책상에서 찾은 물건은 모두 치울 물건이 아니라고 답해야 한다.
+   * 치웠으면 다시 찍어 올린다.
    * 사진을 다시 올리는 사이에 부를 수 있으므로 감독의 행을 잠근 다음 확인한다.
    */
   async acceptPhoto(
@@ -237,10 +239,7 @@ export class PhotosService {
       if (!photo) {
         throw new NotFoundException();
       }
-      const check = toCheck({ ...photo, dismissedIndexes }, 0);
-      if (check.status === 'waiting' || check.status === 'checking') {
-        throw new ConflictException('아직 사진을 확인하고 있습니다.');
-      }
+      const check = toCheck({ ...photo, dismissedIndexes });
       if (hasUnansweredObjects(photo.kind, check.objects)) {
         throw new ConflictException('답하지 않은 물건이 있습니다.');
       }
@@ -280,6 +279,23 @@ export class PhotosService {
       .orderBy(desc(proctoringSessions.startedAt))
       .limit(1);
     return this.readPhotos(session);
+  }
+
+  /** 휴대폰이 신분증과 비교할 얼굴 사진. 휴대폰에는 이 사진만 보여 준다. */
+  async findFacePhoto(sessionId: string): Promise<PhoneFacePhoto> {
+    await assertFilesOpen(this.db, sessionId);
+    const { photos } = await this.findPhotos(sessionId);
+    const face = photos.find(({ kind }) => kind === 'face');
+    return {
+      photo: face
+        ? {
+            id: face.id,
+            url: await this.storage.createDownloadUrl(
+              getPhotoKey(sessionId, face.id),
+            ),
+          }
+        : null,
+    };
   }
 
   async createImageUrl(sessionId: string, photoId: string): Promise<string> {
@@ -342,10 +358,6 @@ export class PhotosService {
       throw new NotFoundException();
     }
     const photos = await findLatestPhotos(this.db, session.id);
-    const isWaiting = photos.some(
-      (photo) => isChecked(photo) && getCheckStatus(photo) === 'waiting',
-    );
-    const queuedIds = isWaiting ? await this.findQueuedIds() : [];
     return {
       sessionId: session.id,
       files: toFilesResponse(session),
@@ -355,29 +367,10 @@ export class PhotosService {
         kind: photo.kind,
         createdAt: photo.createdAt.toISOString(),
         acceptedAt: photo.acceptedAt?.toISOString() ?? null,
-        check: isChecked(photo)
-          ? toCheck(photo, Math.max(0, queuedIds.indexOf(photo.id)))
-          : null,
+        check: isChecked(photo) ? toCheck(photo) : null,
+        faceMatch: faceMatchSchema.nullable().parse(photo.faceMatch),
       })),
     };
-  }
-
-  /** 물건을 찾고 있거나 기다리는 사진. 먼저 확인할 순서다. */
-  private async findQueuedIds(): Promise<string[]> {
-    const queued = await this.db
-      .select({ id: proctoringPhotos.id })
-      .from(proctoringPhotos)
-      .where(
-        and(
-          inArray(proctoringPhotos.kind, [...CHECKED_KINDS]),
-          isNull(proctoringPhotos.foundObjects),
-          isNull(proctoringPhotos.checkFailure),
-          not(isCheckExpired),
-        ),
-      )
-      .orderBy(asc(proctoringPhotos.uploadedAt))
-      .limit(MAX_QUEUE_LENGTH);
-    return queued.map(({ id }) => id);
   }
 
   private async findPhoto(
@@ -418,11 +411,9 @@ const photoColumns = {
   kind: proctoringPhotos.kind,
   createdAt: proctoringPhotos.createdAt,
   acceptedAt: proctoringPhotos.acceptedAt,
-  checkStartedAt: proctoringPhotos.checkStartedAt,
-  checkFailure: proctoringPhotos.checkFailure,
   foundObjects: proctoringPhotos.foundObjects,
+  faceMatch: proctoringPhotos.faceMatch,
   dismissedIndexes: proctoringPhotos.dismissedIndexes,
-  isExpired: isCheckExpired,
 };
 
 /**
@@ -477,28 +468,25 @@ async function findLatestPhotos(db: Database | Transaction, sessionId: string) {
     );
 }
 
-type PhotoRow = Pick<
-  typeof proctoringPhotos.$inferSelect,
-  'checkStartedAt' | 'checkFailure' | 'foundObjects'
-> & {
-  readonly isExpired: boolean | null;
+interface CheckedPhoto {
+  readonly foundObjects: unknown;
   readonly dismissedIndexes: readonly number[];
-};
+}
 
 function isChecked({ kind }: { readonly kind: PhotoKind }): boolean {
   return CHECKED_KINDS.some((checked) => checked === kind);
 }
 
-function toCheck(photo: PhotoRow, aheadCount: number): PhotoCheck {
+function toCheck({ foundObjects, dismissedIndexes }: CheckedPhoto): PhotoCheck {
+  if (foundObjects === null) {
+    return { status: 'unavailable', objects: [] };
+  }
   return {
-    status: getCheckStatus(photo),
-    aheadCount,
-    objects: foundObjectsSchema
-      .parse(photo.foundObjects ?? [])
-      .map((found, index) => ({
-        ...found,
-        isDismissed: photo.dismissedIndexes.includes(index),
-      })),
+    status: 'done',
+    objects: foundObjectsSchema.parse(foundObjects).map((found, index) => ({
+      ...found,
+      isDismissed: dismissedIndexes.includes(index),
+    })),
   };
 }
 

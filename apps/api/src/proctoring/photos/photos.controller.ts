@@ -21,6 +21,8 @@ import {
   acceptPhotoSchema,
   type DeskChecklist,
   deskChecklistSchema,
+  type PhoneFacePhoto,
+  phoneFacePhotoSchema,
   type PhotoUpload,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -91,7 +93,7 @@ export class PhotosController {
   @HttpCode(204)
   @UseGuards(SessionOwnerGuard)
   @ApiOperation({
-    summary: '컴퓨터에서 배치 사진을 확인하고 넘어가기. 물건을 찾는 중이면 409',
+    summary: '컴퓨터에서 배치 사진을 확인하고 넘어가기',
   })
   @ApiNoContentResponse()
   accept(
@@ -120,7 +122,7 @@ export class PhotosController {
   @Get('sessions/:sessionId/phone/photos')
   @UseGuards(ConnectedPhoneGuard)
   @ApiOperation({
-    summary: '올린 사진의 목록 (휴대폰용). 사진은 볼 수 없다',
+    summary: '올린 사진의 목록 (휴대폰용). 얼굴 사진 말고는 볼 수 없다',
   })
   @ApiOkResponse({ standardSchema: proctoringPhotosSchema })
   findForPhone(
@@ -132,13 +134,25 @@ export class PhotosController {
   @Post('sessions/:sessionId/phone/photos')
   @HttpCode(200)
   @UseGuards(ConnectedPhoneGuard)
-  @ApiOperation({ summary: '휴대폰에서 찍은 사진을 올릴 주소' })
+  @ApiOperation({ summary: '휴대폰에서 찍고 확인한 사진을 올릴 주소' })
   @ApiOkResponse({ standardSchema: photoUploadSchema })
   async reserveFromPhone(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Body({ schema: reservePhonePhotoSchema }) photo: ReservePhonePhoto,
   ): Promise<PhotoUpload> {
-    return { uploadUrl: await this.photos.reservePhoto(sessionId, photo) };
+    return {
+      uploadUrl: await this.photos.reservePhoto(sessionId, photo, photo),
+    };
+  }
+
+  @Get('sessions/:sessionId/phone/face-photo')
+  @UseGuards(ConnectedPhoneGuard)
+  @ApiOperation({ summary: '휴대폰이 신분증과 비교할 얼굴 사진' })
+  @ApiOkResponse({ standardSchema: phoneFacePhotoSchema })
+  findFaceForPhone(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+  ): Promise<PhoneFacePhoto> {
+    return this.photos.findFacePhoto(sessionId);
   }
 
   @Post('sessions/:sessionId/phone/photos/:photoId/confirm')
@@ -162,7 +176,7 @@ export class PhotosController {
   @UseGuards(ConnectedPhoneGuard)
   @ApiOperation({
     summary:
-      '휴대폰에서 책상이나 배치 사진을 확인하고 넘어가기. 물건을 찾는 중이거나 답하지 않은 물건이 있으면 409',
+      '휴대폰에서 책상이나 배치 사진을 확인하고 넘어가기. 답하지 않은 물건이 있으면 409',
   })
   @ApiNoContentResponse()
   acceptFromPhone(

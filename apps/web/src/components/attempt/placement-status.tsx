@@ -7,7 +7,6 @@ import { REMOTE_SHOT_SECONDS } from '../proctoring/desk/placement-shot';
 import {
   findPhoto,
   hasFinishedPlacement,
-  isChecking,
   shouldRetakePlacement,
 } from '../proctoring/desk/preparation-progress';
 import {
@@ -17,8 +16,8 @@ import {
 } from '../proctoring/identity/photo-api';
 import { Button } from '../ui/button';
 
-/** 휴대폰이 요청을 받아 숫자를 세고 사진을 올리기까지 넉넉하게 기다린다. */
-const SHOT_TIMEOUT_MS = 25_000;
+/** 휴대폰이 요청을 받아 숫자를 세고, 사진을 확인하고(길면 30초), 올리기까지 넉넉하게 기다린다. */
+const SHOT_TIMEOUT_MS = 50_000;
 
 interface PlacementStatusProps {
   /** 아직 감독을 만들고 있으면 undefined다. */
@@ -164,7 +163,7 @@ export function PlacementStatus({
         <div className="mt-4 flex flex-wrap gap-2.5">
           <Button
             variant={shouldRetake ? 'secondary' : 'primary'}
-            disabled={isBusy || isChecking(photo.check)}
+            disabled={isBusy}
             onClick={() => accept(sessionId, photo.id)}
           >
             모두 보입니다

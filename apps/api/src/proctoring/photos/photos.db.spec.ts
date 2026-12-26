@@ -7,7 +7,9 @@ import {
   deskItemSchema,
   type PhotoKind,
   phonePairingSchema,
+  phoneFacePhotoSchema,
   photoUploadSchema,
+  type ProctoringPhoto,
   proctoringPhotosSchema,
   proctoringSessionSchema,
 } from '@project-c/contracts';
@@ -115,12 +117,18 @@ async function connectPhone(computer: Device): Promise<Device> {
   return readDevice(response, '/phone/photos');
 }
 
-function createPhoto(kind: PhotoKind) {
+/** 얼굴 말고는 휴대폰이 올린다. 휴대폰은 확인한 결과를 함께 보낸다. */
+function createPhoto(kind: PhotoKind, results: object = {}) {
   return {
     id: randomUUID(),
     kind,
     mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
     byteSize: IMAGE.length,
+    ...(kind !== 'face' && {
+      foundObjects: kind === 'desk' || kind === 'placement' ? [] : null,
+      faceMatch: null,
+    }),
+    ...results,
   };
 }
 
@@ -148,24 +156,24 @@ function confirm(device: Device, photoId: string): Promise<Response> {
   return device.send('POST', `${device.photosPath}/${photoId}/confirm`);
 }
 
-async function addPhoto(device: Device, kind: PhotoKind): Promise<string> {
-  const photo = createPhoto(kind);
+async function addPhoto(
+  device: Device,
+  kind: PhotoKind,
+  results: object = {},
+): Promise<string> {
+  const photo = createPhoto(kind, results);
   const url = await reserve(device, photo);
   expect((await upload(url, photo.mimeType)).status).toBe(200);
   expect((await confirm(device, photo.id)).status).toBe(204);
   return photo.id;
 }
 
-/** 서버가 물건을 찾는 과정은 photo-checker.db.spec.ts에서 본다. 여기서는 아무것도 찾지 못한 것으로 적는다. */
+/** 휴대폰이 아무것도 찾지 못한 사진을 확인하고 넘어간다. */
 async function addAcceptedPhoto(
   phone: Device,
   kind: 'desk' | 'placement',
 ): Promise<string> {
   const id = await addPhoto(phone, kind);
-  await db
-    .update(proctoringPhotos)
-    .set({ foundObjects: [] })
-    .where(eq(proctoringPhotos.id, id));
   expect((await accept(phone, id)).status).toBe(204);
   return id;
 }
@@ -193,10 +201,20 @@ async function finishDesk(phone: Device): Promise<void> {
   await addAcceptedPhoto(phone, 'placement');
 }
 
-async function findPhotos(device: Device): Promise<[PhotoKind, string][]> {
+async function readPhotos(device: Device): Promise<ProctoringPhoto[]> {
   const response = await device.send('GET', device.photosPath);
-  const { photos } = proctoringPhotosSchema.parse(await response.json());
-  return photos.map(({ kind, id }) => [kind, id]);
+  return proctoringPhotosSchema.parse(await response.json()).photos;
+}
+
+async function findPhotos(device: Device): Promise<[PhotoKind, string][]> {
+  return (await readPhotos(device)).map(({ kind, id }) => [kind, id]);
+}
+
+async function readPhoto(
+  device: Device,
+  photoId: string,
+): Promise<ProctoringPhoto | undefined> {
+  return (await readPhotos(device)).find(({ id }) => id === photoId);
 }
 
 /** 저장소에서 파일을 바로 읽을 주소 */
@@ -256,6 +274,106 @@ test('컴퓨터는 신분증을, 휴대폰은 얼굴 사진을 올릴 수 없다
   expect(await findPhotos(computer)).toEqual([]);
 });
 
+const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
+
+test('휴대폰이 찾은 물건을 사진과 함께 남기고, 물건마다 답해야 넘어간다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const foundObjects = [
+    { name: 'object', score: 0.6, box },
+    { name: 'object', score: 0.5, box },
+  ];
+  const id = await addPhoto(phone, 'desk', { foundObjects });
+
+  // 컴퓨터도 휴대폰이 찾은 것을 바로 볼 수 있다.
+  expect((await readPhoto(computer, id))?.check).toEqual({
+    status: 'done',
+    objects: foundObjects.map((found) => ({ ...found, isDismissed: false })),
+  });
+  expect((await accept(phone, id)).status).toBe(409);
+  expect((await accept(phone, id, [0])).status).toBe(409);
+  expect((await accept(phone, id, [0, 1, 7])).status).toBe(204);
+
+  const photo = await readPhoto(computer, id);
+  expect(photo?.acceptedAt).not.toBeNull();
+  expect(photo?.check?.objects.every(({ isDismissed }) => isDismissed)).toBe(
+    true,
+  );
+
+  // 치우고 다시 찍으면 앞의 결과는 남지 않는다.
+  const cleared = await addPhoto(phone, 'desk');
+  expect((await readPhoto(phone, cleared))?.check?.objects).toEqual([]);
+  expect((await accept(phone, cleared)).status).toBe(204);
+});
+
+test('휴대폰이 확인하지 못했으면 그렇게 남기고 넘어간다', async () => {
+  const phone = await connectPhone(await createComputer());
+  const id = await addPhoto(phone, 'desk', { foundObjects: null });
+
+  expect((await readPhoto(phone, id))?.check).toEqual({
+    status: 'unavailable',
+    objects: [],
+  });
+  expect((await accept(phone, id)).status).toBe(204);
+});
+
+test('배치에서 찾은 것은 답하지 않아도 컴퓨터에서 확인하고 넘어간다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const id = await addPhoto(phone, 'placement', {
+    foundObjects: [{ name: 'monitor', score: 0.7, box }],
+  });
+
+  expect((await accept(computer, id)).status).toBe(204);
+  const photo = await readPhoto(computer, id);
+  expect(photo?.check?.objects).toMatchObject([
+    { name: 'monitor', isDismissed: false },
+  ]);
+});
+
+test('휴대폰은 얼굴 사진을 받아 신분증과 비교하고, 결과를 신분증과 함께 남긴다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const readFace = async () => {
+    const response = await phone.send('GET', '/phone/face-photo');
+    return phoneFacePhotoSchema.parse(await response.json()).photo;
+  };
+  expect(await readFace()).toBeNull();
+  const faceId = await addPhoto(computer, 'face');
+
+  const face = await readFace();
+  expect(face?.id).toBe(faceId);
+  const file = await fetch(face?.url ?? '');
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
+
+  const faceMatch = { facePhotoId: faceId, similarity: 0.52 };
+  const id = await addPhoto(phone, 'id-card', { faceMatch });
+  expect(await readPhoto(computer, id)).toMatchObject({
+    faceMatch,
+    check: null,
+  });
+  expect((await readPhoto(computer, faceId))?.faceMatch).toBeNull();
+});
+
+test('종류에 맞지 않는 결과는 받지 않는다', async () => {
+  const phone = await connectPhone(await createComputer());
+  const send = async (kind: PhotoKind, results: object) => {
+    const photo = createPhoto(kind, results);
+    return (await phone.send('POST', '/phone/photos', photo)).status;
+  };
+  const faceMatch = { facePhotoId: randomUUID(), similarity: 0.5 };
+
+  expect(await send('id-card', { foundObjects: [] })).toBe(400);
+  expect(await send('desk', { faceMatch })).toBe(400);
+  expect(await send('desk', { foundObjects: undefined })).toBe(400);
+  const outside = { name: 'object', score: 0.5, box: { ...box, x: 1.2 } };
+  expect(await send('desk', { foundObjects: [outside] })).toBe(400);
+  // 얼굴을 찾지 못한 것도 결과다.
+  expect(
+    await send('id-card', { faceMatch: { ...faceMatch, similarity: null } }),
+  ).toBe(200);
+});
+
 test('다른 감독이거나 쿠키가 없으면 사진을 올리거나 볼 수 없다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
@@ -279,11 +397,12 @@ test('다른 감독이거나 쿠키가 없으면 사진을 올리거나 볼 수 
     request('GET', `${path}/phone/photos`),
     request('POST', `${path}/phone/photos`, { body: createPhoto('id-card') }),
     request('POST', `${path}/phone/photos/${faceId}/confirm`),
+    request('GET', `${path}/phone/face-photo`),
   ];
   for (const response of await Promise.all(anonymous)) {
     expect(response.status).toBe(404);
   }
-  // 휴대폰은 올렸는지만 알 수 있고 사진은 볼 수 없다.
+  // 휴대폰은 신분증과 비교할 얼굴 사진만 따로 받고, 다른 사진은 볼 수 없다.
   expect((await phone.send('GET', image)).status).toBe(404);
 });
 
@@ -369,10 +488,6 @@ test('기업 시험은 얼굴 사진, 신분증, 체크리스트, 주변 영상,
   // 다시 찍은 사진은 확인하고 넘어가야 한다.
   const deskId = await addPhoto(phone, 'desk');
   expect(await start()).toBe(409);
-  await db
-    .update(proctoringPhotos)
-    .set({ foundObjects: [] })
-    .where(eq(proctoringPhotos.id, deskId));
   await accept(phone, deskId);
 
   expect(await start()).toBe(200);
@@ -425,10 +540,6 @@ test('시작한 뒤에는 체크리스트와 확인도 바꿀 수 없고, 컴퓨
   const phone = await connectPhone(computer);
   await saveChecklist(phone, ['tablet', 'phone', 'phone']);
   const deskId = await addPhoto(phone, 'desk');
-  await db
-    .update(proctoringPhotos)
-    .set({ foundObjects: [] })
-    .where(eq(proctoringPhotos.sessionId, computer.sessionId));
   expect((await accept(computer, deskId)).status).toBe(404);
   const asPhone = await computer.send('PUT', '/phone/desk-checklist', {
     clearedItems: [],
