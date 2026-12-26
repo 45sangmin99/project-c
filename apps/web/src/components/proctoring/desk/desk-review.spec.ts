@@ -69,10 +69,7 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
 });
 
 test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 적는다', () => {
-  const describe = (
-    names: ('monitor' | 'person' | 'hand')[],
-    acceptedAt: string | null = createdAt,
-  ) =>
+  const describe = (names: ('monitor' | 'person' | 'hand')[]) =>
     render({
       sessionId: 's1',
       files: kept,
@@ -82,7 +79,7 @@ test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 
           id: 'side',
           kind: 'placement',
           createdAt,
-          acceptedAt,
+          acceptedAt: createdAt,
           check: {
             status: 'done',
             aheadCount: 0,
@@ -99,9 +96,6 @@ test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 
 
   expect(describe(['monitor', 'person'])).toContain(
     '자동 확인에서 모니터와 상반신을 찾았습니다. 손은 지원자가 보인다고 확인했습니다.',
-  );
-  expect(describe(['monitor', 'person'], null)).toContain(
-    '찾았습니다. 지원자는 아직 확인하지 않았습니다.',
   );
   // 손도 자동으로 찾던 때의 기록
   expect(describe(['monitor', 'person', 'hand'])).toContain(

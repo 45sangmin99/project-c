@@ -32,22 +32,20 @@ export const MIN_DESK_SCORE = 0.4;
  *
  * 글자 쪽 모델은 서버에 두지 않고 미리 계산한 값만 desk-text-embeddings.json에 둔다. 파일에 적은 model을
  * transformers로 불러, template에 문구를 넣고 64토큰으로 채워 get_text_features로 계산한 다음 길이를 1로 맞췄다.
- * embeddings는 그 float32(리틀 엔디언)를 texts의 순서대로 이어 base64로 적은 것이고, scale은 logit_scale의
- * 지수 값이다. 문구를 바꾸면 이 값도 모두 다시 계산해야 한다.
+ * embedding은 그 float32(리틀 엔디언)를 base64로 적은 것이고, scale은 logit_scale의 지수 값이다. 문구를
+ * 바꾸거나 더하면 그 embedding도 같은 방법으로 다시 계산해야 한다.
  */
-export const deskTexts: readonly TextEmbedding<DeskItem>[] = readTexts();
+export const deskTexts: readonly TextEmbedding<DeskItem>[] =
+  embeddings.texts.map(({ object, embedding }) => ({
+    name: deskItemSchema.nullable().parse(object),
+    vector: decodeVector(embedding),
+  }));
 export const DESK_TEXT_SCALE = embeddings.scale;
 
-function readTexts(): TextEmbedding<DeskItem>[] {
-  const bytes = Buffer.from(embeddings.embeddings, 'base64');
-  const length =
-    bytes.length / Float32Array.BYTES_PER_ELEMENT / embeddings.texts.length;
-  return embeddings.texts.map(({ object }, row) => ({
-    name: deskItemSchema.nullable().parse(object),
-    vector: Float32Array.from({ length }, (_, column) =>
-      bytes.readFloatLE(
-        (row * length + column) * Float32Array.BYTES_PER_ELEMENT,
-      ),
-    ),
-  }));
+function decodeVector(base64: string): Float32Array {
+  const bytes = Buffer.from(base64, 'base64');
+  const size = Float32Array.BYTES_PER_ELEMENT;
+  return Float32Array.from({ length: bytes.length / size }, (_, index) =>
+    bytes.readFloatLE(index * size),
+  );
 }

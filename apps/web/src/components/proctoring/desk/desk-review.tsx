@@ -115,11 +115,7 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
             label="지원자의 휴대폰 배치"
           />
           {placement?.check && (
-            <PlacementFindings
-              check={placement.check}
-              hasFiles={hasFiles}
-              isAccepted={placement.acceptedAt !== null}
-            />
+            <PlacementFindings check={placement.check} hasFiles={hasFiles} />
           )}
         </Item>
       </div>
@@ -260,26 +256,14 @@ function DeskFindings({ check, hasFiles }: FindingsProps) {
   );
 }
 
-interface PlacementFindingsProps extends FindingsProps {
-  /** 지원자가 “모두 보입니다”를 눌렀는지 */
-  readonly isAccepted: boolean;
-}
-
-/** 자동으로 찾은 것과 지원자의 답을 나눠 적는다. */
-function PlacementFindings({
-  check,
-  hasFiles,
-  isAccepted,
-}: PlacementFindingsProps) {
+/** 자동으로 찾은 것과 지원자의 답을 나눠 적는다. 지원자가 모두 보인다고 확인해야 시험을 시작할 수 있다. */
+function PlacementFindings({ check, hasFiles }: FindingsProps) {
   if (check.status !== 'done') {
     return <Unchecked hasFiles={hasFiles} />;
   }
   return (
     <p className="mt-3 leading-[1.7]">
-      {describePlacement(check)}{' '}
-      {isAccepted
-        ? describePlacementAnswer(check)
-        : '지원자는 아직 확인하지 않았습니다.'}
+      {describePlacement(check)} {describePlacementAnswer(check)}
     </p>
   );
 }
