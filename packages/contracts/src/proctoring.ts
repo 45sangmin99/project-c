@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { proctoringFilesSchema } from './proctoring-files.js';
 
 const dateTimeSchema = z.iso.datetime();
 
@@ -116,8 +117,9 @@ export const uncheckedFacesSchema = z.object({
    * - waiting: 올라온 지 얼마 되지 않아 차례를 기다린다.
    * - delayed: 한참 지났는데도 세지 못했다. 서버가 세지 못하는 상태일 수 있다.
    * - failed: 영상을 읽지 못해 그만뒀다.
+   * - discarded: 세기 전에 영상을 폐기했다.
    */
-  status: z.enum(['waiting', 'delayed', 'failed']),
+  status: z.enum(['waiting', 'delayed', 'failed', 'discarded']),
 });
 export type UncheckedFaces = z.infer<typeof uncheckedFacesSchema>;
 
@@ -126,7 +128,10 @@ export const proctoringRecordSchema = z.object({
   startedAt: dateTimeSchema,
   /** 응시자가 끝내지 않고 나갔으면 null이다. */
   endedAt: dateTimeSchema.nullable(),
+  /** 이 시각이 지나면 남은 기록을 모두 지운다. 영상과 사진은 더 일찍 폐기한다. */
   expiresAt: dateTimeSchema,
+  files: proctoringFilesSchema,
+  /** 영상이 있던 구간. 파일을 폐기해도 남는다. */
   segments: z.array(recordingSegmentSchema),
   gaps: z.array(recordingGapSchema),
   /** 시작한 순서 */

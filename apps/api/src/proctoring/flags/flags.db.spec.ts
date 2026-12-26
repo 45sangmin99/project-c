@@ -19,13 +19,14 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { RecordingStorage } from '../recording-storage.js';
 import {
   createAccessToken,
   getAccessCookieName,
   hashAccessToken,
 } from '../session-access.js';
 
-// 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
+// 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
 const START = Date.parse('2026-12-26T09:00:00.000Z');
 const at = (seconds: number) => new Date(START + seconds * 1000);
@@ -41,6 +42,7 @@ beforeAll(async () => {
   }).compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
+  await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
   db = app.get<Database>(DATABASE);
@@ -79,6 +81,7 @@ async function createAttempt({
       startedAt: at(0),
       endedAt,
       expiresAt: sql`now() + interval '1 day'`,
+      filesExpireAt: sql`now() + interval '1 day'`,
     })
     .returning({ id: proctoringSessions.id });
   sessionIds.push(id);
@@ -364,4 +367,55 @@ test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다'
     endedAt: at(11).toISOString(),
   });
   expect(countAdded(await readRates(), 'window-left')).toEqual([1, 0]);
+});
+
+test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 판단은 더 바꿀 수 없다', async () => {
+  const readRates = async () => {
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    return falsePositiveRatesSchema.parse(await response.json());
+  };
+  const attempt = await createAttempt({ endedAt: at(120) });
+  await attempt.send('POST', '/events', createEvent(5, 12));
+  await attempt.send('POST', '/events', {
+    ...createEvent(15, null),
+    type: 'monitor-added',
+  });
+  await addCamera(attempt.id, 0, { faceCounts: Array(10).fill(2) });
+  await addCamera(attempt.id, 20, { faceCounts: Array(10).fill(0) });
+  await addCamera(attempt.id, 30, { faceCounts: Array(10).fill(0) });
+  await addCamera(attempt.id, 40, { analysisFailures: 3 });
+  await addCamera(attempt.id, 50);
+  const windowLeft = `window-left:${at(5).toISOString()}`;
+  const noFace = `no-face:${at(20).toISOString()}`;
+  await judge(attempt.id, windowLeft, 'suspicious');
+  await judge(attempt.id, noFace, 'ok');
+  const before = await readForReviewer(attempt);
+  const ratesBefore = await readRates();
+  // 종류마다 하나는 있어야 비교하는 뜻이 있다.
+  expect(new Set(before.flags.map(({ type }) => type)).size).toBe(5);
+
+  const completed = await fetch(
+    `${baseUrl}/sessions/${attempt.id}/complete-review`,
+    { method: 'POST' },
+  );
+  expect(completed.status).toBe(204);
+
+  const after = await readForReviewer(attempt);
+  expect(after.files).toMatchObject({ status: 'deleted', reason: 'reviewed' });
+  expect(after.flags).toEqual(before.flags);
+  expect(after.gaps).toEqual(before.gaps);
+  expect(after.segments).toEqual(before.segments);
+  expect(await readRates()).toEqual(ratesBefore);
+  // 세지 못한 구간은 그대로고, 기다리던 구간만 폐기해서 확인하지 못한 것으로 바뀐다.
+  expect(before.uncheckedFaces.map(({ status }) => status)).toEqual([
+    'failed',
+    'delayed',
+  ]);
+  expect(after.uncheckedFaces.map(({ status }) => status)).toEqual([
+    'failed',
+    'discarded',
+  ]);
+
+  expect((await judge(attempt.id, noFace, 'suspicious')).status).toBe(410);
+  expect((await readForReviewer(attempt)).flags).toEqual(before.flags);
 });

@@ -29,6 +29,13 @@
       "when": 1798284247566,
       "tag": "0003_proctoring_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798287498811,
+      "tag": "0004_proctoring_retention",
+      "breakpoints": true
     }
   ]
 }

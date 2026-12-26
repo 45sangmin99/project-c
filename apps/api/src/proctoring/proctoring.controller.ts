@@ -34,6 +34,7 @@ import {
 } from '@project-c/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { FileRetentionService } from './file-retention.service.js';
 import { ProctoringService } from './proctoring.service.js';
 import {
   accessCookieOptions,
@@ -53,7 +54,10 @@ const inviteTokenSchema = z.string().max(200);
 @ApiTags('시험 감독')
 @Controller('proctoring')
 export class ProctoringController {
-  constructor(private readonly proctoring: ProctoringService) {}
+  constructor(
+    private readonly proctoring: ProctoringService,
+    private readonly files: FileRetentionService,
+  ) {}
 
   @Post('sessions')
   @ApiOperation({ summary: '감독 준비. 응시자의 쿠키를 함께 준다' })
@@ -178,6 +182,20 @@ export class ProctoringController {
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<void> {
     return this.proctoring.cancelPreparation(sessionId);
+  }
+
+  @Post('sessions/:sessionId/complete-review')
+  @HttpCode(204)
+  @UseGuards(ReviewerGuard)
+  @ApiOperation({
+    summary:
+      '검토를 완료하고 영상과 사진을 바로 폐기. 장면과 판단은 남는다. 끝나지 않은 응시면 409 (담당자용)',
+  })
+  @ApiNoContentResponse()
+  completeReview(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+  ): Promise<void> {
+    return this.files.completeReview(sessionId);
   }
 
   @Get('invites/:inviteToken/record')

@@ -61,7 +61,10 @@ export class FlagsController {
   @Put('sessions/:sessionId/flags/:flagKey/verdict')
   @HttpCode(204)
   @UseGuards(ReviewerGuard)
-  @ApiOperation({ summary: '의심 장면에 대한 판단. 바꿀 수 있다 (담당자용)' })
+  @ApiOperation({
+    summary:
+      '의심 장면에 대한 판단. 영상을 폐기하기 전까지 바꿀 수 있다 (담당자용)',
+  })
   @ApiNoContentResponse()
   setVerdict(
     @Param('sessionId', { schema: idSchema }) sessionId: string,

@@ -42,8 +42,18 @@ export const proctoringSessions = pgTable(
     placementShotAt: timestamp('placement_shot_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** 이 시각이 지나면 영상과 함께 지운다. 시작하기 전에는 짧게 두고, 시작하면 보관 기간만큼 늘린다. */
+    /** 이 시각이 지나면 남은 파일과 함께 행을 지운다. 시작하기 전에는 짧게 두고, 시작하면 기록의 보관 기간만큼 늘린다. */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    /** 이 시각이 지나면 영상과 사진만 먼저 폐기한다. 시작하기 전에는 null이고, expiresAt에 모두 지운다. */
+    filesExpireAt: timestamp('files_expire_at', { withTimezone: true }),
+    /** 폐기하기로 한 이유. 이 값을 적은 때부터 업로드와 재생을 막고, 그다음에 파일을 지운다. */
+    filesDiscardReason: text('files_discard_reason', {
+      enum: ['expired', 'reviewed'],
+    }),
+    /** 저장소의 파일을 처음으로 다 지운 시각. 지우는 중이거나 실패했으면 null이다. */
+    filesDeletedAt: timestamp('files_deleted_at', { withTimezone: true }),
+    /** 폐기하기 전에 준 주소로 늦게 올라온 파일까지 한 번 더 지운 시각 */
+    filesSweptAt: timestamp('files_swept_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -57,8 +67,24 @@ export const proctoringSessions = pgTable(
       'proctoring_sessions_phone_pairing_check',
       sql`(${table.phonePairingHash} is null) = (${table.phonePairingExpiresAt} is null)`,
     ),
+    check(
+      'proctoring_sessions_files_expire_at_check',
+      sql`${table.startedAt} is null or ${table.filesExpireAt} is not null`,
+    ),
+    check(
+      'proctoring_sessions_files_discard_reason_check',
+      sql`${table.filesDiscardReason} in ('expired', 'reviewed')`,
+    ),
+    check(
+      'proctoring_sessions_files_deleted_at_check',
+      sql`${table.filesDeletedAt} is null or ${table.filesDiscardReason} is not null`,
+    ),
     index('proctoring_sessions_invite_token_index').on(table.inviteToken),
     index('proctoring_sessions_expires_at_index').on(table.expiresAt),
+    // 파일을 폐기할 감독과, 지우다 실패했거나 한 번 더 지워야 하는 감독
+    index('proctoring_sessions_files_expire_at_index')
+      .on(table.filesExpireAt)
+      .where(sql`${table.filesSweptAt} is null`),
   ],
 );
 
@@ -89,7 +115,7 @@ export const proctoringPhones = pgTable(
   ],
 );
 
-/** 약 10초짜리 영상 조각. 파일은 저장소에 있다. */
+/** 약 10초짜리 영상 조각. 파일은 저장소에 있다. 파일을 폐기해도 의심 장면을 계산할 수 있도록 행은 남긴다. */
 export const proctoringSegments = pgTable(
   'proctoring_segments',
   {
@@ -196,7 +222,7 @@ interface FoundObject {
   };
 }
 
-/** 시작하기 전에 찍은 사진과 짧은 영상. 파일은 저장소에 있다. */
+/** 시작하기 전에 찍은 사진과 짧은 영상. 파일은 저장소에 있다. 파일을 폐기해도 확인한 결과를 볼 수 있도록 행은 남긴다. */
 export const proctoringPhotos = pgTable(
   'proctoring_photos',
   {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { deskItemSchema, photoCheckSchema } from './proctoring-desk.js';
+import { proctoringFilesSchema } from './proctoring-files.js';
 
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 
@@ -68,7 +69,8 @@ export type ProctoringPhoto = z.infer<typeof proctoringPhotoSchema>;
 
 export const proctoringPhotosSchema = z.object({
   sessionId: z.uuid(),
-  /** 종류마다 마지막에 올린 것 하나만 있다. */
+  files: proctoringFilesSchema,
+  /** 종류마다 마지막에 올린 것 하나만 있다. 파일을 폐기해도 확인한 결과와 함께 남는다. */
   photos: z.array(proctoringPhotoSchema),
   /** 체크리스트에서 치웠다고 확인한 물건 */
   clearedItems: z.array(deskItemSchema),

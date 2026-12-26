@@ -9,7 +9,11 @@ import {
   proctoringPhotosSchema,
   proctoringSessionSchema,
 } from '@project-c/contracts';
-import { type Database, proctoringPhotos } from '@project-c/database';
+import {
+  type Database,
+  proctoringPhotos,
+  proctoringSessions,
+} from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../../app.module.js';
@@ -285,4 +289,43 @@ test('배치 사진은 모델이 손을 찾지 못해도 응시자가 컴퓨터�
 
   expect(accepted.status).toBe(204);
   expect((await readPhoto(id)).acceptedAt).not.toBeNull();
+});
+
+test('사진을 폐기한 감독은 건너뛰고 다음 사진을 찾는다', async () => {
+  const [{ id: sessionId }] = await db
+    .insert(proctoringSessions)
+    .values({
+      mode: 'practice',
+      problemId: '1003',
+      accessTokenHash: 'hash',
+      startedAt: sql`now()`,
+      expiresAt: sql`now() + interval '1 minute'`,
+      filesExpireAt: sql`now()`,
+      filesDiscardReason: 'expired',
+    })
+    .returning({ id: proctoringSessions.id });
+  const discardedId = randomUUID();
+  await db.insert(proctoringPhotos).values({
+    id: discardedId,
+    sessionId,
+    kind: 'desk',
+    mimeType: 'image/jpeg',
+    byteSize: 1,
+    uploadedAt: sql`now()`,
+  });
+
+  // 뒤에 올라온 사진을 확인했으면 앞의 사진은 건너뛴 것이다.
+  const { addPhoto, waitFor } = await prepare();
+  await waitFor(await addPhoto('desk', async () => []), 'done');
+  const [discarded] = await db
+    .select({
+      checkStartedAt: proctoringPhotos.checkStartedAt,
+      checkFailure: proctoringPhotos.checkFailure,
+    })
+    .from(proctoringPhotos)
+    .where(eq(proctoringPhotos.id, discardedId));
+  expect(discarded).toEqual({ checkStartedAt: null, checkFailure: null });
+  await db
+    .delete(proctoringSessions)
+    .where(eq(proctoringSessions.id, sessionId));
 });

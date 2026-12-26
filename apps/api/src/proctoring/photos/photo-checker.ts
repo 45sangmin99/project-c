@@ -6,7 +6,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { FoundObject } from '@project-c/contracts';
-import { type Database, proctoringPhotos } from '@project-c/database';
+import {
+  type Database,
+  proctoringPhotos,
+  proctoringSessions,
+} from '@project-c/database';
 import {
   and,
   asc,
@@ -15,12 +19,14 @@ import {
   isNotNull,
   isNull,
   not,
+  notExists,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { InvalidImageError, VisionBusyError } from '../../vision/errors.js';
 import { VisionService } from '../../vision/vision.service.js';
 import { RecordingStorage } from '../recording-storage.js';
+import { areFilesClosed } from '../session-files.js';
 import {
   CHECKED_KINDS,
   type CheckedKind,
@@ -107,7 +113,10 @@ export class PhotoChecker implements BeforeApplicationShutdown {
     return result.status === 'busy' ? BUSY_RETRY_MS : 0;
   }
 
-  /** 서버가 여러 대여도 한 사진을 한 번만 꺼낸다. 확인하다 서버가 꺼진 사진은 기한이 지나 넘어간다. */
+  /**
+   * 서버가 여러 대여도 한 사진을 한 번만 꺼낸다. 확인하다 서버가 꺼진 사진은 기한이 지나 넘어간다.
+   * 사진을 폐기한 감독은 건너뛴다.
+   */
   private async claim(): Promise<ClaimedPhoto | undefined> {
     const next = this.db
       .select({ id: proctoringPhotos.id })
@@ -120,6 +129,17 @@ export class PhotoChecker implements BeforeApplicationShutdown {
           isNull(proctoringPhotos.checkFailure),
           isNull(proctoringPhotos.checkStartedAt),
           not(isCheckExpired),
+          notExists(
+            this.db
+              .select({ id: proctoringSessions.id })
+              .from(proctoringSessions)
+              .where(
+                and(
+                  eq(proctoringSessions.id, proctoringPhotos.sessionId),
+                  areFilesClosed,
+                ),
+              ),
+          ),
         ),
       )
       .orderBy(asc(proctoringPhotos.uploadedAt))

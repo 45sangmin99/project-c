@@ -41,6 +41,13 @@ import { DATABASE } from '../../database/database.module.js';
 import type { Uploader } from '../proctoring.service.js';
 import { RecordingStorage } from '../recording-storage.js';
 import { hashAccessToken } from '../session-access.js';
+import {
+  areFilesClosed,
+  assertFilesOpen,
+  checkFilesOpen,
+  filesColumns,
+  toFilesResponse,
+} from '../session-files.js';
 import { isNotExpired, type Transaction } from '../session-state.js';
 import {
   CHECKED_KINDS,
@@ -119,6 +126,7 @@ export class PhotosService {
     if (accessToken === undefined) {
       throw new NotFoundException();
     }
+    await assertFilesOpen(this.db, sessionId);
     const kinds = KINDS_BY_DEVICE[device];
     const photo = await this.findPhoto(sessionId, photoId, kinds);
     if (photo.uploadedAt === null) {
@@ -251,10 +259,7 @@ export class PhotosService {
   /** 종류마다 마지막에 올린 사진. 지울 때가 지난 감독은 없는 것으로 본다. */
   async findPhotos(sessionId: string): Promise<ProctoringPhotos> {
     const [session] = await this.db
-      .select({
-        id: proctoringSessions.id,
-        clearedItems: proctoringSessions.clearedItems,
-      })
+      .select(reviewColumns)
       .from(proctoringSessions)
       .where(and(eq(proctoringSessions.id, sessionId), isNotExpired));
     return this.readPhotos(session);
@@ -263,10 +268,7 @@ export class PhotosService {
   /** 감독 기록과 같은 응시를 고른다. 같은 초대로 여러 번 시작했으면 마지막 것이다. */
   async findPhotosByInvite(inviteToken: string): Promise<ProctoringPhotos> {
     const [session] = await this.db
-      .select({
-        id: proctoringSessions.id,
-        clearedItems: proctoringSessions.clearedItems,
-      })
+      .select(reviewColumns)
       .from(proctoringSessions)
       .where(
         and(
@@ -281,6 +283,7 @@ export class PhotosService {
   }
 
   async createImageUrl(sessionId: string, photoId: string): Promise<string> {
+    await assertFilesOpen(this.db, sessionId);
     const { photos } = await this.findPhotos(sessionId);
     if (!photos.some(({ id }) => id === photoId)) {
       throw new NotFoundException();
@@ -329,7 +332,10 @@ export class PhotosService {
 
   private async readPhotos(
     session:
-      | { readonly id: string; readonly clearedItems: readonly string[] }
+      | (Parameters<typeof toFilesResponse>[0] & {
+          readonly id: string;
+          readonly clearedItems: readonly string[];
+        })
       | undefined,
   ): Promise<ProctoringPhotos> {
     if (!session) {
@@ -342,6 +348,7 @@ export class PhotosService {
     const queuedIds = isWaiting ? await this.findQueuedIds() : [];
     return {
       sessionId: session.id,
+      files: toFilesResponse(session),
       clearedItems: pickDeskItems(session.clearedItems),
       photos: photos.map((photo) => ({
         id: photo.id,
@@ -399,6 +406,12 @@ export class PhotosService {
     return photo;
   }
 }
+
+const reviewColumns = {
+  id: proctoringSessions.id,
+  clearedItems: proctoringSessions.clearedItems,
+  ...filesColumns,
+};
 
 const photoColumns = {
   id: proctoringPhotos.id,
@@ -495,13 +508,11 @@ async function lockUnstartedSession(
   sessionId: string,
 ): Promise<void> {
   const [session] = await tx
-    .select({ startedAt: proctoringSessions.startedAt })
+    .select({ startedAt: proctoringSessions.startedAt, areFilesClosed })
     .from(proctoringSessions)
     .where(and(eq(proctoringSessions.id, sessionId), isNotExpired))
     .for('update');
-  if (!session) {
-    throw new NotFoundException();
-  }
+  checkFilesOpen(session);
   if (session.startedAt !== null) {
     throw new ConflictException('시작한 뒤에는 사진을 바꿀 수 없습니다.');
   }

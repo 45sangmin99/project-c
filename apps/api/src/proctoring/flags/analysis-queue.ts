@@ -2,6 +2,7 @@ import { type Database, proctoringSegments } from '@project-c/database';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
+import { areFilesClosed } from '../session-files.js';
 import { MAX_ANALYSIS_FAILURES } from './face-spans.js';
 
 /** 다른 곳에서 쓰는 advisory lock과 섞이지 않게 하는 번호 */
@@ -18,13 +19,14 @@ export type QueuedSegment = z.infer<typeof queuedSegmentSchema>;
 /**
  * - failed: 조각을 읽을 수 없다. 실패한 횟수에 넣는다.
  * - postponed: 저장소가 꺼진 것처럼 조각의 탓이 아니다. 횟수에 넣지 않고 나중에 다시 한다.
+ * - discarded: 세는 사이에 영상을 폐기했다. 횟수에 넣지 않고, 다시 꺼내지도 않는다.
  */
 export type Analysis =
   | { readonly status: 'counted'; readonly faceCounts: readonly number[] }
-  | { readonly status: 'failed' | 'postponed' };
+  | { readonly status: 'failed' | 'postponed' | 'discarded' };
 
 /**
- * 얼굴을 셀 조각을 올라온 순서대로 최대 limit개 꺼내 analyze에 넘기고 결과를 적는다.
+ * 얼굴을 셀 조각을 올라온 순서대로 최대 limit개 꺼내 analyze에 넘기고 결과를 적는다. 영상을 폐기한 감독은 건너뛴다.
  *
  * - 꺼낼 때 실패 횟수를 먼저 올리고 성공하면 되돌린다. 조각 때문에 프로세스가 죽어도 횟수가 남아 멈춘다.
  * - 분석하는 동안 트랜잭션 대신 연결에 묶인 advisory lock을 잡는다. 프로세스가 죽으면 연결이 끊겨
@@ -86,6 +88,11 @@ async function claim(
         and uploaded_at is not null
         and face_counts is null
         and analysis_failures < ${MAX_ANALYSIS_FAILURES}
+        and not exists (
+          select from proctoring_sessions
+          where proctoring_sessions.id = proctoring_segments.session_id
+            and ${areFilesClosed}
+        )
         and not exists (
           select from pg_locks
           where locktype = 'advisory'

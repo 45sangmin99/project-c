@@ -21,6 +21,7 @@ import {
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ProctoringService } from '../proctoring.service.js';
+import { lockOpenFiles } from '../session-files.js';
 import { groupBySession } from './group-by-session.js';
 import { addVerdicts, replaceVerdict } from './match-verdicts.js';
 
@@ -70,7 +71,10 @@ export class FlagsService {
     return flags.map((flag) => ({ ...flag, verdict: null }));
   }
 
-  /** 늦게 온 영상으로 장면이 바뀌었으면 404로 알려 다시 읽게 한다. */
+  /**
+   * 늦게 온 영상으로 장면이 바뀌었으면 404로 알려 다시 읽게 한다.
+   * 영상을 폐기했으면 보고 판단할 수 없으므로 410으로 거절한다.
+   */
   async setVerdict(
     sessionId: string,
     flagKey: string,
@@ -87,6 +91,7 @@ export class FlagsService {
       throw new NotFoundException('지금은 없는 장면입니다.');
     }
     await this.db.transaction(async (tx) => {
+      await lockOpenFiles(tx, sessionId);
       const stored = await tx
         .select({
           flagKey: proctoringVerdicts.flagKey,
