@@ -50,6 +50,8 @@ export function PlacementStatus({
 
   useEffect(() => {
     if (!isWaitingShot) {
+      // 새 사진을 받았으면 요청을 잊는다. 휴대폰을 바꿔 사진이 다시 없어져도 찍는 중으로 보지 않게 한다.
+      setPreviousId(undefined);
       return;
     }
     const timer = setTimeout(() => {
