@@ -49,6 +49,14 @@ Docker가 필요하다. 로컬 DB는 5433 포트를 쓰고, 다른 DB에 연결�
 | `npm run db:generate` | 테이블 정의(`src/schema`)를 고친 뒤 마이그레이션 생성. 생긴 파일도 함께 커밋한다 |
 | `npm run test:db` | 실제 PostgreSQL과 영상 저장소를 쓰는 테스트. `db:up`과 `db:migrate`를 먼저 실행한다 |
 
+### 얼굴과 물건 찾기
+
+`apps/api/src/vision`은 사진에서 얼굴 수를 세고 책상 위 물건을 찾는다. 사진을 외부로 보내지 않고 API 서버에서 처리한다.
+
+- 모델(약 620MB)은 처음 쓸 때 `apps/api/.local/models`에 받는다. 다른 폴더에 두려면 `MODELS_DIR`에 절대 경로를 넣는다.
+- 물건을 찾는 동안 메모리를 약 3GB 쓴다.
+- `npm run test:vision -w @project-c/api`는 실제 모델로 예시 사진을 확인한다. 모델을 받아야 하므로 `test:apps`와 `test:db`에는 들어 있지 않다.
+
 ### 시험 감독
 
 응시자의 화면, 웹캠, 휴대폰으로 찍은 옆모습을 녹화해 지원자 상세 화면에서 보여 준다. 로컬에서는 바로 쓸 수 있고, `npm run db:up`, `npm run db:migrate`, `npm run dev:api`, `npm run dev:web`이 필요하다.
