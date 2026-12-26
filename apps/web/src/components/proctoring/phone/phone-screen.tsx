@@ -6,19 +6,32 @@ import { joinClassNames } from '@/lib/class-names';
 import { BrandMark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
+import { DeskStep } from '../desk/desk-step';
+import { PlacementStep } from '../desk/placement-step';
+import {
+  hasFinishedDesk,
+  hasFinishedPlacement,
+} from '../desk/preparation-progress';
 import { IdCardStep } from '../identity/id-card-step';
+import { PHONE_LABELS } from './phone-labels';
 import { type PhonePhase, getPhonePhase, hasSentAll } from './phone-phase';
 import { PhonePreview } from './phone-preview';
 import {
+  closeDesk,
   closeIdCard,
+  closePlacement,
   confirmIdCardPutAway,
   finishIdCard,
+  openDesk,
   openIdCard,
   openPhone,
+  openPlacement,
   type PhoneState,
+  refreshPhotos,
   retryConnection,
   switchCamera,
   takeOutIdCard,
+  takePendingShot,
   turnOnCamera,
   usePhone,
 } from './phone-session';
@@ -28,6 +41,8 @@ export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
   const title = getTitle(phase, state);
+  /** 휴대폰을 눕혀 찍는 단계에서는 카메라 화면을 크게 보여 준다. */
+  const hasWideCamera = phase === 'id-card' || phase === 'placement';
   const isUnsafeToClose =
     phase === 'recording' ||
     phase === 'sending' ||
@@ -51,7 +66,7 @@ export function PhoneScreen() {
       <header
         className={joinClassNames(
           'border-b border-line bg-surface',
-          phase === 'id-card' &&
+          hasWideCamera &&
             '[@media(orientation:landscape)_and_(max-height:500px)]:hidden',
         )}
       >
@@ -65,8 +80,7 @@ export function PhoneScreen() {
       <main
         className={joinClassNames(
           'mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10',
-          // 휴대폰을 눕혀 신분증을 찍을 때 틀을 크게 보여 준다.
-          phase === 'id-card' &&
+          hasWideCamera &&
             '[@media(orientation:landscape)_and_(max-height:500px)]:max-w-none [@media(orientation:landscape)_and_(max-height:500px)]:pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pb-3',
         )}
       >
@@ -100,6 +114,10 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
       return '신분증을 찍어 주세요';
     case 'id-card-out':
       return '신분증을 치워 주세요';
+    case 'desk':
+      return '책상을 정리해 주세요';
+    case 'placement':
+      return '휴대폰을 옆에 세워 주세요';
     case 'waiting':
       return '시작을 기다리고 있습니다';
     case 'recording':
@@ -186,7 +204,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isDisabled={state.isCameraOpening}
             onClick={() => turnOnCamera()}
           >
-            카메라 켜기
+            {PHONE_LABELS.turnOnCamera}
           </Action>
           <p role="alert" className="text-chat mt-3 text-red empty:hidden">
             {state.cameraError}
@@ -221,15 +239,57 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             className="mt-6 w-full"
             onClick={confirmIdCardPutAway}
           >
-            신분증을 치웠습니다
+            {PHONE_LABELS.confirmIdCardPutAway}
           </Button>
         </Message>
+      );
+    case 'desk':
+      return (
+        state.session && (
+          <DeskStep
+            sessionId={state.session.id}
+            stream={state.stream}
+            isCameraLive={state.isCameraLive}
+            photos={state.photos}
+            cameraControls={<CameraControls state={state} />}
+            leaveLabel={getLeaveLabel(
+              state,
+              hasFinishedDesk(state.photos),
+              '올린 책상 사진 그대로 쓰기',
+              PHONE_LABELS.leaveDesk,
+            )}
+            onLeave={closeDesk}
+            onChanged={refreshPhotos}
+          />
+        )
+      );
+    case 'placement':
+      return (
+        state.session && (
+          <PlacementStep
+            sessionId={state.session.id}
+            stream={state.stream}
+            isCameraLive={state.isCameraLive}
+            photos={state.photos}
+            shotId={state.pendingShotId}
+            onShotTaken={takePendingShot}
+            cameraControls={<CameraControls state={state} />}
+            leaveLabel={getLeaveLabel(
+              state,
+              hasFinishedPlacement(state.photos),
+              '올린 배치 사진 그대로 쓰기',
+              PHONE_LABELS.leavePlacement,
+            )}
+            onLeave={closePlacement}
+            onChanged={refreshPhotos}
+          />
+        )
       );
     case 'waiting':
       return (
         <Filming state={state} title={title}>
-          모니터, 상반신, 손이 모두 보이게 옆에 세워 두고 충전기를 연결해
-          주세요. 컴퓨터에서 시작하기를 누르면 녹화를 시작합니다.
+          모니터, 상반신, 손이 계속 보이게 이 자리에 그대로 두세요. 컴퓨터에서
+          시작하기를 누르면 녹화를 시작합니다.
         </Filming>
       );
     case 'recording':
@@ -273,7 +333,20 @@ function getIdCardLeaveLabel({ idCard, session }: PhoneState): string | null {
   if (idCard === 'uploaded') {
     return '올린 신분증 그대로 쓰기';
   }
-  return session?.mode === 'practice' ? '신분증 없이 연습하기' : null;
+  return session?.mode === 'practice' ? PHONE_LABELS.leaveIdCard : null;
+}
+
+/** 이미 마친 단계는 그대로 두고 나갈 수 있고, 연습에서는 건너뛸 수 있다. */
+function getLeaveLabel(
+  { session }: PhoneState,
+  isFinished: boolean,
+  keepLabel: string,
+  skipLabel: string,
+): string | null {
+  if (isFinished) {
+    return keepLabel;
+  }
+  return session?.mode === 'practice' ? skipLabel : null;
 }
 
 interface PendingCountProps {
@@ -353,6 +426,7 @@ function Filming({
     isOnline,
     isScreenKeptOn,
     idCard,
+    photos,
     upload,
   } = state;
   return (
@@ -390,9 +464,17 @@ function Filming({
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <CameraControls state={state} />
         {session?.startedAt === null && (
-          <Button onClick={openIdCard}>
-            {idCard === 'uploaded' ? '신분증 다시 찍기' : '신분증 찍기'}
-          </Button>
+          <>
+            <Button onClick={openIdCard}>
+              {idCard === 'uploaded' ? '신분증 다시 찍기' : '신분증 찍기'}
+            </Button>
+            <Button onClick={openDesk}>
+              {hasFinishedDesk(photos) ? '책상 다시 찍기' : '책상 찍기'}
+            </Button>
+            <Button onClick={openPlacement}>
+              {hasFinishedPlacement(photos) ? '배치 다시 찍기' : '배치 맞추기'}
+            </Button>
+          </>
         )}
         {upload.pendingCount > 0 && (
           <span className="text-caption text-muted tabular-nums">

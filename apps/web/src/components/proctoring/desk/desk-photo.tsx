@@ -1,0 +1,131 @@
+'use client';
+
+import { useRef, useState, type ReactNode } from 'react';
+import { Button } from '../../ui/button';
+import { uploadPhoto } from '../identity/photo-api';
+import { StepCamera } from './step-camera';
+import { takePhoto } from './take-photo';
+import { useObjectUrl } from './use-object-url';
+
+interface DeskPhotoProps {
+  readonly sessionId: string;
+  readonly stream: MediaStream | null;
+  readonly isCameraLive: boolean;
+  readonly controls: ReactNode;
+  readonly onUploaded: (photoId: string, image: Blob) => void;
+}
+
+/** 책상 전체를 한 장 찍고, 확인한 사진만 올린다. */
+export function DeskPhoto({
+  sessionId,
+  stream,
+  isCameraLive,
+  controls,
+  onUploaded,
+}: DeskPhotoProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [image, setImage] = useState<Blob | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const url = useObjectUrl(image);
+
+  async function shoot(video: HTMLVideoElement): Promise<void> {
+    setMessage(null);
+    try {
+      setImage(await takePhoto(video));
+    } catch (error) {
+      reportError(error);
+      setMessage('사진을 찍지 못했습니다. 다시 눌러 주세요.');
+    }
+  }
+
+  async function upload(photo: Blob): Promise<void> {
+    setIsUploading(true);
+    setMessage(null);
+    try {
+      const id = await uploadPhoto({
+        device: 'phone',
+        sessionId,
+        kind: 'desk',
+        image: photo,
+      });
+      onUploaded(id, photo);
+    } catch (error) {
+      reportError(error);
+      setIsUploading(false);
+      setMessage(
+        '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+      );
+    }
+  }
+
+  if (image && url !== null) {
+    return (
+      <>
+        <h1 className="title-page">이 사진을 올릴까요?</h1>
+        <p className="mt-2 leading-[1.7]">
+          책상 전체가 또렷하게 나오고, 신분증이나 보이면 안 되는 개인정보가
+          없으면 올려 주세요. 서버가 치워야 할 물건이 있는지 찾아 봅니다. 사진은
+          담당자도 봅니다.
+        </p>
+        <img
+          src={url}
+          alt="방금 찍은 책상"
+          className="mt-4 max-h-[52dvh] w-full rounded-control bg-ink object-contain"
+        />
+        <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+          {message}
+        </p>
+        <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
+          <Button
+            size="large"
+            disabled={isUploading}
+            onClick={() => {
+              setImage(null);
+              setMessage(null);
+            }}
+          >
+            다시 찍기
+          </Button>
+          <Button
+            variant="primary"
+            size="large"
+            disabled={isUploading}
+            onClick={() => {
+              upload(image).catch(reportError);
+            }}
+          >
+            {isUploading ? '올리는 중' : '이 사진 올리기'}
+          </Button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <h1 className="title-page">책상 사진을 찍어 주세요</h1>
+      <p className="mt-2 leading-[1.7]">
+        조금 물러나 책상 전체가 한 장에 나오게 찍어 주세요. 신분증은 보이지 않는
+        곳에 두세요.
+      </p>
+      <StepCamera stream={stream} videoRef={videoRef} />
+      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+        {message}
+      </p>
+      <Button
+        variant="primary"
+        size="large"
+        className="mt-4 w-full"
+        disabled={!stream || !isCameraLive}
+        onClick={() => {
+          if (videoRef.current) {
+            shoot(videoRef.current).catch(reportError);
+          }
+        }}
+      >
+        책상 찍기
+      </Button>
+      <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
+    </>
+  );
+}

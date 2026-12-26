@@ -12,6 +12,7 @@ import {
   Mismatches,
   MismatchNote,
 } from '@/components/company/unscored-records';
+import { DeskReview } from '@/components/proctoring/desk/desk-review';
 import { IdentityReview } from '@/components/proctoring/identity/identity-review';
 import { RecordingReview } from '@/components/proctoring/recording-review';
 import { ConditionList } from '@/components/report/condition-list';
@@ -88,6 +89,9 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
           <>
             <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
               <IdentityReview inviteToken={`${exam.id}-${applicant.id}`} />
+            </ResultSection>
+            <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
+              <DeskReview inviteToken={`${exam.id}-${applicant.id}`} />
             </ResultSection>
             <ResultSection title="감독 기록" aside="점수에 넣지 않습니다">
               <RecordingReview

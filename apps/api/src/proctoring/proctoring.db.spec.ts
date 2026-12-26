@@ -10,7 +10,6 @@ import {
 import {
   type Database,
   proctoringPhones,
-  proctoringPhotos,
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
@@ -20,6 +19,7 @@ import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
 import { ProctoringService } from './proctoring.service.js';
+import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
@@ -102,23 +102,6 @@ async function pretendPhoneIsActive({ sessionId }: Client): Promise<void> {
     .get<Database>(DATABASE)
     .insert(proctoringPhones)
     .values({ sessionId, accessTokenHash: randomUUID(), seenAt: sql`now()` });
-}
-
-/** 기업 시험은 얼굴 사진과 신분증도 있어야 시작한다. 올리는 과정은 photos.db.spec.ts에서 확인한다. */
-async function pretendPhotosExist({ sessionId }: Client): Promise<void> {
-  await app
-    .get<Database>(DATABASE)
-    .insert(proctoringPhotos)
-    .values(
-      (['face', 'id-card'] as const).map((kind) => ({
-        id: randomUUID(),
-        sessionId,
-        kind,
-        mimeType: 'image/jpeg',
-        byteSize: 1,
-        uploadedAt: sql`now()`,
-      })),
-    );
 }
 
 async function reserve(client: Client, segment: object) {
@@ -216,11 +199,11 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   const input = { mode: 'exam', problemId: '1003', inviteToken } as const;
   const first = await createClient(input);
   await pretendPhoneIsActive(first);
-  await pretendPhotosExist(first);
+  await pretendPreparation(app.get<Database>(DATABASE), first.sessionId);
   await start(first);
   const client = await createClient(input);
   await pretendPhoneIsActive(client);
-  await pretendPhotosExist(client);
+  await pretendPreparation(app.get<Database>(DATABASE), client.sessionId);
   const startedAt = await start(client);
   const segment = createSegment(startedAt);
   await upload(await reserve(client, segment), VIDEO);

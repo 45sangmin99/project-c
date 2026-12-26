@@ -20,9 +20,11 @@ export function InviteConsent({
   const [hasConsented, setHasConsented] = useState(false);
   const [hasConsentedRecording, setHasConsentedRecording] = useState(false);
   const [hasConsentedPhotos, setHasConsentedPhotos] = useState(false);
+  const [hasConsentedDesk, setHasConsentedDesk] = useState(false);
   const isReady =
     hasConsented &&
-    ((hasConsentedRecording && hasConsentedPhotos) || !isProctored);
+    ((hasConsentedRecording && hasConsentedPhotos && hasConsentedDesk) ||
+      !isProctored);
   return (
     <form
       className="mt-8 grid grid-cols-2 items-start gap-x-18 gap-y-[18px] max-lg:grid-cols-1"
@@ -48,6 +50,11 @@ export function InviteConsent({
               title="얼굴 사진과 개인정보를 가린 신분증 사진 수집에 동의합니다"
               isChecked={hasConsentedPhotos}
               onChange={setHasConsentedPhotos}
+            />
+            <ConsentBox
+              title="시작하기 전에 책상과 주변을 찍은 영상과 사진 수집에 동의합니다"
+              isChecked={hasConsentedDesk}
+              onChange={setHasConsentedDesk}
             />
           </>
         )}

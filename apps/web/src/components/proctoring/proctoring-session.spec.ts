@@ -1,5 +1,6 @@
 import type { CreateProctoringSession } from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { RecordedVideo } from './channel-recorder';
 import {
   cancelPreparation,
   createSession,
@@ -10,7 +11,7 @@ import {
   endSession,
 } from './proctoring-api';
 import { connectCamera, connectScreen, stopStream } from './media-connection';
-import { saveEnding, saveEvent } from './upload-store';
+import { saveEnding, saveEvent, saveSegment } from './upload-store';
 
 vi.mock('react', () => ({
   useSyncExternalStore: (_: unknown, getState: () => unknown) => getState(),
@@ -24,10 +25,34 @@ vi.mock('./proctoring-api', async (importOriginal) => ({
   startSession: vi.fn(),
   endSession: vi.fn(async () => undefined),
   sendEvent: vi.fn(async () => undefined),
+  uploadSegment: vi.fn(async () => undefined),
 }));
+interface FakeRecorder {
+  isStopped: boolean;
+  /** 녹화기가 마지막 조각을 넘기는 것과 같다. */
+  readonly record: () => void;
+}
+const recorders = vi.hoisted((): FakeRecorder[] => []);
 vi.mock('./channel-recorder', () => ({
   ChannelRecorder: class {
-    stop = async () => undefined;
+    isStopped = false;
+    constructor(
+      private readonly options: {
+        onRecorded: (recorded: RecordedVideo) => void;
+      },
+    ) {
+      recorders.push(this);
+    }
+    record = () =>
+      this.options.onRecorded({
+        video: new Blob(['영상'], { type: 'video/webm' }),
+        startedAt: new Date(),
+        durationMs: 1000,
+      });
+    stop = async () => {
+      this.isStopped = true;
+      this.record();
+    };
   },
 }));
 vi.mock('./upload-store', () => ({
@@ -36,8 +61,10 @@ vi.mock('./upload-store', () => ({
   readSegments: async () => [],
   removeEnding: async () => undefined,
   removeEvent: async () => undefined,
+  removeSegment: async () => undefined,
   saveEnding: vi.fn(async () => undefined),
   saveEvent: vi.fn(async () => undefined),
+  saveSegment: vi.fn(async () => undefined),
 }));
 vi.mock('./media-connection', () => ({
   connectCamera: vi.fn(),
@@ -88,6 +115,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.mocked(createSession).mockReset();
+  recorders.length = 0;
 });
 
 test('동시에 여러 번 준비해도 감독을 하나만 만든다', async () => {
@@ -349,4 +377,62 @@ test('끝내면 이어지던 사건도 같은 시각에 끝낸다', async () => 
   const [ending] = vi.mocked(saveEnding).mock.lastCall ?? [];
   const [stored] = vi.mocked(saveEvent).mock.lastCall ?? [];
   expect(stored?.event.endedAt).toBe(ending?.endedAt);
+});
+
+test('새 시험을 시작하면 앞의 시험을 끝내고, 새 녹화기의 영상만 새 기록으로 보낸다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  const [oldScreen, oldCamera] = recorders;
+  const next = { ...practice, problemId: '1005' };
+  await proctoring.prepareProctoring(next);
+  vi.mocked(startSession).mockImplementationOnce(async () => {
+    // 서버의 답을 기다리는 동안에는 앞의 시험을 계속 녹화한다.
+    expect(oldScreen.isStopped || oldCamera.isStopped).toBe(false);
+    oldScreen.record();
+    return createResponse(SECOND_ID);
+  });
+
+  await proctoring.startProctoring(next);
+
+  expect(oldScreen.isStopped && oldCamera.isStopped).toBe(true);
+  expect(vi.mocked(saveEnding).mock.calls).toMatchObject([
+    [{ sessionId: FIRST_ID }],
+  ]);
+  const { active, streams } = proctoring.useProctoring();
+  expect(active?.id).toBe(SECOND_ID);
+  // 준비하며 연결한 화면과 웹캠을 이어 쓴다.
+  expect(streams.screen && streams.camera).toBeTruthy();
+  expect(recorders).toHaveLength(4);
+  recorders.slice(2).forEach(({ record }) => record());
+  const savedIds = vi
+    .mocked(saveSegment)
+    .mock.calls.map(([{ sessionId }]) => sessionId);
+  expect(savedIds).toEqual([
+    FIRST_ID,
+    FIRST_ID,
+    FIRST_ID,
+    SECOND_ID,
+    SECOND_ID,
+  ]);
+
+  // 새로고침하면 앞의 시험이 아니라 새 시험으로 이어진다.
+  const reloaded = await reload();
+  reloaded.resumeProctoring();
+  expect(reloaded.useProctoring().active?.id).toBe(SECOND_ID);
+});
+
+test('새 시험을 시작하지 못하면 앞의 시험을 끝내지 않고 계속 녹화한다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  const next = { ...practice, problemId: '1005' };
+  await proctoring.prepareProctoring(next);
+  vi.mocked(startSession).mockRejectedValueOnce(new RequestError(409));
+
+  await expect(proctoring.startProctoring(next)).rejects.toThrow();
+
+  const { active, prepared } = proctoring.useProctoring();
+  expect(active?.id).toBe(FIRST_ID);
+  expect(prepared?.id).toBe(SECOND_ID);
+  expect(saveEnding).not.toHaveBeenCalled();
+  expect(recorders.map(({ isStopped }) => isStopped)).toEqual([false, false]);
 });

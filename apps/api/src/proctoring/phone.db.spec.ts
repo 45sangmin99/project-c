@@ -5,6 +5,7 @@ import {
   type CreateProctoringSession,
   phoneConnectionSchema,
   phonePairingSchema,
+  phoneSessionSchema,
   proctoringRecordSchema,
   proctoringSessionSchema,
   segmentUploadSchema,
@@ -12,7 +13,6 @@ import {
 import {
   type Database,
   proctoringPhones,
-  proctoringPhotos,
   proctoringSessions,
 } from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
@@ -20,6 +20,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
+import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
@@ -420,19 +421,10 @@ test('기업 시험은 휴대폰이 촬영하고 있어야 시작한다', async 
     problemId: '1003',
     inviteToken: `test-${randomUUID()}`,
   });
-  // 사진은 photos.db.spec.ts에서 확인한다. 여기서는 휴대폰만 모자라게 한다.
-  await db.insert(proctoringPhotos).values(
-    (['face', 'id-card'] as const).map((kind) => ({
-      id: randomUUID(),
-      sessionId: computer.sessionId,
-      kind,
-      mimeType: 'image/jpeg',
-      byteSize: 1,
-      uploadedAt: sql`now()`,
-    })),
-  );
+  await pretendPreparation(db, computer.sessionId);
   expect((await computer.send('POST', '/start')).status).toBe(409);
   const phone = await connectPhone(computer);
+  await pretendPreparation(db, computer.sessionId);
   expect((await computer.send('POST', '/start')).status).toBe(409);
 
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
@@ -501,4 +493,38 @@ test('끝난 감독에는 휴대폰을 연결할 수 없다', async () => {
 
   expect((await post('/phone/connect', { token })).status).toBe(404);
   expect((await computer.send('POST', '/phone/pairing')).status).toBe(409);
+});
+
+test('컴퓨터에서 누르면 휴대폰이 다음 소식에 배치 사진을 찍으라는 요청을 받는다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const readShot = async () => {
+    const response = await phone.send('POST', '/phone/heartbeat', {
+      isActive: true,
+    });
+    return phoneSessionSchema.parse(await response.json()).placementShotId;
+  };
+  const request = () => computer.send('POST', '/phone/placement-shot');
+  expect(await readShot()).toBeNull();
+
+  expect((await request()).status).toBe(204);
+  const first = await readShot();
+  expect(first).not.toBeNull();
+  // 같은 요청을 여러 번 받아도 휴대폰은 한 장만 찍는다.
+  expect(await readShot()).toBe(first);
+  await request();
+  expect(await readShot()).not.toBe(first);
+
+  // 휴대폰이 오래 받지 못한 요청은 버린다.
+  await db
+    .update(proctoringSessions)
+    .set({ placementShotAt: sql`now() - interval '11 seconds'` })
+    .where(eq(proctoringSessions.id, computer.sessionId));
+  expect(await readShot()).toBeNull();
+
+  // 휴대폰은 스스로 요청할 수 없고, 시작한 뒤에는 찍지 않는다.
+  const byPhone = await phone.send('POST', '/phone/placement-shot');
+  expect(byPhone.status).toBe(404);
+  await start(computer);
+  expect((await request()).status).toBe(409);
 });

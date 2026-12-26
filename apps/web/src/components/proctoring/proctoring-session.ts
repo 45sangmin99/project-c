@@ -97,7 +97,11 @@ const INITIAL_STATE: ProctoringState = {
 
 let state = INITIAL_STATE;
 const listeners = new Set<() => void>();
-const recorders = new Map<ComputerChannel, ChannelRecorder>();
+/** 어느 감독의 영상을 찍는지 함께 적어, 다른 감독의 녹화기를 이어 쓰지 않는다. */
+const recorders = new Map<
+  ComputerChannel,
+  { readonly sessionId: string; readonly recorder: ChannelRecorder }
+>();
 /** 준비 화면을 나가면 바뀐다. 권한을 묻는 사이에 나갔는지 확인한다. */
 let connectionScope = {};
 let finishing: Promise<void> | null = null;
@@ -353,12 +357,27 @@ export async function startProctoring(
   }
   const { id, mode, problemId } = prepared;
   const { clockOffsetMs } = await startOrForget(id);
+  // 시작하지 못하면 앞의 시험을 그대로 이어 간다. 끝내는 것은 되돌릴 수 없다.
+  await finishPrevious();
   const active: ActiveSession = { id, mode, problemId, clockOffsetMs };
   writeStored('sessionStorage', ACTIVE_KEY, active);
   removeStored('sessionStorage', PREPARED_KEY);
   eventTracker = createEventTracker(active);
   updateState({ active, prepared: null });
   recordConnectedChannels();
+}
+
+/**
+ * 다른 문제의 시험을 끝내지 않고 준비했으면 새 녹화기를 만들기 전에 그 감독을 끝낸다. 남겨 두면 녹화기가 새 시험의 영상을
+ * 앞의 기록으로 보낸다. 준비하며 연결한 화면과 웹캠은 새 시험에서 이어 쓴다.
+ */
+async function finishPrevious(): Promise<void> {
+  await finishing;
+  const { active } = state;
+  if (active) {
+    await end(active);
+    updateState({ active: null });
+  }
 }
 
 /** 감독이 지워졌으면 잊는다. 준비 화면이 새 감독을 만든다. */
@@ -388,6 +407,12 @@ async function finish(): Promise<void> {
   if (!active) {
     return;
   }
+  await end(active);
+  updateState({ active: null });
+  releaseStreams();
+}
+
+async function end(active: ActiveSession): Promise<void> {
   const endedAt = new Date(getServerNow(active)).toISOString();
   // 디스크에 다 적기 전에 새로고침해도 끝난 시각을 잃지 않게 먼저 남긴다.
   writeStored('sessionStorage', ACTIVE_KEY, { ...active, endedAt });
@@ -395,8 +420,6 @@ async function finish(): Promise<void> {
   // 마지막 조각을 넘겨받을 때까지 진행 중으로 두어, 그 전에 창을 닫으려 하면 막는다.
   await Promise.all(CHANNELS.map(stopRecorder));
   await completeEnding(active, endedAt);
-  updateState({ active: null });
-  releaseStreams();
 }
 
 /** 마지막 조각과 끝난 시각을 디스크에 적은 다음에 진행 중인 감독을 잊는다. */
@@ -487,8 +510,13 @@ function recordConnectedChannels(): void {
   }
   for (const channel of CHANNELS) {
     const stream = streams[channel];
-    if (stream && !recorders.has(channel)) {
-      recorders.set(channel, createRecorder(active, channel, stream));
+    if (stream && recorders.get(channel)?.sessionId !== active.id) {
+      // 앞의 시험을 끝내는 사이에 다시 연결했으면 그 시험의 녹화기가 남아 있을 수 있다.
+      stopRecorder(channel).catch(reportError);
+      recorders.set(channel, {
+        sessionId: active.id,
+        recorder: createRecorder(active, channel, stream),
+      });
     }
   }
 }
@@ -510,9 +538,9 @@ function createRecorder(
 }
 
 async function stopRecorder(channel: ComputerChannel): Promise<void> {
-  const recorder = recorders.get(channel);
+  const current = recorders.get(channel);
   recorders.delete(channel);
-  await recorder?.stop();
+  await current?.recorder.stop();
 }
 
 function getServerNow({ clockOffsetMs }: ActiveSession): number {

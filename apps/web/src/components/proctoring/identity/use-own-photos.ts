@@ -2,12 +2,14 @@ import type { PhotoKind, ProctoringPhotos } from '@project-c/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import { findPhotos } from './photo-api';
 
-/** 휴대폰이 신분증을 올렸는지 다시 묻는 간격 */
+/** 휴대폰에서 찍은 것과 서버가 확인한 결과를 다시 묻는 간격 */
 const CHECK_MS = 2000;
 
 interface OwnPhotos {
   /** 올린 사진의 ID. 아직 모르거나 올리지 않았으면 undefined다. */
   readonly ids: Readonly<Partial<Record<PhotoKind, string>>>;
+  /** 아직 모르면 null이다. */
+  readonly found: ProctoringPhotos | null;
   /** 이 컴퓨터에서 사진을 올린 다음에 부른다. */
   readonly refresh: () => Promise<ProctoringPhotos>;
 }
@@ -27,15 +29,9 @@ export function useOwnPhotos(sessionId: string | undefined): OwnPhotos {
     return photos;
   }, [sessionId]);
 
-  // 앞서 준비하던 감독의 사진을 새 감독의 것으로 보지 않는다.
-  const ids =
-    found && found.sessionId === sessionId
-      ? Object.fromEntries(found.photos.map(({ kind, id }) => [kind, id]))
-      : NO_PHOTOS;
-  const isWaiting = sessionId !== undefined && ids['id-card'] === undefined;
-
+  // 휴대폰에서 언제든 다시 찍을 수 있으므로 준비하는 동안 계속 묻는다.
   useEffect(() => {
-    if (!isWaiting) {
+    if (sessionId === undefined) {
       return;
     }
     let isCurrent = true;
@@ -55,7 +51,12 @@ export function useOwnPhotos(sessionId: string | undefined): OwnPhotos {
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [isWaiting, refresh]);
+  }, [sessionId, refresh]);
 
-  return { ids, refresh };
+  // 앞서 준비하던 감독의 사진을 새 감독의 것으로 보지 않는다.
+  const current = found?.sessionId === sessionId ? found : null;
+  const ids = current
+    ? Object.fromEntries(current.photos.map(({ kind, id }) => [kind, id]))
+    : NO_PHOTOS;
+  return { ids, found: current, refresh };
 }

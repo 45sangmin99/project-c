@@ -4,6 +4,7 @@ import { AppModule } from './app.module.js';
 import { configureApp } from './configure-app.js';
 import { ExpiredSessionCleaner } from './proctoring/expired-session-cleaner.js';
 import { FaceAnalyzer } from './proctoring/flags/face-analyzer.js';
+import { PhotoChecker } from './proctoring/photos/photo-checker.js';
 import { RecordingStorage } from './proctoring/recording-storage.js';
 
 const app = await NestFactory.create(AppModule);
@@ -19,4 +20,6 @@ await app
   );
 app.get(ExpiredSessionCleaner).start();
 app.get(FaceAnalyzer).start();
+// 물건 모델을 뒤에서 준비한다. 받지 못해도 API는 돈다.
+app.get(PhotoChecker).start();
 await app.listen(process.env.PORT ?? 4000);

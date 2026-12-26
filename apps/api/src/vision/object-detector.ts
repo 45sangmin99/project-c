@@ -35,6 +35,8 @@ export interface ObjectDescription<Name extends string> {
   readonly name: Name;
   /** 모델에 물어볼 영어 문구. 여러 개면 하나만 맞아도 찾은 것으로 본다. */
   readonly texts: readonly string[];
+  /** 이 점수부터 찾은 것으로 본다. 기본값은 0.3이다. */
+  readonly minScore?: number;
 }
 
 /** 모델에 물어볼 문구 하나. 사진과 가장 잘 맞는 문구의 이름을 쓴다. */
@@ -42,6 +44,7 @@ export interface ObjectPrompt<Name extends string> {
   /** 결과에서 뺄 물건이면 null */
   readonly name: Name | null;
   readonly text: string;
+  readonly minScore: number;
 }
 
 /**
@@ -65,12 +68,20 @@ const LOOKALIKES = [
 export function createPrompts<Name extends string>(
   descriptions: readonly ObjectDescription<Name>[],
 ): ObjectPrompt<Name>[] {
-  const prompts = descriptions.flatMap(({ name, texts }) =>
-    texts.map((text) => ({ name, text })),
+  const prompts = descriptions.flatMap(
+    ({ name, texts, minScore = MIN_SCORE }) =>
+      texts.map((text) => ({ name, text, minScore })),
   );
   const asked = new Set(prompts.map(({ text }) => text));
   const lookalikes = LOOKALIKES.filter((text) => !asked.has(text));
-  return [...prompts, ...lookalikes.map((text) => ({ name: null, text }))];
+  return [
+    ...prompts,
+    ...lookalikes.map((text) => ({
+      name: null,
+      text,
+      minScore: MIN_SCORE,
+    })),
+  ];
 }
 
 export function createObjectInputs(
@@ -138,8 +149,9 @@ export function readObjects<Name extends string>(
     );
     const best = Math.max(...values);
     const score = 1 / (1 + Math.exp(-best));
-    if (score >= MIN_SCORE) {
-      found.push({ name: prompts[values.indexOf(best)].name, score, box });
+    const { name, minScore } = prompts[values.indexOf(best)];
+    if (score >= minScore) {
+      found.push({ name, score, box });
     }
   }
   // 책 위의 휴대폰처럼 이름이 다르면 겹쳐도 둘 다 남긴다.

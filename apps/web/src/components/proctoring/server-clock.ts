@@ -1,16 +1,18 @@
 import type { ProctoringSession } from '@project-c/contracts';
 
-export interface ClockMeasurement {
-  readonly session: ProctoringSession;
+export interface ClockMeasurement<
+  Session extends ProctoringSession = ProctoringSession,
+> {
+  readonly session: Session;
   /** 서버 시각에서 이 기기의 시각을 뺀 값 */
   readonly clockOffsetMs: number;
   /** 짧을수록 clockOffsetMs가 정확하다. */
   readonly roundTripMs: number;
 }
 
-export async function measureClock(
-  request: () => Promise<ProctoringSession>,
-): Promise<ClockMeasurement> {
+export async function measureClock<Session extends ProctoringSession>(
+  request: () => Promise<Session>,
+): Promise<ClockMeasurement<Session>> {
   const requestedAt = Date.now();
   const session = await request();
   const respondedAt = Date.now();

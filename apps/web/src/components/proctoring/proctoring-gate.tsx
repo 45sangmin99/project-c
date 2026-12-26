@@ -26,7 +26,7 @@ export function ProctoringGate({
 }: ProctoringGateProps) {
   const { active, isLoaded, streams, phone } = useProctoring();
 
-  // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 얼굴 사진과 신분증 없이도 시작한다.
+  // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 사진과 책상 정리 없이도 시작한다.
   if (
     requiredExam &&
     !(active?.mode === 'exam' && active.problemId === requiredExam.problemId)
@@ -36,7 +36,8 @@ export function ProctoringGate({
         <Cover title="응시 준비를 먼저 마쳐 주세요">
           <p className="mt-2 mb-6 leading-[1.7]">
             이 시험은 화면, 웹캠, 휴대폰 카메라를 녹화합니다. 준비 화면에서
-            연결하고 얼굴 사진과 신분증을 낸 다음 시작할 수 있습니다.
+            연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 마친 다음 시작할 수
+            있습니다.
           </p>
           <ButtonLink
             href={requiredExam.prepareHref}

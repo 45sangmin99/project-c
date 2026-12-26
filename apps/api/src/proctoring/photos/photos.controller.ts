@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Put,
   Redirect,
   Req,
   UseGuards,
@@ -16,6 +17,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  type AcceptPhoto,
+  acceptPhotoSchema,
+  type DeskChecklist,
+  deskChecklistSchema,
   type PhotoUpload,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -82,6 +87,25 @@ export class PhotosController {
     });
   }
 
+  @Post('sessions/:sessionId/photos/:photoId/accept')
+  @HttpCode(204)
+  @UseGuards(SessionOwnerGuard)
+  @ApiOperation({
+    summary: '컴퓨터에서 배치 사진을 확인하고 넘어가기. 물건을 찾는 중이면 409',
+  })
+  @ApiNoContentResponse()
+  accept(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Param('photoId', { schema: idSchema }) photoId: string,
+    @Body({ schema: acceptPhotoSchema }) { dismissedIndexes }: AcceptPhoto,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.photos.acceptPhoto(sessionId, photoId, dismissedIndexes, {
+      device: 'computer',
+      accessToken: readAccessToken(request, sessionId),
+    });
+  }
+
   @Get('sessions/:sessionId/photos/:photoId/image')
   @Redirect()
   @UseGuards(RecordViewerGuard)
@@ -131,6 +155,43 @@ export class PhotosController {
       device: 'phone',
       accessToken: readPhoneToken(request, sessionId),
     });
+  }
+
+  @Post('sessions/:sessionId/phone/photos/:photoId/accept')
+  @HttpCode(204)
+  @UseGuards(ConnectedPhoneGuard)
+  @ApiOperation({
+    summary:
+      '휴대폰에서 책상이나 배치 사진을 확인하고 넘어가기. 물건을 찾는 중이거나 답하지 않은 물건이 있으면 409',
+  })
+  @ApiNoContentResponse()
+  acceptFromPhone(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Param('photoId', { schema: idSchema }) photoId: string,
+    @Body({ schema: acceptPhotoSchema }) { dismissedIndexes }: AcceptPhoto,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.photos.acceptPhoto(sessionId, photoId, dismissedIndexes, {
+      device: 'phone',
+      accessToken: readPhoneToken(request, sessionId),
+    });
+  }
+
+  @Put('sessions/:sessionId/phone/desk-checklist')
+  @HttpCode(204)
+  @UseGuards(ConnectedPhoneGuard)
+  @ApiOperation({ summary: '책상에서 치웠다고 확인한 물건 (휴대폰용)' })
+  @ApiNoContentResponse()
+  saveChecklist(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Body({ schema: deskChecklistSchema }) { clearedItems }: DeskChecklist,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.photos.saveChecklist(
+      sessionId,
+      clearedItems,
+      readPhoneToken(request, sessionId),
+    );
   }
 
   @Get('invites/:inviteToken/photos')

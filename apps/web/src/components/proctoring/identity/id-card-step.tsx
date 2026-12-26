@@ -101,6 +101,12 @@ export function IdCardStep({
     }
   }
 
+  // 신분증을 꺼낸 다음에도 그만둘 수 있게 한다.
+  const leaveButton = leaveLabel !== null && (
+    <Button disabled={isUploading} onClick={onLeave}>
+      {leaveLabel}
+    </Button>
+  );
   if (kind !== null && photo) {
     return (
       <IdCardReview
@@ -108,6 +114,7 @@ export function IdCardStep({
         kind={kind}
         isUploading={isUploading}
         errorMessage={message}
+        leaveButton={leaveButton}
         onRetake={() => {
           setPhoto(null);
           setMessage(null);
@@ -150,6 +157,7 @@ export function IdCardStep({
             >
               신분증 다시 고르기
             </Button>
+            {leaveButton}
           </>
         }
         onShoot={(video) => {

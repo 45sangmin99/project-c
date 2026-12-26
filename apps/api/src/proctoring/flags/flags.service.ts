@@ -22,7 +22,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { groupBySession } from './group-by-session.js';
-import { addVerdicts, findOwnVerdicts } from './match-verdicts.js';
+import { addVerdicts, replaceVerdict } from './match-verdicts.js';
 
 /** 한 번에 장면을 계산할 감독 수. 오래 쌓인 기록을 한꺼번에 메모리에 올리지 않는다. */
 const SESSION_BATCH_SIZE = 20;
@@ -81,7 +81,8 @@ export class FlagsService {
       throw new ForbiddenException('연습 기록은 판단하지 않습니다.');
     }
     const flagsById = await this.proctoring.findFlagsBySession([sessionId]);
-    const flag = flagsById.get(sessionId)?.find(({ key }) => key === flagKey);
+    const flags = flagsById.get(sessionId) ?? [];
+    const flag = flags.find(({ key }) => key === flagKey);
     if (!flag) {
       throw new NotFoundException('지금은 없는 장면입니다.');
     }
@@ -94,21 +95,26 @@ export class FlagsService {
         .from(proctoringVerdicts)
         .where(eq(proctoringVerdicts.sessionId, sessionId));
       // 이어받은 옛 판단이 남아 있으면 방금 고른 것을 다시 덮는다.
-      await tx.delete(proctoringVerdicts).where(
-        and(
-          eq(proctoringVerdicts.sessionId, sessionId),
-          inArray(
-            proctoringVerdicts.flagKey,
-            findOwnVerdicts(flag, stored).map((own) => own.flagKey),
-          ),
-        ),
+      const { removedKeys, saved } = replaceVerdict(
+        flag,
+        verdict,
+        flags,
+        stored,
       );
       await tx
+        .delete(proctoringVerdicts)
+        .where(
+          and(
+            eq(proctoringVerdicts.sessionId, sessionId),
+            inArray(proctoringVerdicts.flagKey, removedKeys),
+          ),
+        );
+      await tx
         .insert(proctoringVerdicts)
-        .values({ sessionId, flagKey, verdict })
+        .values(saved.map((judged) => ({ sessionId, ...judged })))
         .onConflictDoUpdate({
           target: [proctoringVerdicts.sessionId, proctoringVerdicts.flagKey],
-          set: { verdict, updatedAt: sql`now()` },
+          set: { verdict: sql`excluded.verdict`, updatedAt: sql`now()` },
         });
     });
   }

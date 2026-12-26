@@ -1,6 +1,8 @@
 import type { ProctoringMode, ProctoringSession } from '@project-c/contracts';
-import { proctoringSessions } from '@project-c/database';
+import { type Database, proctoringSessions } from '@project-c/database';
 import { gt, type SQL, sql } from 'drizzle-orm';
+
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export interface SessionState {
   readonly id: string;

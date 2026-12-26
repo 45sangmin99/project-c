@@ -1,4 +1,9 @@
-import type { ProctoringSession } from '@project-c/contracts';
+import {
+  deskItemSchema,
+  type PhotoKind,
+  type ProctoringPhotos,
+  type ProctoringSession,
+} from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ChannelRecorder } from '../channel-recorder';
 import { findPhotos } from '../identity/photo-api';
@@ -35,6 +40,7 @@ vi.mock('./screen-wake-lock', () => ({
 }));
 
 const LINK_KEY = 'project-c:proctoring:phone';
+const SECOND_PHOTO_ID = '019b5a00-0000-7000-8000-000000000002';
 
 class FakeTrack extends EventTarget {
   readyState = 'live';
@@ -51,6 +57,9 @@ let browser: EventTarget;
 let storage: Map<string, string>;
 let session: ProctoringSession;
 let hasIdCard: boolean;
+/** 신분증 말고 서버에 있는 사진 */
+let uploaded: ProctoringPhotos['photos'];
+let placementShotId: string | null;
 const stopRecorder = vi.fn(async () => undefined);
 
 const lastBeat = () => vi.mocked(sendPhoneHeartbeat).mock.lastCall?.[1];
@@ -63,6 +72,21 @@ async function openPage(hash: string) {
   phone.openPhone();
   await vi.advanceTimersByTimeAsync(0);
   return phone;
+}
+
+function createPhoto(
+  kind: PhotoKind,
+  isAccepted: boolean,
+  id = `019b5a00-0000-7000-8000-${kind}`,
+): ProctoringPhotos['photos'][number] {
+  const createdAt = '2026-12-26T09:00:00.000Z';
+  return {
+    id,
+    kind,
+    createdAt,
+    acceptedAt: isAccepted ? createdAt : null,
+    check: null,
+  };
 }
 
 beforeEach(() => {
@@ -92,13 +116,21 @@ beforeEach(() => {
     browser.removeEventListener.bind(browser),
   );
   vi.mocked(connectPhone).mockImplementation(async () => session);
-  vi.mocked(sendPhoneHeartbeat).mockImplementation(async () => session);
+  vi.mocked(sendPhoneHeartbeat).mockImplementation(async () => ({
+    ...session,
+    placementShotId,
+  }));
   hasIdCard = true;
+  uploaded = [
+    createPhoto('surroundings', false),
+    createPhoto('desk', true),
+    createPhoto('placement', true),
+  ];
+  placementShotId = null;
   vi.mocked(findPhotos).mockImplementation(async () => ({
     sessionId: session.id,
-    photos: hasIdCard
-      ? [{ id: session.id, kind: 'id-card', createdAt: session.serverTime }]
-      : [],
+    photos: hasIdCard ? [createPhoto('id-card', false), ...uploaded] : uploaded,
+    clearedItems: deskItemSchema.options,
   }));
   vi.mocked(connectPhoneCamera).mockImplementation(async () => {
     track = new FakeTrack();
@@ -427,4 +459,88 @@ test('사진 목록의 응답이 늦어도 상태를 계속 알린다', async ()
   );
   // 답을 기다리는 동안 다시 묻지 않는다.
   expect(findPhotos).toHaveBeenCalledOnce();
+});
+
+test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다', async () => {
+  uploaded = [createPhoto('surroundings', false)];
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: true,
+    isPlacementOpen: true,
+  });
+
+  // 올리기만 하고 결과를 확인하지 않으면 그대로 있는다.
+  uploaded = [...uploaded, createPhoto('desk', false)];
+  await phone.refreshPhotos();
+  expect(phone.usePhone().isDeskOpen).toBe(true);
+  uploaded = [createPhoto('surroundings', false), createPhoto('desk', true)];
+  await phone.refreshPhotos();
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: false,
+    isPlacementOpen: true,
+  });
+
+  // 배치는 컴퓨터에서 확인해도 닫힌다.
+  uploaded = [...uploaded, createPhoto('placement', true)];
+  await phone.refreshPhotos();
+  expect(phone.usePhone().isPlacementOpen).toBe(false);
+});
+
+test('배치를 마친 뒤에 책상이나 신분증을 다시 찍으면 배치를 다시 보여 준다', async () => {
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  expect(phone.usePhone().isPlacementOpen).toBe(false);
+
+  phone.openDesk();
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: true,
+    isPlacementOpen: true,
+  });
+  // 전에 확인한 사진 때문에 저절로 닫히지 않는다.
+  await phone.refreshPhotos();
+  expect(phone.usePhone().isDeskOpen).toBe(true);
+  uploaded = uploaded.map((photo) =>
+    photo.kind === 'desk' ? { ...photo, id: SECOND_PHOTO_ID } : photo,
+  );
+  await phone.refreshPhotos();
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: false,
+    isPlacementOpen: true,
+  });
+});
+
+test('컴퓨터에서 누른 촬영은 한 번만 받고, 책상을 찍는 동안에는 받지 않는다', async () => {
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  placementShotId = session.id;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(phone.usePhone()).toMatchObject({
+    isPlacementOpen: true,
+    pendingShotId: session.id,
+  });
+  phone.takePendingShot();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(phone.usePhone().pendingShotId).toBeNull();
+
+  phone.openDesk();
+  placementShotId = SECOND_PHOTO_ID;
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(phone.usePhone().pendingShotId).toBeNull();
+});
+
+test('시작하면 열어 둔 책상과 배치 화면을 닫고 녹화한다', async () => {
+  uploaded = [];
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  expect(phone.usePhone().isDeskOpen).toBe(true);
+
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: false,
+    isPlacementOpen: false,
+  });
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
 });

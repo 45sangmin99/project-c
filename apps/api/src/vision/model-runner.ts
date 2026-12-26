@@ -96,6 +96,12 @@ export class ModelRunner {
     }
   }
 
+  /** 모델을 받고 워커를 켜 둔다. 받는 데 오래 걸려도 요청의 기한에 걸리지 않는다. */
+  async prepare(): Promise<void> {
+    this.closing.signal.throwIfAborted();
+    await this.worker.get();
+  }
+
   /**
    * 새 요청과 기다리던 요청을 거절하고, 하던 추론을 마친 뒤 워커를 끈다. 기한이 지나면
    * 워커가 남아 있어도 돌아온다.

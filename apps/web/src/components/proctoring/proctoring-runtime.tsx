@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { joinClassNames } from '@/lib/class-names';
-import { decideOnPath } from './attempt-path';
+import { decideOnPath, pickWatchedId } from './attempt-path';
 import { NoticeList } from './flags/notice-list';
 import { useEventTracking } from './flags/use-event-tracking';
 import { useFaceNotices } from './flags/use-face-notices';
@@ -34,7 +34,7 @@ interface ComputerRuntimeProps {
 function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
   const { prepared, active, isLoaded, streams, upload, notices } =
     useProctoring();
-  const sessionId = active?.id ?? prepared?.id;
+  const sessionId = pickWatchedId(pathname, prepared, active);
   const isUnsafeToClose = active !== null || !upload.isComplete;
 
   useEffect(resumeProctoring, []);

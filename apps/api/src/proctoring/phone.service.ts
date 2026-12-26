@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -10,6 +11,7 @@ import type { PhonePairing, PhoneStatus } from '@project-c/contracts';
 import {
   type Database,
   proctoringPhones,
+  proctoringPhotos,
   proctoringSessions,
 } from '@project-c/database';
 import { and, eq, gt, isNull, type SQL, sql } from 'drizzle-orm';
@@ -24,9 +26,16 @@ import {
 const PAIRING_LIFETIME_MS = 3 * 60 * 1000;
 /** 휴대폰은 1~4초마다 알린다. 한두 번 놓친 것은 끊긴 것으로 보지 않는다. */
 const LOST_AFTER_SECONDS = 10;
+/** 휴대폰이 바로 받지 못한 촬영 요청은 버린다. 응시자가 잊은 뒤에 찍히지 않게 한다. */
+const SHOT_LIFETIME_SECONDS = 10;
 
 /** 휴대폰이 조금 전까지 촬영하고 있었는지 */
 export const isPhoneActive: SQL<boolean> = sql<boolean>`coalesce(${proctoringPhones.seenAt} > now() - make_interval(secs => ${LOST_AFTER_SECONDS}), false)`;
+
+export interface PhoneSessionState extends SessionState {
+  /** 휴대폰이 배치 사진을 찍어야 하면 그 요청의 ID */
+  readonly placementShotId: string | null;
+}
 
 export interface ConnectedPhone {
   readonly session: SessionState;
@@ -97,9 +106,23 @@ export class PhoneService {
             isNull(proctoringPhones.replacedAt),
           ),
         );
+      if (session.startedAt === null) {
+        // 새로 연결한 휴대폰은 다른 자리에 있으므로 배치를 다시 확인한다.
+        await tx
+          .update(proctoringPhotos)
+          .set({ acceptedAt: null })
+          .where(
+            and(
+              eq(proctoringPhotos.sessionId, session.id),
+              eq(proctoringPhotos.kind, 'placement'),
+            ),
+          );
+      }
       await tx.insert(proctoringPhones).values({
         sessionId: session.id,
         accessTokenHash: hashAccessToken(accessToken),
+        // now()는 잠금을 기다리기 전의 시각이다. 그사이에 받은 이전 휴대폰의 사진보다 늦은 시각을 적는다.
+        createdAt: sql`clock_timestamp()`,
       });
       return { session, accessToken };
     });
@@ -175,7 +198,7 @@ export class PhoneService {
     sessionId: string,
     accessToken: string,
     isActive: boolean,
-  ): Promise<SessionState> {
+  ): Promise<PhoneSessionState> {
     const [session] = await this.db
       .update(proctoringPhones)
       .set({ seenAt: isActive ? sql`now()` : null })
@@ -188,11 +211,34 @@ export class PhoneService {
           eq(proctoringSessions.id, proctoringPhones.sessionId),
         ),
       )
-      .returning(sessionColumns);
+      .returning({
+        ...sessionColumns,
+        placementShotId: sql<
+          string | null
+        >`case when ${proctoringSessions.placementShotAt} > now() - make_interval(secs => ${SHOT_LIFETIME_SECONDS}) then ${proctoringSessions.placementShotId} end`,
+      });
     if (!session) {
       throw new ForbiddenException('다른 휴대폰으로 바꿨습니다.');
     }
     return session;
+  }
+
+  /** 세워 둔 휴대폰에 배치 사진을 찍게 한다. 휴대폰은 다음 소식을 보낼 때 안다. */
+  async requestPlacementShot(sessionId: string): Promise<void> {
+    const updated = await this.db
+      .update(proctoringSessions)
+      .set({ placementShotId: randomUUID(), placementShotAt: sql`now()` })
+      .where(
+        and(
+          eq(proctoringSessions.id, sessionId),
+          isNull(proctoringSessions.startedAt),
+          isNotExpired,
+        ),
+      )
+      .returning({ id: proctoringSessions.id });
+    if (updated.length === 0) {
+      throw new ConflictException('시작한 뒤에는 배치를 바꿀 수 없습니다.');
+    }
   }
 
   async findStatus(sessionId: string): Promise<PhoneStatus> {

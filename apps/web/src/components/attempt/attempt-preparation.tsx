@@ -4,6 +4,7 @@ import type { CreateProctoringSession } from '@project-c/contracts';
 import {
   IconCheck,
   IconCpu,
+  IconDesk,
   IconEye,
   IconFilePlus,
   IconId,
@@ -17,6 +18,10 @@ import { joinClassNames } from '@/lib/class-names';
 import type { ProblemDetails } from '../problems/problem';
 import { CameraPreview } from '../proctoring/camera-preview';
 import { ConnectButton } from '../proctoring/connect-button';
+import {
+  hasFinishedDesk,
+  hasFinishedPlacement,
+} from '../proctoring/desk/preparation-progress';
 import { FacePhoto } from '../proctoring/identity/face-photo';
 import {
   HIDDEN_ON_ALL,
@@ -40,8 +45,10 @@ import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { ConsentPanel } from './consent-panel';
+import { DeskStatus } from './desk-status';
 import { IdCardStatus } from './id-card-status';
 import { PhoneStep } from './phone-step';
+import { PlacementStatus } from './placement-status';
 
 const SAMPLE_WORKSPACE_DELAY_MS = 1200;
 
@@ -78,6 +85,8 @@ export function AttemptPreparation({
   const [isFaceSkipped, setIsFaceSkipped] = useState(false);
   const [isPhoneSkipped, setIsPhoneSkipped] = useState(false);
   const [isIdCardSkipped, setIsIdCardSkipped] = useState(false);
+  const [isDeskSkipped, setIsDeskSkipped] = useState(false);
+  const [isPlacementSkipped, setIsPlacementSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -159,7 +168,7 @@ export function AttemptPreparation({
         setIsStarting(false);
         setStartError(
           error instanceof RequestError && error.status === 409
-            ? '휴대폰이 촬영하고 있지 않거나 얼굴 사진, 신분증이 없습니다. 휴대폰 화면에 나온 대로 한 다음 다시 눌러 주세요.'
+            ? '휴대폰이 촬영하고 있지 않거나 얼굴 사진, 신분증, 책상 정리, 배치 가운데 마치지 않은 것이 있습니다. 휴대폰 화면에 나온 대로 한 다음 다시 눌러 주세요.'
             : '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
         );
         return;
@@ -236,6 +245,13 @@ export function AttemptPreparation({
               <PhoneStep
                 sessionId={prepared?.id ?? active?.id}
                 status={phone}
+                idCard={
+                  hasIdCard
+                    ? 'uploaded'
+                    : isIdCardSkipped
+                      ? 'skipped'
+                      : 'waiting'
+                }
                 canSkip={!invite && !isInProgress}
                 isSkipped={isPhoneSkipped}
                 onSkipChange={setIsPhoneSkipped}
@@ -258,6 +274,40 @@ export function AttemptPreparation({
                       canSkip={!invite}
                       isSkipped={isIdCardSkipped}
                       onSkipChange={setIsIdCardSkipped}
+                    />
+                  ),
+                },
+                {
+                  title: '책상 정리',
+                  isDone:
+                    hasFinishedDesk(photos.found) ||
+                    isDeskSkipped ||
+                    isPhoneSkipped,
+                  content: (
+                    <DeskStatus
+                      found={photos.found}
+                      hasPhone={!isPhoneSkipped}
+                      canSkip={!invite}
+                      isSkipped={isDeskSkipped}
+                      onSkipChange={setIsDeskSkipped}
+                    />
+                  ),
+                },
+                {
+                  title: '휴대폰 배치',
+                  isDone:
+                    hasFinishedPlacement(photos.found) ||
+                    isPlacementSkipped ||
+                    isPhoneSkipped,
+                  content: (
+                    <PlacementStatus
+                      sessionId={prepared?.id}
+                      found={photos.found}
+                      onChanged={photos.refresh}
+                      hasPhone={!isPhoneSkipped}
+                      canSkip={!invite}
+                      isSkipped={isPlacementSkipped}
+                      onSkipChange={setIsPlacementSkipped}
                     />
                   ),
                 },
@@ -337,6 +387,8 @@ export function AttemptPreparation({
               setIsFaceSkipped(false);
               setIsPhoneSkipped(false);
               setIsIdCardSkipped(false);
+              setIsDeskSkipped(false);
+              setIsPlacementSkipped(false);
               if (!isOn) {
                 leavePreparation();
               }
@@ -400,6 +452,15 @@ export function AttemptPreparation({
                       {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠한 다음에
                       올립니다. 운전면허증은 {HIDDEN_ON_DRIVER.join(', ')}도
                       칠합니다. 가리기 전의 사진은 휴대폰 밖으로 나가지 않습니다
+                    </li>
+                  )}
+                  {isProctored && (
+                    <li className="flex gap-[11px]">
+                      <Icon icon={IconDesk} className="mt-0.5" />
+                      시작하기 전에 휴대폰으로 찍은 책상과 주변의 10초 영상,
+                      책상 사진, 휴대폰을 세운 자리에서 찍은 사진. 치울 물건이
+                      있는지, 모니터와 상반신과 손이 보이는지 우리 서버에서
+                      자동으로 찾아 보고, 치웠다고 확인한 내용과 함께 남깁니다
                     </li>
                   )}
                 </ul>
@@ -521,12 +582,13 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
         </h2>
         <p className="text-chat mt-1">
           전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화하고, 시작하기
-          전에 얼굴과 가린 신분증을 찍습니다. 창을 벗어난 시각, 모니터가 추가된
-          시각, 웹캠에 나온 얼굴 수도 자동으로 확인합니다. 얼굴이 누구인지는
-          알아보지 않고, 표시만 하며 점수에 넣지 않습니다. 얼굴 사진, 휴대폰,
-          신분증은 건너뛸 수 있습니다. 영상은 연습을 마친 뒤 나만 다시 볼 수
-          있습니다. 얼굴 사진과 신분증은 다시 보여 주지 않습니다. 영상과 사진은
-          연습을 마친 뒤 함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
+          전에 얼굴, 가린 신분증, 책상과 주변을 찍습니다. 창을 벗어난 시각,
+          모니터가 추가된 시각, 웹캠에 나온 얼굴 수도 자동으로 확인합니다.
+          얼굴이 누구인지는 알아보지 않고, 표시만 하며 점수에 넣지 않습니다.
+          얼굴 사진, 휴대폰, 신분증, 책상과 배치 확인은 건너뛸 수 있습니다.
+          영상은 연습을 마친 뒤 나만 다시 볼 수 있습니다. 시작하기 전에 찍은
+          사진과 영상은 다시 보여 주지 않습니다. 영상과 사진은 연습을 마친 뒤
+          함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>

@@ -1,4 +1,4 @@
-import type { ActiveSession } from './proctoring-session';
+import type { ActiveSession, PreparedSession } from './proctoring-session';
 
 /**
  * 화면을 옮겼을 때 감독을 어떻게 할지 정한다.
@@ -22,4 +22,16 @@ export function decideOnPath(
     (page) => `${problemPath}/${page}`,
   );
   return attemptPaths.includes(pathname) ? 'keep' : 'finish';
+}
+
+/** 휴대폰의 상태를 볼 감독. 다른 시험을 끝내지 않고 준비하고 있으면 새로 연결할 휴대폰을 본다. */
+export function pickWatchedId(
+  pathname: string,
+  prepared: Pick<PreparedSession, 'id'> | null,
+  active: Pick<ActiveSession, 'id'> | null,
+): string | undefined {
+  const watched = pathname.endsWith('/prepare')
+    ? (prepared ?? active)
+    : (active ?? prepared);
+  return watched?.id;
 }

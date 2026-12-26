@@ -86,6 +86,11 @@ export class VisionService implements OnApplicationShutdown {
     });
   }
 
+  /** 첫 응시자가 모델을 받는 동안 기다리지 않도록 서버를 켤 때 부른다. */
+  async prepareObjectModel(): Promise<void> {
+    await Promise.all([this.objectRunner.prepare(), this.tokenizer.get()]);
+  }
+
   async onApplicationShutdown(): Promise<void> {
     await Promise.all([this.faceRunner.close(), this.objectRunner.close()]);
   }

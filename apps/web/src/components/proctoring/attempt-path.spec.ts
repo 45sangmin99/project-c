@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { decideOnPath } from './attempt-path';
+import { decideOnPath, pickWatchedId } from './attempt-path';
 
 const exam = { mode: 'exam', problemId: '1003' } as const;
 const practice = { mode: 'practice', problemId: '1003' } as const;
@@ -21,4 +21,18 @@ test('풀이를 벗어나면 연습은 끝내고 시험은 이어 간다', () =>
   expect(decideOnPath('/', practice)).toBe('finish');
   expect(decideOnPath('/problems/1005/solve', practice)).toBe('finish');
   expect(decideOnPath('/', exam)).toBe('keep');
+});
+
+test('다른 시험을 끝내지 않고 준비하면 준비하는 감독의 휴대폰을 본다', () => {
+  const prepared = { id: 'next' };
+  const active = { id: 'previous' };
+  const prepare = '/problems/1005/prepare';
+
+  expect(pickWatchedId(prepare, prepared, active)).toBe('next');
+  expect(pickWatchedId('/problems/1003/solve', prepared, active)).toBe(
+    'previous',
+  );
+  // 풀다가 준비 화면으로 돌아왔다.
+  expect(pickWatchedId(prepare, null, active)).toBe('previous');
+  expect(pickWatchedId(prepare, null, null)).toBeUndefined();
 });

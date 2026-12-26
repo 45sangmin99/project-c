@@ -1,4 +1,5 @@
 import {
+  type DeskItem,
   type PhotoKind,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -13,7 +14,7 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 
 async function send(
   path: string,
-  method: 'GET' | 'POST' = 'GET',
+  method: 'GET' | 'POST' | 'PUT' = 'GET',
   body?: unknown,
 ): Promise<Response> {
   const response = await fetch(`${BASE_URL}${path}`, {
@@ -76,21 +77,22 @@ interface PhotoToUpload {
   readonly device: PhotoDevice;
   readonly sessionId: string;
   readonly kind: PhotoKind;
+  /** JPEG 사진. surroundings만 영상이다. */
   readonly image: Blob;
 }
 
-/** 부를 때마다 새 사진으로 올린다. 서버는 종류마다 마지막 것만 남긴다. */
+/** 부를 때마다 새 사진으로 올리고 그 ID를 돌려준다. 서버는 종류마다 마지막 것만 남긴다. */
 export async function uploadPhoto({
   device,
   sessionId,
   kind,
   image,
-}: PhotoToUpload): Promise<void> {
+}: PhotoToUpload): Promise<string> {
   const path = getPhotosPath(device, sessionId);
   const photo: ReservePhoto = {
     id: crypto.randomUUID(),
     kind,
-    mimeType: 'image/jpeg',
+    mimeType: getMimeType(image),
     byteSize: image.size,
   };
   const reserved = await send(path, 'POST', photo);
@@ -109,4 +111,39 @@ export async function uploadPhoto({
     }
   }
   await send(`${path}/${photo.id}/confirm`, 'POST');
+  return photo.id;
+}
+
+/** 녹화한 영상의 형식에는 코덱이 함께 적혀 있다. 예: video/webm;codecs=vp9 */
+function getMimeType({ type }: Blob): ReservePhoto['mimeType'] {
+  if (type.startsWith('video/mp4')) {
+    return 'video/mp4';
+  }
+  return type.startsWith('video/') ? 'video/webm' : 'image/jpeg';
+}
+
+/** 책상이나 배치 사진을 확인하고 넘어간다. 물건을 아직 찾고 있거나 그사이에 다시 찍었으면 실패한다. */
+export async function acceptPhoto(
+  device: PhotoDevice,
+  sessionId: string,
+  photoId: string,
+  dismissedIndexes: readonly number[] = [],
+): Promise<void> {
+  const path = `${getPhotosPath(device, sessionId)}/${photoId}/accept`;
+  await send(path, 'POST', { dismissedIndexes });
+}
+
+/** 휴대폰에서 부른다. 치웠다고 확인한 물건을 적는다. */
+export async function saveChecklist(
+  sessionId: string,
+  clearedItems: readonly DeskItem[],
+): Promise<void> {
+  await send(`/sessions/${sessionId}/phone/desk-checklist`, 'PUT', {
+    clearedItems,
+  });
+}
+
+/** 컴퓨터에서 부른다. 세워 둔 휴대폰이 배치 사진을 찍는다. */
+export async function requestPlacementShot(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/phone/placement-shot`, 'POST');
 }
