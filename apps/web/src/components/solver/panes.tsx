@@ -29,7 +29,7 @@ type Surface = RefObject<HTMLDivElement | null>;
 export function useFileDrag(
   surfaceRef: Surface,
   isMobile: boolean,
-  onDrop: (name: string, edge: Edge) => void,
+  onDrop: (name: string, edge: Edge, session?: number) => void,
 ) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const startRef = useRef<(Point & { pointerId: number }) | null>(null);
@@ -69,7 +69,7 @@ export function useFileDrag(
     }
     return getDropEdge(point, bounds, isMobile);
   }
-  function fileButton(name: string, onClick: () => void) {
+  function fileButton(name: string, onClick: () => void, session?: number) {
     return {
       'data-draggable': true,
       onPointerDown(event: PointerEvent<HTMLButtonElement>) {
@@ -94,7 +94,15 @@ export function useFileDrag(
           return;
         }
         suppressClickRef.current = true;
-        setDrag({ name, clientX, clientY, edge: target(event) });
+        const bounds = surfaceRef.current?.getBoundingClientRect();
+        if (bounds) {
+          setDrag({
+            name,
+            clientX: clientX - bounds.left,
+            clientY: clientY - bounds.top,
+            edge: target(event),
+          });
+        }
       },
       onPointerUp(event: PointerEvent<HTMLButtonElement>) {
         if (startRef.current?.pointerId !== event.pointerId) {
@@ -103,7 +111,7 @@ export function useFileDrag(
         const edge = target(event);
         cancel();
         if (suppressClickRef.current && edge) {
-          onDrop(name, edge);
+          onDrop(name, edge, session);
         }
       },
       onPointerCancel: cancel,

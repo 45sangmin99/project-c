@@ -1,58 +1,169 @@
+:global(body):has(.desktop) {
+  overflow: hidden;
+}
 .desktop {
-  flex: 1;
+  --menu: 42px;
+  --dock-space: 111px;
+  --icon-size: 58px;
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #244cce;
-  --dock-space: 90px;
+  height: 100dvh;
+  background: #244cce url('/solver/wallpaper.svg') center/100% 100% no-repeat;
+  color-scheme: light dark;
+  --paper: light-dark(#fdfdfd, #17181c);
+  --text: light-dark(#20222a, #eeeff2);
+  --popup: light-dark(#fff, #24252b);
+  --sub: color-mix(in srgb, var(--text) 81%, var(--paper));
+  --accent: light-dark(#385dd7, #96acff);
+  --edge: color-mix(in srgb, var(--text) 11%, transparent);
+  --pale: color-mix(in srgb, var(--text) 3%, var(--paper));
+  --hover: color-mix(in srgb, var(--text) 5%, var(--paper));
+  --tint: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+  letter-spacing: -0.02em;
 }
-.desktop > svg {
-  position: absolute;
-  inset: 0;
+.system,
+.system button,
+.system time,
+.folders button,
+.dock,
+.bar > span,
+.dock button {
+  display: flex;
+  align-items: center;
+}
+.system {
+  height: var(--menu);
+  padding-inline: clamp(10px, 1.8vw, 26px);
+  gap: 12px;
+  background: linear-gradient(110deg, #ebf4ffc4, #fdfaffbb);
+  color: #161e37;
+  backdrop-filter: blur(24px) saturate(160%);
+  font-size: 14px;
+  font-weight: 640;
+  user-select: none;
+}
+.system button {
+  min-width: 0;
+  gap: 7px;
+}
+.system button:hover {
+  opacity: 0.7;
+}
+.system span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.system time {
+  gap: 6px;
+  margin-left: auto;
+  letter-spacing: 0.015em;
+  font-size: 13px;
+  font-weight: 570;
+  font-variant-numeric: tabular-nums;
+}
+.system button:last-child {
+  border-left: 1px solid #14143a33;
+  padding-left: 12px;
+  min-width: 30px;
 }
 .area {
   position: absolute;
-  inset: 0 0 calc(var(--dock-space) + env(safe-area-inset-bottom));
+  inset: var(--menu) 0 calc(var(--dock-space) + env(safe-area-inset-bottom));
+  isolation: isolate;
 }
 .folders {
   position: absolute;
-  top: 5%;
-  right: 10px;
+  top: 6%;
+  right: clamp(13px, 3.6%, 58px);
   display: grid;
-  gap: 24px;
+  gap: 22px;
 }
-.desktop .folders button {
+.folders button {
   flex-direction: column;
-  color: white;
-  text-shadow: 0 1px 4px #10164caa;
-  font-weight: 650;
-  padding: 6px;
   gap: 4px;
-  filter: drop-shadow(0 3px 4px #15377644);
-}
-.desktop .folders button:hover {
-  background: #fff2;
+  width: 88px;
+  padding: 6px 3px;
+  font-size: 14px;
   color: white;
+  border-radius: 7px;
+  text-shadow:
+    0 1px 4px #182672ef,
+    0 1px 2px #0b1a61ad;
+  font-weight: 590;
 }
-.folders svg {
-  width: 72px;
+.folders button:hover,
+.folders button:focus-visible {
+  background: #f0f9ff24;
+  box-shadow: 0 0 0 1px #def2ff4d;
+}
+.folders img {
+  height: auto;
+  width: 60px;
+}
+.folders button:first-child img {
+  width: 70px;
+  filter: drop-shadow(0 3px 4px #12206a42);
 }
 .window {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  position: relative;
+  container-type: inline-size;
   cursor: default;
   background: var(--paper);
-  border-radius: 16px;
+  border-radius: 13px;
   box-shadow:
-    0 15px 36px -5px #10144355,
-    0 2px 10px #10215433,
-    0 0 0 1px #0b0a211f;
+    0 12px 30px -4px #12164c54,
+    0 1px 3px #08083029,
+    0 0 0 1px #1f236526;
+}
+.window[data-active='true'] {
+  box-shadow:
+    0 18px 45px -5px #13164569,
+    0 2px 6px #0808302e,
+    0 0 0 1px #1317552b;
+}
+.window[data-fixed='true'] {
+  border-radius: 0;
+}
+.window[data-app='vsc'] .bar {
+  height: 32px;
+  background: #181818;
+  border-color: #303030;
+}
+.window[data-app='kakao'] {
+  background: white;
+  --kbar: clamp(59px, 16.5cqw, 74px);
+}
+.window[data-app='kakao'] .bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 38px;
+  z-index: 1;
+  right: 92px;
+  background: transparent;
+  border: 0;
+}
+.window[data-app='kakao'] .lights {
+  left: calc(var(--kbar) / 2);
+  transform: translateX(-50%);
+}
+.window[data-app='kakao'] .lights button {
+  width: 16px;
 }
 .bar {
-  height: 40px;
+  height: var(--menu);
   flex: none;
   position: relative;
   display: flex;
@@ -60,7 +171,7 @@
   justify-content: center;
   border-bottom: 1px solid var(--edge);
   background: var(--pale);
-  font-weight: 680;
+  font-weight: 610;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -81,7 +192,7 @@
   display: flex;
 }
 .desktop .lights button {
-  width: 20px;
+  width: 17px;
   height: 28px;
   position: relative;
   color: #281223;
@@ -92,8 +203,8 @@
 .lights button:before {
   content: '';
   position: absolute;
-  height: 12px;
-  width: 12px;
+  height: 11px;
+  width: 11px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px #0001;
   background: #ff5f57;
@@ -115,126 +226,244 @@
 .lights button:focus-visible svg {
   opacity: 0.8;
 }
-.window[data-app='slack'],
-.window[data-app='slack'] .bar {
-  background: #381339;
-  border: none;
+
+.bar > span {
+  gap: 6px;
 }
-.window[data-app='slack'] .bar {
-  color: white;
+.lights button {
+  display: grid;
+  place-items: center;
+}
+.window[data-active='false'] .lights button:before {
+  background: #93939a88;
 }
 .dock {
   position: absolute;
-  bottom: calc(10px + env(safe-area-inset-bottom));
+  bottom: calc(16px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
+  padding: 10px 14px 13px;
   gap: 12px;
-  background: #ecf5ff59;
-  backdrop-filter: blur(22px) saturate(1.3);
-  border: 1px solid #ffffff85;
-  border-radius: 21px;
-  padding: 8px 11px 13px;
+  border-radius: 24px;
+  border: 1px solid #f9faff7a;
   box-shadow:
-    0 8px 25px #0d13572b,
-    inset 0 1px 1px #ffffff66;
+    inset 0 1px 1px #fff5,
+    0 10px 27px #10184638,
+    0 1px 4px #22327826;
+  background: linear-gradient(#e7f3ff82, #ced8ff69);
+  backdrop-filter: blur(30px) saturate(145%);
 }
-.desktop .dock button {
+.dock button {
   position: relative;
-  color: white;
+  justify-content: center;
+  border-radius: 22%;
 }
-.desktop .dock button:hover {
-  background: transparent;
-  color: white;
+.dock button[data-app='github'] {
+  margin-left: 13px;
 }
-.dock button[data-running='true']:after {
+.dock button[data-app='github']:before {
   content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #172556;
   position: absolute;
-  bottom: -9px;
+  right: calc(100% + 12px);
+  width: 1px;
+  height: 82%;
+  background: #f6faff85;
+  box-shadow: 1px 0 #14254a26;
 }
-.dock span {
-  width: 50px;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 23%;
-  background: white;
-  box-shadow:
-    inset 0 1px 2px #ffffff99,
-    0 2px 5px #0c245533;
+.dock img {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  filter: drop-shadow(0 2px 2px #05175042);
 }
-.dock [data-app='files'] {
-  background: linear-gradient(#47caff, #1782fa);
+.dock button[data-running='true'] {
+  background: radial-gradient(
+      circle at center bottom,
+      #0c1959aa 2px,
+      transparent 2.6px
+    )
+    50% 100%/100% 6px no-repeat;
 }
-.dock [data-app='assistant'],
-.welcome > svg {
-  background: linear-gradient(145deg, #42bfff, #178afa 46%, #1265f7 90%);
+.dock button {
+  padding-bottom: 6px;
+  margin-bottom: -6px;
+}
+.dock b {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  background: #ff4248;
   color: white;
+  border-radius: 50%;
+  font-size: 12px;
+  height: 18px;
+  min-width: 18px;
+  line-height: 18px;
+  box-shadow: 0 1px 2px #9f1a4a44;
+  font-weight: 570;
 }
-.dock [data-app='document'] {
-  background: linear-gradient(#7ad2ff, #1572d4);
+.dock button:after {
+  position: absolute;
+  bottom: calc(100% + 20px);
+  content: attr(aria-label);
+  white-space: nowrap;
+  background: #f8f9ff;
+  color: #242842;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  box-shadow: 0 3px 14px #080b2844;
+  opacity: 0;
+  pointer-events: none;
 }
-.dock [data-app='answer'] {
-  background: linear-gradient(#ffcf45, #ffbc15 26%, white 27%, #fff9ed);
-  color: #5e4b2d;
+.dock button:is(:hover, :focus-visible):after {
+  opacity: 1;
 }
-.dock [data-app='answer'] svg {
-  margin-top: 9px;
-}
-.dock [data-app='assistant'] svg {
-  width: 32px;
-  height: 32px;
-}
-.dock button:last-child {
-  border-left: 1px solid #ffffff85;
-  padding: 9px 4px 9px 13px;
-  border-radius: 0;
+.error {
+  position: absolute;
+  bottom: var(--dock-space);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--paper);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 9px;
+  box-shadow: 0 4px 12px #0002;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .dock span {
+  .dock img,
+  .dock b {
     transition: transform 0.15s;
   }
-  .dock button:hover span {
-    transform: translateY(-5px) scale(1.1);
+  .dock button:hover :is(img, b) {
+    transform: translateY(-5px) scale(1.08);
   }
 }
+@media (max-width: 960px), (max-height: 600px) {
+  .desktop {
+    --menu: 36px;
+    --dock-space: 96px;
+    --icon-size: 50px;
+  }
+  .dock {
+    gap: 10px;
+    padding: 8px 11px 11px;
+    bottom: calc(13px + env(safe-area-inset-bottom));
+    border-radius: 21px;
+  }
+  .system,
+  .folders button {
+    font-size: 12.5px;
+  }
+  .system time {
+    font-size: 12px;
+  }
+  .folders {
+    gap: 17px;
+  }
+  .folders button {
+    width: 78px;
+  }
+  .folders img {
+    width: 50px;
+  }
+  .folders button:first-child img {
+    width: 60px;
+  }
+}
+@media (max-width: 550px) {
+  .desktop {
+    --icon-size: 9.6vw;
+    --dock-space: calc(var(--icon-size) + 42px);
+    background-size: 150% 100%;
+  }
+  .dock {
+    gap: 1.35vw;
+    border-radius: 4.1vw;
+    padding: 1.6vw 2vw calc(1.7vw + 5px);
+  }
+  .dock button[data-app='github'] {
+    margin-left: 1.6vw;
+  }
+  .dock button[data-app='github']:before {
+    right: calc(100% + 1.35vw);
+  }
+  .dock b {
+    min-width: 14px;
+    height: 14px;
+    font-size: 9px;
+    line-height: 14px;
+  }
+  .dock button:first-child:after {
+    left: 0;
+  }
+  .dock button:last-child:after {
+    right: 0;
+  }
+  .system {
+    gap: 7px;
+    font-size: 11.5px;
+  }
+  .system time {
+    font-size: 11px;
+  }
+  .system button:last-child {
+    padding-left: 7px;
+  }
+}
+
 .messenger {
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: 0 5px 5px 0;
+  overflow: hidden;
   container-type: inline-size;
 }
 .channels {
-  width: 52px;
+  width: clamp(143px, 26cqw, 225px);
   flex: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 12px 0;
-  gap: 13px;
+  padding: 14px 8px 9px;
+  color: white;
   overflow: auto;
+  background: #421447;
+  gap: 4px;
+}
+.channels strong,
+.channels > small {
+  padding: 4px 7px;
+}
+.channels strong {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.messenger .channels > small {
+  font-size: 11px;
+  color: #d6b3df;
 }
 .messenger .channels button {
-  color: white;
-  font-weight: 640;
-  width: 36px;
-  height: 35px;
+  padding: 5px 7px;
+  font-size: 12.5px;
   flex: none;
-  background: #ffffff17;
-  font-size: 12px;
-  border-radius: 10px;
+  justify-content: flex-start;
+  gap: 8px;
+  color: #f3dafa;
+  min-height: 32px;
+  border-radius: 6px;
+  white-space: nowrap;
 }
-.messenger .channels button:is([aria-pressed='true'], :hover) {
-  background: #ffffff40;
+.messenger .channels button span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.messenger .channels button:enabled:hover {
+  background: #fff2;
   color: white;
-  box-shadow: 0 0 0 1px #fff6;
+}
+.messenger .channels button[aria-pressed='true'] {
+  background: white;
+  color: #391340;
 }
 .channels button:last-child {
   margin-top: auto;
@@ -244,135 +473,115 @@
   display: flex;
   flex-direction: column;
   background: var(--paper);
-  border-radius: 11px;
   min-width: 0;
   overflow: hidden;
 }
 .topic {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--menu);
+  flex: none;
   border-bottom: 1px solid var(--edge);
-  padding: 12px 18px;
-  font-size: 17px;
-  font-weight: 720;
+  padding: 0 15px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.topic:before {
+  content: '';
+  background: #22ad83;
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
 }
 .messages {
   flex: 1;
   overflow: auto;
-  padding: 19px 16px 12px;
+  padding: 16px 14px;
   overscroll-behavior: contain;
 }
 .messages article[data-highlighted='true'] {
   background: var(--tint);
-  outline: 6px solid var(--tint);
-  border-radius: 8px;
+  box-shadow: 0 0 0 5px var(--tint);
+  border-radius: 7px;
 }
 .brief {
   display: flex;
-  gap: 11px;
-  margin-bottom: 18px;
-  font-size: 15px;
+  gap: 9px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.brief > svg {
+  width: 29px;
+  height: 29px;
 }
 .brief small {
   display: block;
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 .brief p {
   white-space: pre-wrap;
   line-height: 1.6;
   margin-top: 3px;
 }
-.brief p + p {
-  margin-top: 9px;
-}
-.messages .brief p + button,
-.desktop .welcome button {
-  border: 1px solid var(--edge);
-  padding: 7px 11px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 570;
-  margin-top: 11px;
-}
-.messages .brief p + button svg:first-child {
+.brief p + button,
+.brief p + div button:first-child {
   color: var(--accent);
+  font-size: 11.5px;
+  margin-top: 5px;
 }
 .channel > div:last-child {
-  margin: 10px 14px 14px;
-  border-radius: 13px;
-  padding: 10px 10px 7px;
-}
-.welcome {
   display: flex;
-  flex-direction: column;
+  gap: 6px;
   align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  padding: 10px;
+  margin: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
 }
-.welcome > svg {
-  border-radius: 16px;
-  padding: 10px;
-  stroke-width: 3;
-  box-shadow: 0 5px 13px #2d89f933;
+.channel > div:last-child > div {
+  margin: 0;
 }
-.welcome h2 {
-  font-weight: 720;
-  font-size: clamp(19px, 5.3cqw, 26px);
-  margin: 15px 0 4px;
+.messenger .channel > div:last-child button {
+  background: #13775c;
+  color: white;
+  line-height: 1;
+  border-radius: 6px;
+  width: 27px;
+  height: 27px;
+  padding: 0;
 }
-@container (max-width:420px) {
+@container (max-width:482px) {
   .channels {
-    width: 41px;
+    width: 44px;
+    padding: 10px 4px;
   }
   .messenger .channels button {
-    width: 32px;
-    height: 31px;
-    font-size: 11px;
+    justify-content: center;
+    padding: 3px;
   }
-  .brief {
-    font-size: 14px;
-    gap: 7px;
-  }
-  .brief > svg {
-    width: 27px;
-    height: 27px;
-  }
-  .messages {
-    padding: 15px 10px;
-  }
-  .channel > div:last-child {
-    margin: 7px;
-  }
-  .channel > div:last-child small {
-    font-size: 10px;
+  .channels span,
+  .channels strong,
+  .messenger .channels > small {
+    display: none;
   }
 }
-@media (max-width: 720px), (max-height: 460px) {
-  .desktop {
-    --dock-space: 68px;
+
+/* Next.js 개발 표시가 작은 화면에서 Dock 첫 아이콘을 덮지 않도록 여백을 둔다. */
+@media (max-width: 630px) {
+  :global(body):has(:global(nextjs-portal)) .desktop {
+    --icon-size: calc((100vw - 116px) / 8);
   }
-  .area {
-    inset: 6px 6px calc(var(--dock-space) + env(safe-area-inset-bottom));
+  :global(body):has(:global(nextjs-portal)) .dock {
+    gap: 4px;
+    padding: 7px 8px 11px;
+    left: calc(50% + 26px);
   }
-  .dock {
-    padding: 5px 9px 10px;
-    gap: 10px;
-    bottom: calc(6px + env(safe-area-inset-bottom));
-    border-radius: 16px;
+  :global(body):has(:global(nextjs-portal)) .dock button[data-app='github'] {
+    margin-left: 5px;
   }
-  .dock span {
-    width: 38px;
-  }
-  .dock [data-app='assistant'] svg {
-    width: 26px;
-    height: 26px;
-  }
-  .dock button:last-child {
-    padding-block: 5px;
-  }
-  .bar {
-    height: 34px;
-  }
-  .lights button {
-    margin-right: 5px;
+  :global(body):has(:global(nextjs-portal))
+    .dock
+    button[data-app='github']:before {
+    right: calc(100% + 4px);
   }
 }

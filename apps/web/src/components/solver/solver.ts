@@ -17,6 +17,7 @@ const sourceSchema = z.object({
 
 const fileSchema = z.object({ name: z.string(), text: z.string() });
 const chatSchema = z.object({
+  agent: z.string().optional(),
   draft: z.string(),
   source: sourceSchema.nullable(),
   attachment: fileSchema.nullable(),
@@ -98,7 +99,11 @@ export function createStudio(): Studio {
 export function archiveStudio(studio: Studio): Studio {
   return {
     ...studio,
-    chats: studio.chats.map((chat) => ({ ...createChat(), turns: chat.turns })),
+    chats: studio.chats.map((chat) => ({
+      ...createChat(),
+      agent: chat.agent,
+      turns: chat.turns,
+    })),
     threads: studio.threads
       .filter((thread) => thread.turns.length > 0)
       .map((thread) => ({ ...thread, draft: '' })),
@@ -142,16 +147,34 @@ export function getSource(
     ? getThread(studio, source.person).turns[source.index]?.reply
     : undefined;
 }
+export function fileNameForCreation(input: string): string {
+  const name = input.trim().normalize('NFC');
+  return name && !name.includes('.') ? name + '.md' : name;
+}
+
+export function changeText(studio: Studio, change: WorkFile): Studio {
+  return {
+    ...studio,
+    files: studio.files.map((file) =>
+      file.name === change.name ? change : file,
+    ),
+  };
+}
+
 export function getFileError(name: string, files: WorkFile[]): string {
   if (
     !name ||
-    name.length > 60 ||
+    name.length > 63 ||
     /[\\/:*?"<>|]/.test(name) ||
-    /^\.+$/.test(name)
+    name.endsWith('.')
   ) {
     return '파일 이름을 확인해 주세요.';
   }
-  if (files.some((file) => file.name.toLowerCase() === name.toLowerCase())) {
+  if (
+    files.some(
+      (file) => file.name.normalize('NFC').toLowerCase() === name.toLowerCase(),
+    )
+  ) {
     return '같은 이름의 파일이 있습니다.';
   }
   return '';
