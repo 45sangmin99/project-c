@@ -21,7 +21,7 @@ import { WeightedTotals } from '@/components/company/weighted-totals';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
 
-export const metadata: Metadata = { title: '지원자 비교 · AI 백준' };
+export const metadata: Metadata = { title: '지원자 비교' };
 
 export default async function ComparePage({
   params,

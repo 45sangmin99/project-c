@@ -40,7 +40,7 @@ export async function generateMetadata({
   params,
 }: ApplicantPageProps): Promise<Metadata> {
   const entry = await findEntry(params);
-  return entry ? { title: `${entry.applicant.name} 결과 · AI 백준` } : {};
+  return entry ? { title: `${entry.applicant.name} 결과` } : {};
 }
 
 export default async function ApplicantPage({ params }: ApplicantPageProps) {

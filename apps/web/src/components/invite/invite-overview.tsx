@@ -26,7 +26,7 @@ export function InviteOverview({ invite, phase }: InviteOverviewProps) {
         </h1>
         <p className="mt-3.5 text-[1.0625rem] leading-[1.7]">
           {company}에서 {applicantName} 님에게 보낸 시험입니다. AI 도구를 써서
-          고객의 문제를 해결하고, 만든 결과를 설명합니다. 시험은 AI 백준에서
+          고객의 문제를 해결하고, 만든 결과를 설명합니다. 시험은 Sphinx에서
           진행합니다.
         </p>
         <dl className="mt-[30px] divide-y divide-line-row border-t border-b border-t-ink border-b-line-row">

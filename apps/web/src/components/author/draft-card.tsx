@@ -20,7 +20,7 @@ export function DraftCard({ problem, onDelete }: DraftCardProps) {
     ? content.conditions.findIndex(({ id }) => id === failure.conditionId) + 1
     : 0;
   return (
-    <article className="grid grid-cols-[459px_minmax(0,1fr)_auto] items-center gap-x-9 gap-y-5 rounded-panel border border-divider bg-surface px-9 py-6 max-lg:grid-cols-1 max-lg:justify-items-start max-md:px-[18px] max-md:py-[22px]">
+    <article className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_auto] items-center gap-x-8 gap-y-5 rounded-panel border border-divider bg-(--paper) px-8 py-6 max-lg:grid-cols-1 max-lg:justify-items-start max-md:p-5">
       <div>
         <h3 className="title-part">{content.title}</h3>
         <p className="text-cell mt-1.5 flex items-start gap-[7px]">

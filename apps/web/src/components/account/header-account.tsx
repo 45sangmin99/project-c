@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { SiteArea } from '../site-area';
 import { ButtonLink } from '../ui/button';
+import styles from './account.module.css';
 import { AlertsMenu, type UserAlert } from './alerts-menu';
 import { ProfileMenu } from './profile-menu';
 
@@ -28,7 +29,7 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
   return (
-    <div className="flex items-center gap-3">
+    <div className={styles.accounts}>
       <AlertsMenu
         alerts={alerts}
         hasUnread={hasUnread}

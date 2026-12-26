@@ -57,7 +57,7 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
         />
       ) : (
         <>
-          <div className="mt-6 grid gap-3.5">
+          <div className="mt-8 grid gap-4 max-md:mt-6">
             {attempts
               .filter(({ state }) => state === 'paused')
               .map((attempt) => (
@@ -65,7 +65,7 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
               ))}
           </div>
           {latest && (
-            <div className="mt-14">
+            <div className="mt-12 max-md:mt-9">
               <GrowthChart
                 latest={latest}
                 previous={previous ?? null}
@@ -73,12 +73,20 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
               />
             </div>
           )}
-          <section className="mt-16" aria-labelledby="attempts-title">
+          <section
+            className="mt-12 max-md:mt-9"
+            aria-labelledby="attempts-title"
+          >
             <div className="mb-[18px] flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
-              <h2 id="attempts-title" className="title-dialog">
+              <h2
+                id="attempts-title"
+                className="title-page max-md:title-dialog"
+              >
                 응시 기록
               </h2>
-              <p className="text-caption text-muted">나만 볼 수 있습니다</p>
+              <p className="text-caption text-muted">
+                나만 볼 수 있는 기록이에요
+              </p>
             </div>
             <AttemptTable
               attempts={attempts}
@@ -87,7 +95,7 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
           </section>
           <section
             aria-labelledby="delete-title"
-            className="mt-10 flex items-center justify-between gap-x-10 gap-y-4 rounded-panel bg-soft px-[26px] py-[22px] max-lg:flex-col max-lg:items-start"
+            className="mt-12 flex items-center justify-between gap-x-10 gap-y-4 rounded-panel bg-soft px-[26px] py-[22px] max-lg:flex-col max-lg:items-start"
           >
             <div>
               <h2 id="delete-title" className="title-sub">

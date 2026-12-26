@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, FileText, FilePlus2, FilePenLine } from 'lucide-react';
-import {
-  ANSWER,
-  fileNameForCreation,
-  getFileError,
-  type WorkFile,
-} from './solver';
+import { FileText, FilePenLine } from 'lucide-react';
+import { fileNameForCreation, getPathError, type WorkFile } from './solver';
 
 export interface FileActions {
   readonly files: WorkFile[];
@@ -17,10 +12,12 @@ export function NewFileRow({
   onCreate,
   onCancel,
   variant,
+  directory = '',
 }: {
   readonly files: WorkFile[];
   readonly onCreate: (name: string) => void;
   readonly onCancel: () => void;
+  readonly directory?: string;
   readonly variant: 'project' | 'vsc' | 'orca';
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,8 +29,9 @@ export function NewFileRow({
   }, []);
   const Icon = variant === 'orca' ? FilePenLine : FileText;
   function create() {
-    const name = fileNameForCreation(inputRef.current?.value ?? '');
-    const issue = getFileError(name, files);
+    const leaf = fileNameForCreation(inputRef.current?.value ?? '');
+    const name = directory ? directory + '/' + leaf : leaf;
+    const issue = getPathError(name, files);
     if (issue) {
       setError(issue);
       return;
@@ -69,8 +67,8 @@ export function NewFileRow({
           autoCapitalize="off"
           spellCheck={false}
           className="min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit outline-none focus:outline-none"
-          maxLength={60}
-          placeholder="파일 이름"
+          maxLength={200}
+          placeholder="파일 이름 또는 src/main.py"
           enterKeyHint="done"
           onChange={() => setError('')}
           onBlur={(e) => {
@@ -95,62 +93,6 @@ export function NewFileRow({
           {error}
         </div>
       )}
-    </div>
-  );
-}
-export function ProjectFiles({
-  files,
-  onCreate,
-  onOpen,
-  onEditor,
-  editable,
-}: FileActions & {
-  readonly onEditor: () => void;
-  readonly editable: WorkFile[];
-}) {
-  const [adding, setAdding] = useState(false);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3">
-      {files.map((file) => (
-        <button
-          key={file.name}
-          className="flex shrink-0 items-center gap-2.5 border-b border-(--edge) px-2.5 py-2 text-left hover:bg-(--hover)"
-          onClick={() => onOpen(file.name)}
-        >
-          <FileText size={16} className="text-(--accent)" />
-          <span className="truncate">{file.name}</span>
-          <span className="ml-auto shrink-0 text-[11px] text-(--sub)">
-            {file.name === ANSWER
-              ? '제출 파일'
-              : editable.includes(file)
-                ? '작업 파일'
-                : '읽기 전용'}
-          </span>
-          <ArrowUpRight size={13} />
-        </button>
-      ))}
-      {adding && (
-        <NewFileRow
-          files={files}
-          variant="project"
-          onCreate={onCreate}
-          onCancel={() => setAdding(false)}
-        />
-      )}
-      <div className="mt-auto flex shrink-0 justify-end gap-2 pt-4 text-[12px] font-medium">
-        <button
-          className="flex items-center gap-1.5 rounded-panel bg-(--hover) px-3 py-2"
-          onClick={() => setAdding(true)}
-        >
-          <FilePlus2 size={15} />새 파일
-        </button>
-        <button
-          className="rounded-panel bg-(--accent) px-3 py-2 text-(--paper)"
-          onClick={onEditor}
-        >
-          VS Code로 열기
-        </button>
-      </div>
     </div>
   );
 }

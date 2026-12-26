@@ -175,7 +175,7 @@ export function CodeWindow({
     setPosition({ row: before.length, col: (before.at(-1)?.length ?? 0) + 1 });
   }
   useLayoutEffect(() => {
-    setPreview(false);
+    setPreview(selected === STATEMENT || selected === CRITERIA);
     const input = editorRef.current;
     if (!input) return;
     const pos = positionsRef.current.get(selected);
@@ -247,7 +247,9 @@ export function CodeWindow({
         }
       >
         <FileSymbol name={name} />
-        <span className="truncate">{fileLabel(name)}</span>
+        <span className="truncate">
+          {nested ? name.slice(name.indexOf('/') + 1) : fileLabel(name)}
+        </span>
         {!editable.includes(entry) ? (
           <Lock size={11} className="ml-auto text-(--vquiet)" />
         ) : (
@@ -278,7 +280,7 @@ export function CodeWindow({
                 {files
                   .filter((f) =>
                     label === '문제 자료'
-                      ? [STATEMENT, CRITERIA].includes(f.name)
+                      ? !editable.includes(f) && !f.name.includes('/')
                       : f.name.startsWith(label + '/'),
                   )
                   .map((f) => fileRow(f, true))}
@@ -292,7 +294,9 @@ export function CodeWindow({
                 variant="vsc"
               />
             )}
-            {editable.map((f) => fileRow(f))}
+            {editable
+              .filter((f) => !f.name.includes('/'))
+              .map((f) => fileRow(f))}
           </FolderRow>
         </div>
         <div className="max-h-1/3 overflow-auto border-t border-(--vline)">
@@ -621,7 +625,7 @@ export function CodeWindow({
                     readOnly={!canEdit}
                     spellCheck={false}
                     autoCapitalize="off"
-                    maxLength={20000}
+                    maxLength={200000}
                     wrap="off"
                     className={
                       codeStyle +

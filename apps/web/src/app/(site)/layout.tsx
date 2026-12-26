@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { sampleAccount, sampleAlerts } from '../sample-account';
+import './sphinx.css';
 
 interface SiteLayoutProps {
   readonly children: ReactNode;

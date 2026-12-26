@@ -15,13 +15,13 @@ interface ReturnedCardProps {
 export function ReturnedCard({ problem, onDelete }: ReturnedCardProps) {
   const { id, content, returnedAt, notes } = problem;
   return (
-    <article className="rounded-panel border border-divider bg-surface px-9 pt-[30px] pb-7 max-md:px-[18px] max-md:py-[22px]">
+    <article className="rounded-panel bg-(--sand) p-8 [--line:var(--divider)] max-md:p-5">
       <div className="mb-[22px] flex flex-wrap items-center gap-x-3.5 gap-y-2">
-        <h3 className="title-page">{content.title}</h3>
+        <h3 className="title-page max-md:title-dialog">{content.title}</h3>
         <Chip icon={IconRotate} tone="warning">
           돌려받음
         </Chip>
-        <p className="text-cell ms-auto max-md:ms-0">
+        <p className="text-cell ms-auto text-muted max-md:ms-0">
           {returnedAt}에 운영자가 {countPlaces(notes.length)}을 고쳐 달라고
           했습니다.
         </p>
@@ -35,7 +35,7 @@ export function ReturnedCard({ problem, onDelete }: ReturnedCardProps) {
           <IconButton label={`${content.title} 삭제`} onClick={onDelete}>
             <Icon icon={IconTrash} />
           </IconButton>
-          <ButtonLink href={`/author/${id}`} variant="subtle" size="large">
+          <ButtonLink href={`/author/${id}`} size="large">
             표시된 곳 고치기
           </ButtonLink>
         </div>

@@ -1,4 +1,6 @@
 .files {
+  max-height: 42dvh;
+  overflow-y: auto;
   margin-block-start: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
