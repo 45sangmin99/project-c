@@ -2,16 +2,16 @@ import type { Metadata } from 'next';
 import { sampleCompanyAccount } from '@/app/sample-account';
 import { sampleModelOptions } from '@/app/sample-exam-drafts';
 import { SAMPLE_TODAY } from '@/app/sample-exams';
-import { sampleProblems } from '@/app/sample-problems';
+import { listProblems } from '@/lib/practice-catalog';
 import { ExamForm } from '@/components/company/exam-form';
 
 export const metadata: Metadata = { title: '기업 시험 만들기 · AI 백준' };
 
-export default function NewExamPage() {
+export default async function NewExamPage() {
   return (
     <main className="container pt-[30px] pb-16">
       <ExamForm
-        problems={sampleProblems}
+        problems={await listProblems()}
         modelOptions={sampleModelOptions}
         userName={sampleCompanyAccount.name}
         today={SAMPLE_TODAY}

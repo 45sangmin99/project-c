@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 
 import {
-  ANSWER,
+  getAnswerFile,
   TASK,
   type Problem,
   CRITERIA,
@@ -388,7 +388,7 @@ export function PromptConversation({
   const optionsId = useId();
   const { active } = studio;
   const chat = studio.chats[active];
-  const answer = ANSWER;
+  const answer = getAnswerFile(problem);
   const options =
     picker?.kind === 'people'
       ? contacts.filter((contact) =>
@@ -555,7 +555,11 @@ export function PromptConversation({
               {chat.agent ?? problem.agent}
             </div>
             {!isStatementOpen && <p>{problem.request}</p>}
-            <p>{TASK}</p>
+            <p>
+              {problem.practice
+                ? '문제 설명을 읽고 프로젝트 파일을 작성하세요. 이 대화에서는 과제 내용을 바탕으로 모의 답변을 제공합니다.'
+                : TASK}
+            </p>
             <div className={styles.shortcuts}>
               {!isStatementOpen && (
                 <button onClick={() => openFile(STATEMENT)}>

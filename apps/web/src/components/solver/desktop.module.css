@@ -50,6 +50,14 @@
   min-width: 0;
   gap: 7px;
 }
+.system .submit {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  background: var(--blue-hover);
+  color: white;
+  font-size: 12px;
+}
 .system button:hover {
   opacity: 0.7;
 }
@@ -142,25 +150,42 @@
 }
 .window[data-app='kakao'] {
   background: white;
-  --kbar: clamp(59px, 16.5cqw, 74px);
+  --kbar: clamp(59px, 19cqw, 78px);
 }
-.window[data-app='kakao'] .bar {
+.window[data-app='files'] {
+  --finder-blue: light-dark(#087aff, #409cff);
+  --finder-sub: light-dark(#696a72, #aaaab1);
+  background: light-dark(#f2f2f2f2, #27272bf0);
+  backdrop-filter: blur(36px) saturate(150%);
+}
+.window:is([data-app='files'], [data-app='kakao']) .bar {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 38px;
+  inset: 0 0 auto;
+  height: 32px;
   z-index: 1;
-  right: 92px;
   background: transparent;
   border: 0;
+}
+.window[data-app='files'] .bar {
+  height: 52px;
+}
+.window[data-app='files'] .lights button {
+  width: 20px;
+}
+.window[data-app='files'] .lights button:before {
+  height: 12px;
+  width: 12px;
 }
 .window[data-app='kakao'] .lights {
   left: calc(var(--kbar) / 2);
   transform: translateX(-50%);
 }
 .window[data-app='kakao'] .lights button {
-  width: 16px;
+  width: clamp(16px, 5.5cqw, 22px);
+}
+.window[data-app='kakao'] .lights button:before {
+  width: 13px;
+  height: 13px;
 }
 .bar {
   height: var(--menu);

@@ -1,3 +1,4 @@
+import type { PracticeManifest } from '../../lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
 
 /** 쉬운 것부터 적는다. 난이도순 정렬이 이 순서를 쓴다. */
@@ -26,10 +27,13 @@ export interface ProblemRecommendation {
 export interface ProblemMaterial {
   readonly path: string;
   readonly description: string;
+  readonly text?: string;
+  readonly editable?: boolean;
 }
 
 export interface ProblemDetails extends ProblemSummary {
   readonly job: string;
+  readonly practice?: PracticeManifest;
   /** 작업 공간에 넣어 주는 자료. 숨긴 조건은 여기에도 적지 않는다. */
   readonly materials: readonly ProblemMaterial[];
 }
