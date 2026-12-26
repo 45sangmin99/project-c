@@ -57,13 +57,16 @@ const segment = (
 const repeat = (count: number, length: number): number[] =>
   Array.from({ length }, () => count);
 
-function findUnchecked(cameraSegments: readonly CameraSegment[]) {
+function findUnchecked(
+  cameraSegments: readonly CameraSegment[],
+  areFilesClosed = false,
+) {
   const facts = createFacts({});
   const period = getPeriod(facts);
   return findUncheckedFaces(
     cameraSegments,
     createFaceSpans(cameraSegments, period),
-    { ...period, now: facts.now },
+    { ...period, now: facts.now, areFilesClosed },
   ).map(({ startedAt, endedAt, status }) => [
     (Date.parse(startedAt) - START) / 1000,
     (Date.parse(endedAt) - START) / 1000,
@@ -270,5 +273,18 @@ test('장면의 이름은 종류와 시작 시각으로 만들고 겹치지 않�
     'recording-gap:screen:2026-12-26T09:00:00.000Z',
     'recording-gap:phone:2026-12-26T09:00:00.000Z',
     'window-left:2026-12-26T09:00:10.000Z',
+  ]);
+});
+
+test('영상을 폐기했으면 세지 못한 조각을 실패와 구별하고, 다 센 조각은 그대로 둔다', () => {
+  const segments = [
+    segment(0, repeat(1, 10)),
+    segment(10, null, { uploaded: 699 }),
+    segment(20, null, { uploaded: 30 }),
+    segment(30, null, { failures: 3 }),
+  ];
+  expect(findUnchecked(segments, true)).toEqual([
+    [10, 30, 'discarded'],
+    [30, 40, 'failed'],
   ]);
 });

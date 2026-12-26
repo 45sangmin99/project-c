@@ -13,7 +13,7 @@ class FakeMediaRecorder extends EventTarget {
 
   constructor(
     _: MediaStream,
-    readonly options: { mimeType?: string },
+    readonly options: MediaRecorderOptions,
   ) {
     super();
     recorders.push(this);
@@ -64,6 +64,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+test('영상의 크기는 부른 쪽이 정하고, 소리는 32kbps로 제한한다', () => {
+  record();
+  vi.advanceTimersByTime(10_000);
+  expect(recorders).toHaveLength(2);
+  for (const { options } of recorders) {
+    expect(options).toMatchObject({
+      videoBitsPerSecond: 1,
+      audioBitsPerSecond: 32_000,
+    });
+  }
 });
 
 test('다음 녹화를 켠 다음에 이전 녹화를 끄고 조각을 넘긴다', () => {

@@ -16,7 +16,12 @@ import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { formatPosition, type Playback, type PlaybackScene } from '../playback';
 import { RequestError, setFlagVerdict } from '../proctoring-api';
-import { describeScene, SCENE_NAMES, UNCHECKED_TEXTS } from './scene-text';
+import {
+  describeScene,
+  DISCARDED_FAILURE_TEXT,
+  SCENE_NAMES,
+  UNCHECKED_TEXTS,
+} from './scene-text';
 
 const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
   'window-left': IconAppWindow,
@@ -29,8 +34,10 @@ const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
 interface SceneListProps {
   readonly sessionId: string;
   readonly playback: Playback;
+  /** 담당자가 볼 때만 장면마다 고른 판단을 보여 준다. */
   readonly canJudge: boolean;
-  readonly onPlay: (startMs: number) => void;
+  /** 영상을 폐기했으면 없다. 영상을 볼 수 없으므로 판단도 바꿀 수 없다. */
+  readonly onPlay?: (startMs: number) => void;
 }
 
 export function SceneList({
@@ -53,8 +60,13 @@ export function SceneList({
       <p className="text-chat mt-1">
         {scenes.length === 0
           ? '기준에 걸린 장면이 없습니다.'
-          : `자동으로 찾은 장면 ${scenes.length}개입니다. 부정행위라는 뜻은 아닙니다. 누르면 5초 전부터 재생합니다.`}
+          : `자동으로 찾은 장면 ${scenes.length}개입니다. 부정행위라는 뜻은 아닙니다.`}
+        {onPlay && scenes.length > 0 && ' 누르면 5초 전부터 재생합니다.'}
         {canJudge && scenes.length > 0 && ` ${judgedCount}개를 판단했습니다.`}
+        {canJudge &&
+          !onPlay &&
+          scenes.length > 0 &&
+          ' 영상을 볼 수 없어 판단을 더 바꿀 수 없습니다.'}
       </p>
       {scenes.length > 0 && (
         <ul className="mt-2 divide-y divide-line-row border-y border-line">
@@ -63,14 +75,15 @@ export function SceneList({
               key={scene.key}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1.5"
             >
-              <SceneButton
+              <SceneRow
                 icon={SCENE_ICONS[scene.type]}
                 name={SCENE_NAMES[scene.type]}
                 description={describeScene(scene)}
                 scene={scene}
                 onPlay={onPlay}
               />
-              {canJudge && (
+              {canJudge && !onPlay && <VerdictLabel verdict={scene.verdict} />}
+              {canJudge && onPlay && (
                 <VerdictButtons
                   sessionId={sessionId}
                   scene={scene}
@@ -90,17 +103,21 @@ export function SceneList({
         <>
           <h3 className="title-sub mt-7">얼굴을 확인하지 못한 구간</h3>
           <p className="text-chat mt-1">
-            영상은 있지만 얼굴 수를 아직 모릅니다. 얼굴이 없었다는 뜻은
-            아닙니다.
+            {onPlay
+              ? '영상은 있지만 얼굴 수를 아직 모릅니다.'
+              : '영상을 녹화했지만 얼굴 수를 모릅니다.'}{' '}
+            얼굴이 없었다는 뜻은 아닙니다.
           </p>
           <ul className="mt-2 divide-y divide-line-row border-y border-line">
             {uncheckedFaces.map((range) => (
               <li key={range.startMs} className="py-1.5">
-                <SceneButton
+                <SceneRow
                   icon={
                     range.status === 'waiting' ? IconClock : IconAlertTriangle
                   }
-                  {...UNCHECKED_TEXTS[range.status]}
+                  {...(!onPlay && range.status === 'failed'
+                    ? DISCARDED_FAILURE_TEXT
+                    : UNCHECKED_TEXTS[range.status])}
                   scene={range}
                   onPlay={onPlay}
                 />
@@ -113,21 +130,43 @@ export function SceneList({
   );
 }
 
-interface SceneButtonProps {
+interface SceneRowProps {
   readonly icon: TablerIcon;
   readonly name: string;
   readonly description: string;
   readonly scene: Pick<PlaybackScene, 'startMs' | 'endMs'>;
-  readonly onPlay: (startMs: number) => void;
+  readonly onPlay?: (startMs: number) => void;
 }
 
-function SceneButton({
+/** 재생할 영상이 있을 때만 누를 수 있다. */
+function SceneRow({
   icon,
   name,
   description,
   scene: { startMs, endMs },
   onPlay,
-}: SceneButtonProps) {
+}: SceneRowProps) {
+  const content = (
+    <>
+      <span className="min-w-[92px] shrink-0 font-medium text-ink tabular-nums">
+        {formatPosition(startMs)}~{formatPosition(endMs)}
+      </span>
+      <span className="min-w-0">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+          <Icon icon={icon} size={16} />
+          {name}
+        </span>{' '}
+        <span className="block">{description}</span>
+      </span>
+    </>
+  );
+  if (!onPlay) {
+    return (
+      <div className="text-chat flex min-w-0 flex-1 basis-[320px] items-start gap-3 px-2 py-1.5">
+        {content}
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -139,18 +178,19 @@ function SceneButton({
         size={14}
         className="mt-[5px] shrink-0 text-blue"
       />
-      <span className="min-w-[92px] shrink-0 font-medium text-ink tabular-nums">
-        {formatPosition(startMs)}~{formatPosition(endMs)}
-      </span>
-      <span className="min-w-0">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-          <Icon icon={icon} size={16} />
-          {name}
-        </span>{' '}
-        <span className="block">{description}</span>
-      </span>
+      {content}
     </button>
   );
+}
+
+function describeFailure(error: unknown): string {
+  const status = error instanceof RequestError ? error.status : null;
+  if (status === 404) {
+    return '늦게 온 영상으로 장면이 바뀌었습니다. 새로고침해 주세요.';
+  }
+  return status === 410
+    ? '영상을 폐기해 판단을 바꿀 수 없습니다. 새로고침해 주세요.'
+    : '저장하지 못했습니다. 다시 눌러 주세요.';
 }
 
 const VERDICTS: readonly {
@@ -160,6 +200,20 @@ const VERDICTS: readonly {
   { value: 'ok', label: '문제 없음' },
   { value: 'suspicious', label: '의심됨' },
 ];
+
+interface VerdictLabelProps {
+  readonly verdict: FlagVerdict | null;
+}
+
+/** 폐기하기 전에 고른 판단 */
+function VerdictLabel({ verdict }: VerdictLabelProps) {
+  const label = VERDICTS.find(({ value }) => value === verdict)?.label;
+  return (
+    <p className="text-chat px-2 max-md:ps-28">
+      판단 <span className="font-medium text-ink">{label ?? '하지 않음'}</span>
+    </p>
+  );
+}
 
 interface VerdictButtonsProps {
   readonly sessionId: string;
@@ -185,11 +239,7 @@ function VerdictButtons({
       onChosen(next);
     } catch (error) {
       reportError(error);
-      setMessage(
-        error instanceof RequestError && error.status === 404
-          ? '늦게 온 영상으로 장면이 바뀌었습니다. 새로고침해 주세요.'
-          : '저장하지 못했습니다. 다시 눌러 주세요.',
-      );
+      setMessage(describeFailure(error));
     } finally {
       setIsSaving(false);
     }

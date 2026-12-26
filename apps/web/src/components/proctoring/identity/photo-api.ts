@@ -7,6 +7,7 @@ import {
   type ReservePhoto,
 } from '@project-c/contracts';
 import { RequestError } from '../proctoring-api';
+import { announceLocked } from '../reviewer/reviewer-lock';
 
 const BASE_URL = '/api/proctoring';
 const TIMEOUT_MS = 15_000;
@@ -26,6 +27,9 @@ async function send(
     }),
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      announceLocked();
+    }
     throw new RequestError(response.status);
   }
   return response;

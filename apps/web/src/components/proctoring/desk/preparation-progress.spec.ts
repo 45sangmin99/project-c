@@ -34,7 +34,12 @@ function createPhoto(
 const createFound = (
   photos: ProctoringPhotos['photos'],
   clearedItems: ProctoringPhotos['clearedItems'] = [...deskItemSchema.options],
-): ProctoringPhotos => ({ sessionId: 'session', photos, clearedItems });
+): ProctoringPhotos => ({
+  sessionId: 'session',
+  files: { status: 'kept', expiresAt: createdAt },
+  photos,
+  clearedItems,
+});
 
 test('체크리스트, 주변 영상, 확인한 책상 사진이 모두 있어야 책상 정리를 마친 것이다', () => {
   const clip = createPhoto('surroundings');

@@ -19,6 +19,7 @@ import {
   type ReserveSegment,
   segmentUploadSchema,
 } from '@project-c/contracts';
+import { announceLocked } from './reviewer/reviewer-lock';
 
 const BASE_URL = '/api/proctoring';
 const TIMEOUT_MS = 15_000;
@@ -49,9 +50,30 @@ async function send(
     }),
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      announceLocked();
+    }
     throw new RequestError(response.status);
   }
   return response;
+}
+
+/** 담당자로 로그인했는지 */
+export async function checkReviewer(): Promise<boolean> {
+  try {
+    await send('/reviewer');
+    return true;
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 401) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** 비밀번호가 틀리면 401로, 1분에 다섯 번 틀리면 429로 실패한다. */
+export async function loginReviewer(password: string): Promise<void> {
+  await send('/reviewer/login', 'POST', { password });
 }
 
 export async function createSession(
@@ -101,7 +123,7 @@ export async function findFaceFlags(
   return faceFlagsSchema.parse(await response.json()).flags;
 }
 
-/** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로 실패한다. */
+/** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로, 영상을 폐기했으면 410으로 실패한다. */
 export async function setFlagVerdict(
   sessionId: string,
   flagKey: string,
@@ -112,6 +134,14 @@ export async function setFlagVerdict(
     'PUT',
     { verdict },
   );
+}
+
+/**
+ * 담당자가 부른다. 같은 초대로 먼저 시작한 응시까지 영상과 사진을 바로 폐기하고 장면과 판단은 남긴다. 여러 번 불러도 된다.
+ * 폐기하기로 적었지만 파일을 다 지우지 못했을 때도 실패한다.
+ */
+export async function completeReview(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/complete-review`, 'POST');
 }
 
 /** 준비만 하고 나갔을 때 부른다. 이미 시작했으면 409로 실패한다. */

@@ -11,6 +11,7 @@ vi.mock('./photo-with-boxes', () => ({
 vi.mock('../../ui/icon', () => ({ Icon: () => null }));
 
 const createdAt = '2026-12-26T09:00:00.000Z';
+const kept = { status: 'kept', expiresAt: '2027-01-09T09:00:00.000Z' } as const;
 const box = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
 const render = (found: ProctoringPhotos) =>
   renderToStaticMarkup(createElement(DeskReviewContent, { found }));
@@ -18,6 +19,7 @@ const render = (found: ProctoringPhotos) =>
 test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자의 답, 배치 사진을 보여 준다', () => {
   const page = render({
     sessionId: 's1',
+    files: kept,
     clearedItems: ['phone'],
     photos: [
       {
@@ -67,6 +69,7 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
 test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는다', () => {
   const page = render({
     sessionId: 's1',
+    files: kept,
     clearedItems: [],
     photos: [
       {
@@ -82,4 +85,52 @@ test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는�
   expect(page).toContain('자동으로 확인하지 못했습니다');
   expect(page).toContain('올린 영상이 없습니다');
   expect(page).toContain('올린 사진이 없습니다');
+});
+
+test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보여 준다', () => {
+  const page = render({
+    sessionId: 's1',
+    files: {
+      status: 'deleted',
+      reason: 'expired',
+      deletedAt: '2027-01-09T09:00:00.000Z',
+    },
+    clearedItems: ['phone'],
+    photos: [
+      {
+        id: 'clip',
+        kind: 'surroundings',
+        createdAt,
+        acceptedAt: null,
+        check: null,
+      },
+      {
+        id: 'desk',
+        kind: 'desk',
+        createdAt,
+        acceptedAt: createdAt,
+        check: {
+          status: 'done',
+          aheadCount: 0,
+          objects: [{ name: 'book', score: 0.53, box, isDismissed: true }],
+        },
+      },
+      {
+        id: 'side',
+        kind: 'placement',
+        createdAt,
+        acceptedAt: createdAt,
+        check: { status: 'unavailable', aheadCount: 0, objects: [] },
+      },
+    ],
+  });
+
+  expect(page).toContain(
+    '2027년 1월 9일에 폐기했습니다. 보관 기간 14일이 지났습니다.',
+  );
+  expect(page).not.toContain('/image');
+  expect(page).not.toContain('직접 봐 주세요');
+  expect(page.match(/확인함/g)).toHaveLength(1);
+  expect(page).toContain('‘없는 물건입니다’를 고름');
+  expect(page).toContain('자동으로 확인하지 못했습니다');
 });

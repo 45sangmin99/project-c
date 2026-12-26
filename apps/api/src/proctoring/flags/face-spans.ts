@@ -115,16 +115,22 @@ export function findFaceRanges(
   return ranges;
 }
 
+interface UncheckedPeriod extends TimeRange {
+  readonly now: Date;
+  /** 영상을 폐기해 더 셀 수 없는지 */
+  readonly areFilesClosed: boolean;
+}
+
 /** 웹캠 영상은 있지만 얼굴 수를 모르는 구간을 찾는다. */
 export function findUncheckedFaces(
   segments: readonly CameraSegment[],
   spans: readonly FaceSpan[],
-  period: TimeRange & { readonly now: Date },
+  period: UncheckedPeriod,
 ): UncheckedFaces[] {
   const unchecked: (TimeRange & Pick<UncheckedFaces, 'status'>)[] = [];
   for (const segment of sortByStart(segments)) {
     const range = clip(getRange(segment), period);
-    const status = getUncheckedStatus(segment, period.now);
+    const status = getUncheckedStatus(segment, period);
     for (const piece of range ? subtract(range, spans) : []) {
       const last = unchecked.at(-1);
       if (
@@ -152,11 +158,14 @@ export function findUncheckedFaces(
 
 function getUncheckedStatus(
   { faceCounts, analysisFailures, uploadedAt }: CameraSegment,
-  now: Date,
+  { now, areFilesClosed }: UncheckedPeriod,
 ): UncheckedFaces['status'] {
   // 앞부분만 센 조각은 나머지에 화면이 없는 것이라 다시 세지 않는다.
   if (faceCounts !== null || analysisFailures >= MAX_ANALYSIS_FAILURES) {
     return 'failed';
+  }
+  if (areFilesClosed) {
+    return 'discarded';
   }
   return uploadedAt !== null && +now - +uploadedAt > MAX_WAIT_MS
     ? 'delayed'

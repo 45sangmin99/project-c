@@ -177,7 +177,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
       return (
         <Message title={title}>
           {hasSentAll(state)
-            ? '바꾸기 전에 찍은 영상을 모두 보냈습니다. 이제 닫아도 됩니다.'
+            ? '바꾸기 전에 찍은 영상 중 더 보낼 것이 없습니다. 이제 닫아도 됩니다.'
             : '바꾸기 전에 찍은 영상을 보내고 있습니다. 다 보낼 때까지 이 화면을 닫지 마세요.'}
           <PendingCount upload={state.upload} />
           <p className="mt-3">
@@ -320,7 +320,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         >
           {state.hasUnreadVideo
             ? '촬영을 마쳤습니다. 휴대폰에 저장해 둔 영상을 읽지 못해 일부를 보내지 못했을 수 있습니다.'
-            : '촬영을 마쳤고 영상을 모두 보냈습니다.'}
+            : '촬영을 마쳤고 더 보낼 영상이 없습니다.'}
         </Message>
       );
     default:

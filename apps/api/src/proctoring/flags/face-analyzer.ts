@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   type BeforeApplicationShutdown,
+  GoneException,
   Inject,
   Injectable,
   Logger,
@@ -15,6 +16,7 @@ import {
 } from '../../vision/errors.js';
 import { VisionService } from '../../vision/vision.service.js';
 import { ProctoringService } from '../proctoring.service.js';
+import { assertFilesOpen } from '../session-files.js';
 import {
   type Analysis,
   type QueuedSegment,
@@ -106,6 +108,9 @@ export class FaceAnalyzer implements BeforeApplicationShutdown {
     try {
       content = await this.download(segment);
     } catch (error) {
+      if (error instanceof GoneException) {
+        return { status: 'discarded' };
+      }
       if (error instanceof NotFoundException) {
         return { status: 'failed' };
       }
@@ -160,6 +165,8 @@ export class FaceAnalyzer implements BeforeApplicationShutdown {
       ]),
     });
     if (response.status === 404) {
+      // 주소를 받은 다음에 폐기했으면 조각의 탓이 아니다. 폐기는 파일을 지우기 전에 적으므로 여기서 알 수 있다.
+      await assertFilesOpen(this.db, sessionId);
       throw new NotFoundException();
     }
     if (!response.ok) {

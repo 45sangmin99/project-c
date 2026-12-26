@@ -14,43 +14,53 @@ import {
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { RecordingStorage } from '../recording-storage.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../separate-tables.fixture.js';
 import {
   createAccessToken,
   getAccessCookieName,
   hashAccessToken,
 } from '../session-access.js';
+import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 
-// 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
+// 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
 const START = Date.parse('2026-12-26T09:00:00.000Z');
 const at = (seconds: number) => new Date(START + seconds * 1000);
 
 let app: INestApplication;
 let db: Database;
+let tables: SeparateTables;
 let baseUrl: string;
-const sessionIds: string[] = [];
+/** 담당자로 로그인한 브라우저 */
+let reviewer: { readonly cookie: string };
 
 beforeAll(async () => {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  tables = await createSeparateTables();
+  ({ db } = tables);
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DATABASE)
+    .useValue(db)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
+  await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  db = app.get<Database>(DATABASE);
+  reviewer = await createReviewerHeaders(app);
 });
 
 afterAll(async () => {
-  await db
-    .delete(proctoringSessions)
-    .where(inArray(proctoringSessions.id, sessionIds));
   await app.close();
+  await tables.drop();
 });
 
 interface Attempt {
@@ -79,9 +89,9 @@ async function createAttempt({
       startedAt: at(0),
       endedAt,
       expiresAt: sql`now() + interval '1 day'`,
+      filesExpireAt: sql`now() + interval '1 day'`,
     })
     .returning({ id: proctoringSessions.id });
-  sessionIds.push(id);
   return {
     id,
     inviteToken,
@@ -127,7 +137,9 @@ const createEvent = (start: number, end: number | null) => ({
 async function readForReviewer({
   inviteToken,
 }: Attempt): Promise<ProctoringRecord> {
-  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`);
+  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
+    headers: reviewer,
+  });
   return proctoringRecordSchema.parse(await response.json());
 }
 
@@ -136,7 +148,7 @@ function judge(sessionId: string, flagKey: string, verdict: string) {
     `${baseUrl}/sessions/${sessionId}/flags/${encodeURIComponent(flagKey)}/verdict`,
     {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...reviewer },
       body: JSON.stringify({ verdict }),
     },
   );
@@ -274,7 +286,9 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
         verdict,
       ]);
   const countNoFace = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     const rate = rates.find(({ type }) => type === 'no-face');
     return [rate?.judgedCount ?? 0, rate?.okCount ?? 0];
@@ -307,7 +321,9 @@ test('녹화가 끊긴 장면의 앞부분 영상이 늦게 와도 판단과 오
       }));
   };
   const countGaps = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return rates.find(({ type }) => type === 'recording-gap')?.judgedCount ?? 0;
   };
@@ -331,7 +347,9 @@ test('연습의 장면은 판단하지 않는다', async () => {
 
 test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다', async () => {
   const readRates = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return new Map(rates.map((rate) => [rate.type, rate]));
   };
@@ -364,4 +382,57 @@ test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다'
     endedAt: at(11).toISOString(),
   });
   expect(countAdded(await readRates(), 'window-left')).toEqual([1, 0]);
+});
+
+test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 판단은 더 바꿀 수 없다', async () => {
+  const readRates = async () => {
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
+    return falsePositiveRatesSchema.parse(await response.json());
+  };
+  const attempt = await createAttempt({ endedAt: at(120) });
+  await attempt.send('POST', '/events', createEvent(5, 12));
+  await attempt.send('POST', '/events', {
+    ...createEvent(15, null),
+    type: 'monitor-added',
+  });
+  await addCamera(attempt.id, 0, { faceCounts: Array(10).fill(2) });
+  await addCamera(attempt.id, 20, { faceCounts: Array(10).fill(0) });
+  await addCamera(attempt.id, 30, { faceCounts: Array(10).fill(0) });
+  await addCamera(attempt.id, 40, { analysisFailures: 3 });
+  await addCamera(attempt.id, 50);
+  const windowLeft = `window-left:${at(5).toISOString()}`;
+  const noFace = `no-face:${at(20).toISOString()}`;
+  await judge(attempt.id, windowLeft, 'suspicious');
+  await judge(attempt.id, noFace, 'ok');
+  const before = await readForReviewer(attempt);
+  const ratesBefore = await readRates();
+  // 종류마다 하나는 있어야 비교하는 뜻이 있다.
+  expect(new Set(before.flags.map(({ type }) => type)).size).toBe(5);
+
+  const completed = await fetch(
+    `${baseUrl}/sessions/${attempt.id}/complete-review`,
+    { method: 'POST', headers: reviewer },
+  );
+  expect(completed.status).toBe(204);
+
+  const after = await readForReviewer(attempt);
+  expect(after.files).toMatchObject({ status: 'deleted', reason: 'reviewed' });
+  expect(after.flags).toEqual(before.flags);
+  expect(after.gaps).toEqual(before.gaps);
+  expect(after.segments).toEqual(before.segments);
+  expect(await readRates()).toEqual(ratesBefore);
+  // 세지 못한 구간은 그대로고, 기다리던 구간만 폐기해서 확인하지 못한 것으로 바뀐다.
+  expect(before.uncheckedFaces.map(({ status }) => status)).toEqual([
+    'failed',
+    'delayed',
+  ]);
+  expect(after.uncheckedFaces.map(({ status }) => status)).toEqual([
+    'failed',
+    'discarded',
+  ]);
+
+  expect((await judge(attempt.id, noFace, 'suspicious')).status).toBe(410);
+  expect((await readForReviewer(attempt)).flags).toEqual(before.flags);
 });

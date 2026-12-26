@@ -1,4 +1,4 @@
-import { Logger, NotFoundException } from '@nestjs/common';
+import { GoneException, Logger, NotFoundException } from '@nestjs/common';
 import type { Database } from '@project-c/database';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
@@ -8,6 +8,7 @@ import {
 } from '../../vision/errors.js';
 import type { VisionService } from '../../vision/vision.service.js';
 import type { ProctoringService } from '../proctoring.service.js';
+import { assertFilesOpen } from '../session-files.js';
 import { type Analysis, takeSegments } from './analysis-queue.js';
 import { FaceAnalyzer } from './face-analyzer.js';
 import {
@@ -29,6 +30,7 @@ vi.mock('node:timers/promises', () => ({
     }),
 }));
 vi.mock('./analysis-queue.js', () => ({ takeSegments: vi.fn() }));
+vi.mock('../session-files.js', () => ({ assertFilesOpen: vi.fn() }));
 vi.mock('./video-frames.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./video-frames.js')>()),
   createBlankFrame: vi.fn(),
@@ -128,6 +130,31 @@ test('영상이 지워졌으면 실패로 센다', async () => {
   createVideoUrl.mockRejectedValueOnce(new NotFoundException());
   await run();
   expect(analyses).toEqual([{ status: 'failed' }]);
+});
+
+test('주소를 받은 다음에 저장소의 파일만 없으면 실패로 센다', async () => {
+  fetchVideo.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  await run();
+  expect(analyses).toEqual([{ status: 'failed' }]);
+});
+
+test.each([
+  [
+    '주소를 받기 전에',
+    () => createVideoUrl.mockRejectedValueOnce(new GoneException()),
+  ],
+  [
+    '주소를 받은 다음에',
+    () => {
+      fetchVideo.mockResolvedValueOnce(new Response(null, { status: 404 }));
+      vi.mocked(assertFilesOpen).mockRejectedValueOnce(new GoneException());
+    },
+  ],
+])('%s 영상을 폐기한 것은 조각의 실패로 세지 않는다', async (_, discard) => {
+  discard();
+  await run();
+  expect(analyses).toEqual([{ status: 'discarded' }]);
+  expect(logError).not.toHaveBeenCalled();
 });
 
 test('저장소에 연결하지 못한 것은 조각의 실패로 세지 않는다', async () => {

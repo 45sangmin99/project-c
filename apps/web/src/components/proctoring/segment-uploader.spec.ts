@@ -142,6 +142,8 @@ test.each([400, 404, 410])(
 
     expect(sentIds()).toEqual(['a']);
     expect(status.isComplete).toBe(true);
+    // 브라우저에 저장한 조각도 지운다.
+    expect(removeSegment).toHaveBeenCalledWith('a');
   },
 );
 

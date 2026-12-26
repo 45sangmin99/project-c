@@ -47,6 +47,9 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
     startedAt: '2026-12-26T09:00:00.000Z',
     endedAt: null,
     expiresAt: '2027-03-26T09:00:00.000Z',
+    files: { status: 'kept', expiresAt: '2027-01-09T09:00:00.000Z' },
+    isInProgress: false,
+    earlierAttemptCount: 0,
     segments: [
       {
         id: '3f0c8f5e-1c56-4c5b-9a43-1f0f6f3b2a10',

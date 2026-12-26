@@ -438,7 +438,14 @@ async function completeEnding(
 }
 
 export async function deleteLastPractice(id: string): Promise<void> {
-  await deleteSession(id);
+  try {
+    await deleteSession(id);
+  } catch (error) {
+    // 지난번에 응답을 받지 못했거나 파일을 다 지우지 못했어도, 서버가 이미 막았고 남은 파일은 마저 지운다.
+    if (!isMissing(error)) {
+      throw error;
+    }
+  }
   removeStored('sessionStorage', LAST_PRACTICE_KEY);
   updateState({ lastPracticeId: null });
 }

@@ -15,6 +15,7 @@ import {
 import { DeskReview } from '@/components/proctoring/desk/desk-review';
 import { IdentityReview } from '@/components/proctoring/identity/identity-review';
 import { RecordingReview } from '@/components/proctoring/recording-review';
+import { ReviewerGate } from '@/components/proctoring/reviewer/reviewer-gate';
 import { ConditionList } from '@/components/report/condition-list';
 import { EvidenceTimeline } from '@/components/report/evidence-timeline';
 import { ScoreRadar } from '@/components/report/score-radar';
@@ -86,7 +87,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
           </div>
         )}
         {exam.isProctored && isProctoringEnabled() && (
-          <>
+          <ReviewerGate>
             <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
               <IdentityReview inviteToken={`${exam.id}-${applicant.id}`} />
             </ResultSection>
@@ -98,7 +99,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
                 source={{ type: 'invite', token: `${exam.id}-${applicant.id}` }}
               />
             </ResultSection>
-          </>
+          </ReviewerGate>
         )}
       </div>
     </main>

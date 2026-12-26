@@ -9,7 +9,9 @@ import {
 import {
   type ComputerChannel,
   type CreateProctoringSession,
+  FILE_RETENTION_DAYS,
   type ProctoringRecord,
+  RECORD_RETENTION_DAYS,
   type RecordingChannel,
   recordingChannelSchema,
   type ReserveSegment,
@@ -18,6 +20,7 @@ import {
   type Database,
   proctoringEvents,
   proctoringPhones,
+  proctoringPhotos,
   proctoringSegments,
   proctoringSessions,
   proctoringVerdicts,
@@ -32,12 +35,18 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
   not,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import {
+  type Attempt,
+  isInProgress,
+  isSameOrEarlierAttempt,
+} from './attempts.js';
 import { createFaceSpans, findUncheckedFaces } from './flags/face-spans.js';
 import {
   type BrowserEvent,
@@ -58,13 +67,19 @@ import {
   isSameHash,
 } from './session-access.js';
 import {
+  areFilesClosed,
+  assertFilesOpen,
+  filesColumns,
+  getSessionPrefix,
+  lockOpenFiles,
+  toFilesResponse,
+} from './session-files.js';
+import {
   isNotExpired,
   type SessionState,
   sessionColumns,
 } from './session-state.js';
 
-/** 시험 테이블이 생기면 기업이 정한 기간을 쓴다. */
-const RETENTION_DAYS = 90;
 /** 제한 시간이 가장 긴 문제의 조각 수보다 넉넉하게 잡는다. */
 const MAX_SEGMENTS = 10_000;
 const MAX_EVENTS = 10_000;
@@ -196,7 +211,8 @@ export class ProctoringService {
         .update(proctoringSessions)
         .set({
           startedAt: sql`now()`,
-          expiresAt: sql`now() + make_interval(days => ${RETENTION_DAYS})`,
+          expiresAt: sql`now() + make_interval(days => ${RECORD_RETENTION_DAYS})`,
+          filesExpireAt: sql`now() + make_interval(days => ${FILE_RETENTION_DAYS})`,
         })
         .where(
           and(
@@ -320,7 +336,10 @@ export class ProctoringService {
       .limit(limit);
   }
 
-  /** 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다. */
+  /**
+   * 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다.
+   * 주소를 주는 사이에 폐기할 수 있다. 그 주소로 올라온 파일은 정리 작업이 한 번 더 지운다.
+   */
   async reserveSegment(
     sessionId: string,
     segment: ReserveSegment,
@@ -332,18 +351,21 @@ export class ProctoringService {
     if (endedAt !== null && !isWithinEnd(segment, endedAt)) {
       throw new GoneException('감독이 끝난 뒤에 녹화한 영상입니다.');
     }
-    await this.db
-      .insert(proctoringSegments)
-      .values({
-        id: segment.id,
-        sessionId,
-        channel: segment.channel,
-        mimeType: segment.mimeType,
-        byteSize: segment.byteSize,
-        startedAt: new Date(segment.startedAt),
-        durationMs: segment.durationMs,
-      })
-      .onConflictDoNothing();
+    await this.db.transaction(async (tx) => {
+      await lockOpenFiles(tx, sessionId);
+      await tx
+        .insert(proctoringSegments)
+        .values({
+          id: segment.id,
+          sessionId,
+          channel: segment.channel,
+          mimeType: segment.mimeType,
+          byteSize: segment.byteSize,
+          startedAt: new Date(segment.startedAt),
+          durationMs: segment.durationMs,
+        })
+        .onConflictDoNothing();
+    });
     // 같은 ID의 다른 채널 조각이 있으면 그 파일을 덮어쓰지 못하게 한다.
     const saved = await this.findSegment(sessionId, segment.id, [
       segment.channel,
@@ -361,6 +383,7 @@ export class ProctoringService {
   /**
    * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다.
    * 확인하는 사이에 휴대폰을 바꾸거나 감독이 끝날 수 있어, 권한과 구간을 수정 조건에 함께 넣는다.
+   * 폐기도 그사이에 시작할 수 있으므로 감독의 행을 잠근 다음 다시 본다.
    */
   async confirmSegment(
     sessionId: string,
@@ -370,6 +393,7 @@ export class ProctoringService {
     if (accessToken === undefined) {
       throw new NotFoundException();
     }
+    await assertFilesOpen(this.db, sessionId);
     const tokenHash = hashAccessToken(accessToken);
     const isPhone = device === 'phone';
     const channels = isPhone ? PHONE_CHANNELS : COMPUTER_CHANNELS;
@@ -383,46 +407,50 @@ export class ProctoringService {
     if (byteSize !== segment.byteSize) {
       throw new ConflictException('저장소에 영상이 없습니다.');
     }
-    const confirmed = await this.db
-      .update(proctoringSegments)
-      .set({ uploadedAt: sql`now()` })
-      .from(proctoringSessions)
-      .where(
-        and(
-          eq(proctoringSegments.id, segmentId),
-          eq(proctoringSegments.sessionId, sessionId),
-          inArray(proctoringSegments.channel, channels),
-          eq(proctoringSessions.id, proctoringSegments.sessionId),
-          isPhone
-            ? exists(
-                this.db
-                  .select({ id: proctoringPhones.id })
-                  .from(proctoringPhones)
-                  .where(
-                    and(
-                      eq(proctoringPhones.sessionId, sessionId),
-                      eq(proctoringPhones.accessTokenHash, tokenHash),
-                      or(
-                        isNull(proctoringPhones.replacedAt),
-                        lt(
-                          proctoringSegments.startedAt,
-                          proctoringPhones.replacedAt,
+    const confirmed = await this.db.transaction(async (tx) => {
+      await lockOpenFiles(tx, sessionId);
+      return tx
+        .update(proctoringSegments)
+        .set({ uploadedAt: sql`now()` })
+        .from(proctoringSessions)
+        .where(
+          and(
+            eq(proctoringSegments.id, segmentId),
+            eq(proctoringSegments.sessionId, sessionId),
+            inArray(proctoringSegments.channel, channels),
+            eq(proctoringSessions.id, proctoringSegments.sessionId),
+            isPhone
+              ? exists(
+                  tx
+                    .select({ id: proctoringPhones.id })
+                    .from(proctoringPhones)
+                    .where(
+                      and(
+                        eq(proctoringPhones.sessionId, sessionId),
+                        eq(proctoringPhones.accessTokenHash, tokenHash),
+                        or(
+                          isNull(proctoringPhones.replacedAt),
+                          lt(
+                            proctoringSegments.startedAt,
+                            proctoringPhones.replacedAt,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              )
-            : eq(proctoringSessions.accessTokenHash, tokenHash),
-          isWithinSession,
-        ),
-      )
-      .returning({ id: proctoringSegments.id });
+                )
+              : eq(proctoringSessions.accessTokenHash, tokenHash),
+            isWithinSession,
+          ),
+        )
+        .returning({ id: proctoringSegments.id });
+    });
     if (confirmed.length === 0) {
       throw new GoneException('더 받을 수 없는 영상입니다.');
     }
   }
 
   async createVideoUrl(sessionId: string, segmentId: string): Promise<string> {
+    await assertFilesOpen(this.db, sessionId);
     const segment = await this.findSegment(sessionId, segmentId);
     if (segment.uploadedAt === null) {
       throw new NotFoundException();
@@ -512,14 +540,18 @@ export class ProctoringService {
 
   /**
    * 기업 시험의 기록은 응시자가 지울 수 없다.
-   * 파일을 먼저 지운다. 파일을 지우지 못하면 기록이 남아 다시 지울 수 있다.
+   * 먼저 만료시켜 업로드와 조회를 막는다. 파일을 지우지 못해도 정리 작업이 다시 지운다.
    */
   async deletePracticeSession(sessionId: string): Promise<void> {
     const { mode } = await this.findSession(sessionId);
     if (mode !== 'practice') {
       throw new ForbiddenException('기업 시험의 기록은 지울 수 없습니다.');
     }
-    await this.deleteSession(sessionId);
+    await this.db
+      .update(proctoringSessions)
+      .set({ expiresAt: sql`now()` })
+      .where(eq(proctoringSessions.id, sessionId));
+    await this.deleteExpiredSession(sessionId);
   }
 
   /**
@@ -540,14 +572,43 @@ export class ProctoringService {
     if (canceled.length === 0) {
       throw new ConflictException('이미 시작한 감독입니다.');
     }
-    await this.deleteSession(sessionId);
+    await this.deleteExpiredSession(sessionId);
   }
 
-  private async deleteSession(sessionId: string): Promise<void> {
+  private async deleteExpiredSession(sessionId: string): Promise<void> {
     await this.storage.deleteFolder(getSessionPrefix(sessionId));
-    await this.db
-      .delete(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
+    await this.deleteRows([sessionId]);
+  }
+
+  /**
+   * 파일을 다 지운 감독의 기록을 지우고, 완전히 지운 감독의 수를 돌려준다.
+   * 만료되기 전에 준 주소로 파일이 늦게 올라올 수 있어, 감독의 행은 정리 작업이 폴더를 한 번 더 지울 때까지 남긴다.
+   */
+  private deleteRows(sessionIds: string[]): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      for (const table of [
+        proctoringSegments,
+        proctoringPhotos,
+        proctoringEvents,
+        proctoringVerdicts,
+        proctoringPhones,
+      ]) {
+        await tx.delete(table).where(inArray(table.sessionId, sessionIds));
+      }
+      const deleted = await tx
+        .delete(proctoringSessions)
+        .where(
+          and(
+            inArray(proctoringSessions.id, sessionIds),
+            lt(
+              proctoringSessions.expiresAt,
+              sql`now() - make_interval(mins => ${LATE_UPLOAD_MINUTES})`,
+            ),
+          ),
+        )
+        .returning({ id: proctoringSessions.id });
+      return deleted.length;
+    });
   }
 
   /** 보관 기간이 지난 감독을 지우고 지운 개수를 돌려준다. */
@@ -567,18 +628,14 @@ export class ProctoringService {
     const deletedIds = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
     );
-    if (deletedIds.length > 0) {
-      await this.db
-        .delete(proctoringSessions)
-        .where(inArray(proctoringSessions.id, deletedIds));
-    }
+    const count = deletedIds.length > 0 ? await this.deleteRows(deletedIds) : 0;
     const failure = results.find((result) => result.status === 'rejected');
     if (failure) {
       throw new Error('보관 기간이 지난 영상을 일부 지우지 못했습니다.', {
         cause: failure.reason,
       });
     }
-    return deletedIds.length;
+    return count;
   }
 
   private async findSegment(
@@ -613,20 +670,28 @@ export class ProctoringService {
     const [session] = await this.db
       .select({
         ...sessionColumns,
-        expiresAt: proctoringSessions.expiresAt,
+        ...filesColumns,
+        inviteToken: proctoringSessions.inviteToken,
       })
       .from(proctoringSessions)
-      .where(and(condition, isNotNull(proctoringSessions.startedAt)))
+      .where(
+        and(condition, isNotNull(proctoringSessions.startedAt), isNotExpired),
+      )
       .orderBy(desc(proctoringSessions.startedAt))
       .limit(1);
     if (!session || session.startedAt === null) {
       throw new NotFoundException();
     }
     const { id, startedAt, endedAt } = session;
-    const facts = getFacts(
-      await this.readFacts([{ id, startedAt, endedAt }]),
-      id,
-    );
+    const [factsById, review] = await Promise.all([
+      this.readFacts([{ id, startedAt, endedAt }]),
+      this.findReviewScope({
+        id,
+        startedAt,
+        inviteToken: session.inviteToken,
+      }),
+    ]);
+    const facts = getFacts(factsById, id);
     const now = new Date();
     const period = getPeriod({ startedAt, endedAt, now });
     const cameraSegments = pickCamera(facts);
@@ -637,6 +702,8 @@ export class ProctoringService {
         startedAt: startedAt.toISOString(),
         endedAt: endedAt?.toISOString() ?? null,
         expiresAt: session.expiresAt.toISOString(),
+        files: toFilesResponse(session),
+        ...review,
         segments: facts.segments.map((segment) => ({
           id: segment.id,
           channel: segment.channel,
@@ -651,11 +718,32 @@ export class ProctoringService {
         uncheckedFaces: findUncheckedFaces(
           cameraSegments,
           createFaceSpans(cameraSegments, period),
-          { ...period, now },
+          { ...period, now, areFilesClosed: session.areFilesClosed },
         ),
       },
       flags: findSessionFlags({ id, startedAt, endedAt }, facts),
     };
+  }
+
+  /** 검토를 완료하면 함께 폐기할 앞선 응시의 수와, 이 응시를 아직 하고 있어 완료할 수 없는지 */
+  private async findReviewScope(
+    attempt: Attempt,
+  ): Promise<Pick<ProctoringRecord, 'earlierAttemptCount' | 'isInProgress'>> {
+    const [earlierAttemptCount, activeCount] = await Promise.all([
+      this.db.$count(
+        proctoringSessions,
+        and(
+          isSameOrEarlierAttempt(attempt),
+          ne(proctoringSessions.id, attempt.id),
+          not(areFilesClosed),
+        ),
+      ),
+      this.db.$count(
+        proctoringSessions,
+        and(eq(proctoringSessions.id, attempt.id), isInProgress),
+      ),
+    ]);
+    return { earlierAttemptCount, isInProgress: activeCount > 0 };
   }
 
   private async readFacts(
@@ -749,10 +837,6 @@ function findSessionFlags(
     cameraSegments: pickCamera(facts),
     gaps: findRecordingGaps({ startedAt, endedAt, ...facts }),
   });
-}
-
-function getSessionPrefix(sessionId: string): string {
-  return `proctoring/${sessionId}/`;
 }
 
 function getSegmentKey(sessionId: string, segmentId: string): string {

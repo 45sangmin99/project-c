@@ -129,6 +129,7 @@ beforeEach(() => {
   placementShotId = null;
   vi.mocked(findPhotos).mockImplementation(async () => ({
     sessionId: session.id,
+    files: { status: 'kept', expiresAt: session.serverTime },
     photos: hasIdCard ? [createPhoto('id-card', false), ...uploaded] : uploaded,
     clearedItems: deskItemSchema.options,
   }));

@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import {
-  createDatabase,
   type Database,
   proctoringSegments,
+  proctoringSessions,
 } from '@project-c/database';
 import { asc, sql } from 'drizzle-orm';
+import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../separate-tables.fixture.js';
 import {
   type Analysis,
   type QueuedSegment,
@@ -15,21 +20,12 @@ import {
 // 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 // 켜 둔 API 서버가 테스트의 조각을 가져가지 않도록 테이블을 따로 만들어 쓴다.
 
-const SCHEMA = `queue_test_${randomUUID().replaceAll('-', '')}`;
-const url = new URL(
-  process.env.DATABASE_URL ??
-    'postgres://postgres:postgres@127.0.0.1:5433/project_c',
-);
-url.searchParams.set('options', `-c search_path=${SCHEMA}`);
-
 let db: Database;
+let tables: SeparateTables;
 
 beforeAll(async () => {
-  db = createDatabase(url.href);
-  await db.execute(sql`create schema ${sql.identifier(SCHEMA)}`);
-  await db.execute(
-    sql`create table proctoring_segments (like public.proctoring_segments including all)`,
-  );
+  tables = await createSeparateTables();
+  ({ db } = tables);
 });
 
 beforeEach(async () => {
@@ -37,8 +33,8 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await db.execute(sql`drop schema ${sql.identifier(SCHEMA)} cascade`);
   await db.$client.end();
+  await tables.drop();
 });
 
 /** order초에 올라온 조각을 만든다. */
@@ -112,6 +108,49 @@ test('세 번 실패한 조각은 멈추고, 미룬 조각은 실패로 세지 �
     expect(await readQueue()).toEqual([{ faceCounts: null, failures }]);
   }
   expect(await take(1, failed)).toEqual([]);
+});
+
+test('영상을 폐기했거나 보관 기간이 지난 감독의 조각은 꺼내지 않는다', async () => {
+  const addSession = async (
+    changes: Partial<PgInsertValue<typeof proctoringSessions>>,
+  ) => {
+    const [{ id }] = await db
+      .insert(proctoringSessions)
+      .values({
+        mode: 'practice',
+        problemId: '1003',
+        accessTokenHash: 'hash',
+        startedAt: sql`now()`,
+        expiresAt: sql`now() + interval '90 days'`,
+        filesExpireAt: sql`now() + interval '14 days'`,
+        ...changes,
+      })
+      .returning({ id: proctoringSessions.id });
+    return id;
+  };
+  await add(1, {
+    sessionId: await addSession({ filesDiscardReason: 'reviewed' }),
+  });
+  await add(2, {
+    sessionId: await addSession({
+      filesExpireAt: sql`now() - interval '1 second'`,
+    }),
+  });
+  const kept = await add(3, { sessionId: await addSession({}) });
+
+  expect(await take(3, counted)).toEqual([kept]);
+  // 세지 못한 조각을 실패로 바꾸지 않는다.
+  expect(await readQueue()).toEqual([
+    { faceCounts: null, failures: 0 },
+    { faceCounts: null, failures: 0 },
+    { faceCounts: [1, 0], failures: 0 },
+  ]);
+});
+
+test('세는 사이에 폐기한 조각은 실패로 세지 않는다', async () => {
+  await add(1);
+  await take(1, { status: 'discarded' });
+  expect(await readQueue()).toEqual([{ faceCounts: null, failures: 0 }]);
 });
 
 test('실패한 뒤에 성공하면 앞서 실패한 횟수만 남는다', async () => {

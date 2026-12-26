@@ -19,12 +19,12 @@ const SCENE_TYPES: readonly ProctoringFlag['type'][] = [
 
 interface SceneTimelineProps {
   readonly playback: Playback;
-  /** 재생 위치를 옮기는 막대 */
-  readonly children: ReactNode;
+  /** 재생 위치를 옮기는 막대. 영상을 폐기했으면 없다. */
+  readonly children?: ReactNode;
 }
 
 /**
- * 재생 막대 아래에 영상이 있는 구간과 의심 장면을 줄마다 나눠 그린다.
+ * 재생 막대 아래에 영상을 녹화한 구간과 의심 장면을 줄마다 나눠 그린다.
  * 줄의 이름으로 구별하므로 색을 몰라도 읽을 수 있고, 같은 내용이 아래 목록에 글로 있다.
  */
 export function SceneTimeline({
@@ -44,8 +44,12 @@ export function SceneTimeline({
   })).filter(({ ranges }) => ranges.length > 0);
   return (
     <div className="text-caption mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
-      <span aria-hidden="true">재생 위치</span>
-      {children}
+      {children && (
+        <>
+          <span aria-hidden="true">재생 위치</span>
+          {children}
+        </>
+      )}
       {channels.map((channel) => (
         <Row
           key={channel}

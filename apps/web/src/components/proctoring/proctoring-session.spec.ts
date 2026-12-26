@@ -4,6 +4,7 @@ import type { RecordedVideo } from './channel-recorder';
 import {
   cancelPreparation,
   createSession,
+  deleteSession,
   findPhoneStatus,
   findSession,
   RequestError,
@@ -20,6 +21,7 @@ vi.mock('./proctoring-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./proctoring-api')>()),
   createSession: vi.fn(),
   cancelPreparation: vi.fn(async () => undefined),
+  deleteSession: vi.fn(async () => undefined),
   findPhoneStatus: vi.fn(),
   findSession: vi.fn(),
   startSession: vi.fn(),
@@ -435,4 +437,20 @@ test('새 시험을 시작하지 못하면 앞의 시험을 끝내지 않고 계
   expect(prepared?.id).toBe(SECOND_ID);
   expect(saveEnding).not.toHaveBeenCalled();
   expect(recorders.map(({ isStopped }) => isStopped)).toEqual([false, false]);
+});
+
+test('연습 기록을 지우지 못하면 남기고, 다시 눌렀을 때 이미 지워졌으면 화면에서 뺀다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  await proctoring.finishProctoring();
+  expect(proctoring.useProctoring().lastPracticeId).toBe(FIRST_ID);
+
+  vi.mocked(deleteSession).mockRejectedValueOnce(new RequestError(500));
+  await expect(proctoring.deleteLastPractice(FIRST_ID)).rejects.toThrow();
+  expect(proctoring.useProctoring().lastPracticeId).toBe(FIRST_ID);
+
+  // 서버는 파일을 다 지우지 못했어도 만료시켰으므로 없는 감독으로 답한다.
+  vi.mocked(deleteSession).mockRejectedValueOnce(new RequestError(404));
+  await proctoring.deleteLastPractice(FIRST_ID);
+  expect(proctoring.useProctoring().lastPracticeId).toBeNull();
 });

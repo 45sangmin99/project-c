@@ -1,3 +1,4 @@
+import { FILE_RETENTION_DAYS } from '@project-c/contracts';
 import type { ReactNode } from 'react';
 import {
   HIDDEN_ON_ALL,
@@ -95,12 +96,33 @@ export function RecordingNotice({
             지원자와 다른 기업은 볼 수 없습니다.
           </Term>
           <Term name="보관 기간">
-            <strong className="font-[670] text-ink">{retentionDays}일</strong>{' '}
-            동안 보관한 뒤 삭제합니다. 기간은 {company}에서 정했습니다.
+            {isProctored ? (
+              <ul className="grid gap-[3px]">
+                <li>
+                  영상과 사진은 시작한 때부터{' '}
+                  <Strong>{FILE_RETENTION_DAYS}일</Strong>이 지나거나 그 전에
+                  담당자가 검토를 마치면 폐기합니다
+                </li>
+                <li>
+                  자동으로 확인한 내용과 담당자의 판단을 포함한 그 밖의 기록은{' '}
+                  <Strong>{retentionDays}일</Strong> 동안 보관한 뒤 삭제합니다.
+                  이 기간은 {company}에서 정했습니다
+                </li>
+              </ul>
+            ) : (
+              <>
+                <Strong>{retentionDays}일</Strong> 동안 보관한 뒤 삭제합니다.
+                기간은 {company}에서 정했습니다.
+              </>
+            )}
           </Term>
         </dl>
       </div>
-      <InviteConsent isProctored={isProctored} prepareHref={prepareHref} />
+      <InviteConsent
+        isProctored={isProctored}
+        retentionDays={retentionDays}
+        prepareHref={prepareHref}
+      />
     </section>
   );
 }
@@ -117,4 +139,12 @@ function Term({ name, children }: TermProps) {
       <dd>{children}</dd>
     </div>
   );
+}
+
+interface StrongProps {
+  readonly children: ReactNode;
+}
+
+function Strong({ children }: StrongProps) {
+  return <strong className="font-[670] text-ink">{children}</strong>;
 }

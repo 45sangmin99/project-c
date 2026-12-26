@@ -14,8 +14,9 @@ test('얼굴을 세는 중인 구간이 있는 동안만 기록을 다시 읽는
   const pending = { endedAt, uncheckedFaces: [createRange('waiting')] };
   expect(hasPendingFaces(pending, NOW)).toBe(true);
   expect(hasPendingFaces(pending, NOW + 60 * 60 * 1000)).toBe(false);
-  // 세다가 그만둔 구간은 기다려도 바뀌지 않는다.
-  expect(
-    hasPendingFaces({ endedAt, uncheckedFaces: [createRange('failed')] }, NOW),
-  ).toBe(false);
+  // 세다가 그만뒀거나 영상을 폐기한 구간은 기다려도 바뀌지 않는다.
+  const stopped = [createRange('failed'), createRange('discarded')];
+  expect(hasPendingFaces({ endedAt, uncheckedFaces: stopped }, NOW)).toBe(
+    false,
+  );
 });

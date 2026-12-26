@@ -2,6 +2,7 @@
 
 import type { PhotoKind, ProctoringPhotos } from '@project-c/contracts';
 import { useState } from 'react';
+import { describeFiles } from '../retention/retention-text';
 import { createPhotoUrl } from './photo-api';
 import { useInvitePhotos } from './use-invite-photos';
 
@@ -25,6 +26,10 @@ export function IdentityReview({ inviteToken }: IdentityReviewProps) {
         {MESSAGES[state.status]}
       </p>
     );
+  }
+  const { files } = state.found;
+  if (files.status !== 'kept') {
+    return <p className="text-chat">{describeFiles(files, Date.now())}</p>;
   }
   return (
     <>
