@@ -1,6 +1,10 @@
 'use client';
 
-import type { CreateProctoringSession } from '@project-c/contracts';
+import {
+  type CreateProctoringSession,
+  FILE_RETENTION_DAYS,
+  RECORD_RETENTION_DAYS,
+} from '@project-c/contracts';
 import {
   IconCheck,
   IconCpu,
@@ -587,8 +591,10 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
           얼굴이 누구인지는 알아보지 않고, 표시만 하며 점수에 넣지 않습니다.
           얼굴 사진, 휴대폰, 신분증, 책상과 배치 확인은 건너뛸 수 있습니다.
           영상은 연습을 마친 뒤 나만 다시 볼 수 있습니다. 시작하기 전에 찍은
-          사진과 영상은 다시 보여 주지 않습니다. 영상과 사진은 연습을 마친 뒤
-          함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
+          사진과 영상은 다시 보여 주지 않습니다. 시작한 때부터{' '}
+          {FILE_RETENTION_DAYS}일이 지나면 영상과 사진을 폐기하고,{' '}
+          {RECORD_RETENTION_DAYS}일이 지나면 그 밖의 기록도 삭제합니다. 연습을
+          마친 뒤 직접 바로 모두 지울 수도 있습니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>

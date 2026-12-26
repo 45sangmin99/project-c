@@ -15,7 +15,7 @@ export interface Invite {
   /** 시작할 수 있는 첫날과 마지막 날. YYYY-MM-DD */
   readonly startsOn: string;
   readonly endsOn: string;
-  /** 기업이 정한 응시 기록의 보관 기간 */
+  /** 기업이 정한 응시 기록의 보관 기간. 감독 영상과 사진은 더 일찍 폐기한다. */
   readonly retentionDays: number;
   readonly state: AttemptState;
   /** 마친 날. YYYY-MM-DD. 마치지 않았으면 null이다. */
