@@ -29,8 +29,10 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lte,
   ne,
   not,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
@@ -39,7 +41,7 @@ import { DATABASE } from '../../database/database.module.js';
 import type { Uploader } from '../proctoring.service.js';
 import { RecordingStorage } from '../recording-storage.js';
 import { hashAccessToken } from '../session-access.js';
-import { isNotExpired } from '../session-state.js';
+import { isNotExpired, type Transaction } from '../session-state.js';
 import {
   CHECKED_KINDS,
   getCheckStatus,
@@ -410,15 +412,49 @@ const photoColumns = {
   isExpired: isCheckExpired,
 };
 
+/**
+ * 시작하기 전에 휴대폰을 바꾸면 이전 자리에서 찍은 배치 사진은 없는 것으로 본다. 화면은 다시 찍게 하고,
+ * 그 사진으로는 넘어갈 수 없다. 시작한 뒤에 바꾸면 시작할 때의 사진을 그대로 보여 준다.
+ */
+function isTakenByCurrentPhone(db: Database | Transaction): SQL | undefined {
+  return or(
+    ne(proctoringPhotos.kind, 'placement'),
+    exists(
+      db
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
+        .where(
+          and(
+            eq(proctoringSessions.id, proctoringPhotos.sessionId),
+            isNotNull(proctoringSessions.startedAt),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ id: proctoringPhones.id })
+        .from(proctoringPhones)
+        .where(
+          and(
+            eq(proctoringPhones.sessionId, proctoringPhotos.sessionId),
+            isNull(proctoringPhones.replacedAt),
+            lte(proctoringPhones.createdAt, proctoringPhotos.uploadedAt),
+          ),
+        ),
+    ),
+  );
+}
+
 /** 종류마다 마지막에 올린 사진 */
-function findLatestPhotos(db: Database | Transaction, sessionId: string) {
-  return db
+async function findLatestPhotos(db: Database | Transaction, sessionId: string) {
+  return await db
     .selectDistinctOn([proctoringPhotos.kind], photoColumns)
     .from(proctoringPhotos)
     .where(
       and(
         eq(proctoringPhotos.sessionId, sessionId),
         isNotNull(proctoringPhotos.uploadedAt),
+        isTakenByCurrentPhone(db),
       ),
     )
     .orderBy(
@@ -452,8 +488,6 @@ function toCheck(photo: PhotoRow, aheadCount: number): PhotoCheck {
       })),
   };
 }
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 /** 트랜잭션이 끝날 때까지 감독을 시작하거나, 지우거나, 휴대폰을 바꾸지 못하게 한다. */
 async function lockUnstartedSession(

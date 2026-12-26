@@ -13,6 +13,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  proctoringPhones,
   proctoringPhotos,
   proctoringSessions,
 } from '@project-c/database';
@@ -381,11 +382,21 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   await addPhoto(computer, 'face');
   await addPhoto(previous, 'id-card');
   await finishDesk(previous);
+  const placed = await findPhotos(computer);
+  const previousId = placed.find(([kind]) => kind === 'placement')?.[1] ?? '';
 
   const phone = await connectPhone(computer);
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
 
   expect((await computer.send('POST', '/start')).status).toBe(409);
+  // 이전 자리에서 찍은 사진은 보이지 않고, 컴퓨터에서도 확인할 수 없다. 책상 사진은 그대로 쓴다.
+  const kinds = (await findPhotos(computer)).map(([kind]) => kind);
+  expect(kinds).not.toContain('placement');
+  expect(kinds).toEqual(expect.arrayContaining(['surroundings', 'desk']));
+  expect((await accept(computer, previousId)).status).toBe(404);
+  expect((await accept(phone, previousId)).status).toBe(404);
+  expect((await computer.send('POST', '/start')).status).toBe(409);
+
   await addAcceptedPhoto(phone, 'placement');
   expect((await computer.send('POST', '/start')).status).toBe(200);
   // 시험 중에 바꾸면 시작할 때의 확인을 그대로 둔다.
@@ -485,6 +496,76 @@ test('사진을 확인하는 중에 시작해도 순서가 정해져, 시작한 
   expect(await findPhotos(computer)).toEqual([
     ['face', isStartedFirst ? firstId : next.id],
   ]);
+});
+
+/** 감독의 행을 잠근 요청이 멈춰 있는 동안 시작을 누르고, 두 응답을 돌려준다. */
+async function startDuring(
+  computer: Device,
+  /** 요청이 감독의 행을 잠근 다음 고칠 행을 먼저 잠가 멈추게 한다. */
+  block: (tx: Pick<Database, 'select'>) => Promise<unknown>,
+  request: () => Promise<Response>,
+): Promise<{ changed: number; started: number }> {
+  let changing: Promise<Response> | undefined;
+  let starting: Promise<Response> | undefined;
+  await db.transaction(async (tx) => {
+    await block(tx);
+    changing = request();
+    await setTimeout(300);
+    starting = computer.send('POST', '/start');
+    await setTimeout(300);
+  });
+  return {
+    changed: (await changing)?.status ?? 0,
+    started: (await starting)?.status ?? 0,
+  };
+}
+
+async function prepareExam(): Promise<{ computer: Device; phone: Device }> {
+  const computer = await createComputer(createExam());
+  const phone = await connectPhone(computer);
+  await phone.send('POST', '/phone/heartbeat', { isActive: true });
+  await addPhoto(computer, 'face');
+  await addPhoto(phone, 'id-card');
+  await finishDesk(phone);
+  return { computer, phone };
+}
+
+test('책상을 다시 찍는 중에 시작하면, 확인하지 않은 새 사진으로는 시작하지 않는다', async () => {
+  const { computer, phone } = await prepareExam();
+  const next = createPhoto('desk');
+  await upload(await reserve(phone, next));
+
+  const { changed, started } = await startDuring(
+    computer,
+    (tx) =>
+      tx
+        .select({ id: proctoringPhotos.id })
+        .from(proctoringPhotos)
+        .where(eq(proctoringPhotos.id, next.id))
+        .for('update'),
+    () => confirm(phone, next.id),
+  );
+
+  expect({ changed, started }).toEqual({ changed: 204, started: 409 });
+});
+
+test('휴대폰을 바꾸는 중에 시작하면, 촬영하지 않는 새 휴대폰으로는 시작하지 않는다', async () => {
+  const { computer } = await prepareExam();
+  const pairing = await computer.send('POST', '/phone/pairing');
+  const { token } = phonePairingSchema.parse(await pairing.json());
+
+  const { changed, started } = await startDuring(
+    computer,
+    (tx) =>
+      tx
+        .select({ id: proctoringPhones.id })
+        .from(proctoringPhones)
+        .where(eq(proctoringPhones.sessionId, computer.sessionId))
+        .for('update'),
+    () => request('POST', '/phone/connect', { body: { token } }),
+  );
+
+  expect({ changed, started }).toEqual({ changed: 200, started: 409 });
 });
 
 test('담당자는 초대로 마지막 응시의 사진을 보고, 다른 곳에서는 볼 수 없다', async () => {

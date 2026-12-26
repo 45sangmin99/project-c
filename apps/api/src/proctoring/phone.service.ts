@@ -121,6 +121,8 @@ export class PhoneService {
       await tx.insert(proctoringPhones).values({
         sessionId: session.id,
         accessTokenHash: hashAccessToken(accessToken),
+        // now()는 잠금을 기다리기 전의 시각이다. 그사이에 받은 이전 휴대폰의 사진보다 늦은 시각을 적는다.
+        createdAt: sql`clock_timestamp()`,
       });
       return { session, accessToken };
     });

@@ -177,45 +177,59 @@ export class ProctoringService {
    * 다시 불러도 처음 시작한 시각이 바뀌지 않는다.
    * 기업 시험은 휴대폰이 촬영하고 있고 사진과 책상 정리, 배치를 모두 마쳐야 시작한다. 연습은 모두 없어도 시작한다.
    */
-  async startSession(sessionId: string): Promise<SessionState> {
-    await this.db
-      .update(proctoringSessions)
-      .set({
-        startedAt: sql`now()`,
-        expiresAt: sql`now() + make_interval(days => ${RETENTION_DAYS})`,
-      })
-      .where(
-        and(
-          eq(proctoringSessions.id, sessionId),
-          isNull(proctoringSessions.startedAt),
-          isNotExpired,
-          or(
-            eq(proctoringSessions.mode, 'practice'),
-            and(
-              exists(
-                this.db
-                  .select({ id: proctoringPhones.id })
-                  .from(proctoringPhones)
-                  .where(
-                    and(
-                      eq(proctoringPhones.sessionId, proctoringSessions.id),
-                      isNull(proctoringPhones.replacedAt),
-                      isPhoneActive,
+  startSession(sessionId: string): Promise<SessionState> {
+    return this.db.transaction(async (tx) => {
+      // 사진을 다시 찍거나 휴대폰을 바꾸는 요청도 이 행을 잠근다. 잠근 다음에 새 쿼리로 조건을 봐야
+      // 기다리는 동안 바뀐 사진과 휴대폰이 보인다.
+      const [session] = await tx
+        .select(sessionColumns)
+        .from(proctoringSessions)
+        .where(eq(proctoringSessions.id, sessionId))
+        .for('update');
+      if (!session) {
+        throw new NotFoundException();
+      }
+      if (session.startedAt !== null) {
+        return session;
+      }
+      const [started] = await tx
+        .update(proctoringSessions)
+        .set({
+          startedAt: sql`now()`,
+          expiresAt: sql`now() + make_interval(days => ${RETENTION_DAYS})`,
+        })
+        .where(
+          and(
+            eq(proctoringSessions.id, sessionId),
+            isNotExpired,
+            or(
+              eq(proctoringSessions.mode, 'practice'),
+              and(
+                exists(
+                  tx
+                    .select({ id: proctoringPhones.id })
+                    .from(proctoringPhones)
+                    .where(
+                      and(
+                        eq(proctoringPhones.sessionId, proctoringSessions.id),
+                        isNull(proctoringPhones.replacedAt),
+                        isPhoneActive,
+                      ),
                     ),
-                  ),
+                ),
+                hasRequiredPhotos(tx),
               ),
-              hasRequiredPhotos(this.db),
             ),
           ),
-        ),
-      );
-    const session = await this.findSession(sessionId);
-    if (session.startedAt === null) {
-      throw new ConflictException(
-        '휴대폰을 연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 모두 마쳐야 시작할 수 있습니다.',
-      );
-    }
-    return session;
+        )
+        .returning(sessionColumns);
+      if (!started) {
+        throw new ConflictException(
+          '휴대폰을 연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 모두 마쳐야 시작할 수 있습니다.',
+        );
+      }
+      return started;
+    });
   }
 
   /** 끊긴 동안 끝낸 응시는 나중에 알려 오므로 브라우저가 적은 시각을 쓴다. */
