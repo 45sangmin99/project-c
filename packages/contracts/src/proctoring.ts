@@ -96,7 +96,7 @@ export type ProctoringFlagType = z.infer<typeof proctoringFlagTypeSchema>;
 
 /** 저장한 사실에 기준을 적용해 읽을 때마다 계산한 의심 장면 */
 export const proctoringFlagSchema = z.object({
-  /** 종류와 시작 시각으로 만든 이름. 담당자의 판단이 이 값을 가리킨다. */
+  /** 종류와 시작 시각으로 만든 이름. 담당자가 판단할 장면을 이 값으로 고른다. */
   key: z.string(),
   type: proctoringFlagTypeSchema,
   /** 녹화가 끊긴 장면에만 있다. */

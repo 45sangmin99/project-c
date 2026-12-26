@@ -294,6 +294,34 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
   expect(await countNoFace()).toEqual([judgedBefore + 1, okBefore + 1]);
 });
 
+test('녹화가 끊긴 장면의 앞부분 영상이 늦게 와도 판단과 오탐률에 남는다', async () => {
+  const attempt = await createAttempt({ endedAt: at(60) });
+  const readGap = async () => {
+    const { flags } = await readForReviewer(attempt);
+    return flags
+      .filter(({ channel }) => channel === 'camera')
+      .map(({ key, startedAt, verdict }) => ({
+        key,
+        seconds: (Date.parse(startedAt) - START) / 1000,
+        verdict,
+      }));
+  };
+  const countGaps = async () => {
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const { rates } = falsePositiveRatesSchema.parse(await response.json());
+    return rates.find(({ type }) => type === 'recording-gap')?.judgedCount ?? 0;
+  };
+  const before = await countGaps();
+  const [gap] = await readGap();
+  expect((await judge(attempt.id, gap.key, 'ok')).status).toBe(204);
+  expect(await countGaps()).toBe(before + 1);
+
+  await addCamera(attempt.id, 0);
+
+  expect(await readGap()).toMatchObject([{ seconds: 10, verdict: 'ok' }]);
+  expect(await countGaps()).toBe(before + 1);
+});
+
 test('연습의 장면은 판단하지 않는다', async () => {
   const attempt = await createAttempt({ mode: 'practice' });
   await attempt.send('POST', '/events', createEvent(10, 15));

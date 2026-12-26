@@ -158,7 +158,7 @@ export const proctoringVerdicts = pgTable(
     sessionId: uuid('session_id')
       .notNull()
       .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
-    /** 의심 장면은 테이블이 없으므로 종류와 시작 시각으로 만든 이름으로 가리킨다. */
+    /** 의심 장면은 테이블이 없으므로 종류와 판단할 때의 시작, 끝으로 만든 이름으로 가리킨다. */
     flagKey: text('flag_key').notNull(),
     verdict: text({ enum: ['ok', 'suspicious'] }).notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
