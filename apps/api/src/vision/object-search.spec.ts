@@ -119,6 +119,35 @@ test('확률이 높은 것부터 돌려준다', async () => {
   expect(objects[0].box.x).toBeGreaterThan(objects[1].box.x);
 });
 
+test('사진 끝에 걸친 물건의 상자는 사진 안으로 자른다', async () => {
+  detect([{ classId: PHONE, score: 0.9 }]);
+  classify.mockReturnValue(createVectors([phoneText]));
+
+  const [{ box }] = await vision.findDeskObjects(photo);
+
+  expect(box.x).toBe(0);
+  expect(box.width).toBeCloseTo(0.005);
+});
+
+// 번호는 Objects365의 분류를 따른다. 틀리면 그 물건을 알림 없이 놓친다.
+test.for([
+  ['Cell Phone', 62, 'phone'],
+  ['Book', 19, 'book'],
+  ['Notepaper', 282, 'sticky-note'],
+  ['earphone', 208, 'earphones'],
+  ['Head Phone', 126, 'earphones'],
+  ['Watch', 43, 'smartwatch'],
+  ['Tablet', 244, 'tablet'],
+] as const)('%s(%i)를 %s로 찾는다', async ([, classId, name]) => {
+  detect([{ classId, score: 0.9 }]);
+  const text = deskTexts.find((candidate) => candidate.name === name)!;
+  classify.mockReturnValue(createVectors([text.vector]));
+
+  const objects = await vision.findDeskObjects(photo);
+
+  expect(objects.map((object) => object.name)).toEqual([name]);
+});
+
 test('후보가 없으면 SigLIP2를 돌리지 않는다', async () => {
   detect([
     { classId: PHONE, score: 0.11 },
