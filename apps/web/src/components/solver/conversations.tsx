@@ -1,4 +1,5 @@
 import {
+  useId,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -10,7 +11,6 @@ import {
   ArrowUpRight,
   AtSign,
   BookOpenText,
-  ChevronLeft,
   ClipboardCheck,
   Copy,
   CornerDownLeft,
@@ -20,7 +20,7 @@ import {
   ListChecks,
   MessagesSquare,
   Paperclip,
-  Plus,
+  MessageSquarePlus,
   Terminal,
   Sparkles,
   TextQuote,
@@ -28,7 +28,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { Dialog } from '../ui/dialog';
+
 import {
   ANSWER,
   TASK,
@@ -155,8 +155,7 @@ type ContactDialogProps = {
   origin: number;
   studio: Studio;
   onChange: (studio: Studio) => void;
-  onClose: () => void;
-  messenger?: {
+  messenger: {
     contacts: Contact[];
     onSelect: (person: string) => void;
     openFile: (name: string) => void;
@@ -170,7 +169,6 @@ export function ContactDialog({
   origin,
   studio,
   onChange,
-  onClose,
   onArchive,
   onQuote,
   messenger,
@@ -181,7 +179,7 @@ export function ContactDialog({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const [target, setTarget] = useState(origin);
-  const isDialog = !messenger;
+
   useEffect(() => {
     const log = logRef.current;
     if (!log) {
@@ -193,10 +191,7 @@ export function ContactDialog({
     } else if (thread.turns.length) {
       log.scrollTop = log.scrollHeight;
     }
-    if (isDialog) {
-      inputRef.current?.focus({ preventScroll: true });
-    }
-  }, [thread.turns.length, target, isDialog]);
+  }, [thread.turns.length, target]);
   function send() {
     const question = thread.draft.trim();
     if (!question) {
@@ -222,39 +217,33 @@ export function ContactDialog({
         ref={logRef}
         role="log"
         aria-label={person + ' 대화 내역'}
-        className={messenger ? desktop.messages : styles.dialogLog}
+        className={desktop.messages}
       >
-        {messenger && (
-          <div className={desktop.brief}>
-            <Portrait />
-            <div>
-              <b>{person}</b>
-              <small>{contact.role}</small>
-              <p>{contact.detail}</p>
-              {contact.channel === '업무' && <p>{messenger.task}</p>}
-              <button onClick={() => messenger.openFile(material)}>
-                <FileText size={17} />
-                {material}
-                <ArrowUpRight size={14} />
-              </button>
-            </div>
+        <div className={desktop.brief}>
+          <Portrait />
+          <div>
+            <b>{person}</b>
+            <small>{contact.role}</small>
+            <p>{contact.detail}</p>
+            {contact.channel === '업무' && <p>{messenger.task}</p>}
+            <button onClick={() => messenger.openFile(material)}>
+              <FileText size={17} />
+              {material}
+              <ArrowUpRight size={14} />
+            </button>
           </div>
-        )}
+        </div>
         {thread.turns.map((turn, index) => (
           <article key={index} data-highlighted={target === index}>
-            {messenger ? (
-              <div className={desktop.brief}>
-                <Portrait me />
-                <div>
-                  <b>나</b>
-                  <p>{turn.question}</p>
-                </div>
+            <div className={desktop.brief}>
+              <Portrait me />
+              <div>
+                <b>나</b>
+                <p>{turn.question}</p>
               </div>
-            ) : (
-              <div className={styles.user}>{turn.question}</div>
-            )}
-            <div className={messenger ? desktop.brief : undefined}>
-              {messenger && <Portrait />}
+            </div>
+            <div className={desktop.brief}>
+              <Portrait />
               <div>
                 <b>{person}</b>
                 <p>{turn.reply}</p>
@@ -271,7 +260,6 @@ export function ContactDialog({
         ))}
         {!thread.turns.length && (
           <>
-            {!messenger && <p>이 문제에 대해 궁금한 내용을 물어보세요.</p>}
             <button
               className={styles.suggestion}
               onClick={() => {
@@ -296,9 +284,7 @@ export function ContactDialog({
           rows={1}
           maxLength={2000}
           aria-label={person + '에게 질문'}
-          placeholder={
-            messenger ? person + '에게 메시지 보내기' : '담당자에게 질문하세요'
-          }
+          placeholder={person + '에게 메시지 보내기'}
           value={thread.draft}
           onChange={(event) =>
             onChange(
@@ -317,7 +303,6 @@ export function ContactDialog({
           }}
         />
         <div className={styles.controls}>
-          <small>모의 대화 · 이 문제의 자료만 안내합니다</small>
           <button
             className={styles.send}
             aria-label="담당자에게 보내기"
@@ -330,50 +315,43 @@ export function ContactDialog({
       </div>
     </>
   );
-  if (messenger) {
-    return (
-      <div className={desktop.messenger}>
-        <div className={desktop.channels}>
-          {messenger.contacts.map((entry) => (
-            <button
-              key={entry.person}
-              title={entry.person}
-              aria-label={entry.person}
-              aria-pressed={person === entry.person}
-              onClick={() => messenger.onSelect(entry.person)}
-            >
-              {entry.channel}
-            </button>
-          ))}
-          <button title="대화 기록" aria-label="대화 기록" onClick={onArchive}>
-            <MessagesSquare size={19} />
-          </button>
-        </div>
-        <div className={desktop.channel}>
-          <div className={desktop.topic}># {person}</div>
-          {conversation}
-        </div>
-      </div>
-    );
-  }
   return (
-    <Dialog isOpen title={person} onClose={onClose}>
-      <div className={styles.contactMeta}>
-        <button onClick={onArchive}>
-          <ChevronLeft size={15} />
-          대화 기록
+    <div className={desktop.messenger}>
+      <div className={desktop.channels}>
+        <strong>Slack</strong>
+        <small>다이렉트 메시지</small>
+        {messenger.contacts.map((entry) => (
+          <button
+            key={entry.person}
+            title={entry.person}
+            aria-label={entry.person}
+            aria-pressed={person === entry.person}
+            onClick={() => messenger.onSelect(entry.person)}
+          >
+            <Portrait size={22} />
+            <span>{entry.person}</span>
+          </button>
+        ))}
+        <button title="대화 기록" aria-label="대화 기록" onClick={onArchive}>
+          <MessagesSquare size={17} />
+          <span>대화 기록</span>
         </button>
-        <Avatar contact={contact} />
-        {contact.role}
       </div>
-      {conversation}
-    </Dialog>
+      <div className={desktop.channel}>
+        <div className={desktop.topic}>{person}</div>
+        {conversation}
+      </div>
+    </div>
   );
 }
 
 type PromptProps = {
-  onSelectSession?: (index: number) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
+  secondary?: {
+    onClose: () => void;
+    onFlip: () => void;
+    drag: import('./panes').FileButton;
+  };
   isStatementOpen: boolean;
   problem: Problem;
   files: WorkFile[];
@@ -390,7 +368,7 @@ type Picker =
   | { kind: 'people'; start: number; end: number; query: string };
 
 export function PromptConversation({
-  onSelectSession,
+  secondary,
   onAdd,
   isStatementOpen,
   problem,
@@ -407,6 +385,7 @@ export function PromptConversation({
   const logRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const positionsRef = useRef(new Map<number, number>());
+  const optionsId = useId();
   const { active } = studio;
   const chat = studio.chats[active];
   const answer = ANSWER;
@@ -523,30 +502,42 @@ export function PromptConversation({
     >
       <div className={styles.sessionBar}>
         <Terminal size={17} />
-        {onSelectSession ? (
-          <select
-            aria-label="풀이 세션"
-            value={active}
-            onChange={(event) => onSelectSession(Number(event.target.value))}
+        {secondary ? (
+          <button
+            className={styles.fileTitle}
+            {...secondary.drag(
+              getTitle(chat, active),
+              secondary.onFlip,
+              active,
+            )}
           >
-            {studio.chats.map((session, index) => (
-              <option key={index} value={index}>
-                {getTitle(session, index)}
-              </option>
-            ))}
-          </select>
+            {getTitle(chat, active)}
+          </button>
         ) : (
           <h1 title={getTitle(chat, active)}>{getTitle(chat, active)}</h1>
         )}
         <span aria-hidden="true" />
-        <button
-          className={styles.icon}
-          title="새 세션"
-          aria-label="새 세션"
-          onClick={onAdd}
-        >
-          <Plus size={18} />
-        </button>
+        {secondary ? (
+          <button
+            className={styles.icon}
+            title="분할 닫기"
+            aria-label="분할 닫기"
+            onClick={secondary.onClose}
+          >
+            <X size={16} />
+          </button>
+        ) : (
+          onAdd && (
+            <button
+              className={styles.icon}
+              title="새 세션"
+              aria-label="새 세션"
+              onClick={onAdd}
+            >
+              <MessageSquarePlus size={17} />
+            </button>
+          )
+        )}
       </div>
       <div
         ref={logRef}
@@ -557,21 +548,11 @@ export function PromptConversation({
           positionsRef.current.set(active, event.currentTarget.scrollTop)
         }
       >
-        {!chat.turns.length && onSelectSession && (
-          <div className={desktop.welcome}>
-            <Terminal size={56} />
-            <h2>무엇을 도와드릴까요?</h2>
-            <button onClick={() => openFile(answer)}>
-              <FilePenLine size={15} />
-              답안 작성
-            </button>
-          </div>
-        )}
-        {!chat.turns.length && !onSelectSession && (
+        {!chat.turns.length && (
           <article>
             <div className={styles.speaker}>
               <Sparkles size={18} />
-              {problem.agent}
+              {chat.agent ?? problem.agent}
             </div>
             {!isStatementOpen && <p>{problem.request}</p>}
             <p>{TASK}</p>
@@ -611,7 +592,7 @@ export function PromptConversation({
             </div>
             <div className={styles.speaker}>
               <Sparkles size={18} />
-              {problem.agent}
+              {chat.agent ?? problem.agent}
             </div>
             <p>{turn.reply}</p>
             <div className={styles.tools}>
@@ -648,7 +629,7 @@ export function PromptConversation({
           <div
             className={styles.picker}
             role="listbox"
-            id="prompt-options"
+            id={optionsId}
             aria-label={
               picker.kind === 'people' ? '담당자 선택' : '첨부 파일 선택'
             }
@@ -659,7 +640,7 @@ export function PromptConversation({
             {options.map((option, index) => (
               <button
                 key={index}
-                id={'option-' + index}
+                id={optionsId + '-' + index}
                 role="option"
                 aria-selected={index === highlight}
                 onPointerMove={() => setHighlight(index)}
@@ -712,11 +693,11 @@ export function PromptConversation({
           ref={inputRef}
           rows={1}
           maxLength={2000}
-          aria-label="풀이 프롬프트"
-          placeholder={`${problem.agent}에게 요청하기`}
-          aria-controls={picker ? 'prompt-options' : undefined}
+          aria-label={secondary ? '두 번째 풀이 프롬프트' : '풀이 프롬프트'}
+          placeholder={`${chat.agent ?? problem.agent}에게 요청하기`}
+          aria-controls={picker ? optionsId : undefined}
           aria-activedescendant={
-            picker && options.length ? 'option-' + highlight : undefined
+            picker && options.length ? optionsId + '-' + highlight : undefined
           }
           value={chat.draft}
           onChange={(event) =>
@@ -744,7 +725,7 @@ export function PromptConversation({
                   options.length;
                 setHighlight(index);
                 document
-                  .getElementById('option-' + index)
+                  .getElementById(optionsId + '-' + index)
                   ?.scrollIntoView({ block: 'nearest' });
                 return;
               }

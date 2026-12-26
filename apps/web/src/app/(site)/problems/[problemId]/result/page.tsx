@@ -127,7 +127,7 @@ export default async function ResultPage({
   return (
     <main className="container pt-8 pb-18">
       <div className="mx-auto max-w-[1040px]">
-        <BackLink href="/">문제 목록</BackLink>
+        <BackLink href="/problems">문제 목록</BackLink>
         <div className="mb-8 text-center">
           <p className="label-field text-blue-hover">평가 리포트</p>
           <h1 className="title-page mt-2 mb-3">{problem.title}</h1>

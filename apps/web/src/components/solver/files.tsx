@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
+  ArrowUpRight,
   CheckCheck,
   ChevronDown,
   ChevronRight,
-  CornerDownLeft,
+  ChevronsDownUp,
+  ChevronsUpDown,
   FilePlus2,
   FileText,
+  FilePenLine,
+  FileSpreadsheet,
   Folder,
   FolderOpen,
   Lock,
+  MessageSquarePlus,
   MessagesSquare,
-  SquarePen,
-  LogOut,
-  Search,
-  MousePointer2,
-  Sparkles,
   Eye,
   Pencil,
   Paperclip,
@@ -27,453 +26,285 @@ import {
   CRITERIA,
   getFeedback,
   getTitle,
-  type Chat,
-  getFileError,
   STATEMENT,
   type Contact,
   type Studio,
   type WorkFile,
 } from './solver';
+import { NewFileRow } from './file-tools';
 import type { FileButton } from './panes';
 import { HistoryList } from './conversations';
 import styles from './studio.module.css';
 
-export type Panel = '탐색기' | '검색' | '대화 기록';
+export type Panel = '탐색기' | '검색' | '세션 기록' | '담당자 대화' | '설정';
 
-function FileIcon({ name }: { name: string }) {
-  return !isMaterial(name) && name.toLowerCase().endsWith('.md') ? (
-    <b aria-hidden="true" className={styles.markdown}>
-      M↓
-    </b>
+function FileIcon({ name }: { readonly name: string }) {
+  if (!isMaterial(name)) return <FilePenLine size={14} />;
+  return name.endsWith('.csv') ? (
+    <FileSpreadsheet size={14} />
   ) : (
-    <FileText size={15} />
+    <FileText size={14} />
   );
 }
 function isMaterial(name: string) {
   return name === STATEMENT || name === CRITERIA || name.includes('/');
 }
-
 type SidePanelProps = {
-  panel: Panel;
-  studio: Studio;
-  files: WorkFile[];
-  contacts: Contact[];
-  selected: string | null;
-  agent: string;
-  answerName: string;
-  openFile: (name: string, next?: Studio) => void;
-  openContact: (person: string, index?: number) => void;
-  onPanel: (panel: Panel) => void;
-  onSelect: (index: number) => void;
-  onAdd: () => void;
-  onExit?: () => void;
-  threadCount: number;
-  fileButton?: FileButton;
+  readonly panel: Panel;
+  readonly studio: Studio;
+  readonly files: WorkFile[];
+  readonly contacts: Contact[];
+  readonly selected?: string;
+  readonly openFile: (name: string) => void;
+  readonly openContact: (person: string, index?: number) => void;
+  readonly onSelect: (index: number) => void;
+  readonly onAdd: () => void;
+  readonly onCreate: (name: string) => void;
+  readonly onTheme: () => void;
+  readonly onReset: () => void;
+  readonly fileButton: FileButton;
 };
-
-function getChatSummary(chat: Chat) {
-  const last = chat.turns.at(-1);
-  if (chat.draft.trim()) {
-    return { excerpt: chat.draft, time: '작성 중' };
-  }
-  if (!last) {
-    return { excerpt: '첫 메시지를 입력하세요', time: '새 세션' };
-  }
-  const minutes = Math.floor((Date.now() - last.time) / 60000);
-  const time =
-    minutes < 1
-      ? '방금'
-      : minutes < 60
-        ? minutes + '분 전'
-        : minutes < 1440
-          ? Math.floor(minutes / 60) + '시간 전'
-          : Math.floor(minutes / 1440) + '일 전';
-  return { excerpt: last.question, time };
-}
-
-function SessionIcon() {
-  return (
-    <svg
-      width="25"
-      height="25"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M12 1.5C5.9 1.5 1 5.7 1 11.3a10 10 0 0 0 3.8 7.6L4 22c-.2.7.5 1.1 1.1.8L9.2 21c.9.2 1.8.3 2.8.3 6.1 0 11-4.4 11-10S18.1 1.5 12 1.5Z" />
-      <path
-        d="M12 6.8v9M8 9l8 4.6M8 13.6 16 9"
-        stroke="var(--paper)"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function SidePanel({
   panel,
   studio,
   files,
   contacts,
   selected,
-  agent,
-  answerName,
   openFile,
   openContact,
-  onPanel,
-  onAdd,
   onSelect,
-  onExit,
-  threadCount,
+  onAdd,
+  onCreate,
   fileButton,
+  onTheme,
+  onReset,
 }: SidePanelProps) {
-  const [isExpanded, setIsExpanded] = useState(true);
-  const [showDocs, setShowDocs] = useState(true);
+  const [collapsed, setCollapsed] = useState<string[]>([]);
   const [query, setQuery] = useState('');
-  const [filename, setFilename] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const isArchive = panel === '대화 기록';
   useEffect(() => {
-    if (panel !== '탐색기') {
-      searchRef.current?.focus({ preventScroll: true });
-    }
+    searchRef.current?.focus({ preventScroll: true });
   }, [panel]);
   useEffect(() => {
-    setIsExpanded(true);
-  }, [studio.active]);
-  useEffect(() => {
-    if (!isExpanded) {
-      return;
-    }
     listRef.current
-      ?.querySelector('[aria-current="true"]')
+      ?.querySelector('[aria-current=true]')
       ?.scrollIntoView({ block: 'nearest' });
-  }, [studio.active, isExpanded]);
-  useEffect(() => {
-    if (selected && isMaterial(selected)) {
-      setShowDocs(true);
-    }
-  }, [selected]);
-  useEffect(() => {
-    if (filename === '') {
-      fileRef.current?.scrollIntoView({ block: 'nearest' });
-      fileRef.current?.focus({ preventScroll: true });
-    }
-  }, [filename]);
+  }, [studio.active]);
   const term = query.trim().toLowerCase();
-  const matches =
-    !term || isArchive
-      ? []
-      : files.filter((file) =>
-          (file.name + '\n' + file.text).toLowerCase().includes(term),
-        );
-  const placeholder =
-    panel === '대화 기록' ? '담당자 또는 대화 내용 검색' : '세션 및 파일 검색';
-  function createFile() {
-    const name = filename?.trim() ?? '';
-    const error = getFileError(name, files);
-    if (error) {
-      setError(error);
-      return;
-    }
-    openFile(name, { ...studio, files: [...studio.files, { name, text: '' }] });
-    setFilename(null);
-  }
   const sessions = studio.chats
     .map((chat, index) => {
-      const title = getTitle(chat, index);
-      const { time, excerpt } = getChatSummary(chat);
-      if (term && !(title + ' ' + excerpt).toLowerCase().includes(term)) {
+      const name = getTitle(chat, index);
+      if (
+        term &&
+        ![name, chat.draft, ...chat.turns.map((turn) => turn.question)].some(
+          (t) => t.toLowerCase().includes(term),
+        )
+      )
         return null;
-      }
       return (
         <button
-          className={styles.session}
           key={index}
+          className={styles.session}
           aria-current={index === studio.active}
-          title={title}
-          onClick={() => {
-            setQuery('');
-            onSelect(index);
-          }}
+          title={name + ' · 끌어서 분할'}
+          {...fileButton(name, () => onSelect(index), index)}
         >
-          <span className={styles.summary}>
-            <i />
-            <b>{title}</b>
-            <small>{time}</small>
-          </span>
-          <span className={styles.excerpt}>{excerpt}</span>
-          <span className={styles.sessionInfo}>
-            <Sparkles size={13} />
-            {agent}
-            <ChevronRight size={13} />
-          </span>
+          <i />
+          <span>{name}</span>
         </button>
       );
     })
     .filter(Boolean);
   function fileRow(file: WorkFile) {
-    const material = isMaterial(file.name);
-    const hit = term
-      ? file.text.split('\n').find((line) => line.toLowerCase().includes(term))
-      : null;
+    const name = file.name;
     return (
       <button
-        key={file.name}
+        key={name}
         className={styles.file}
-        data-answer={file.name === answerName}
-        aria-current={selected === file.name}
-        title={fileButton ? file.name + ' · 끌어서 화면 분할' : file.name}
-        {...(fileButton
-          ? fileButton(file.name, () => openFile(file.name))
-          : { onClick: () => openFile(file.name) })}
+        aria-current={selected === name}
+        title={name + ' · 끌어서 분할'}
+        {...fileButton(name, () => openFile(name))}
       >
-        <FileIcon name={file.name} />
-        <span>
-          {file.name}
-          {hit && <small>{hit}</small>}
-        </span>
-        {material && <Lock size={12} />}
-        {file.name === answerName && <b>제출</b>}
+        <FileIcon name={name} />
+        <span>{name.split('/').at(-1)}</span>
+        {isMaterial(name) && <Lock size={11} />}
+        {name === ANSWER && <b>제출</b>}
       </button>
     );
   }
-  return (
-    <>
-      {isArchive && (
-        <div className={styles.sideTitle}>
-          <button
-            className={styles.icon}
-            title="워크스페이스로 돌아가기"
-            aria-label="워크스페이스로 돌아가기"
-            onClick={() => onPanel('탐색기')}
-          >
-            <ArrowLeft size={17} />
-          </button>
-          <h2>대화 기록</h2>
+  const folders = [
+    '세션',
+    '문제 자료',
+    ...new Set(
+      files
+        .filter((file) => file.name.includes('/'))
+        .map((file) => file.name.split('/')[0]),
+    ),
+  ];
+  function folder(name: string, children: React.ReactNode) {
+    const closed = collapsed.includes(name);
+    return (
+      <div key={name}>
+        <button
+          className={styles.folder}
+          aria-expanded={!closed}
+          onClick={() =>
+            setCollapsed(
+              closed
+                ? collapsed.filter((key) => key !== name)
+                : [...collapsed, name],
+            )
+          }
+        >
+          {closed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+          {name === '세션' ? (
+            <MessagesSquare size={15} />
+          ) : closed ? (
+            <Folder size={15} />
+          ) : (
+            <FolderOpen size={15} />
+          )}
+          {name}
+        </button>
+        <div
+          hidden={closed}
+          className={name === '세션' ? styles.sessionList : styles.materials}
+        >
+          {children}
         </div>
-      )}
-      <label className={styles.finder}>
-        <Search size={15} />
+      </div>
+    );
+  }
+  const hits = term
+    ? files.filter((f) => (f.name + ' ' + f.text).toLowerCase().includes(term))
+    : [];
+  if (panel === '설정')
+    return (
+      <>
+        <h3>설정</h3>
+        <button className={styles.file} onClick={onTheme}>
+          <Eye size={16} />
+          테마 바꾸기
+        </button>
+        <button className={styles.file} onClick={onReset}>
+          창 위치 초기화
+        </button>
+        <p>사이드 패널　⌘ / Ctrl B</p>
+      </>
+    );
+  if (panel === '검색' || panel === '담당자 대화')
+    return (
+      <>
+        <h3>{panel}</h3>
         <input
           type="search"
           ref={searchRef}
-          aria-label={placeholder}
-          placeholder={placeholder}
+          aria-label={panel}
+          placeholder={
+            panel === '검색' ? '세션 및 파일 검색' : '담당자 또는 대화 검색'
+          }
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) {
-              return;
-            }
-            if (event.key === 'Escape' && query) {
-              event.preventDefault();
-              setQuery('');
-            }
-            if (event.key === 'Enter' && term) {
-              event.currentTarget
-                .closest('aside')
-                ?.querySelector<HTMLButtonElement>('[data-results] button')
-                ?.click();
-            }
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+              listRef.current?.querySelector('button')?.click();
           }}
         />
-        {fileButton && !isArchive && !query && <kbd>⌘P</kbd>}
-      </label>
-      <div className={styles.tree}>
-        {isArchive ? (
-          <div data-results>
+        <div ref={listRef}>
+          {panel === '담당자 대화' ? (
             <HistoryList
-              studio={studio}
               contacts={contacts}
+              studio={studio}
               term={term}
               openContact={openContact}
             />
-          </div>
-        ) : term ? (
-          <div data-results>
-            {sessions.length > 0 && (
-              <>
-                <p>세션 {sessions.length}개</p>
-                {sessions}
-              </>
-            )}
-            {matches.length > 0 && (
-              <>
-                <p>파일 {matches.length}개</p>
-                {matches.map(fileRow)}
-              </>
-            )}
-            {!sessions.length && !matches.length && (
-              <p>일치하는 세션이나 파일이 없습니다.</p>
-            )}
-          </div>
-        ) : (
-          <>
-            <button
-              className={styles.history}
-              onClick={() => onPanel('대화 기록')}
-            >
-              <MessagesSquare size={16} />
-              대화 기록<small>{threadCount}</small>
-            </button>
-            {fileButton && (
-              <>
-                <p className={styles.workspaceLabel}>워크스페이스</p>
-                <div className={styles.branch}>
-                  <button
-                    className={styles.sessionToggle}
-                    aria-expanded={isExpanded}
-                    aria-controls="solver-sessions"
-                    onClick={() => setIsExpanded(!isExpanded)}
-                  >
-                    {isExpanded ? (
-                      <ChevronDown size={13} />
-                    ) : (
-                      <ChevronRight size={13} />
-                    )}
-                    <SessionIcon />
-                    세션
-                  </button>
-                  <button
-                    className={styles.icon}
-                    aria-label="새 풀이 세션"
-                    title="새 풀이 세션"
-                    onClick={() => {
-                      setIsExpanded(true);
-                      onAdd();
-                    }}
-                  >
-                    <SquarePen size={17} />
-                  </button>
-                </div>
-                <div
-                  id="solver-sessions"
-                  ref={listRef}
-                  role="group"
-                  aria-label="풀이 세션"
-                  hidden={!isExpanded}
-                  className={styles.sessionList}
-                >
-                  {sessions}
-                </div>
-              </>
-            )}
-            <div className={styles.entries}>
-              <div className={styles.branch}>
-                <button
-                  className={styles.folder}
-                  aria-expanded={showDocs}
-                  aria-controls="solver-materials"
-                  onClick={() => setShowDocs(!showDocs)}
-                >
-                  {showDocs ? (
-                    <>
-                      <ChevronDown size={14} />
-                      <FolderOpen size={16} />
-                    </>
-                  ) : (
-                    <>
-                      <ChevronRight size={14} />
-                      <Folder size={16} />
-                    </>
-                  )}
-                  문제 자료
-                </button>
-                <button
-                  className={styles.icon}
-                  title="새 파일"
-                  aria-label="새 파일"
-                  onClick={() => {
-                    setFilename('');
-                    setError('');
-                  }}
-                >
-                  <FilePlus2 size={17} />
-                </button>
-              </div>
-              <div
-                hidden={!showDocs}
-                id="solver-materials"
-                className={styles.materials}
-              >
-                {files.filter((file) => isMaterial(file.name)).map(fileRow)}
-              </div>
-              {files.filter((file) => !isMaterial(file.name)).map(fileRow)}
-              {filename !== null && (
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    createFile();
-                  }}
-                >
-                  <input
-                    ref={fileRef}
-                    required
-                    maxLength={60}
-                    placeholder="파일 이름"
-                    aria-label="파일 이름"
-                    value={filename}
-                    onChange={(event) => {
-                      setFilename(event.target.value);
-                      setError('');
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        setFilename(null);
-                      }
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    title="파일 만들기"
-                    aria-label="파일 만들기"
-                  >
-                    <CornerDownLeft size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="취소"
-                    onClick={() => setFilename(null)}
-                  >
-                    <X size={15} />
-                  </button>
-                  {error && <small role="alert">{error}</small>}
-                </form>
+          ) : (
+            <>
+              {sessions}
+              {(term ? hits : files).map(fileRow)}
+              {!sessions.length && !hits.length && (
+                <p>일치하는 결과가 없습니다.</p>
               )}
-            </div>
-          </>
-        )}
-      </div>
-      {fileButton && (
-        <div className={styles.sideFooter}>
-          {!isArchive && (
-            <span>
-              <MousePointer2 size={14} />
-              대화창으로 파일 끌어 놓기
-            </span>
+            </>
           )}
-          <button
-            title="저장 후 나가기"
-            aria-label="저장 후 나가기"
-            className={styles.icon}
-            hidden={!onExit}
-            onClick={onExit}
-          >
-            <LogOut size={17} />
-          </button>
         </div>
-      )}
+      </>
+    );
+  if (panel === '세션 기록')
+    return (
+      <>
+        <h3>세션 기록</h3>
+        {sessions}
+      </>
+    );
+  return (
+    <>
+      <div className={styles.panelTools}>
+        <button
+          className={styles.icon}
+          title="새 세션"
+          aria-label="새 세션"
+          onClick={() => {
+            setCollapsed(collapsed.filter((key) => key !== '세션'));
+            onAdd();
+          }}
+        >
+          <MessageSquarePlus size={17} />
+        </button>
+        <button
+          className={styles.icon}
+          title="새 파일"
+          aria-label="새 파일"
+          onClick={() => setAdding(true)}
+        >
+          <FilePlus2 size={17} />
+        </button>
+        <button
+          className={styles.icon}
+          title={collapsed.length ? '모두 펼치기' : '모두 접기'}
+          aria-label={collapsed.length ? '모두 펼치기' : '모두 접기'}
+          onClick={() => setCollapsed(collapsed.length ? [] : folders)}
+        >
+          {collapsed.length ? (
+            <ChevronsUpDown size={17} />
+          ) : (
+            <ChevronsDownUp size={17} />
+          )}
+        </button>
+      </div>
+      <div ref={listRef}>{folder('세션', sessions)}</div>
+      <div className={styles.entries}>
+        {folder(
+          '문제 자료',
+          files
+            .filter((f) => f.name === STATEMENT || f.name === CRITERIA)
+            .map(fileRow),
+        )}
+        {folders
+          .slice(2)
+          .map((name) =>
+            folder(
+              name,
+              files.filter((f) => f.name.startsWith(name + '/')).map(fileRow),
+            ),
+          )}
+        {adding && (
+          <NewFileRow
+            variant="orca"
+            files={files}
+            onCancel={() => setAdding(false)}
+            onCreate={onCreate}
+          />
+        )}
+        {studio.files.map(fileRow)}
+      </div>
     </>
   );
 }
 
-function DocumentPreview({ file }: { file: WorkFile }) {
+export function DocumentPreview({ file }: { file: WorkFile }) {
   if (!file.name.toLowerCase().endsWith('.md')) {
     return <pre>{file.text}</pre>;
   }
@@ -501,6 +332,7 @@ type EditorProps = {
   file: WorkFile;
   hasError: boolean;
   onBack: () => void;
+  onOpenEditor: () => void;
   onEdit: (text: string) => void;
   onAttach: (attachment: WorkFile) => void;
 };
@@ -510,6 +342,7 @@ export function Editor({
   file,
   hasError,
   onBack,
+  onOpenEditor,
   onEdit,
   onAttach,
 }: EditorProps) {
@@ -591,6 +424,14 @@ export function Editor({
             </button>
           </div>
         )}
+        <button
+          className={styles.icon}
+          onClick={onOpenEditor}
+          title="VS Code에서 열기"
+          aria-label="VS Code에서 열기"
+        >
+          <ArrowUpRight size={15} />
+        </button>
         {fileButton && (
           <button
             className={styles.icon}

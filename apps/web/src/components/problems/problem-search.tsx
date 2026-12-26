@@ -9,10 +9,10 @@ interface ProblemSearchProps {
   readonly query: string;
 }
 
-/** 검색어를 주소에 담아 메인 화면을 다시 연다. */
+/** 검색어를 주소에 담아 문제 목록을 다시 연다. */
 export function ProblemSearch({ query }: ProblemSearchProps) {
   return (
-    <Form key={query} action="/" role="search">
+    <Form key={query} action="/problems" role="search">
       <label htmlFor="problem-query" className="label-head mb-[7px] block">
         풀고 싶은 상황을 적으면 AI가 맞는 문제를 찾아 드립니다
       </label>

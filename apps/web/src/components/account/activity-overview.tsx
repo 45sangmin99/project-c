@@ -53,7 +53,7 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
         <EmptyState
           title="아직 연습 기록이 없어요"
           description="문제를 풀면 걸린 시간과 역량의 변화를 여기에서 볼 수 있습니다."
-          action={<ButtonLink href="/">문제 보러 가기</ButtonLink>}
+          action={<ButtonLink href="/problems">문제 보러 가기</ButtonLink>}
         />
       ) : (
         <>

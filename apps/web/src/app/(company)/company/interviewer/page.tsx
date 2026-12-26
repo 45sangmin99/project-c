@@ -19,7 +19,7 @@ export default function InterviewerPage() {
 
   return (
     <main className="container pt-8 pb-18">
-      <BackLink href="/">문제 목록</BackLink>
+        <BackLink href="/problems">문제 목록</BackLink>
       <div className="mt-5 mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div>
           <p className="label-field flex items-center gap-2 text-pass-ink">

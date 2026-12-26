@@ -37,7 +37,7 @@ export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
     badge: null,
     homeHref: '/',
     menus: [
-      { href: '/', label: '문제', sections: ['/problems'] },
+      { href: '/problems', label: '문제', sections: ['/problems'] },
       { href: '/community', label: '커뮤니티', sections: ['/community'] },
       {
         href: '/activity',

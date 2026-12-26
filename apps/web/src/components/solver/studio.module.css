@@ -1,7 +1,3 @@
-/* Full screen only while solving. The rest of the app keeps its normal header. */
-:global(body):has(.studio) {
-  overflow: hidden;
-}
 .studio :where(button) {
   display: inline-flex;
   align-items: center;
@@ -22,7 +18,6 @@
 }
 
 .studio {
-  color-scheme: light dark;
   --paper: light-dark(#fdfdfd, #111214);
   --popup: light-dark(#fff, #1e2025);
   --text: light-dark(#1f2227, #e9e9eb);
@@ -34,26 +29,19 @@
   --tint: color-mix(in srgb, var(--accent) 10%, var(--paper));
   --pale: color-mix(in srgb, var(--text) 2.5%, var(--paper));
   --bar: 56px;
-  --rail: 52px;
-  --panel: clamp(240px, 23vw, 288px);
-  --column: min(calc(100% - clamp(28px, 11%, 96px)), 730px);
-  --pane-bar: 46px;
+
+  --rail: 40px;
+  --column: min(calc(100% - 32px), 670px);
+  --pane-bar: 37px;
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-  display: grid;
-  grid-template: var(--bar) minmax(0, 1fr) / var(--rail) minmax(0, 1fr);
-  background: var(--paper);
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   color: var(--text);
-  height: 100dvh;
-  font-size: 14px;
-  letter-spacing: -0.018em;
-  line-height: 1.55;
-}
-.studio[data-panel='true'] {
-  --rail: 0px;
-}
-.toolbar,
-.desk {
-  grid-column: 2;
+  background: var(--paper);
+  font-size: 13px;
+  letter-spacing: -0.02em;
 }
 .studio [hidden] {
   display: none;
@@ -111,30 +99,65 @@
   color: var(--paper);
   background: var(--sub);
 }
+
+.desk {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
 .rail {
-  grid-row: 1 / -1;
+  flex: none;
+  width: var(--rail);
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 0;
   background: var(--pale);
   border-right: 1px solid var(--edge);
-  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 5;
 }
-.rail button {
-  width: 100%;
-  height: var(--bar);
-  position: relative;
-  color: color-mix(in srgb, var(--text) 48%, var(--paper));
+.studio .rail button {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--dim);
+  border-radius: 6px;
+}
+.rail svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
 }
 .rail button:last-child {
   margin-top: auto;
 }
-:global(body):has(:global(nextjs-portal)) .rail button:last-child {
-  margin-bottom: 54px;
+.studio .rail button[aria-pressed='true'] {
+  background: light-dark(#00000009, #e7e8eb);
+  color: #000;
+}
+.rail button[aria-pressed='true'] svg {
+  fill: black;
+  color: black;
+}
+.rail
+  button:is(:nth-child(2), :nth-child(4))[aria-pressed='true']
+  path:not(:first-child) {
+  fill: none;
+}
+.rail button:nth-child(2)[aria-pressed='true'] path:nth-child(2),
+.rail button:nth-child(4)[aria-pressed='true'] path:last-child {
+  stroke: white;
+}
+.rail button:last-child[aria-pressed='true'] circle {
+  fill: white;
+  stroke: none;
 }
 .layouts,
 .sessionBar,
-.clock,
-.sideTitle,
 .controls,
 .speaker,
 .shortcuts,
@@ -147,395 +170,190 @@
   display: flex;
   align-items: center;
 }
-.toolbar {
-  display: grid;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  padding: 0 clamp(10px, 2vw, 32px);
-  border-bottom: 1px solid var(--edge);
-  gap: 12px;
-  white-space: nowrap;
-}
-
-.problem {
-  color: var(--sub);
-  font-weight: 580;
-  flex: 0 1 auto;
-}
-.problem svg,
-.sessionBar svg {
-  color: var(--dim);
-}
 .layouts {
-  margin-left: auto;
-  flex: none;
-  padding: 3px;
-  border-radius: 9px;
+  position: absolute;
+  right: 8px;
+  top: calc((var(--menu) - 26px) / 2);
   background: var(--hover);
+  padding: 2px;
   gap: 1px;
+  border-radius: 8px;
+  z-index: 1;
 }
-.layouts button {
+.studio .layouts button {
+  width: 26px;
+  height: 22px;
+  border-radius: 5px;
   color: var(--dim);
-  width: 31px;
-  height: 25px;
 }
-.layouts [aria-pressed='true'],
-.modes [aria-pressed='true'] {
-  box-shadow: 0 1px 3px #0001;
+.studio .layouts button[aria-pressed='true'] {
   background: var(--paper);
   color: var(--text);
+  box-shadow: 0 1px 3px #0001;
 }
-.problem span,
+.side {
+  background: var(--pale);
+  flex: none;
+  width: clamp(174px, 27cqw, 248px);
+  border-right: 1px solid var(--edge);
+  padding: 6px 8px 13px;
+  overflow: auto;
+}
+.side h3,
+.side p {
+  font-size: 12px;
+  padding: 7px 5px;
+}
+.studio .side input[type='search'] {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  font-size: 12px;
+  margin: 4px 0;
+}
+.studio .side input[aria-label='새 파일 이름'] {
+  outline: 0;
+  border: 0;
+  box-shadow: none;
+}
+.panelTools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--pale);
+  box-shadow: 0 -6px var(--pale);
+  padding-bottom: 5px;
+  justify-content: flex-end;
+}
+.studio .panelTools button {
+  height: 27px;
+  width: 27px;
+}
+.studio :is(.folder, .file, .session, .thread) {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  font-size: 12px;
+  letter-spacing: -0.015em;
+  text-align: left;
+  color: var(--sub);
+  padding: 4px 7px;
+}
+.studio .folder {
+  font-weight: 590;
+  font-size: 12.5px;
+  margin: 1px 0;
+  padding-inline: 0;
+}
+.side svg {
+  color: var(--dim);
+}
+.file span,
+.session span,
 .sessionBar h1,
 .dragLabel span,
-.summary b,
-.excerpt,
-.file span,
-.file small,
-.path span,
 .thread span span,
 .quote span,
-.picker button > span {
-  min-width: 0;
+.picker button > span,
+.path span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.clock {
-  flex: none;
-  gap: 6px;
-  font: 500 13px var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--sub);
-}
-.desk {
-  position: relative;
-  display: flex;
-  overflow: hidden;
   min-width: 0;
 }
-.side {
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  flex: none;
-  width: var(--panel);
-  min-width: 0;
-  background: color-mix(in srgb, var(--text) 4%, var(--paper));
-  border-right: 1px solid var(--edge);
-  transition:
-    margin-left 0.2s ease,
-    visibility 0.2s;
-}
-.side[inert] {
-  visibility: hidden;
-  margin-left: calc(-1 * var(--panel));
-}
-.studio .scrim {
-  display: none;
-}
-.sideTitle {
-  padding: 10px 10px 8px 18px;
-  gap: 2px;
-}
-.sideTitle h2 {
+.file span {
   flex: 1;
-  font-size: 13px;
-  color: var(--sub);
-  font-weight: 620;
 }
-
-.finder {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--dim);
-  padding: 0 9px;
-  min-height: 33px;
-  background: var(--hover);
-  margin: 13px 10px 5px;
-  border: 1px solid transparent;
-  border-radius: 7px;
+.file b {
+  color: var(--accent);
+  font-size: 10px;
 }
-.finder:focus-within {
-  background: var(--paper);
-  border-color: var(--accent);
+.entries {
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
 }
-.studio .finder input {
-  flex: 1;
-  width: 0;
-  background: transparent;
-  color: var(--text);
-  outline: 0;
-  border: 0;
-  padding: 0;
-  font-size: 13px;
-}
-.finder kbd {
-  font-weight: 500;
-  font-family: inherit;
-  font-size: 11px;
-}
-.tree {
-  min-height: 0;
-  overflow: auto;
-  padding: 0 9px 10px;
-  flex: 1;
-  font-size: 12px;
-  color: var(--sub);
-}
-.tree p {
-  margin: 10px 8px;
-  color: var(--dim);
-}
-.tree p.workspaceLabel {
-  margin: 15px 8px 4px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.history,
-.file,
-.thread,
-.sessionToggle,
-.folder {
-  width: 100%;
-  padding: 6px 8px;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 7px;
-  min-height: 34px;
-}
-.history small,
-.sessionInfo svg:last-child,
-.summary small,
-.sideFooter button {
-  margin-left: auto;
-}
-.history svg,
-.folder svg,
-.sessionToggle svg:first-child,
-.file > svg {
-  color: var(--dim);
-}
-.branch {
-  display: flex;
-  align-items: center;
-}
-.history,
-.sessionToggle,
-.folder {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-.sessionToggle {
-  padding: 4px 5px;
-  gap: 5px;
-}
-.sessionToggle svg:nth-child(2) {
-  margin-right: 3px;
-}
-.folder {
-  padding-left: 3px;
-  gap: 6px;
+.materials {
+  margin-left: 7px;
+  padding-left: 6px;
+  border-left: 1px solid var(--edge);
 }
 .sessionList {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  padding: 4px 2px 2px 21px;
-  overflow: auto;
-  max-height: 278px;
-  --stroke: color-mix(in srgb, var(--text) 27%, var(--paper));
+  --stem: color-mix(in srgb, var(--text) 24%, var(--pale));
+  margin-left: 7px;
+  padding-left: 10px;
 }
 .studio .session {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 4px;
-  width: 100%;
-  padding: 10px;
   position: relative;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  text-align: left;
-}
-.session[aria-current='true'] {
-  color: var(--text);
-  background: light-dark(
-    var(--paper),
-    color-mix(in srgb, var(--text) 9%, transparent)
-  );
-  border-color: var(--edge);
-  box-shadow: 0 1px 3px #0000000a;
-}
-.summary {
   display: flex;
-  align-items: center;
-  height: 20px;
-  gap: 8px;
+  gap: 7px;
 }
-.summary b {
-  font-weight: 560;
-}
-.session[aria-current='true'] b {
-  font-weight: 650;
-}
-.summary i,
-.sessionBar span {
+.session i {
+  flex: none;
   width: 6px;
   height: 6px;
-  flex: none;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--text) 29%, transparent);
+  background: var(--dim);
+  opacity: 0.45;
 }
-.session[aria-current='true'] i,
-.sessionBar span {
-  background: light-dark(#118660, #47d99b);
-  box-shadow: 0 0 0 2.5px #22bc861c;
+.session[aria-current='true'] i {
+  background: light-dark(#1c9d7f, #49cb99);
+  opacity: 1;
 }
-.summary small {
-  white-space: nowrap;
-}
-.history small,
-.summary small,
-.thread small,
-.thread time {
-  font-size: 11px;
-  font-weight: 450;
-}
-.excerpt,
-.sessionInfo {
-  margin-left: 14px;
-  color: var(--dim);
-  font-size: 12px;
-}
-.sessionInfo {
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-}
-.sessionInfo svg:first-child {
+.studio :is(.session, .file)[aria-current='true'] {
+  background: var(--tint);
   color: var(--accent);
+  font-weight: 600;
 }
-.session:not([aria-current='true']):not(:hover) .sessionInfo svg:last-child {
-  visibility: hidden;
-}
-/* Anchor each connector to the 20px title row and end at its status dot. */
 .sessionList .session:after,
 .sessionList .session:not(:last-child):before {
   content: '';
   position: absolute;
   pointer-events: none;
-  box-sizing: border-box;
-  left: -11px;
-  border-left: 1px solid var(--stroke);
+  left: -10px;
+  border-left: 1px solid var(--stem);
 }
 .sessionList .session:after {
-  top: -6px;
-  height: 26px;
-  width: 21px;
-  border-bottom: 1px solid var(--stroke);
-}
-.sessionList .session:last-child:after {
+  top: 0;
+  height: calc(50% + 0.5px);
+  width: 17px;
+  border-bottom: 1px solid var(--stem);
   border-bottom-left-radius: 8px;
 }
 .sessionList .session:not(:last-child):before {
-  top: 20px;
-  bottom: -1px;
+  top: calc(50% - 8px);
+  bottom: 0;
 }
-.entries {
-  position: relative;
-  margin-top: 10px;
-  border-top: 1px solid var(--edge);
-  padding: 8px 0 0 10px;
-}
-.entries:before {
-  content: '';
-  position: absolute;
-  top: 13px;
-  bottom: 5px;
-  left: 3px;
-  border-left: 1px solid var(--edge);
-}
-.materials {
-  margin-left: 12px;
-  padding-left: 8px;
-  border-left: 1px solid var(--edge);
-}
-.entries > .file {
-  padding-left: 23px;
-}
-.materials .file {
-  padding-left: 16px;
-}
-.file[aria-current='true'] {
-  background: var(--tint);
-  color: var(--accent);
-  font-weight: 580;
-}
-.file span {
-  flex: 1;
-}
-.file small {
-  display: block;
-}
-.file b {
-  font-size: 11px;
-  font-weight: 620;
-  color: var(--accent);
-}
-.markdown,
-.file .markdown {
-  flex: none;
-  color: var(--accent);
-  font: 700 12px var(--mono);
-  letter-spacing: -1px;
-}
-.file[data-answer='false'] .markdown {
-  color: light-dark(#147c6b, #6bcebb);
-}
-.sideFooter,
-.sideFooter span {
-  display: flex;
-  align-items: center;
-  color: var(--dim);
-  gap: 6px;
-  font-size: 11px;
-}
-:global(body):has(:global(nextjs-portal)) .sideFooter {
-  padding-left: 68px;
-}
-@media (max-width: 1060px) {
-  :global(body):has(:global(nextjs-portal)) .sideFooter {
-    padding-left: 10px;
-    padding-bottom: 56px;
-  }
-}
-.sideFooter {
-  padding: 10px 9px max(10px, env(safe-area-inset-bottom)) 15px;
-}
-.tree form {
-  display: flex;
-  align-items: center;
+.studio .thread {
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 5px 12px;
 }
-.studio .tree form input {
-  flex: 1;
-  font-size: inherit;
-  margin: 0;
-  background: var(--paper);
-  padding: 5px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
+.thread time {
+  display: none;
 }
-.tree form small {
-  width: 100%;
+.markdown {
+  color: var(--accent);
+}
+.desk[data-overlay='true'] .side {
+  position: absolute;
+  inset: 0 auto 0 var(--rail);
+  width: min(76%, 215px);
+  z-index: 4;
+  box-shadow: 10px 0 16px #15152415;
+}
+.studio .scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.studio[data-dragging='true'] .desk[data-overlay='true'] :is(.side, .scrim) {
+  opacity: 0;
+  pointer-events: none;
 }
 .thread {
   gap: 9px;
@@ -553,12 +371,7 @@
 .thread small {
   margin-left: 3px;
 }
-.thread time {
-  position: absolute;
-  top: 12px;
-  right: 6px;
-  color: var(--dim);
-}
+
 .thread span span {
   display: block;
   color: var(--dim);
@@ -600,7 +413,7 @@
 .surface[data-edge='bottom'] {
   flex-direction: column;
 }
-.surface:not([data-edge='focus']) .conversation {
+.surface:not([data-edge='focus']) > .conversation:first-child {
   flex: 0 0 calc(var(--split) - 0.5px);
 }
 .conversation,
@@ -697,7 +510,7 @@
   padding: 7px 12px;
 }
 .dragLabel {
-  position: fixed;
+  position: absolute;
   pointer-events: none;
   z-index: 5;
   max-width: 186px;
@@ -833,7 +646,7 @@
   border: 0;
   outline: 0;
   line-height: 1.55;
-  font-size: 16px;
+  font-size: 14px;
   border-radius: 0;
   max-height: 23dvh;
   min-height: 26px;
@@ -917,71 +730,6 @@
 .picker button > svg:last-child {
   margin-left: auto;
   color: var(--dim);
-}
-
-/* Contact dialog */
-.studio dialog {
-  background: var(--popup);
-  color: var(--text);
-  border: 1px solid var(--edge);
-  border-radius: 18px;
-  box-shadow: 0 16px 65px #0003;
-}
-.studio dialog::backdrop {
-  background: #1216203d;
-  backdrop-filter: blur(3px);
-}
-.studio dialog {
-  padding: 20px;
-}
-.studio dialog h2 {
-  font-size: 17px;
-}
-.contactMeta {
-  gap: 8px;
-  color: var(--dim);
-  font-size: 12px;
-  border-bottom: 1px solid var(--edge);
-  padding-bottom: 12px;
-}
-.contactMeta button {
-  margin-right: auto;
-}
-.contactMeta .avatar {
-  width: 26px;
-  height: 26px;
-}
-.dialogLog {
-  max-height: 40dvh;
-  min-height: min(140px, 19vh);
-  padding: 6px;
-}
-.dialogLog article {
-  margin: 6px 0 15px;
-}
-.dialogLog article[data-highlighted='true'] {
-  background: var(--tint);
-  box-shadow: 0 0 0 6px var(--tint);
-  border-radius: 8px;
-}
-.dialogLog .user {
-  padding: 8px 13px;
-  margin-bottom: 13px;
-}
-.dialogLog b {
-  font-size: 13px;
-}
-.dialogLog .suggestion {
-  font-size: 12.5px;
-  margin-top: 12px;
-}
-.studio dialog .compose {
-  border-radius: 14px;
-  padding: 10px;
-}
-.studio dialog textarea {
-  font-size: 14px;
-  max-height: 14dvh;
 }
 /* Files */
 .status {
@@ -1098,18 +846,6 @@
 .checks button {
   float: right;
 }
-.warning {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: var(--popup);
-  color: light-dark(#994b15, #fac392);
-  font-size: 12px;
-  padding: 10px 16px;
-  box-shadow: 0 2px 14px #0002;
-  border-radius: 10px;
-}
-
 @container (max-width: 565px) {
   .path,
   .sessionBar {
@@ -1235,220 +971,84 @@
     margin-bottom: 3px;
   }
 }
-@media (max-width: 960px) {
-  .studio {
-    --rail: 44px;
-    --bar: 50px;
-    --pane-bar: 42px;
-    --panel: 228px;
-  }
-  .toolbar {
-    gap: 7px;
-    padding-inline: 10px;
-  }
-  .finder {
-    margin-top: 10px;
-  }
-  .sideFooter {
-    padding-inline: 10px;
-  }
-}
-@media (max-width: 720px) {
-  .studio {
-    --rail: 40px;
-    --panel: min(86%, 278px);
-    --column: calc(100% - 24px);
-  }
-  .rail svg {
-    max-width: 22px;
-  }
-  .side {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 4;
-    box-shadow: 10px 0 20px #0001;
-  }
-  .studio .scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 3;
-    background: #15203018;
-  }
-  .studio[data-dragging='true'] :is(.side, .scrim) {
-    opacity: 0;
-    pointer-events: none;
-    transition: none;
-  }
-  .toolbar {
-    font-size: 12px;
-    gap: 5px;
-    padding: 0 7px;
-  }
-  .toolbar .primary {
-    padding: 6px 9px;
-    font-size: 12px;
-  }
-  .toolbar .primary svg,
-  .clock svg,
-  .problem svg {
-    display: none;
-  }
-  .clock {
-    font-size: 11px;
-    gap: 3px;
-  }
-  .layouts button {
-    width: 26px;
-    height: 23px;
-  }
-  .studio dialog {
-    padding: 14px;
-    gap: 12px;
-  }
-  .status {
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-  }
-  .studio .compose textarea {
-    font-size: 16px;
-  }
-}
-@media (pointer: coarse) {
-  .finder kbd {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .side {
-    transition: none;
-  }
-}
 
-.titleGroup,
-.switcher,
-.submitGroup {
-  display: flex;
-  align-items: center;
-  gap: inherit;
-}
-.submitGroup {
-  justify-content: flex-end;
-}
-.switcher {
-  background: var(--hover);
-  border-radius: 10px;
-  padding: 3px;
-  gap: 2px;
-}
-.switcher button {
-  width: 94px;
-  height: 27px;
-  font-size: 13px;
+.sessionBar svg {
   color: var(--dim);
-  font-weight: 600;
-  letter-spacing: -0.01em;
 }
-.switcher [aria-pressed='true'] {
-  color: var(--text);
-  background: var(--popup);
-  box-shadow: 0 1px 3px #0002;
+.sessionBar span[aria-hidden] {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22ad83;
 }
-.studio .switcher button[aria-pressed='true']:hover {
-  background: var(--popup);
+.sessionBar .fileTitle {
+  margin-left: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
 }
-.studio[data-desktop='true'] .conversation {
-  container-type: size;
+.studio .controls small {
+  font-size: 11px;
 }
-.studio[data-desktop='true'] .sessionBar select {
-  min-width: 0;
-  max-width: 75%;
-  appearance: auto;
-  padding: 4px;
-  color: inherit;
-  background: var(--paper);
-  font-size: 13px;
-  border: 0;
-}
-.studio[data-desktop='true'] .compose textarea {
+.studio .compose textarea {
   max-height: min(16dvh, 120px);
+  font-size: 14px;
 }
-.studio[data-desktop='true'] .fileTitle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.studio .controls {
+  margin-top: 6px;
 }
-.studio[data-desktop='true'] .warning {
-  z-index: 6;
+.studio .reader {
+  font-size: 14px;
+  line-height: 1.7;
 }
-.studio[data-desktop='true'] .edit div {
+.studio .edit div {
   display: none;
 }
-.studio[data-desktop='true'] .edit textarea {
-  font-family: inherit;
+.studio .edit textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 15px;
-  padding: 18px;
+  padding: 14px;
+  font-size: 13px;
 }
-@media (min-width: 961px) {
-  .switcher {
-    margin-right: var(--rail);
+@container (min-width:815px) {
+  .desk {
+    --rail: 46px;
+    --pane-bar: 43px;
+    --column: min(calc(100% - 60px), 670px);
+  }
+  .studio .rail button {
+    width: 34px;
+    height: 34px;
+  }
+  .rail svg {
+    width: 20px;
+    height: 20px;
+  }
+  .studio .side :is(.folder, .file, .session) {
+    font-size: 13px;
+    min-height: 32px;
   }
 }
-@media (max-width: 860px) {
-  .toolbar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+@container (max-width:330px) {
+  .studio .compose textarea {
+    font-size: 12.5px;
   }
-  .switcher button {
-    width: 78px;
-    gap: 4px;
-    font-size: 12px;
-  }
-}
-@media (max-width: 580px) {
-  .studio {
-    --bar: 80px;
-  }
-  .toolbar {
-    grid-template-columns: 1fr auto;
-    grid-template-rows: 32px 42px;
-    row-gap: 0;
-  }
-  .titleGroup {
-    grid-column: 1/-1;
-  }
-  .switcher {
-    justify-self: start;
-  }
-  .switcher button {
-    width: 64px;
-  }
-  .switcher svg {
+  .controls small {
     display: none;
   }
-  .rail button {
-    height: 46px;
+  .controls .send {
+    margin-left: auto;
   }
-}
-@media (max-width: 390px) {
-  .toolbar {
-    padding-inline: 4px;
-    gap: 2px;
+  .studio .path .icon {
+    width: 19px;
   }
-  .switcher {
-    padding: 2px;
+  .path .modes button {
+    padding: 3px;
   }
-  .switcher button {
-    width: 55px;
+  .studio .shortcuts button {
     font-size: 11px;
-  }
-  .submitGroup {
-    gap: 4px;
-  }
-  .toolbar .primary {
-    padding: 6px;
-  }
-  .layouts button {
-    width: 22px;
+    padding: 4px;
   }
 }

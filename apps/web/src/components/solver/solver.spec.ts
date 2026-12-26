@@ -5,6 +5,8 @@ import {
 } from '../../app/sample-problems';
 import {
   ANSWER,
+  fileNameForCreation,
+  changeText,
   TASK,
   getFiles,
   archiveStudio,
@@ -125,4 +127,33 @@ test('파일 이름은 중복되거나 경로를 포함할 수 없다', () => {
     expect(getFileError(name, studio.files)).not.toBe('');
   }
   expect(getFileError('실험 기록.md', studio.files)).toBe('');
+});
+
+test('파일 이름에서 확장자가 없을 때만 .md를 추가한다', () => {
+  const { files } = createStudio();
+  expect(fileNameForCreation(' test ')).toBe('test.md');
+  expect(fileNameForCreation('test.py')).toBe('test.py');
+  expect(fileNameForCreation('demo.test.ts')).toBe('demo.test.ts');
+  expect(fileNameForCreation('.env')).toBe('.env');
+  for (const invalid of ['', '   ', 'notes', 'test.', '../test']) {
+    expect(getFileError(fileNameForCreation(invalid), files)).not.toBe('');
+  }
+});
+
+test('같은 풀이의 파일만 바꾸고 세션별 초안과 자료는 유지한다', () => {
+  const problem = findSampleProblem('1007');
+  if (!problem) throw Error('예시 문제가 없습니다.');
+  const studio = {
+    ...createStudio(),
+    chats: [{ ...createChat(), draft: '초안' }, createChat()],
+  };
+  const file = { name: ANSWER, text: '답안' };
+  const next = changeText(studio, file);
+  expect(getFiles(problem, next)).toContainEqual(file);
+  expect(studio.files[0].text).toBe('');
+  expect(next.chats).toEqual(studio.chats);
+  expect(changeText(next, { name: 'data/calls.csv', text: '쓰기' })).toEqual(
+    next,
+  );
+  expect(archiveStudio(next).files).toContainEqual(file);
 });

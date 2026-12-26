@@ -63,7 +63,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
   return (
     <main className="pt-[30px]">
       <div className="container">
-        <BackLink href="/">문제 목록</BackLink>
+        <BackLink href="/problems">문제 목록</BackLink>
         <div className="mt-[22px] grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-18 gap-y-10 max-lg:grid-cols-1">
           <ProblemRequest problem={problem} />
           <AttemptConditions problem={problem} />
