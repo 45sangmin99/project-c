@@ -12,6 +12,8 @@ import {
   type Problem,
 } from './solver';
 import { savePracticeRecord } from './practice-record';
+import { SandboxWorkspace } from './sandbox-workspace';
+import { sessionKey } from './sandbox';
 import { PromptStudio } from './studio';
 import { useLocalState } from './use-local-state';
 
@@ -41,12 +43,18 @@ function formatClock(seconds: number) {
     .join(':');
 }
 
-export function Workspace({
-  problem,
-  seconds,
-  isExam,
-  language,
-}: WorkspaceProps) {
+export function Workspace(props: WorkspaceProps) {
+  const [remote, setRemote] = useState<boolean | null>(null);
+  useEffect(() => setRemote(Boolean(sessionKey())), []);
+  if (remote === null) return null;
+  if (remote)
+    return (
+      <SandboxWorkspace problem={props.problem} language={props.language} />
+    );
+  return <DemoWorkspace {...props} />;
+}
+
+function DemoWorkspace({ problem, seconds, isExam, language }: WorkspaceProps) {
   const router = useRouter();
   const {
     value: draft,

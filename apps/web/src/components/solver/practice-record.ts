@@ -4,6 +4,7 @@ import { studioSchema } from './solver';
 
 const recordSchema = z.object({
   submittedAt: z.number(),
+  sandboxVersion: z.string().optional(),
   usedSeconds: z.number().nonnegative(),
   studio: studioSchema,
   answers: z.array(z.string()).nullable(),

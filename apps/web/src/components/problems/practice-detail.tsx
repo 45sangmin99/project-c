@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
+import { sessionKey } from '../solver/sandbox';
 import { getPracticeState } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -25,7 +26,12 @@ export interface PracticeDetailProps {
 export function PracticeDetail({ id, practice }: PracticeDetailProps) {
   const [language, setLanguage] = useState(practice.languages?.[0]);
   const [state, setState] = useState<AttemptState | null>(null);
-  useEffect(() => setState(getPracticeState(id)), [id]);
+  const [remote, setRemote] = useState(false);
+  useEffect(() => {
+    const connected = Boolean(sessionKey());
+    setRemote(connected);
+    setState(connected ? 'not-started' : getPracticeState(id));
+  }, [id]);
   const href = '/problems/' + id;
   const archiveUrl = practice.sourceUrl?.replace(
     /\/blob\/([a-f0-9]{40})\/.+$/,
@@ -95,13 +101,15 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
               variant="primary"
               size="large"
             >
-              {submitted
-                ? '제출 후 질문에 답하기'
-                : canResume
-                  ? '이어 풀기'
-                  : completed
-                    ? '다시 풀기'
-                    : '풀이 시작하기'}
+              {remote
+                ? '개인 작업 공간에서 시작'
+                : submitted
+                  ? '제출 후 질문에 답하기'
+                  : canResume
+                    ? '이어 풀기'
+                    : completed
+                      ? '다시 풀기'
+                      : '풀이 시작하기'}
               <Icon icon={IconArrowRight} size={17} />
             </ButtonLink>
             {(completed || submitted) && (
