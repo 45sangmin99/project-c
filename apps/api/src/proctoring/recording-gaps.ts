@@ -1,0 +1,61 @@
+import type { RecordingChannel, RecordingGap } from '@project-c/contracts';
+
+/** 녹화를 시작하고 끝낼 때와 조각을 바꿀 때 생기는 짧은 틈은 세지 않는다. */
+const TOLERANCE_MS = 2000;
+
+interface SegmentTime {
+  readonly channel: RecordingChannel;
+  readonly startedAt: Date;
+  readonly durationMs: number;
+}
+
+interface RecordingPeriod {
+  readonly startedAt: Date;
+  /** 끝내지 않고 나갔으면 null이다. 이때는 마지막으로 받은 영상까지만 본다. */
+  readonly endedAt: Date | null;
+  readonly channels: readonly RecordingChannel[];
+  readonly segments: readonly SegmentTime[];
+}
+
+/** 녹화해야 했지만 영상이 없는 구간을 종류별로 찾는다. */
+export function findRecordingGaps({
+  startedAt,
+  endedAt,
+  channels,
+  segments,
+}: RecordingPeriod): RecordingGap[] {
+  const lastSegmentEnd = Math.max(
+    startedAt.getTime(),
+    ...segments.map(getSegmentEnd),
+  );
+  const periodEnd = endedAt?.getTime() ?? lastSegmentEnd;
+
+  return channels.flatMap((channel) => {
+    const gaps: RecordingGap[] = [];
+    let coveredUntil = startedAt.getTime();
+
+    function addGapUntil(time: number): void {
+      if (time - coveredUntil > TOLERANCE_MS) {
+        gaps.push({
+          channel,
+          startedAt: new Date(coveredUntil).toISOString(),
+          endedAt: new Date(time).toISOString(),
+        });
+      }
+    }
+
+    const ownSegments = segments
+      .filter((segment) => segment.channel === channel)
+      .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+    for (const segment of ownSegments) {
+      addGapUntil(segment.startedAt.getTime());
+      coveredUntil = Math.max(coveredUntil, getSegmentEnd(segment));
+    }
+    addGapUntil(periodEnd);
+    return gaps;
+  });
+}
+
+function getSegmentEnd({ startedAt, durationMs }: SegmentTime): number {
+  return startedAt.getTime() + durationMs;
+}

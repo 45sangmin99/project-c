@@ -20,7 +20,7 @@
     "db:up": "docker compose up -d --wait",
     "db:generate": "npm run generate -w @project-c/database",
     "db:migrate": "npm run migrate -w @project-c/database",
-    "test:db": "npm run test:db -w @project-c/database"
+    "test:db": "npm run test:db --workspaces --if-present"
   },
   "engines": {
     "node": ">=22"

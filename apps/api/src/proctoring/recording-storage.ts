@@ -1,0 +1,120 @@
+import {
+  BucketAlreadyOwnedByYou,
+  CreateBucketCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  NotFound,
+  PutObjectCommand,
+  S3Client,
+  type S3ClientConfig,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Injectable } from '@nestjs/common';
+
+const URL_LIFETIME_SECONDS = 5 * 60;
+
+/** compose.yaml의 storage. 이 키를 배포 환경에 쓰지 않는다. */
+const LOCAL_BUCKET = 'project-c-local';
+const LOCAL_CLIENT: S3ClientConfig = {
+  endpoint: 'http://localhost:9190',
+  region: 'us-east-1',
+  forcePathStyle: true,
+  credentials: { accessKeyId: 'local', secretAccessKey: 'localsecret' },
+};
+
+interface UploadTarget {
+  readonly key: string;
+  readonly mimeType: string;
+  readonly byteSize: number;
+}
+
+/** 영상 파일을 두는 S3. S3_BUCKET을 지정하지 않으면 로컬 저장소를 쓴다. */
+@Injectable()
+export class RecordingStorage {
+  private readonly isLocal = !process.env.S3_BUCKET;
+  private readonly bucket = process.env.S3_BUCKET || LOCAL_BUCKET;
+  private readonly client = new S3Client({
+    // AWS의 리전과 키는 SDK가 환경 변수에서 읽는다.
+    ...(this.isLocal ? LOCAL_CLIENT : {}),
+    // 켜 두면 브라우저가 계산할 수 없는 체크섬까지 업로드 주소에 들어간다.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+  });
+
+  async createLocalBucket(): Promise<void> {
+    if (!this.isLocal) {
+      return;
+    }
+    try {
+      await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
+    } catch (error) {
+      if (!(error instanceof BucketAlreadyOwnedByYou)) {
+        throw error;
+      }
+    }
+  }
+
+  /** 형식과 크기가 다른 파일은 이 주소로 올릴 수 없다. */
+  createUploadUrl({ key, mimeType, byteSize }: UploadTarget): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ContentType: mimeType,
+        ContentLength: byteSize,
+      }),
+      {
+        expiresIn: URL_LIFETIME_SECONDS,
+        signableHeaders: new Set(['content-type', 'content-length', 'host']),
+      },
+    );
+  }
+
+  createDownloadUrl(key: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      { expiresIn: URL_LIFETIME_SECONDS },
+    );
+  }
+
+  /** 파일이 없으면 null을 돌려준다. */
+  async findByteSize(key: string): Promise<number | null> {
+    try {
+      const head = await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+      return head.ContentLength ?? null;
+    } catch (error) {
+      if (error instanceof NotFound) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  async deleteFolder(prefix: string): Promise<void> {
+    while (true) {
+      // 한 번에 1,000개까지 읽고 지운다. 지운 파일은 다음 목록에 나오지 않는다.
+      const { Contents: files = [] } = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix }),
+      );
+      if (files.length === 0) {
+        return;
+      }
+      const { Errors: errors = [] } = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: files.map(({ Key }) => ({ Key })), Quiet: true },
+        }),
+      );
+      if (errors.length > 0) {
+        throw new Error(
+          `파일 ${errors.length}개를 지우지 못했습니다: ${errors[0].Message}`,
+        );
+      }
+    }
+  }
+}
