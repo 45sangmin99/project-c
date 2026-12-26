@@ -7,6 +7,7 @@ import { BrandMark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { IdCardStep } from '../identity/id-card-step';
+import { PHONE_LABELS } from './phone-labels';
 import { type PhonePhase, getPhonePhase, hasSentAll } from './phone-phase';
 import { PhonePreview } from './phone-preview';
 import {
@@ -186,7 +187,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isDisabled={state.isCameraOpening}
             onClick={() => turnOnCamera()}
           >
-            카메라 켜기
+            {PHONE_LABELS.turnOnCamera}
           </Action>
           <p role="alert" className="text-chat mt-3 text-red empty:hidden">
             {state.cameraError}
@@ -221,7 +222,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             className="mt-6 w-full"
             onClick={confirmIdCardPutAway}
           >
-            신분증을 치웠습니다
+            {PHONE_LABELS.confirmIdCardPutAway}
           </Button>
         </Message>
       );
@@ -273,7 +274,7 @@ function getIdCardLeaveLabel({ idCard, session }: PhoneState): string | null {
   if (idCard === 'uploaded') {
     return '올린 신분증 그대로 쓰기';
   }
-  return session?.mode === 'practice' ? '신분증 없이 연습하기' : null;
+  return session?.mode === 'practice' ? PHONE_LABELS.leaveIdCard : null;
 }
 
 interface PendingCountProps {

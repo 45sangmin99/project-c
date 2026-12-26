@@ -236,6 +236,13 @@ export function AttemptPreparation({
               <PhoneStep
                 sessionId={prepared?.id ?? active?.id}
                 status={phone}
+                idCard={
+                  hasIdCard
+                    ? 'uploaded'
+                    : isIdCardSkipped
+                      ? 'skipped'
+                      : 'waiting'
+                }
                 canSkip={!invite && !isInProgress}
                 isSkipped={isPhoneSkipped}
                 onSkipChange={setIsPhoneSkipped}

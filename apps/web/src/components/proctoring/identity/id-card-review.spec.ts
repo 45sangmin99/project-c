@@ -15,6 +15,7 @@ test('확인하기 전에는 올릴 수 없고 다시 찍을 수는 있다', () 
       kind: 'driver',
       isUploading: false,
       errorMessage: null,
+      leaveButton: null,
       onRetake: () => undefined,
       onConfirm: () => undefined,
     }),

@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { Button } from '../../ui/button';
 import {
   ID_CARD_LAYOUTS,
@@ -14,6 +20,7 @@ interface IdCardReviewProps {
   readonly kind: IdCardKind;
   readonly isUploading: boolean;
   readonly errorMessage: string | null;
+  readonly leaveButton: ReactNode;
   readonly onRetake: () => void;
   readonly onConfirm: () => void;
 }
@@ -24,6 +31,7 @@ export function IdCardReview({
   kind,
   isUploading,
   errorMessage,
+  leaveButton,
   onRetake,
   onConfirm,
 }: IdCardReviewProps) {
@@ -95,6 +103,7 @@ export function IdCardReview({
           {isUploading ? '올리는 중' : '가린 사진 올리기'}
         </Button>
       </div>
+      <div className="mt-2.5 grid empty:hidden">{leaveButton}</div>
     </>
   );
 }

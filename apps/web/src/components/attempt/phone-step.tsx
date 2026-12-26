@@ -5,12 +5,14 @@ import { useState } from 'react';
 import { PhoneQrCode } from '../proctoring/phone-qr-code';
 import { skipPhone } from '../proctoring/proctoring-session';
 import { Button } from '../ui/button';
+import { describePhoneWait, type IdCardProgress } from './phone-guide';
 
 interface PhoneStepProps {
   /** 아직 감독을 만들고 있으면 undefined다. */
   readonly sessionId: string | undefined;
   /** 아직 모르면 null이다. */
   readonly status: PhoneStatus | null;
+  readonly idCard: IdCardProgress;
   readonly canSkip: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
@@ -21,6 +23,7 @@ interface PhoneStepProps {
 export function PhoneStep({
   sessionId,
   status,
+  idCard,
   canSkip,
   isSkipped,
   onSkipChange,
@@ -88,8 +91,7 @@ export function PhoneStep({
       {status === 'camera-off' && !wantsNewCode ? (
         <>
           <p role="status" className="leading-[1.7] text-ink">
-            휴대폰을 연결했습니다. 휴대폰 화면에 나온 대로 카메라를 켜고,
-            신분증을 찍었으면 치웠다고 눌러 주세요.
+            휴대폰을 연결했습니다. {describePhoneWait(idCard)}
           </p>
           <Button
             size="small"
