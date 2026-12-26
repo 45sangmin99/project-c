@@ -26,6 +26,9 @@ export function raiseResolution(stream: MediaStream): () => void {
     .applyConstraints({ ...recording, ...PHOTO_RESOLUTION })
     .catch(reportError);
   return () => {
-    track.applyConstraints(recording).catch(reportError);
+    // 카메라를 바꾸거나 껐으면 되돌릴 것이 없다. 멈춘 트랙의 설정을 바꾸면 브라우저가 실패로 답한다.
+    if (track.readyState === 'live') {
+      track.applyConstraints(recording).catch(reportError);
+    }
   };
 }

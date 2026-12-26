@@ -1,6 +1,6 @@
 'use client';
 
-import type { ProctoringPhotos } from '@project-c/contracts';
+import type { PhotoCheck, ProctoringPhotos } from '@project-c/contracts';
 import {
   useCallback,
   useEffect,
@@ -13,7 +13,11 @@ import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { PlacementOutline } from './placement-outline';
 import { PlacementResult } from './placement-result';
 import { REMOTE_SHOT_SECONDS } from './placement-shot';
-import { findPhoto, isChecking } from './preparation-progress';
+import {
+  findPhoto,
+  isChecking,
+  shouldRetakePlacement,
+} from './preparation-progress';
 import { StepCamera, useRaisedResolution } from './step-camera';
 import { takePhoto } from './take-photo';
 import { useCountdown } from './use-countdown';
@@ -123,7 +127,9 @@ export function PlacementStep({
 
   const placement = findPhoto(photos, 'placement');
   if (taken && takenUrl !== null) {
-    const check = (placement?.id === taken.id ? placement.check : null) ?? {
+    const check: PhotoCheck = (placement?.id === taken.id
+      ? placement.check
+      : null) ?? {
       status: 'waiting',
       aheadCount: 0,
       objects: [],
@@ -139,11 +145,16 @@ export function PlacementStep({
           {message}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <Button size="large" disabled={isBusy} onClick={() => setTaken(null)}>
+          <Button
+            variant={shouldRetakePlacement(check) ? 'primary' : 'secondary'}
+            size="large"
+            disabled={isBusy}
+            onClick={() => setTaken(null)}
+          >
             다시 찍기
           </Button>
           <Button
-            variant="primary"
+            variant={shouldRetakePlacement(check) ? 'secondary' : 'primary'}
             size="large"
             disabled={isBusy || isChecking(check)}
             onClick={() => {
@@ -158,49 +169,58 @@ export function PlacementStep({
   }
   const isCounting = leftSeconds !== null;
   return (
-    <>
-      <h1 className="title-page">휴대폰을 옆에 세워 주세요</h1>
-      <p className="mt-2 leading-[1.7]">
-        모니터, 상반신, 손이 함께 나오게 옆에 세우고 충전기를 연결해 주세요.
-        휴대폰을 가로로 눕히면 맞추기 쉽습니다. 세운 다음에는 컴퓨터 화면의
-        버튼으로도 찍을 수 있습니다.
-      </p>
-      <StepCamera stream={stream} videoRef={videoRef}>
-        <PlacementOutline isMirrored={isMirrored} />
-        {isCounting && (
-          <p
-            role="timer"
-            className="absolute inset-0 grid place-items-center text-[6rem] leading-none font-bold text-on-fill tabular-nums"
-          >
-            <span className="rounded-panel bg-ink/65 px-8 py-4">
-              {leftSeconds}
-            </span>
-          </p>
-        )}
-      </StepCamera>
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
-        {message}
-      </p>
-      <Button
-        variant="primary"
-        size="large"
-        className="mt-4 w-full"
-        disabled={!stream || !isCameraLive || isBusy}
-        onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
-      >
-        {isBusy
-          ? '올리는 중'
-          : isCounting
-            ? '그만 찍기'
-            : `${TIMER_SECONDS}초 뒤에 찍기`}
-      </Button>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button onClick={() => setIsMirrored((previous) => !previous)}>
-          윤곽선 좌우 바꾸기
-        </Button>
-        {cameraControls}
-        {leaveLabel !== null && <Button onClick={onLeave}>{leaveLabel}</Button>}
+    // 휴대폰을 눕히면 높이가 낮으므로, 카메라 화면과 버튼을 좌우로 나눠 한 화면에 넣는다.
+    <div className="[@media(orientation:landscape)_and_(max-height:500px)]:grid [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] [@media(orientation:landscape)_and_(max-height:500px)]:grid-rows-[auto_1fr] [@media(orientation:landscape)_and_(max-height:500px)]:items-start [@media(orientation:landscape)_and_(max-height:500px)]:gap-x-5">
+      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
+        <h1 className="title-page">휴대폰을 옆에 세워 주세요</h1>
+        <p className="mt-2 leading-[1.7]">
+          모니터, 상반신, 손이 함께 나오게 옆에 세우고 충전기를 연결해 주세요.
+          휴대폰을 가로로 눕히면 맞추기 쉽습니다. 세운 다음에는 컴퓨터 화면의
+          버튼으로도 찍을 수 있습니다.
+        </p>
       </div>
-    </>
+      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-1 [@media(orientation:landscape)_and_(max-height:500px)]:row-span-2 [@media(orientation:landscape)_and_(max-height:500px)]:row-start-1">
+        <StepCamera stream={stream} videoRef={videoRef}>
+          <PlacementOutline isMirrored={isMirrored} />
+          {isCounting && (
+            <p
+              role="timer"
+              className="absolute inset-0 grid place-items-center text-[6rem] leading-none font-bold text-on-fill tabular-nums"
+            >
+              <span className="rounded-panel bg-ink/65 px-8 py-4">
+                {leftSeconds}
+              </span>
+            </p>
+          )}
+        </StepCamera>
+      </div>
+      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
+        <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+          {message}
+        </p>
+        <Button
+          variant="primary"
+          size="large"
+          className="mt-4 w-full"
+          disabled={!stream || !isCameraLive || isBusy}
+          onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
+        >
+          {isBusy
+            ? '올리는 중'
+            : isCounting
+              ? '그만 찍기'
+              : `${TIMER_SECONDS}초 뒤에 찍기`}
+        </Button>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button onClick={() => setIsMirrored((previous) => !previous)}>
+            윤곽선 좌우 바꾸기
+          </Button>
+          {cameraControls}
+          {leaveLabel !== null && (
+            <Button onClick={onLeave}>{leaveLabel}</Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

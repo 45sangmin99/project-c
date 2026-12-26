@@ -11,6 +11,7 @@ import {
   hasFinishedDesk,
   hasFinishedPlacement,
   pickPlacementParts,
+  shouldRetakePlacement,
 } from './preparation-progress';
 
 const createdAt = '2026-12-26T09:00:00.000Z';
@@ -94,4 +95,20 @@ test('배치 사진에서는 점수가 높은 것을 하나씩만 고른다', ()
     ['monitor', 0.3],
     ['hand', 0.4],
   ]);
+});
+
+test('배치에서 찾지 못한 것이 있으면 다시 찍기를 권하고, 확인하지 못했으면 권하지 않는다', () => {
+  const createObjects = (...names: ('monitor' | 'person' | 'hand')[]) =>
+    names.map((name) => ({ name, score: 0.5, box, isDismissed: false }));
+  const all = createObjects('monitor', 'person', 'hand');
+
+  expect(shouldRetakePlacement(createCheck({ objects: all }))).toBe(false);
+  expect(
+    shouldRetakePlacement(
+      createCheck({ objects: createObjects('monitor', 'person', 'person') }),
+    ),
+  ).toBe(true);
+  expect(shouldRetakePlacement(createCheck({ status: 'unavailable' }))).toBe(
+    false,
+  );
 });

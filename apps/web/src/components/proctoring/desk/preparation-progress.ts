@@ -66,3 +66,12 @@ export function pickPlacementParts({
     (part) => objects.find(({ name }) => name === part) ?? [],
   );
 }
+
+/** 다시 찍는 쪽을 먼저 권할지. 모델이 틀릴 수 있으므로 권하기만 하고 넘어가는 것을 막지는 않는다. */
+export function shouldRetakePlacement(check: PhotoCheck): boolean {
+  return (
+    check.status === 'unreadable' ||
+    (check.status === 'done' &&
+      pickPlacementParts(check).length < placementPartSchema.options.length)
+  );
+}

@@ -9,9 +9,12 @@ function createCamera() {
     height: { ideal: 360 },
   };
   let last = Promise.resolve();
+  const applied = vi.fn();
   const track = {
+    readyState: 'live',
     getConstraints: () => constraints,
     applyConstraints: (next: MediaTrackConstraints) => {
+      applied();
       last = last.then(() => {
         constraints = next;
       });
@@ -19,7 +22,7 @@ function createCamera() {
     },
   };
   const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
-  return { stream, read: () => last.then(() => constraints) };
+  return { stream, track, applied, read: () => last.then(() => constraints) };
 }
 
 test('신분증, 책상, 배치를 이어서 찍은 뒤에도 녹화할 때의 해상도로 되돌린다', async () => {
@@ -42,4 +45,14 @@ test('신분증, 책상, 배치를 이어서 찍은 뒤에도 녹화할 때의 �
   leavePlacement();
 
   expect(await read()).toEqual(recording);
+});
+
+test('이미 멈춘 카메라의 설정은 되돌리지 않는다', () => {
+  const { stream, track, applied } = createCamera();
+  const leave = raiseResolution(stream);
+  track.readyState = 'ended';
+
+  leave();
+
+  expect(applied).toHaveBeenCalledOnce();
 });

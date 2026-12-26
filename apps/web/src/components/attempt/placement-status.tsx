@@ -8,6 +8,7 @@ import {
   findPhoto,
   hasFinishedPlacement,
   isChecking,
+  shouldRetakePlacement,
 } from '../proctoring/desk/preparation-progress';
 import {
   acceptPhoto,
@@ -148,6 +149,7 @@ export function PlacementStatus({
     );
   }
   if (photo?.check && !isWaitingShot) {
+    const shouldRetake = shouldRetakePlacement(photo.check);
     return (
       <>
         <p className="mt-[5px] mb-3 leading-[1.7]">
@@ -161,13 +163,13 @@ export function PlacementStatus({
         </div>
         <div className="mt-4 flex flex-wrap gap-2.5">
           <Button
-            variant="primary"
+            variant={shouldRetake ? 'secondary' : 'primary'}
             disabled={isBusy || isChecking(photo.check)}
             onClick={() => accept(sessionId, photo.id)}
           >
             모두 보입니다
           </Button>
-          {shootButton('배치 다시 찍기', false)}
+          {shootButton('배치 다시 찍기', shouldRetake)}
         </div>
         {notice}
       </>

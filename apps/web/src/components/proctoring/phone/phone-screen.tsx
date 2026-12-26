@@ -41,6 +41,8 @@ export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
   const title = getTitle(phase, state);
+  /** 휴대폰을 눕혀 찍는 단계에서는 카메라 화면을 크게 보여 준다. */
+  const hasWideCamera = phase === 'id-card' || phase === 'placement';
   const isUnsafeToClose =
     phase === 'recording' ||
     phase === 'sending' ||
@@ -64,7 +66,7 @@ export function PhoneScreen() {
       <header
         className={joinClassNames(
           'border-b border-line bg-surface',
-          phase === 'id-card' &&
+          hasWideCamera &&
             '[@media(orientation:landscape)_and_(max-height:500px)]:hidden',
         )}
       >
@@ -78,8 +80,7 @@ export function PhoneScreen() {
       <main
         className={joinClassNames(
           'mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10',
-          // 휴대폰을 눕혀 신분증을 찍을 때 틀을 크게 보여 준다.
-          phase === 'id-card' &&
+          hasWideCamera &&
             '[@media(orientation:landscape)_and_(max-height:500px)]:max-w-none [@media(orientation:landscape)_and_(max-height:500px)]:pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pb-3',
         )}
       >
