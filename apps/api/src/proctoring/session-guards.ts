@@ -4,16 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { type Phone, PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
-import {
-  isFromThisComputer,
-  readAccessToken,
-  readPhoneToken,
-} from './session-access.js';
+import { ReviewerAuth } from './reviewer/reviewer-auth.js';
+import { readAccessToken, readPhoneToken } from './session-access.js';
 
 // 가드는 매개변수를 검증하는 파이프보다 먼저 실행되므로 주소의 ID를 직접 확인한다.
 const sessionIdSchema = z.uuid();
@@ -59,26 +57,32 @@ export class ConnectedPhoneGuard implements CanActivate {
   }
 }
 
-/** 담당자만 통과시킨다. */
+/** 로그인한 담당자만 통과시킨다. 401로 알려 비밀번호를 묻게 한다. */
 @Injectable()
 export class ReviewerGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    if (isFromThisComputer(context.switchToHttp().getRequest<Request>())) {
+  constructor(private readonly reviewer: ReviewerAuth) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request>();
+    if (await this.reviewer.isReviewer(request)) {
       return true;
     }
-    throw new NotFoundException();
+    throw new UnauthorizedException('담당자로 로그인해야 합니다.');
   }
 }
 
 /** 녹화한 영상은 담당자와 본인만 볼 수 있다. */
 @Injectable()
 export class RecordViewerGuard implements CanActivate {
-  constructor(private readonly proctoring: ProctoringService) {}
+  constructor(
+    private readonly proctoring: ProctoringService,
+    private readonly reviewer: ReviewerAuth,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     if (
-      isFromThisComputer(request) ||
+      (await this.reviewer.isReviewer(request)) ||
       (await isSessionOwner(this.proctoring, request))
     ) {
       return true;

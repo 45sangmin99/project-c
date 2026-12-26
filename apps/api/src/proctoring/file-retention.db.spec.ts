@@ -44,12 +44,11 @@ import {
   type SeparateTables,
 } from './separate-tables.fixture.js';
 import { getSessionPrefix } from './session-files.js';
+import { createReviewerHeaders } from './reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
 const CONTENT = Buffer.from('영상 대신 쓰는 내용');
-/** 이 컴퓨터에서 온 요청은 담당자로 보므로, 임시 HTTPS 주소를 거친 것처럼 보낸다. */
-const REMOTE = { 'cf-connecting-ip': '203.0.113.7' };
 /** 잠금을 기다리는 요청이 그사이에 끝나지 않는 것을 확인하는 시간 */
 const WAIT_MS = 300;
 
@@ -59,6 +58,8 @@ let tables: SeparateTables;
 let storage: RecordingStorage;
 let retention: FileRetentionService;
 let baseUrl: string;
+/** 담당자로 로그인한 브라우저 */
+let reviewer: { readonly cookie: string };
 const sessionIds: string[] = [];
 
 beforeAll(async () => {
@@ -75,6 +76,7 @@ beforeAll(async () => {
   await storage.createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
+  reviewer = await createReviewerHeaders(app);
 });
 
 beforeEach(() => {
@@ -133,7 +135,7 @@ async function createAttempt({
     fetch(`${baseUrl}/sessions/${id}${path}`, {
       method,
       redirect: 'manual',
-      headers: { cookie, 'content-type': 'application/json', ...REMOTE },
+      headers: { cookie, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   return { id, inviteToken, startedAt, send };
@@ -214,10 +216,15 @@ const hasPhotoFile = async ({ id }: Attempt, photoId: string) =>
   (await storage.findByteSize(getPhotoKey(id, photoId))) !== null;
 
 const completeReview = ({ id }: Attempt) =>
-  fetch(`${baseUrl}/sessions/${id}/complete-review`, { method: 'POST' });
+  fetch(`${baseUrl}/sessions/${id}/complete-review`, {
+    method: 'POST',
+    headers: reviewer,
+  });
 
 async function readRecord({ inviteToken }: Attempt) {
-  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`);
+  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
+    headers: reviewer,
+  });
   return proctoringRecordSchema.parse(await response.json());
 }
 
@@ -331,6 +338,7 @@ test('담당자가 검토를 완료하면 바로 지우고, 여러 번 눌러도
   // 책상 확인의 결과는 남고, 사진은 볼 수 없다.
   const response = await fetch(
     `${baseUrl}/invites/${attempt.inviteToken}/photos`,
+    { headers: reviewer },
   );
   const photos = proctoringPhotosSchema.parse(await response.json());
   expect(photos.files).toEqual(files);
@@ -345,8 +353,8 @@ test('응시자, 응시 중인 감독, 연습은 검토를 완료할 수 없다'
   const practice = await createAttempt({ mode: 'practice', inviteToken: null });
   const segment = await addSegment(attempt);
 
-  // 응시자의 쿠키가 있어도 담당자가 아니면 감독이 있는지도 알리지 않는다.
-  expect((await attempt.send('POST', '/complete-review')).status).toBe(404);
+  // 응시자의 쿠키로는 담당자가 될 수 없다.
+  expect((await attempt.send('POST', '/complete-review')).status).toBe(401);
   expect((await completeReview(active)).status).toBe(409);
   expect((await completeReview(practice)).status).toBe(403);
 

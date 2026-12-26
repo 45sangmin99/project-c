@@ -1,14 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { BlockList } from 'node:net';
 import { parseCookie } from 'cookie';
 import type { CookieOptions, Request } from 'express';
 
 const COOKIE_PREFIX = 'proctoring_';
 const PHONE_COOKIE_PREFIX = 'proctoring_phone_';
-
-const loopback = new BlockList();
-loopback.addSubnet('127.0.0.0', 8);
-loopback.addAddress('::1', 'ipv6');
 
 export function createAccessToken(): string {
   return randomBytes(32).toString('base64url');
@@ -57,30 +52,6 @@ export function readPhoneToken(
   return readCookie(request, getPhoneCookieName(sessionId));
 }
 
-function readCookie(request: Request, name: string): string | undefined {
+export function readCookie(request: Request, name: string): string | undefined {
   return parseCookie(request.headers.cookie ?? '')[name];
-}
-
-/**
- * 담당자 로그인이 생기기 전까지 이 컴퓨터에서 연 화면만 담당자로 본다.
- * 임시 HTTPS 주소(cloudflared)를 거친 요청에는 접속한 사람의 주소가 붙으므로 거절된다.
- */
-export function isFromThisComputer(request: Request): boolean {
-  const forwarded = request.headers['x-forwarded-for'];
-  const addresses = [
-    request.socket.remoteAddress ?? '',
-    ...[forwarded ?? []].flat().flatMap((value) => value.split(',')),
-  ];
-  return (
-    request.headers['cf-connecting-ip'] === undefined &&
-    addresses.every((address) => isLoopback(address.trim()))
-  );
-}
-
-function isLoopback(address: string): boolean {
-  const ipv4 = address.replace(/^::ffff:/, '');
-  return (
-    loopback.check(ipv4, 'ipv4') ||
-    (address.includes(':') && loopback.check(address, 'ipv6'))
-  );
 }

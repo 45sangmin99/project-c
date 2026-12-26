@@ -76,8 +76,6 @@ function createDevice(sessionId: string, setCookie: string): Device {
         headers: {
           cookie,
           'content-type': 'application/json',
-          // 이 컴퓨터에서 온 요청은 담당자로 보므로, 임시 HTTPS 주소를 거친 것처럼 보낸다.
-          'cf-connecting-ip': '203.0.113.7',
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),

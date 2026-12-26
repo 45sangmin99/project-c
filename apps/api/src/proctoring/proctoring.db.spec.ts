@@ -21,6 +21,7 @@ import { DATABASE } from '../database/database.module.js';
 import { ProctoringService } from './proctoring.service.js';
 import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
+import { createReviewerHeaders } from './reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -28,6 +29,8 @@ const VIDEO = Buffer.from('영상 대신 쓰는 내용');
 
 let app: INestApplication;
 let baseUrl: string;
+/** 담당자로 로그인한 브라우저 */
+let reviewer: { readonly cookie: string };
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
@@ -38,6 +41,7 @@ beforeAll(async () => {
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
+  reviewer = await createReviewerHeaders(app);
 });
 
 afterAll(async () => {
@@ -209,7 +213,9 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   await upload(await reserve(client, segment), VIDEO);
   await client.send('POST', `/segments/${segment.id}/confirm`);
 
-  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`);
+  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
+    headers: reviewer,
+  });
   const record = proctoringRecordSchema.parse(await response.json());
 
   expect(record.id).toBe(client.sessionId);

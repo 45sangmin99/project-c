@@ -19,6 +19,7 @@ import {
   type ReserveSegment,
   segmentUploadSchema,
 } from '@project-c/contracts';
+import { announceLocked } from './reviewer/reviewer-lock';
 
 const BASE_URL = '/api/proctoring';
 const TIMEOUT_MS = 15_000;
@@ -49,9 +50,30 @@ async function send(
     }),
   });
   if (!response.ok) {
+    if (response.status === 401) {
+      announceLocked();
+    }
     throw new RequestError(response.status);
   }
   return response;
+}
+
+/** 담당자로 로그인했는지 */
+export async function checkReviewer(): Promise<boolean> {
+  try {
+    await send('/reviewer');
+    return true;
+  } catch (error) {
+    if (error instanceof RequestError && error.status === 401) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** 비밀번호가 틀리면 401로, 1분에 다섯 번 틀리면 429로 실패한다. */
+export async function loginReviewer(password: string): Promise<void> {
+  await send('/reviewer/login', 'POST', { password });
 }
 
 export async function createSession(

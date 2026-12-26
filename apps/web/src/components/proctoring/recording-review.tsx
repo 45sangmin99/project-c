@@ -1,13 +1,14 @@
 'use client';
 
 import type { ProctoringRecord } from '@project-c/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DiscardedRecording } from './discarded-recording';
 import { hasPendingFaces } from './flags/pending-faces';
 import { findRecord, type RecordSource } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RecordingPlayer } from './recording-player';
 import { CompleteReview } from './retention/complete-review';
+import { announceDiscard, onDiscard } from './retention/discard-signal';
 import { describeFiles } from './retention/retention-text';
 
 type ReviewState =
@@ -28,6 +29,9 @@ export function RecordingReview({ source }: RecordingReviewProps) {
   const [state, setState] = useState<ReviewState>({ status: 'loading' });
   const { type } = source;
   const key = source.type === 'invite' ? source.token : source.id;
+  const [discardCount, setDiscardCount] = useState(0);
+
+  useEffect(() => onDiscard(() => setDiscardCount((count) => count + 1)), []);
 
   useEffect(() => {
     let isCurrent = true;
@@ -47,9 +51,19 @@ export function RecordingReview({ source }: RecordingReviewProps) {
     return () => {
       isCurrent = false;
     };
-  }, [type, key]);
+  }, [type, key, discardCount]);
 
   const record = state.status === 'ready' ? state.record : null;
+  const filesStatus = record?.files.status;
+  const lastStatusRef = useRef(filesStatus);
+  useEffect(() => {
+    // 처음 읽은 것은 다른 칸도 함께 읽었으므로 알리지 않는다.
+    if (lastStatusRef.current && lastStatusRef.current !== filesStatus) {
+      announceDiscard();
+    }
+    lastStatusRef.current = filesStatus;
+  }, [filesStatus]);
+
   useEffect(() => {
     if (!record) {
       return;
@@ -106,7 +120,7 @@ export function RecordingReview({ source }: RecordingReviewProps) {
   }
   return (
     <>
-      <p className="text-chat">
+      <p className={canJudge ? 'text-chat' : 'text-chat mt-4'}>
         {describeFiles(state.record.files, Date.now())}
       </p>
       <RecordingPlayer record={state.record} canJudge={canJudge} />

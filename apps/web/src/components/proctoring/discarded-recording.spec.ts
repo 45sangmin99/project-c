@@ -66,7 +66,7 @@ test('폐기한 때와 이유, 장면의 시각과 판단을 보여 주고 재�
   }
   expect(page).toContain('문제 없음');
   expect(page).toContain('의심됨');
-  expect(page).toContain('판단하지 않음');
+  expect(page).toContain('하지 않음');
   expect(page).toContain('2개를 판단했습니다');
   expect(page).not.toContain('<button');
   expect(page).not.toContain('재생');
@@ -126,4 +126,24 @@ test('끝내지 않고 나간 응시와, 함께 폐기할 앞선 응시를 알�
   expect(summarize({ earlierAttemptCount: 2 })).toContain(
     '먼저 시작한 응시 2개의 영상과 사진도',
   );
+});
+
+test('얼굴을 아직 세지 않은 구간의 수와, 그 장면을 찾지 못하는 것을 알린다', () => {
+  const summarize = (status: 'waiting' | 'delayed' | 'failed') =>
+    renderToStaticMarkup(
+      createElement(DiscardSummary, {
+        record: {
+          ...record,
+          uncheckedFaces: [
+            { startedAt: at(0), endedAt: at(10), status },
+            { startedAt: at(40), endedAt: at(50), status },
+          ],
+        },
+      }),
+    );
+
+  expect(summarize('waiting')).toContain('확인하지 못한 구간이 2개 있습니다');
+  expect(summarize('delayed')).toContain('확인하지 못한 구간이 2개 있습니다');
+  // 세다가 그만둔 구간은 기다려도 찾지 못한다.
+  expect(summarize('failed')).not.toContain('확인하지 못한 구간이');
 });

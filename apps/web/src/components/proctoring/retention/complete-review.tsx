@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '../../ui/button';
 import { Dialog } from '../../ui/dialog';
 import { ActionRow } from '../../ui/layout';
+import { isPendingRange } from '../flags/pending-faces';
 import { completeReview } from '../proctoring-api';
 import { canRecordGrow } from '../record-refresh';
 import { announceDiscard } from './discard-signal';
@@ -44,13 +45,11 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
       const latest = await onRefresh();
       if (latest === null || latest.files.status === 'kept') {
         setMessage('폐기하지 못했습니다. 다시 눌러 주세요.');
-        return;
       }
-      announceDiscard();
       return;
     }
-    announceDiscard();
     if ((await onRefresh()) === null) {
+      announceDiscard();
       setMessage('폐기했습니다. 결과를 보려면 새로고침해 주세요.');
     }
   }
@@ -123,12 +122,14 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
 }
 
 interface DiscardSummaryProps {
-  readonly record: Omit<ProctoringRecord, 'segments' | 'uncheckedFaces'>;
+  readonly record: Omit<ProctoringRecord, 'segments'>;
 }
 
 /** 무엇이 지워지고 무엇이 남는지 */
 export function DiscardSummary({ record }: DiscardSummaryProps) {
-  const { flags, expiresAt, endedAt, earlierAttemptCount } = record;
+  const { flags, expiresAt, endedAt, earlierAttemptCount, uncheckedFaces } =
+    record;
+  const uncountedCount = uncheckedFaces.filter(isPendingRange).length;
   const unjudgedCount = flags.filter(({ verdict }) => verdict === null).length;
   return (
     <>
@@ -146,6 +147,12 @@ export function DiscardSummary({ record }: DiscardSummaryProps) {
         <p className="mt-3 font-medium text-caution-ink">
           아직 올라오는 영상이 있을 수 있습니다. 지금 폐기하면 그 구간은 ‘녹화
           끊김’으로 남습니다.
+        </p>
+      )}
+      {uncountedCount > 0 && (
+        <p className="mt-3 font-medium text-caution-ink">
+          아직 웹캠의 얼굴을 확인하지 못한 구간이 {uncountedCount}개 있습니다.
+          지금 폐기하면 그 구간에서 ‘얼굴 없음’과 ‘두 명 이상’을 찾지 못합니다.
         </p>
       )}
       {earlierAttemptCount > 0 && (

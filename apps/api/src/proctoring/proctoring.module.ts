@@ -5,17 +5,20 @@ import { PhoneController } from './phone.controller.js';
 import { PhoneService } from './phone.service.js';
 import { ProctoringController } from './proctoring.controller.js';
 import { ProctoringService } from './proctoring.service.js';
+import { ReviewerAuth } from './reviewer/reviewer-auth.js';
+import { ReviewerController } from './reviewer/reviewer.controller.js';
 import { RecordingStorage } from './recording-storage.js';
 
 @Module({
-  controllers: [ProctoringController, PhoneController],
+  controllers: [ProctoringController, PhoneController, ReviewerController],
   providers: [
     ProctoringService,
     PhoneService,
     RecordingStorage,
     FileRetentionService,
+    ReviewerAuth,
     ExpiredSessionCleaner,
   ],
-  exports: [ProctoringService, PhoneService, RecordingStorage],
+  exports: [ProctoringService, PhoneService, RecordingStorage, ReviewerAuth],
 })
 export class ProctoringModule {}

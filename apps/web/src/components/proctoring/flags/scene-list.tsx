@@ -209,9 +209,8 @@ interface VerdictLabelProps {
 function VerdictLabel({ verdict }: VerdictLabelProps) {
   const label = VERDICTS.find(({ value }) => value === verdict)?.label;
   return (
-    <p className="text-chat px-2 font-medium text-ink">
-      <span className="sr-only">판단: </span>
-      {label ?? '판단하지 않음'}
+    <p className="text-chat px-2 max-md:ps-28">
+      판단 <span className="font-medium text-ink">{label ?? '하지 않음'}</span>
     </p>
   );
 }

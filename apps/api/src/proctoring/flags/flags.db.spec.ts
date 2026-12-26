@@ -29,6 +29,7 @@ import {
   getAccessCookieName,
   hashAccessToken,
 } from '../session-access.js';
+import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -39,6 +40,8 @@ let app: INestApplication;
 let db: Database;
 let tables: SeparateTables;
 let baseUrl: string;
+/** 담당자로 로그인한 브라우저 */
+let reviewer: { readonly cookie: string };
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -52,6 +55,7 @@ beforeAll(async () => {
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
+  reviewer = await createReviewerHeaders(app);
 });
 
 afterAll(async () => {
@@ -133,7 +137,9 @@ const createEvent = (start: number, end: number | null) => ({
 async function readForReviewer({
   inviteToken,
 }: Attempt): Promise<ProctoringRecord> {
-  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`);
+  const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
+    headers: reviewer,
+  });
   return proctoringRecordSchema.parse(await response.json());
 }
 
@@ -142,7 +148,7 @@ function judge(sessionId: string, flagKey: string, verdict: string) {
     `${baseUrl}/sessions/${sessionId}/flags/${encodeURIComponent(flagKey)}/verdict`,
     {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...reviewer },
       body: JSON.stringify({ verdict }),
     },
   );
@@ -280,7 +286,9 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
         verdict,
       ]);
   const countNoFace = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     const rate = rates.find(({ type }) => type === 'no-face');
     return [rate?.judgedCount ?? 0, rate?.okCount ?? 0];
@@ -313,7 +321,9 @@ test('녹화가 끊긴 장면의 앞부분 영상이 늦게 와도 판단과 오
       }));
   };
   const countGaps = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return rates.find(({ type }) => type === 'recording-gap')?.judgedCount ?? 0;
   };
@@ -337,7 +347,9 @@ test('연습의 장면은 판단하지 않는다', async () => {
 
 test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다', async () => {
   const readRates = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return new Map(rates.map((rate) => [rate.type, rate]));
   };
@@ -374,7 +386,9 @@ test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다'
 
 test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 판단은 더 바꿀 수 없다', async () => {
   const readRates = async () => {
-    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
+      headers: reviewer,
+    });
     return falsePositiveRatesSchema.parse(await response.json());
   };
   const attempt = await createAttempt({ endedAt: at(120) });
@@ -399,7 +413,7 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
 
   const completed = await fetch(
     `${baseUrl}/sessions/${attempt.id}/complete-review`,
-    { method: 'POST' },
+    { method: 'POST', headers: reviewer },
   );
   expect(completed.status).toBe(204);
 

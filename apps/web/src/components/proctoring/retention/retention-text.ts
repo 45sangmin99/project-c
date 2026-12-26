@@ -39,7 +39,7 @@ export function describeFiles(files: ProctoringFiles, now: number): string {
         : `영상과 사진은 ${daysLeft}일 뒤인 ${date}에 폐기합니다.`;
     }
     case 'deleting':
-      return `영상과 사진을 폐기하고 있어 볼 수 없습니다. ${REASONS[files.reason]} 남은 파일은 한 시간마다 지웁니다.`;
+      return `영상과 사진을 폐기하고 있어 볼 수 없습니다. ${REASONS[files.reason]} 남은 파일은 한 시간 안에 다시 지웁니다.`;
     case 'deleted':
       return `영상과 사진은 ${formatDate(files.deletedAt)}에 폐기했습니다. ${REASONS[files.reason]}`;
     default:
