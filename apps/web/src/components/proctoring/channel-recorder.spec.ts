@@ -31,7 +31,7 @@ class FakeMediaRecorder extends EventTarget {
   }
 
   /** 브라우저는 멈춘 뒤 조금 있다가 영상을 넘긴다. */
-  handOver(content = '1'): void {
+  handOver(content = '1'.repeat(1000)): void {
     this.dispatchEvent(
       Object.assign(new Event('dataavailable'), { data: new Blob([content]) }),
     );
@@ -160,4 +160,28 @@ test('영상을 만들지 못하면 한 번만 알리고 이전 녹화를 늘리
   silent?.handOver('');
   await vi.advanceTimersByTimeAsync(0);
   expect(onFailed).toHaveBeenCalledOnce();
+});
+
+test('화면 없이 머리말만 있는 조각은 넘기지 않고 다음 녹화를 이어 간다', async () => {
+  const header = '1'.repeat(110);
+  record();
+  await vi.advanceTimersByTimeAsync(10_000);
+  recorders[0].handOver(header);
+  await vi.advanceTimersByTimeAsync(10_000);
+  recorders[1].handOver();
+  expect(recorded).toMatchObject([{ startedAt: new Date(10_000) }]);
+  expect(onFailed).not.toHaveBeenCalled();
+
+  // 띄엄띄엄 생긴 것은 세지 않고, 이어지면 다시 연결하게 알린다.
+  for (const index of [2, 3]) {
+    await vi.advanceTimersByTimeAsync(10_000);
+    recorders[index].handOver(header);
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onFailed).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  recorders[4].handOver(header);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onFailed).toHaveBeenCalledOnce();
+  expect(recorded).toHaveLength(1);
 });

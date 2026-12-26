@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Button } from '../../ui/button';
 import { raiseResolution } from './camera-resolution';
 import {
@@ -17,6 +23,10 @@ interface IdCardCameraProps {
   readonly stream: MediaStream | null;
   readonly layout: IdCardLayout;
   readonly isReady: boolean;
+  /** 찍는 방법. 휴대폰을 눕히면 카메라 화면의 옆에 놓는다. */
+  readonly guide: ReactNode;
+  /** 찍기 버튼 아래에 놓을 버튼 */
+  readonly controls: ReactNode;
   readonly onShoot: (video: HTMLVideoElement) => void;
 }
 
@@ -25,6 +35,8 @@ export function IdCardCamera({
   stream,
   layout,
   isReady,
+  guide,
+  controls,
   onShoot,
 }: IdCardCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -58,9 +70,13 @@ export function IdCardCamera({
 
   const view = camera && findView(camera);
   return (
-    <>
+    // 눕힌 휴대폰은 높이가 낮으므로, 틀 전체와 찍기 버튼을 좌우로 나눠 한 화면에 넣는다.
+    <div className="[@media(orientation:landscape)_and_(max-height:500px)]:grid [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[auto_minmax(0,1fr)] [@media(orientation:landscape)_and_(max-height:500px)]:grid-rows-[auto_1fr] [@media(orientation:landscape)_and_(max-height:500px)]:gap-x-5">
+      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
+        {guide}
+      </div>
       <div
-        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink"
+        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink [@media(orientation:landscape)_and_(max-height:500px)]:col-start-1 [@media(orientation:landscape)_and_(max-height:500px)]:row-span-2 [@media(orientation:landscape)_and_(max-height:500px)]:row-start-1 [@media(orientation:landscape)_and_(max-height:500px)]:m-0 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(60vw,calc((100dvh-24px)*1.5))] [@media(orientation:landscape)_and_(max-height:500px)]:self-start"
         style={view ? { aspectRatio: view.width / view.height } : undefined}
       >
         <video
@@ -98,20 +114,23 @@ export function IdCardCamera({
           </div>
         )}
       </div>
-      <Button
-        variant="primary"
-        size="large"
-        className="mt-4 w-full"
-        disabled={!camera || !stream || !isReady}
-        onClick={() => {
-          if (videoRef.current) {
-            onShoot(videoRef.current);
-          }
-        }}
-      >
-        찍기
-      </Button>
-    </>
+      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
+        <Button
+          variant="primary"
+          size="large"
+          className="mt-4 w-full [@media(orientation:landscape)_and_(max-height:500px)]:mt-3"
+          disabled={!camera || !stream || !isReady}
+          onClick={() => {
+            if (videoRef.current) {
+              onShoot(videoRef.current);
+            }
+          }}
+        >
+          찍기
+        </Button>
+        <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
+      </div>
+    </div>
   );
 }
 

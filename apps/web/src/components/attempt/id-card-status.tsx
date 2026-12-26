@@ -64,7 +64,8 @@ export function IdCardStatus({
             신분증 없이 연습하기
           </Button>
           <p className="text-chat">
-            기업 시험에서는 신분증을 올려야 시작할 수 있습니다.
+            휴대폰에서 건너뛰었으면 여기에서도 눌러 주세요. 기업 시험에서는
+            신분증을 올려야 시작할 수 있습니다.
           </p>
         </div>
       )}

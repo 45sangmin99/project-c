@@ -44,7 +44,8 @@ const FRAME_SCALE = 0.92;
  * 가릴 자리는 공개된 견본에서 쟀다.
  * - 주민등록증: 행정안전부가 공개한 2019년까지의 견본과 2020년부터의 견본
  * - 운전면허증: 경찰청이 공개한 영문 운전면허증 견본, 도로교통법 시행규칙 별지 제55호의2서식
- * 카드마다 조금씩 다르고 틀에서 어긋날 수 있어 글자보다 넓게 잡는다. 이름, 생년월일, 사진은 남긴다.
+ * 카드가 틀에서 상하좌우로 5%씩 벗어나도 가려지게 글자보다 넓게 잡는다. 이름과 얼굴은 남긴다.
+ * 운전면허증은 줄 사이가 좁아 이름의 위쪽 일부와 생년월일의 아래쪽이 함께 가려진다.
  */
 export const ID_CARD_LAYOUTS: Readonly<Record<IdCardKind, IdCardLayout>> = {
   resident: {
@@ -53,12 +54,12 @@ export const ID_CARD_LAYOUTS: Readonly<Record<IdCardKind, IdCardLayout>> = {
     masks: [
       {
         label: '주민등록번호 뒷부분',
-        area: { x: 0.265, y: 0.36, width: 0.345, height: 0.14 },
+        area: { x: 0.25, y: 0.335, width: 0.365, height: 0.175 },
       },
-      { label: '주소', area: { x: 0, y: 0.485, width: 0.61, height: 0.24 } },
+      { label: '주소', area: { x: 0, y: 0.46, width: 0.615, height: 0.33 } },
       {
         label: '발급일, 발급기관',
-        area: { x: 0, y: 0.685, width: 1, height: 0.315 },
+        area: { x: 0, y: 0.655, width: 1, height: 0.345 },
       },
     ],
     portrait: { x: 0.615, y: 0.055, width: 0.35, height: 0.65 },
@@ -69,19 +70,19 @@ export const ID_CARD_LAYOUTS: Readonly<Record<IdCardKind, IdCardLayout>> = {
     masks: [
       {
         label: '면허번호',
-        area: { x: 0.12, y: 0.145, width: 0.88, height: 0.12 },
+        area: { x: 0.12, y: 0.12, width: 0.88, height: 0.1735 },
       },
       {
         label: '주민등록번호 뒷부분',
-        area: { x: 0.515, y: 0.32, width: 0.485, height: 0.1 },
+        area: { x: 0.494, y: 0.291, width: 0.506, height: 0.164 },
       },
       {
         label: '주소, 암호일련번호',
-        area: { x: 0.36, y: 0.395, width: 0.64, height: 0.505 },
+        area: { x: 0.335, y: 0.365, width: 0.665, height: 0.535 },
       },
       {
         label: '발급일, 발급기관',
-        area: { x: 0, y: 0.88, width: 1, height: 0.12 },
+        area: { x: 0, y: 0.86, width: 1, height: 0.14 },
       },
     ],
     portrait: { x: 0.04, y: 0.26, width: 0.33, height: 0.65 },

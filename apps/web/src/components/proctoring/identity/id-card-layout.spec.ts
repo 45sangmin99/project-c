@@ -14,7 +14,9 @@ interface Specimen {
   readonly name: string;
   readonly kind: IdCardKind;
   readonly hidden: Readonly<Record<string, Box>>;
-  readonly visible: Readonly<Record<string, Box>>;
+  readonly visible: Readonly<Record<'이름' | '얼굴', Box>>;
+  /** 줄 사이가 좁아 이름이 함께 가려지는 비율. 나머지는 보인다. */
+  readonly hiddenNameRatio: number;
 }
 
 /** 공개된 견본에서 글자가 있는 자리를 잰 값 */
@@ -22,6 +24,7 @@ const SPECIMENS: readonly Specimen[] = [
   {
     name: '2019년까지의 주민등록증',
     kind: 'resident',
+    hiddenNameRatio: 0.02,
     hidden: {
       '주민등록번호 뒷부분': [0.302, 0.394, 0.492, 0.45],
       주소: [0.085, 0.515, 0.54, 0.7],
@@ -31,13 +34,13 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.13, 0.26, 0.46, 0.335],
-      생년월일: [0.1, 0.394, 0.26, 0.45],
       얼굴: [0.66, 0.1, 0.92, 0.6],
     },
   },
   {
     name: '2020년부터의 주민등록증',
     kind: 'resident',
+    hiddenNameRatio: 0.15,
     hidden: {
       '주민등록번호 뒷부분': [0.302, 0.402, 0.488, 0.454],
       주소: [0.078, 0.518, 0.53, 0.734],
@@ -47,13 +50,13 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.115, 0.274, 0.47, 0.348],
-      생년월일: [0.1, 0.402, 0.258, 0.454],
       얼굴: [0.66, 0.1, 0.92, 0.6],
     },
   },
   {
     name: '운전면허증',
     kind: 'driver',
+    hiddenNameRatio: 0.45,
     hidden: {
       면허번호: [0.393, 0.173, 0.873, 0.243],
       '주민등록번호 뒷부분': [0.544, 0.341, 0.702, 0.4],
@@ -65,7 +68,6 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.388, 0.273, 0.504, 0.33],
-      생년월일: [0.385, 0.341, 0.51, 0.4],
       얼굴: [0.08, 0.3, 0.33, 0.8],
     },
   },
@@ -109,44 +111,41 @@ test.each(SPECIMENS)('$name: 개인정보를 모두 가린다', (specimen) => {
 });
 
 test.each(SPECIMENS)(
-  '$name: 이름, 생년월일, 얼굴은 비교할 수 있게 남긴다',
-  (specimen) => {
-    for (const [name, box] of Object.entries(specimen.visible)) {
-      // 줄 사이가 좁은 운전면허증은 주소를 넉넉하게 가리느라 생년월일의 아래 끝에 닿는다.
-      expect([name, measureCoverage(specimen.kind, box) < 0.15]).toEqual([
-        name,
-        true,
-      ]);
-    }
+  '$name: 틀에 맞춰 찍으면 이름과 얼굴이 보인다',
+  ({ kind, visible, hiddenNameRatio }) => {
+    expect(measureCoverage(kind, visible.얼굴)).toBe(0);
+    expect(measureCoverage(kind, visible.이름)).toBeLessThanOrEqual(
+      hiddenNameRatio,
+    );
   },
 );
 
-test('카드가 틀에서 2% 어긋나도 개인정보를 가린다', () => {
-  for (const { kind, hidden } of SPECIMENS) {
+test.each(SPECIMENS)(
+  '$name: 카드가 틀에서 어느 쪽으로 5% 벗어나도 모두 가린다',
+  ({ kind, hidden }) => {
+    const shifts = [-0.05, 0, 0.05];
     for (const [name, [left, top, right, bottom]] of Object.entries(hidden)) {
-      for (const [dx, dy] of [
-        [0.02, 0],
-        [-0.02, 0],
-        [0, 0.02],
-        [0, -0.02],
-      ]) {
-        const moved: Box = [
-          Math.max(0, left + dx),
-          top + dy,
-          Math.min(1, right + dx),
-          bottom + dy,
-        ];
-        expect([kind, name, dx, dy, measureCoverage(kind, moved)]).toEqual([
-          kind,
-          name,
-          dx,
-          dy,
-          1,
-        ]);
+      for (const dx of shifts) {
+        for (const dy of shifts) {
+          // 틀 밖으로 나간 부분은 찍히지 않는다.
+          const moved: Box = [
+            left + dx,
+            Math.max(0, top + dy),
+            Math.min(1, right + dx),
+            Math.min(1, bottom + dy),
+          ];
+          const coverage = measureCoverage(kind, moved);
+          expect({ name, dx, dy, coverage }).toEqual({
+            name,
+            dx,
+            dy,
+            coverage: 1,
+          });
+        }
       }
     }
-  }
-});
+  },
+);
 
 test('가려야 할 정보마다 가리는 자리가 있다', () => {
   for (const { hidden, masks } of Object.values(ID_CARD_LAYOUTS)) {

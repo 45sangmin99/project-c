@@ -120,39 +120,43 @@ export function IdCardStep({
   }
   if (kind !== null) {
     return (
-      <>
-        <h1 className="title-page">틀에 맞춰 찍어 주세요</h1>
-        <p className="mt-2 leading-[1.7]">
-          {ID_CARD_LAYOUTS[kind].name}의 앞면을 밝은 곳에 놓고 네 모서리를 틀에
-          맞춰 주세요. 어두운 자리는 찍는 순간 검게 칠합니다.
-        </p>
-        <p role="alert" className="text-chat mt-2 text-red empty:hidden">
-          {message ??
-            (stream && !isCameraLive
-              ? '카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.'
-              : null)}
-        </p>
-        <IdCardCamera
-          stream={stream}
-          layout={ID_CARD_LAYOUTS[kind]}
-          isReady={isCameraLive}
-          onShoot={(video) => {
-            setMessage(null);
-            setPhoto(takeMaskedPhoto(video, kind));
-          }}
-        />
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {cameraControls}
-          <Button
-            onClick={() => {
-              setKind(null);
-              setMessage(null);
-            }}
-          >
-            신분증 다시 고르기
-          </Button>
-        </div>
-      </>
+      <IdCardCamera
+        stream={stream}
+        layout={ID_CARD_LAYOUTS[kind]}
+        isReady={isCameraLive}
+        guide={
+          <>
+            <h1 className="title-page">틀에 맞춰 찍어 주세요</h1>
+            <p className="mt-2 leading-[1.7]">
+              {ID_CARD_LAYOUTS[kind].name}의 앞면을 밝은 곳에 놓고 네 모서리를
+              틀에 맞춰 주세요. 어두운 자리는 찍는 순간 검게 칠합니다.
+            </p>
+            <p role="alert" className="text-chat mt-2 text-red empty:hidden">
+              {message ??
+                (stream && !isCameraLive
+                  ? '카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.'
+                  : null)}
+            </p>
+          </>
+        }
+        controls={
+          <>
+            {cameraControls}
+            <Button
+              onClick={() => {
+                setKind(null);
+                setMessage(null);
+              }}
+            >
+              신분증 다시 고르기
+            </Button>
+          </>
+        }
+        onShoot={(video) => {
+          setMessage(null);
+          setPhoto(takeMaskedPhoto(video, kind));
+        }}
+      />
     );
   }
   return (

@@ -2,6 +2,7 @@
 
 import { IconCameraRotate, IconCircleCheck } from '@tabler/icons-react';
 import { useEffect, type ReactNode } from 'react';
+import { joinClassNames } from '@/lib/class-names';
 import { BrandMark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
@@ -47,7 +48,13 @@ export function PhoneScreen() {
 
   return (
     <>
-      <header className="border-b border-line bg-surface">
+      <header
+        className={joinClassNames(
+          'border-b border-line bg-surface',
+          phase === 'id-card' &&
+            '[@media(orientation:landscape)_and_(max-height:500px)]:hidden',
+        )}
+      >
         <div className="container flex min-h-14 items-center">
           <span className="label-brand inline-flex items-center gap-[9px] text-[1.25rem] whitespace-nowrap text-(--brand-ink)">
             <BrandMark />
@@ -55,7 +62,14 @@ export function PhoneScreen() {
           </span>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10">
+      <main
+        className={joinClassNames(
+          'mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10',
+          // 휴대폰을 눕혀 신분증을 찍을 때 틀을 크게 보여 준다.
+          phase === 'id-card' &&
+            '[@media(orientation:landscape)_and_(max-height:500px)]:max-w-none [@media(orientation:landscape)_and_(max-height:500px)]:pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pb-3',
+        )}
+      >
         {/* 단계가 바뀌면 화면 읽기 프로그램이 새 제목을 읽는다. */}
         <p role="status" className="sr-only">
           {title}

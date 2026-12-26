@@ -4,6 +4,7 @@ import type { CreateProctoringSession } from '@project-c/contracts';
 import {
   IconCheck,
   IconCpu,
+  IconEye,
   IconFilePlus,
   IconId,
   IconLock,
@@ -383,6 +384,17 @@ export function AttemptPreparation({
                   )}
                   {isProctored && (
                     <li className="flex gap-[11px]">
+                      <Icon icon={IconEye} className="mt-0.5" />
+                      자동으로 확인한 창을 벗어난 시각, 모니터가 추가된 시각,
+                      웹캠에 나온 얼굴 수. 얼굴이 누구인지는 알아보지 않습니다.
+                      표시만 하고 점수에 넣지 않습니다.{' '}
+                      {invite
+                        ? '판단은 담당자가 합니다'
+                        : '기업 시험에서는 담당자가 판단하고, 연습에서는 나만 봅니다'}
+                    </li>
+                  )}
+                  {isProctored && (
+                    <li className="flex gap-[11px]">
                       <Icon icon={IconId} className="mt-0.5" />
                       시작하기 전에 찍은 얼굴 사진과 신분증 사진. 신분증은{' '}
                       {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠한 다음에
@@ -509,10 +521,12 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
         </h2>
         <p className="text-chat mt-1">
           전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화하고, 시작하기
-          전에 얼굴과 가린 신분증을 찍습니다. 얼굴 사진, 휴대폰, 신분증은 건너뛸
-          수 있습니다. 영상은 연습을 마친 뒤 나만 다시 볼 수 있습니다. 얼굴
-          사진과 신분증은 다시 보여 주지 않습니다. 영상과 사진은 연습을 마친 뒤
-          함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
+          전에 얼굴과 가린 신분증을 찍습니다. 창을 벗어난 시각, 모니터가 추가된
+          시각, 웹캠에 나온 얼굴 수도 자동으로 확인합니다. 얼굴이 누구인지는
+          알아보지 않고, 표시만 하며 점수에 넣지 않습니다. 얼굴 사진, 휴대폰,
+          신분증은 건너뛸 수 있습니다. 영상은 연습을 마친 뒤 나만 다시 볼 수
+          있습니다. 얼굴 사진과 신분증은 다시 보여 주지 않습니다. 영상과 사진은
+          연습을 마친 뒤 함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>
