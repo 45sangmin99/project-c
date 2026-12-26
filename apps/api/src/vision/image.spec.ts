@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { expect, test } from 'vitest';
-import { fitImage, InvalidImageError, toTensor } from './image.js';
+import { InvalidImageError } from './errors.js';
+import { fitImage, toTensor } from './image.js';
 
 const createJpeg = (width: number, height: number, orientation?: number) =>
   sharp({ create: { width, height, channels: 3, background: '#ff0000' } })

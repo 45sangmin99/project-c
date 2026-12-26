@@ -1,10 +1,6 @@
 import sharp from 'sharp';
+import { InvalidImageError } from './errors.js';
 import type { TensorData } from './onnx-worker.js';
-
-/** 사진이 깨졌거나 JPEG가 아니다. 다시 찍어야 한다. */
-export class InvalidImageError extends Error {
-  override readonly name = 'InvalidImageError';
-}
 
 /** 정사각형 안에 비율을 유지해 맞춘 RGB 사진 */
 export interface FittedImage {

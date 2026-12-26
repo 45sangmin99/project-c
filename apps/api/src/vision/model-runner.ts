@@ -1,12 +1,14 @@
 import { once } from 'node:events';
 import { extname } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import { Logger } from '@nestjs/common';
+import { CachedLoader } from './cached-loader.js';
+import { ModelUnavailableError, VisionBusyError } from './errors.js';
 import { ensureFile, type RemoteFile } from './model-files.js';
 import type {
-  OnnxClose,
+  OnnxReply,
   OnnxRequest,
-  OnnxResponse,
   OnnxWorkerOptions,
   Tensors,
 } from './onnx-worker.js';
@@ -16,76 +18,133 @@ const WORKER_URL = new URL(
   `./onnx-worker${extname(import.meta.url)}`,
   import.meta.url,
 );
-const DEFAULT_RETRY_DELAY_MS = 60_000;
 
 export interface ModelOptions {
   readonly file: RemoteFile;
   readonly outputNames: string[];
   readonly session: OnnxWorkerOptions['session'];
-  /** 모델을 받지 못했을 때 다시 받기까지 기다리는 시간 */
+  /** 처리 중인 것과 기다리는 것을 합쳐 받는 요청 수 */
+  readonly maxRequests: number;
+  /** 모델 받기, 기다리기, 추론을 모두 합친 요청 하나의 기한 */
+  readonly timeoutMs: number;
+  /** 모델을 준비하지 못했을 때 다시 준비하기까지 기다리는 시간 */
   readonly retryDelayMs?: number;
 }
 
-interface Pending {
-  readonly resolve: (outputs: Tensors) => void;
-  readonly reject: (error: Error) => void;
-}
+type Infer = (inputs: Tensors) => Promise<Tensors>;
 
 /**
  * 모델 하나를 워커 스레드에서 돌린다. 처음 쓸 때 모델을 받고 워커를 켠다.
- * 요청은 들어온 순서대로 하나씩 처리한다.
+ * 추론은 한 번에 하나씩 차례대로 한다.
+ *
+ * 추론 중에 terminate()를 부르면 onnxruntime-node가 프로세스 전체를 죽인다. 그래서
+ * 워커를 강제로 끄지 않는다. 추론이 끝나지 않으면 새 요청을 모두 거절하고, 서버를 다시
+ * 켜야 회복된다.
  */
 export class ModelRunner {
   private readonly logger = new Logger(ModelRunner.name);
   private readonly closing = new AbortController();
-  private readonly pending = new Map<number, Pending>();
-  private worker: Promise<Worker> | undefined;
-  private nextId = 0;
+  private readonly worker: CachedLoader<Worker>;
+  private lastInference: Promise<unknown> = Promise.resolve();
+  private activeCount = 0;
+  /** 기한이 지났지만 아직 끝나지 않은 요청 수 */
+  private overdueCount = 0;
 
-  constructor(private readonly options: ModelOptions) {}
-
-  /** 입력의 메모리는 워커로 넘어가므로 부른 뒤에는 쓸 수 없다. */
-  async run(inputs: Tensors): Promise<Tensors> {
-    this.closing.signal.throwIfAborted();
-    const worker = await this.getWorker();
-    const id = this.nextId++;
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      const request: OnnxRequest = { id, inputs };
-      worker.postMessage(
-        request,
-        Object.values(inputs).map(({ data }) => data.buffer),
-      );
-    });
+  constructor(private readonly options: ModelOptions) {
+    this.worker = new CachedLoader(() => this.start(), options.retryDelayMs);
   }
 
-  /** 새 요청을 받지 않고, 받은 요청을 마친 뒤 끈다. */
+  /**
+   * 자리가 있을 때만 task를 부른다. 입력은 한 장에 몇 MB라, 만든 뒤에 거절하면 요청이
+   * 몰릴 때 메모리가 부족해진다. 입력은 task 안에서 만들어 infer에 넘긴다.
+   */
+  async run<T>(task: (infer: Infer) => Promise<T>): Promise<T> {
+    this.closing.signal.throwIfAborted();
+    if (this.overdueCount > 0) {
+      throw new ModelUnavailableError(
+        '앞선 요청이 기한 안에 끝나지 않았습니다',
+      );
+    }
+    if (this.activeCount >= this.options.maxRequests) {
+      throw new VisionBusyError('처리할 사진이 밀려 있습니다');
+    }
+
+    const deadline = new AbortController();
+    const { signal } = deadline;
+    this.activeCount++;
+    const running = task((inputs) => this.infer(inputs, signal)).finally(() => {
+      // 기한이 지나도 하던 일이 끝날 때까지는 자리를 돌려주지 않는다.
+      this.activeCount--;
+      if (signal.aborted) {
+        this.overdueCount--;
+      }
+    });
+    const overdue = new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason));
+    });
+    const timer = setTimeout(() => {
+      this.overdueCount++;
+      this.logger.error(
+        '요청이 기한 안에 끝나지 않았습니다. 이 기록이 이어지면 서버를 다시 켜세요.',
+      );
+      deadline.abort(new ModelUnavailableError('기한 안에 끝나지 않았습니다'));
+    }, this.options.timeoutMs);
+    try {
+      return await Promise.race([running, overdue]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * 새 요청과 기다리던 요청을 거절하고, 하던 추론을 마친 뒤 워커를 끈다. 기한이 지나면
+   * 워커가 남아 있어도 돌아온다.
+   */
   async close(): Promise<void> {
-    this.closing.abort(new Error('모델을 껐습니다'));
-    const worker = await this.worker?.catch(() => undefined);
+    this.closing.abort(new ModelUnavailableError('모델을 껐습니다'));
+    const isStopped = await Promise.race([
+      this.stopWorker(),
+      delay(this.options.timeoutMs, false, { ref: false }),
+    ]);
+    if (!isStopped) {
+      this.logger.error('모델이 기한 안에 꺼지지 않았습니다');
+    }
+  }
+
+  private async stopWorker(): Promise<true> {
+    const worker = await this.worker.current?.catch(() => undefined);
     if (worker) {
-      // 추론 중에 terminate()를 부르면 onnxruntime-node가 프로세스 전체를 죽인다.
-      const exited = once(worker, 'exit');
-      worker.postMessage('close' satisfies OnnxClose);
+      const exited = once(worker, 'exit').catch(() => undefined);
+      worker.postMessage('close' satisfies OnnxRequest);
       await exited;
     }
+    return true;
   }
 
-  private getWorker(): Promise<Worker> {
-    if (!this.worker) {
-      const starting = this.start();
-      this.worker = starting;
-      starting.catch((error: unknown) => {
-        this.logger.warn(`모델을 받지 못했습니다. ${error}`);
-        // 요청마다 다시 받지 않도록 잠시 같은 오류를 돌려준다.
-        setTimeout(() => {
-          this.worker = undefined;
-        }, this.options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS).unref();
-      });
-    }
-    return this.worker;
+  /** 입력의 메모리는 워커로 넘어가므로 부른 뒤에는 쓸 수 없다. */
+  private infer(inputs: Tensors, deadline: AbortSignal): Promise<Tensors> {
+    const stop = AbortSignal.any([this.closing.signal, deadline]);
+    const inference = this.lastInference.then(async () => {
+      // 기다리는 동안 기한이 지났거나 껐으면 시작하지 않는다.
+      stop.throwIfAborted();
+      const worker = await this.worker.get();
+      stop.throwIfAborted();
+      const replied = waitForReply(worker);
+      worker.postMessage(
+        inputs satisfies OnnxRequest,
+        Object.values(inputs).map(({ data }) => data.buffer),
+      );
+      const reply = await replied;
+      if (!reply.success) {
+        throw new ModelUnavailableError(reply.message);
+      }
+      return reply.outputs;
+    });
+    this.lastInference = inference.catch(() => undefined);
+    return inference;
   }
 
+  /** 모델을 읽어 요청을 받을 수 있게 된 워커를 돌려준다. */
   private async start(): Promise<Worker> {
     const { file, outputNames, session } = this.options;
     await ensureFile(file, this.closing.signal);
@@ -96,33 +155,32 @@ export class ModelRunner {
       session,
     };
     const worker = new Worker(WORKER_URL, { workerData });
-    worker.on('message', (response: OnnxResponse) => this.settle(response));
-    let reason = new Error('모델이 꺼졌습니다');
-    worker.on('error', (error) => {
-      this.logger.error(`모델이 멈췄습니다. ${error}`);
-      reason = error;
-    });
-    // error 뒤에도 exit이 온다. 정리는 한 번만 한다.
-    worker.on('exit', () => this.forgetWorker(reason));
+    worker.on('error', (error) =>
+      this.logger.error(`모델이 멈췄습니다. ${error}`),
+    );
+    // 모델을 다 읽으면 빈 결과가 온다.
+    await waitForReply(worker);
+    worker.on('exit', () => this.worker.forget());
     return worker;
   }
+}
 
-  private settle(response: OnnxResponse): void {
-    const pending = this.pending.get(response.id);
-    this.pending.delete(response.id);
-    if (response.success) {
-      pending?.resolve(response.outputs);
-    } else {
-      pending?.reject(new Error(response.message));
-    }
-  }
-
-  /** 기다리던 요청은 실패로 끝내고, 다음 요청에서 워커를 새로 켠다. */
-  private forgetWorker(error: Error): void {
-    this.worker = undefined;
-    for (const { reject } of this.pending.values()) {
-      reject(error);
-    }
-    this.pending.clear();
+/** 답이 오기 전에 워커가 꺼지면 실패한다. */
+async function waitForReply(worker: Worker): Promise<OnnxReply> {
+  const settled = new AbortController();
+  const { signal } = settled;
+  const exited = once(worker, 'exit', { signal }).then(() => {
+    throw new Error('워커가 꺼졌습니다');
+  });
+  try {
+    const [reply] = await Promise.race([
+      once(worker, 'message', { signal }),
+      exited,
+    ]);
+    return reply;
+  } catch (error) {
+    throw new ModelUnavailableError('모델이 멈췄습니다', { cause: error });
+  } finally {
+    settled.abort();
   }
 }

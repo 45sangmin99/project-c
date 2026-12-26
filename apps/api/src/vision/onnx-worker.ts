@@ -19,17 +19,12 @@ export interface OnnxWorkerOptions {
   readonly outputNames: string[];
 }
 
-/** 이 값을 보내면 앞서 보낸 요청을 마치고 워커가 끝난다. */
-export type OnnxClose = 'close';
+/** 추론할 입력. 'close'를 보내면 하던 추론을 마치고 워커가 끝난다. */
+export type OnnxRequest = Tensors | 'close';
 
-export interface OnnxRequest {
-  readonly id: number;
-  readonly inputs: Tensors;
-}
-
-export type OnnxResponse =
-  | { id: number; success: true; outputs: Tensors }
-  | { id: number; success: false; message: string };
+/** 모델을 다 읽으면 빈 결과를 한 번 보내고, 그 뒤로는 입력마다 하나씩 보낸다. */
+export type OnnxReply =
+  { success: true; outputs: Tensors } | { success: false; message: string };
 
 const options: OnnxWorkerOptions = workerData;
 const session = await InferenceSession.create(
@@ -40,25 +35,22 @@ const session = await InferenceSession.create(
 if (!parentPort) {
   throw new Error('워커 스레드에서만 실행합니다');
 }
-const messages: AsyncIterable<(OnnxRequest | OnnxClose)[]> = on(
-  parentPort,
-  'message',
-);
-for await (const [message] of messages) {
-  if (message === 'close') {
+const messages: AsyncIterable<OnnxRequest[]> = on(parentPort, 'message');
+parentPort.postMessage({ success: true, outputs: {} } satisfies OnnxReply);
+for await (const [request] of messages) {
+  if (request === 'close') {
     break;
   }
-  parentPort.postMessage(await respond(message));
+  parentPort.postMessage(await respond(request));
 }
 await session.release();
 parentPort.close();
 
-async function respond(request: OnnxRequest): Promise<OnnxResponse> {
+async function respond(inputs: Tensors): Promise<OnnxReply> {
   try {
-    const outputs = await runModel(request.inputs);
-    return { id: request.id, success: true, outputs };
+    return { success: true, outputs: await runModel(inputs) };
   } catch (error) {
-    return { id: request.id, success: false, message: String(error) };
+    return { success: false, message: String(error) };
   }
 }
 

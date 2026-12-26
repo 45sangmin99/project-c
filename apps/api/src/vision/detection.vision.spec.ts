@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { deskObjects } from './desk-objects.js';
-import { InvalidImageError } from './image.js';
+import { InvalidImageError } from './errors.js';
 import { ensureFile } from './model-files.js';
 import { VisionModule } from './vision.module.js';
 import { VisionService } from './vision.service.js';
