@@ -1,5 +1,6 @@
 import type { ProctoringMode, ProctoringSession } from '@project-c/contracts';
 import { proctoringSessions } from '@project-c/database';
+import { gt, type SQL, sql } from 'drizzle-orm';
 
 export interface SessionState {
   readonly id: string;
@@ -14,6 +15,9 @@ export const sessionColumns = {
   startedAt: proctoringSessions.startedAt,
   endedAt: proctoringSessions.endedAt,
 };
+
+/** 보관 기간이 지났으면 아직 지우지 못했어도 권한을 주지 않는다. */
+export const isNotExpired: SQL = gt(proctoringSessions.expiresAt, sql`now()`);
 
 export function toSessionResponse(session: SessionState): ProctoringSession {
   return {

@@ -14,6 +14,7 @@ import {
   stopStream,
 } from './media-connection';
 import {
+  cancelPreparation,
   createSession,
   deleteSession,
   disconnectPhone,
@@ -26,6 +27,7 @@ import { createStoredSegment } from './recorded-segment';
 import { SegmentUploader, type UploadStatus } from './segment-uploader';
 import { createSerialQueue } from './serial-queue';
 import { measureClock } from './server-clock';
+import { readStored, removeStored, writeStored } from './stored-json';
 
 // 화면을 옮겨도 카메라와 화면 공유가 이어지도록 React 밖에 둔다. 새로고침하면 연결은 끊기고
 // 진행 중인 감독의 정보만 남아, 다시 연결하면 같은 감독으로 이어진다.
@@ -58,6 +60,8 @@ const activeSessionSchema = z.object({
   problemId: z.string(),
   /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값 */
   clockOffsetMs: z.number(),
+  /** 끝냈지만 아직 디스크에 다 적지 못했을 때만 있다. 새로고침하면 이 시각으로 마저 끝낸다. */
+  endedAt: z.iso.datetime().optional(),
 });
 export type ActiveSession = z.infer<typeof activeSessionSchema>;
 
@@ -89,6 +93,8 @@ const INITIAL_STATE: ProctoringState = {
 let state = INITIAL_STATE;
 const listeners = new Set<() => void>();
 const recorders = new Map<ComputerChannel, ChannelRecorder>();
+/** 준비 화면을 나가면 바뀐다. 권한을 묻는 사이에 나갔는지 확인한다. */
+let connectionScope = {};
 let finishing: Promise<void> | null = null;
 const uploader = new SegmentUploader(
   (upload) => updateState({ upload }),
@@ -120,27 +126,23 @@ export function resumeProctoring(): void {
   if (state.isLoaded) {
     return;
   }
+  const stored = readStored('sessionStorage', ACTIVE_KEY, activeSessionSchema);
   updateState({
     isLoaded: true,
-    active: readStored(ACTIVE_KEY, activeSessionSchema),
-    lastPracticeId: sessionStorage.getItem(LAST_PRACTICE_KEY),
+    active: stored?.endedAt === undefined ? stored : null,
+    lastPracticeId: readStored('sessionStorage', LAST_PRACTICE_KEY, z.string()),
   });
   uploader.resume().catch(reportError);
-}
-
-function readStored<T>(key: string, schema: z.ZodType<T>): T | null {
-  const text = sessionStorage.getItem(key);
-  if (text === null) {
-    return null;
+  if (stored?.endedAt !== undefined) {
+    completeEnding(stored, stored.endedAt).catch(reportError);
   }
-  const result = schema.safeParse(JSON.parse(text));
-  return result.success ? result.data : null;
 }
 
 /** 실패하면 응시자에게 보여 줄 문구를 돌려준다. */
 export async function connectChannel(
   channel: ComputerChannel,
 ): Promise<string | null> {
+  const scope = connectionScope;
   const result: ConnectionResult = await (channel === 'screen'
     ? connectScreen()
     : connectCamera());
@@ -148,6 +150,10 @@ export async function connectChannel(
     return result.message;
   }
   const { stream } = result;
+  if (scope !== connectionScope) {
+    stopStream(stream);
+    return null;
+  }
   const previous = state.streams[channel];
   if (previous) {
     disconnect(channel, previous);
@@ -171,6 +177,7 @@ function disconnect(channel: ComputerChannel, stream: MediaStream): void {
 }
 
 function releaseStreams(): void {
+  connectionScope = {};
   for (const channel of CHANNELS) {
     const stream = state.streams[channel];
     if (stream) {
@@ -179,17 +186,48 @@ function releaseStreams(): void {
   }
 }
 
-/** 준비만 하고 나갔을 때 카메라와 화면 공유를 끈다. 돌아오면 같은 감독으로 이어서 준비한다. */
+/**
+ * 준비만 하고 나가거나 연습에서 감독을 껐을 때 카메라와 화면 공유를 끄고 감독을 지운다.
+ * 감독을 지우면 연결한 휴대폰의 카메라도 꺼진다.
+ */
 export function leavePreparation(): void {
   releaseStreams();
   if (state.prepared) {
     updateState({ prepared: null });
   }
+  if (readStored('sessionStorage', PREPARED_KEY, preparedSessionSchema)) {
+    runInOrder(discardPreparation).catch(reportError);
+  }
+}
+
+async function discardPreparation(): Promise<void> {
+  const stored = readStored(
+    'sessionStorage',
+    PREPARED_KEY,
+    preparedSessionSchema,
+  );
+  if (!stored) {
+    return;
+  }
+  try {
+    await cancelPreparation(stored.id);
+  } catch (error) {
+    // 응답을 받지 못했을 뿐 이미 시작한 감독이면 남겨 두고, 돌아왔을 때 이어 간다.
+    // 네트워크 문제면 다음에 다시 지운다. 끝내 지우지 못해도 서버가 하루 뒤에 지운다.
+    if (!isMissing(error)) {
+      throw error;
+    }
+  }
+  forgetPreparation();
 }
 
 /** 새로고침하기 전에 이 문제의 감독을 준비하고 있었는지 */
 export function hasPreparation(input: CreateProctoringSession): boolean {
-  const stored = readStored(PREPARED_KEY, preparedSessionSchema);
+  const stored = readStored(
+    'sessionStorage',
+    PREPARED_KEY,
+    preparedSessionSchema,
+  );
   return stored !== null && isPreparedFor(stored, input);
 }
 
@@ -212,19 +250,23 @@ export function prepareProctoring(
     if (state.prepared && isPreparedFor(state.prepared, input)) {
       return;
     }
-    const stored = readStored(PREPARED_KEY, preparedSessionSchema);
+    const stored = readStored(
+      'sessionStorage',
+      PREPARED_KEY,
+      preparedSessionSchema,
+    );
     if (stored && isPreparedFor(stored, input)) {
       if (await canContinue(stored.id)) {
         updateState({ prepared: stored });
         return;
       }
-    } else if (stored?.mode === 'practice') {
-      // 다른 문제를 준비하다 그만둔 감독이다. 지우지 못해도 보관 기간이 지나면 지워진다.
-      deleteSession(stored.id).catch(reportError);
+    } else if (stored) {
+      // 다른 문제를 준비하다 그만둔 감독이다.
+      cancelPreparation(stored.id).catch(reportError);
     }
     const { id } = await createSession(input);
     const prepared: PreparedSession = { id, ...input };
-    sessionStorage.setItem(PREPARED_KEY, JSON.stringify(prepared));
+    writeStored('sessionStorage', PREPARED_KEY, prepared);
     updateState({ prepared });
   });
 }
@@ -245,20 +287,8 @@ function isMissing(error: unknown): boolean {
   return error instanceof RequestError && error.status === 404;
 }
 
-/** 연습에서 감독을 껐을 때 준비하던 감독을 지운다. 연결한 휴대폰도 끊긴다. */
-export function discardPreparation(): Promise<void> {
-  releaseStreams();
-  return runInOrder(async () => {
-    const stored = readStored(PREPARED_KEY, preparedSessionSchema);
-    forgetPreparation();
-    if (stored) {
-      await deleteSession(stored.id);
-    }
-  });
-}
-
 function forgetPreparation(): void {
-  sessionStorage.removeItem(PREPARED_KEY);
+  removeStored('sessionStorage', PREPARED_KEY);
   updateState({ prepared: null });
 }
 
@@ -311,8 +341,8 @@ export async function startProctoring(
   const { id, mode, problemId } = prepared;
   const { clockOffsetMs } = await startOrForget(id);
   const active: ActiveSession = { id, mode, problemId, clockOffsetMs };
-  sessionStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
-  sessionStorage.removeItem(PREPARED_KEY);
+  writeStored('sessionStorage', ACTIVE_KEY, active);
+  removeStored('sessionStorage', PREPARED_KEY);
   updateState({ active, prepared: null });
   recordConnectedChannels();
 }
@@ -345,21 +375,33 @@ async function finish(): Promise<void> {
     return;
   }
   const endedAt = new Date(getServerNow(active)).toISOString();
+  // 디스크에 다 적기 전에 새로고침해도 끝난 시각을 잃지 않게 먼저 남긴다.
+  writeStored('sessionStorage', ACTIVE_KEY, { ...active, endedAt });
   // 마지막 조각을 넘겨받을 때까지 진행 중으로 두어, 그 전에 창을 닫으려 하면 막는다.
   await Promise.all(CHANNELS.map(stopRecorder));
-  uploader.addEnding({ sessionId: active.id, endedAt });
-  sessionStorage.removeItem(ACTIVE_KEY);
-  if (active.mode === 'practice') {
-    sessionStorage.setItem(LAST_PRACTICE_KEY, active.id);
-    updateState({ lastPracticeId: active.id });
-  }
+  await completeEnding(active, endedAt);
   updateState({ active: null });
   releaseStreams();
 }
 
+/** 마지막 조각과 끝난 시각을 디스크에 적은 다음에 진행 중인 감독을 잊는다. */
+async function completeEnding(
+  { id, mode }: ActiveSession,
+  endedAt: string,
+): Promise<void> {
+  await uploader.waitForSaves();
+  if (await uploader.addEnding({ sessionId: id, endedAt })) {
+    removeStored('sessionStorage', ACTIVE_KEY);
+  }
+  if (mode === 'practice') {
+    writeStored('sessionStorage', LAST_PRACTICE_KEY, id);
+    updateState({ lastPracticeId: id });
+  }
+}
+
 export async function deleteLastPractice(id: string): Promise<void> {
   await deleteSession(id);
-  sessionStorage.removeItem(LAST_PRACTICE_KEY);
+  removeStored('sessionStorage', LAST_PRACTICE_KEY);
   updateState({ lastPracticeId: null });
 }
 
@@ -387,6 +429,8 @@ function createRecorder(
     getNow: () => getServerNow(active),
     onRecorded: (recorded) =>
       uploader.addSegment(createStoredSegment(active.id, channel, recorded)),
+    // 연결이 끊긴 것과 같게 다뤄 응시자가 다시 연결하게 한다.
+    onFailed: () => disconnect(channel, stream),
   });
 }
 

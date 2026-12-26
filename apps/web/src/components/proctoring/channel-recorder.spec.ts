@@ -4,6 +4,8 @@ import { ChannelRecorder, type RecordedVideo } from './channel-recorder';
 let supported: (type: string) => boolean;
 let recorders: FakeMediaRecorder[];
 let recorded: RecordedVideo[];
+let canStart: boolean;
+const onFailed = vi.fn();
 
 class FakeMediaRecorder extends EventTarget {
   static isTypeSupported = (type: string) => supported(type);
@@ -18,6 +20,9 @@ class FakeMediaRecorder extends EventTarget {
   }
 
   start(): void {
+    if (!canStart) {
+      throw new Error('인코더가 없습니다.');
+    }
     this.state = 'recording';
   }
 
@@ -26,9 +31,9 @@ class FakeMediaRecorder extends EventTarget {
   }
 
   /** 브라우저는 멈춘 뒤 조금 있다가 영상을 넘긴다. */
-  handOver(): void {
+  handOver(content = '1'): void {
     this.dispatchEvent(
-      Object.assign(new Event('dataavailable'), { data: new Blob(['1']) }),
+      Object.assign(new Event('dataavailable'), { data: new Blob([content]) }),
     );
     this.dispatchEvent(new Event('stop'));
   }
@@ -40,6 +45,7 @@ function record(): ChannelRecorder {
     videoBitsPerSecond: 1,
     getNow: () => Date.now(),
     onRecorded: (video) => recorded.push(video),
+    onFailed,
   });
 }
 
@@ -48,6 +54,9 @@ beforeEach(() => {
   supported = () => true;
   recorders = [];
   recorded = [];
+  canStart = true;
+  onFailed.mockClear();
+  vi.stubGlobal('reportError', vi.fn());
   vi.stubGlobal('MediaRecorder', FakeMediaRecorder);
   vi.stubGlobal('navigator', { userAgentData: {} });
 });
@@ -95,4 +104,60 @@ test('Chrome은 WebM으로, iPhone은 WebM을 지원해도 MP4로 녹화한다',
     'video/mp4;codecs=avc1.42E01E',
     'video/mp4',
   ]);
+});
+
+test('녹화하는 동안 기기의 시계가 바뀌어도 길이가 맞다', () => {
+  record();
+  vi.advanceTimersByTime(5000);
+  vi.setSystemTime(Date.now() + 60_000);
+  vi.advanceTimersByTime(5000);
+  recorders[0].handOver();
+
+  expect(recorded).toMatchObject([
+    { startedAt: new Date(0), durationMs: 10_000 },
+  ]);
+});
+
+test('브라우저가 먼저 멈춘 녹화도 마지막 조각을 받을 때까지 기다린다', async () => {
+  const stopping = record();
+  vi.advanceTimersByTime(3000);
+  recorders[0].state = 'inactive';
+  let isStopped = false;
+  const stopped = stopping.stop().then(() => {
+    isStopped = true;
+  });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(isStopped).toBe(false);
+
+  recorders[0].handOver();
+  await stopped;
+  expect(recorded).toMatchObject([{ durationMs: 3000 }]);
+});
+
+test('영상을 만들지 못하면 한 번만 알리고 이전 녹화를 늘리지 않는다', async () => {
+  record();
+  canStart = false;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(onFailed).toHaveBeenCalledOnce();
+  expect(recorders[0].state).toBe('inactive');
+
+  onFailed.mockClear();
+  record();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onFailed).toHaveBeenCalledOnce();
+
+  onFailed.mockClear();
+  canStart = true;
+  record();
+  recorders.at(-1)?.dispatchEvent(new Event('error'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onFailed).toHaveBeenCalledOnce();
+
+  onFailed.mockClear();
+  record();
+  const silent = recorders.at(-1);
+  await vi.advanceTimersByTimeAsync(10_000);
+  silent?.handOver('');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(onFailed).toHaveBeenCalledOnce();
 });

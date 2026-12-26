@@ -20,13 +20,20 @@ interface ChannelRecorderOptions {
   /** 서버 시계에 맞춘 지금 시각 */
   readonly getNow: () => number;
   readonly onRecorded: (recorded: RecordedVideo) => void;
+  /** 브라우저가 영상을 만들지 못해 녹화를 그만뒀을 때 한 번 부른다. */
+  readonly onFailed: () => void;
 }
 
 interface Take {
   readonly recorder: MediaRecorder;
-  /** 녹화를 끄기 시작한 시각. 브라우저가 스스로 멈췄으면 null이다. */
-  endedAt: number | null;
+  /** 브라우저가 마지막 영상까지 넘기면 끝난다. */
+  readonly finished: Promise<void>;
+  /** 녹화를 끈 때의 performance.now(). 아직 녹화하고 있으면 null이다. */
+  endedTick: number | null;
 }
+
+/** 이만큼 녹화했는데 영상이 비어 있으면 실패한 것으로 본다. */
+const MIN_FILLED_MS = 1000;
 
 /**
  * 약 10초마다 녹화를 새로 시작해, 조각 하나만으로도 재생되는 파일을 만든다.
@@ -35,56 +42,89 @@ interface Take {
 export class ChannelRecorder {
   private readonly mimeType = findMimeType();
   private readonly timer: ReturnType<typeof setInterval>;
-  private current: Take;
+  private current: Take | null;
+  private hasFailed = false;
 
   constructor(private readonly options: ChannelRecorderOptions) {
     this.current = this.record();
     this.timer = setInterval(() => {
       const previous = this.current;
       this.current = this.record();
-      this.end(previous);
+      if (previous) {
+        this.end(previous);
+      }
     }, SEGMENT_MS);
   }
 
   /** 마지막 조각까지 넘긴 다음에 끝난다. */
   async stop(): Promise<void> {
     clearInterval(this.timer);
-    const last = this.current;
-    // 공유를 끊으면 브라우저가 먼저 녹화를 멈춘다.
-    if (last.recorder.state === 'inactive') {
-      return;
+    if (this.current) {
+      this.end(this.current);
+      await this.current.finished;
     }
-    await new Promise((resolve) => {
-      last.recorder.addEventListener('stop', resolve, { once: true });
-      this.end(last);
-    });
   }
 
   private end(take: Take): void {
-    take.endedAt = this.options.getNow();
-    take.recorder.stop();
+    take.endedTick ??= performance.now();
+    // 공유를 끊으면 브라우저가 먼저 녹화를 멈춘다.
+    if (take.recorder.state !== 'inactive') {
+      take.recorder.stop();
+    }
   }
 
-  private record(): Take {
+  private fail(error: unknown): void {
+    if (this.hasFailed) {
+      return;
+    }
+    this.hasFailed = true;
+    reportError(error);
+    clearInterval(this.timer);
+    // 만드는 도중에 실패해도 부른 쪽이 이 개체를 받은 다음에 알린다.
+    queueMicrotask(this.options.onFailed);
+  }
+
+  private record(): Take | null {
     const { stream, videoBitsPerSecond, getNow, onRecorded } = this.options;
-    const recorder = new MediaRecorder(stream, {
-      mimeType: this.mimeType,
-      videoBitsPerSecond,
-    });
-    const take: Take = { recorder, endedAt: null };
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType: this.mimeType,
+        videoBitsPerSecond,
+      });
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+    const take: Take = {
+      recorder,
+      finished: new Promise((resolve) => {
+        recorder.addEventListener('stop', () => resolve(), { once: true });
+      }),
+      endedTick: null,
+    };
     const startedAt = getNow();
+    const startedTick = performance.now();
+    recorder.addEventListener('error', () => {
+      this.fail(new Error('브라우저가 녹화를 멈췄습니다.'));
+    });
     recorder.addEventListener('dataavailable', ({ data: video }) => {
+      // 휴대폰은 다른 앱으로 넘어가면 페이지를 멈춘다. 돌아와서 받은 조각에 그동안의 시간을 넣지 않는다.
+      // 녹화하는 동안 기기의 시계가 바뀌어도 길이가 어긋나지 않게 시계 대신 흐른 시간을 잰다.
+      const endedTick = take.endedTick ?? performance.now();
+      const durationMs = Math.max(1, Math.round(endedTick - startedTick));
       if (video.size > 0) {
-        // 휴대폰은 다른 앱으로 넘어가면 페이지를 멈춘다. 돌아와서 받은 조각에 그동안의 시간을 넣지 않는다.
-        const endedAt = take.endedAt ?? getNow();
-        onRecorded({
-          video,
-          startedAt: new Date(startedAt),
-          durationMs: Math.max(1, Math.round(endedAt - startedAt)),
-        });
+        onRecorded({ video, startedAt: new Date(startedAt), durationMs });
+      } else if (durationMs >= MIN_FILLED_MS) {
+        this.fail(new Error('녹화한 영상이 비어 있습니다.'));
       }
     });
-    recorder.start();
+    try {
+      recorder.start();
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
     return take;
   }
 }

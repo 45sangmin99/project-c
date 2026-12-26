@@ -15,7 +15,12 @@ import {
 } from '../proctoring-api';
 import { createStoredSegment } from '../recorded-segment';
 import { SegmentUploader, type UploadStatus } from '../segment-uploader';
-import { type ClockMeasurement, measureClock } from '../server-clock';
+import {
+  chooseClock,
+  type ClockMeasurement,
+  measureClock,
+} from '../server-clock';
+import { readStored, removeStored, writeStored } from '../stored-json';
 import { hasSentAll } from './phone-phase';
 import { keepScreenOn, letScreenTurnOff } from './screen-wake-lock';
 
@@ -46,6 +51,7 @@ export interface PhoneState {
     | 'unsupported'
     | 'no-code'
     | 'unreachable'
+    | 'replaced'
     | 'revoked';
   /** 마지막으로 받은 감독 상태 */
   readonly session: ProctoringSession | null;
@@ -54,6 +60,8 @@ export interface PhoneState {
   readonly isCameraLive: boolean;
   readonly isCameraOpening: boolean;
   readonly cameraError: string | null;
+  /** 카메라는 켜졌지만 브라우저가 영상을 만들지 못했는지 */
+  readonly hasRecorderFailed: boolean;
   readonly facing: CameraFacing;
   /** 마지막 소식이 서버에 닿았는지 */
   readonly isOnline: boolean;
@@ -62,6 +70,8 @@ export interface PhoneState {
   readonly isFinished: boolean;
   /** 지난번에 보내지 못한 영상을 다 읽었는지 */
   readonly isResumed: boolean;
+  /** 저장해 둔 영상을 읽지 못해 보내지 못했는지 */
+  readonly hasUnreadVideo: boolean;
   readonly upload: UploadStatus;
 }
 
@@ -72,11 +82,13 @@ const INITIAL_STATE: PhoneState = {
   isCameraLive: false,
   isCameraOpening: false,
   cameraError: null,
+  hasRecorderFailed: false,
   facing: 'environment',
   isOnline: true,
   isScreenKeptOn: true,
   isFinished: false,
   isResumed: false,
+  hasUnreadVideo: false,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
 };
 
@@ -136,7 +148,10 @@ export function openPhone(): void {
   }
   uploader
     .resume()
-    .catch(reportError)
+    .catch((error: unknown) => {
+      reportError(error);
+      updateState({ hasUnreadVideo: true });
+    })
     .finally(() => {
       updateState({ isResumed: true });
       beat();
@@ -147,7 +162,7 @@ export function openPhone(): void {
   // 같은 휴대폰의 다른 탭에서 새로 연결했으면 이 탭은 물러난다.
   addEventListener('storage', ({ key, newValue }) => {
     if (key === LINK_KEY && newValue !== null) {
-      revoke();
+      stopFilming('replaced');
     }
   });
   connectWithCode();
@@ -178,7 +193,7 @@ async function connect(token: string): Promise<void> {
     const session = await connectPhone(token);
     unusedToken = null;
     link = { sessionId: session.id, connectedAt: Date.now() };
-    localStorage.setItem(LINK_KEY, JSON.stringify(link));
+    writeStored('localStorage', LINK_KEY, link);
     updateState({ link: 'connected', session });
     beat();
   } catch (error) {
@@ -194,7 +209,7 @@ async function connect(token: string): Promise<void> {
 
 /** 지난번에 연결한 감독으로 이어 간다. */
 function resumeLink(): void {
-  link = readLink();
+  link = readStored('localStorage', LINK_KEY, phoneLinkSchema);
   if (link) {
     updateState({ link: 'connected' });
     beat();
@@ -203,19 +218,17 @@ function resumeLink(): void {
   }
 }
 
-function readLink(): PhoneLink | null {
-  const text = localStorage.getItem(LINK_KEY);
-  if (text === null) {
-    return null;
-  }
-  const result = phoneLinkSchema.safeParse(JSON.parse(text));
-  return result.success ? result.data : null;
-}
-
-/** 다른 휴대폰을 연결했거나 감독이 지워져 더 찍을 수 없다. */
-function revoke(): void {
+/** 더 찍을 수 없다. 마지막 조각까지 넘겨받고, 받아 주는 영상은 계속 보낸다. */
+function stopFilming(reason: 'replaced' | 'revoked'): void {
   leaveSession();
-  updateState({ link: 'revoked' });
+  updateState({ link: reason });
+  recorderStopped
+    .then(() => {
+      if (state.link === reason) {
+        updateState({ isFinished: true });
+      }
+    })
+    .catch(reportError);
 }
 
 function leaveSession(): void {
@@ -225,7 +238,12 @@ function leaveSession(): void {
   clearTimeout(beatTimer);
   closeCamera();
   letScreenTurnOff().catch(reportError);
-  updateState({ session: null, isFinished: false, cameraError: null });
+  updateState({
+    session: null,
+    isFinished: false,
+    cameraError: null,
+    hasRecorderFailed: false,
+  });
 }
 
 /** 지금 상태를 서버에 알리고 감독의 상태를 받는다. 그 뒤로 정해진 간격마다 되풀이한다. */
@@ -258,7 +276,9 @@ function beat(): void {
 async function sendBeat(sender: PhoneLink): Promise<void> {
   const hasEnded = state.session !== null && state.session.endedAt !== null;
   const isDone = hasEnded && hasSentAll(state);
-  const isActive = hasEnded ? !isDone : state.isCameraLive;
+  const isActive = hasEnded
+    ? !isDone
+    : state.isCameraLive && !state.hasRecorderFailed;
   let measured: ClockMeasurement;
   try {
     measured = await measureClock(() =>
@@ -268,9 +288,12 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
     if (link !== sender) {
       return;
     }
-    if (error instanceof RequestError && error.status === 404) {
-      localStorage.removeItem(LINK_KEY);
-      revoke();
+    const status = error instanceof RequestError ? error.status : null;
+    if (status === 403) {
+      stopFilming('replaced');
+    } else if (status === 404) {
+      removeStored('localStorage', LINK_KEY);
+      stopFilming('revoked');
     } else {
       updateState({ isOnline: false });
     }
@@ -279,15 +302,13 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   if (link !== sender) {
     return;
   }
-  if (!clock || measured.roundTripMs < clock.roundTripMs) {
-    clock = measured;
-  }
+  clock = chooseClock(clock, measured);
   const isFirst = state.session === null;
   updateState({ session: measured.session, isOnline: true });
   if (isDone) {
     // 마지막 소식까지 보냈다. 더 할 일이 없다.
     link = null;
-    localStorage.removeItem(LINK_KEY);
+    removeStored('localStorage', LINK_KEY);
     return;
   }
   syncRecorder();
@@ -325,9 +346,9 @@ export async function turnOnCamera(
       track.addEventListener(event, () => handleCameraChange(stream));
     }
   }
-  updateState({ stream, cameraError: null });
+  updateState({ stream, cameraError: null, hasRecorderFailed: false });
   handleCameraChange(stream);
-  updateState({ isScreenKeptOn: await keepScreenOn() });
+  await holdScreen();
 }
 
 export function switchCamera(): Promise<void> {
@@ -373,10 +394,15 @@ function handleVisibility(): void {
   }
   if (document.visibilityState === 'visible' && state.stream) {
     scheduleCameraRecovery();
-    keepScreenOn()
-      .then((isScreenKeptOn) => updateState({ isScreenKeptOn }))
-      .catch(reportError);
+    holdScreen().catch(reportError);
   }
+}
+
+async function holdScreen(): Promise<void> {
+  const isScreenKeptOn = await keepScreenOn(() =>
+    updateState({ isScreenKeptOn: false }),
+  );
+  updateState({ isScreenKeptOn });
 }
 
 /** 스스로 돌아오지 않은 카메라를 다시 연다. */
@@ -394,10 +420,15 @@ function scheduleCameraRecovery(): void {
 
 /** 감독과 카메라의 상태에 맞춰 녹화를 켜거나 끈다. 여러 번 불러도 된다. */
 function syncRecorder(): void {
-  const { session, stream, isCameraLive } = state;
+  const { session, stream, isCameraLive, hasRecorderFailed } = state;
   if (session?.endedAt) {
     finish().catch(reportError);
-  } else if (session?.startedAt && stream && isCameraLive) {
+  } else if (
+    session?.startedAt &&
+    stream &&
+    isCameraLive &&
+    !hasRecorderFailed
+  ) {
     recorder ??= createRecorder(session.id, stream);
   } else {
     stopRecorder();
@@ -414,6 +445,14 @@ function createRecorder(
     getNow: () => Date.now() + (clock?.clockOffsetMs ?? 0),
     onRecorded: (recorded) =>
       uploader.addSegment(createStoredSegment(sessionId, 'phone', recorded)),
+    onFailed: () => {
+      if (state.stream === stream) {
+        // 카메라를 다시 켤 때까지 멈춘다. 컴퓨터 화면에도 촬영하지 않는 것으로 알린다.
+        updateState({ hasRecorderFailed: true });
+        syncRecorder();
+        beat();
+      }
+    },
   });
 }
 
@@ -435,6 +474,7 @@ async function finish(): Promise<void> {
   const finished = link;
   closeCamera();
   await recorderStopped;
+  await uploader.waitForSaves();
   await letScreenTurnOff();
   if (link !== finished) {
     return;

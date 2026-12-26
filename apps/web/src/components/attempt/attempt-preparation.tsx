@@ -21,9 +21,9 @@ import {
 } from '../proctoring/media-connection';
 import { RequestError } from '../proctoring/proctoring-api';
 import {
-  discardPreparation,
   hasPreparation,
   isPreparedFor,
+  leavePreparation,
   prepareProctoring,
   startProctoring,
   useProctoring,
@@ -271,7 +271,7 @@ export function AttemptPreparation({
               setIsProctored(isOn);
               setIsPhoneSkipped(false);
               if (!isOn) {
-                discardPreparation().catch(reportError);
+                leavePreparation();
               }
             }}
           />
@@ -311,7 +311,8 @@ export function AttemptPreparation({
                       <Icon icon={IconVideo} className="mt-0.5" />
                       전체 화면, 웹캠, 마이크, 휴대폰으로 찍은 옆모습을 녹화한
                       영상. 시작하기를 누른 때부터 제출 후 질문이 끝날 때까지
-                      녹화합니다
+                      녹화합니다. 휴대폰은 끝난 것을 몇 초 늦게 알아 최대 10초
+                      더 녹화할 수 있습니다
                     </li>
                   )}
                 </ul>

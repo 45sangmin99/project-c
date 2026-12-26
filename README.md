@@ -54,7 +54,7 @@ Docker가 필요하다. 로컬 DB는 5433 포트를 쓰고, 다른 DB에 연결�
 응시자의 화면, 웹캠, 휴대폰으로 찍은 옆모습을 녹화해 지원자 상세 화면에서 보여 준다. 로컬에서는 바로 쓸 수 있고, `npm run db:up`, `npm run db:migrate`, `npm run dev:api`, `npm run dev:web`이 필요하다.
 
 - 브라우저는 `localhost`나 HTTPS에서만 카메라를 연다. 배포한 웹은 HTTP이고 API 서버도 없으므로 감독이 꺼져 있다. 준비되면 `PROCTORING=on`으로 빌드하고 실행한다.
-- 영상은 로컬 저장소에 둔다. S3에 저장하려면 `apps/api/env.local.example`을 `apps/api/.env.local`로 복사해 값을 채운다. 브라우저가 S3로 바로 올리므로 버킷의 CORS에서 화면 주소의 `GET`과 `PUT`을 허용한다.
+- 영상은 로컬 저장소에 둔다. S3에 저장하려면 `apps/api/env.local.example`을 `apps/api/.env.local`로 복사해 값을 채운다. 브라우저가 S3로 바로 올리므로 버킷의 CORS에서 화면 주소의 `GET`과 `PUT`, `Content-Type`과 `If-None-Match` 헤더를 허용한다.
 - 휴대폰은 준비 화면의 QR 코드로 연결한다. 앱은 설치하지 않는다. 기업 시험은 휴대폰을 연결해야 시작할 수 있고, 연습에서는 건너뛸 수 있다.
 - 실제 휴대폰으로 확인하려면 HTTPS 주소와 S3가 필요하다. 휴대폰에서는 `localhost`와 로컬 저장소를 열 수 없다. S3를 설정한 뒤 `cloudflared tunnel --url http://localhost:3000`이 알려 주는 주소로 컴퓨터에서 응시하면 QR 코드에도 그 주소가 들어간다. S3의 CORS에도 이 주소를 넣는다. 주소를 아는 사람은 누구나 열 수 있으므로 확인할 때만 켠다.
 - 담당자 로그인이 없어, 지원자의 영상은 API 서버와 같은 컴퓨터에서만 볼 수 있다.

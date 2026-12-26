@@ -76,6 +76,11 @@ export async function endSession(
   await send(`/sessions/${sessionId}/end`, 'POST', ending);
 }
 
+/** 준비만 하고 나갔을 때 부른다. 이미 시작했으면 409로 실패한다. */
+export async function cancelPreparation(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/preparation`, 'DELETE');
+}
+
 export async function deleteSession(sessionId: string): Promise<void> {
   await send(`/sessions/${sessionId}`, 'DELETE');
 }
@@ -139,11 +144,13 @@ export async function uploadSegment(
   }
   const uploaded = await fetch(uploadUrl, {
     method: 'PUT',
-    headers: { 'content-type': segment.mimeType },
+    // 이미 올린 파일을 바꾸지 못하도록 서버가 이 헤더까지 서명한다.
+    headers: { 'content-type': segment.mimeType, 'if-none-match': '*' },
     body: video,
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
-  if (!uploaded.ok) {
+  // 412는 지난번에 올렸지만 응답을 받지 못한 것이다. 파일이 온전한지는 서버가 확인한다.
+  if (!uploaded.ok && uploaded.status !== 412) {
     // 저장소의 응답 코드는 우리 API의 코드와 뜻이 달라 RequestError로 만들지 않는다.
     throw new Error(`영상을 올리지 못했습니다: ${uploaded.status}`);
   }

@@ -1,12 +1,13 @@
 import {
   type CanActivate,
   type ExecutionContext,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { PhoneService } from './phone.service.js';
+import { type Phone, PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
 import {
   isFromThisComputer,
@@ -31,24 +32,30 @@ export class SessionOwnerGuard implements CanActivate {
   }
 }
 
-/** QR 코드로 연결한 휴대폰만 통과시킨다. 다른 휴대폰을 연결하면 이전 휴대폰은 거절된다. */
+/** 연결한 적이 있는 휴대폰을 통과시킨다. 바꾼 휴대폰이 어떤 영상을 올릴 수 있는지는 서비스가 확인한다. */
+@Injectable()
+export class PhoneUploaderGuard implements CanActivate {
+  constructor(private readonly phone: PhoneService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request>();
+    await findKnownPhone(this.phone, request);
+    return true;
+  }
+}
+
+/** 지금 쓰는 휴대폰만 통과시킨다. 다른 휴대폰으로 바꿨으면 403으로 알려, 지워진 감독(404)과 구별하게 한다. */
 @Injectable()
 export class ConnectedPhoneGuard implements CanActivate {
   constructor(private readonly phone: PhoneService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
-    if (
-      sessionId.success &&
-      (await this.phone.isConnectedPhone(
-        sessionId.data,
-        readPhoneToken(request, sessionId.data),
-      ))
-    ) {
-      return true;
+    const { replacedAt } = await findKnownPhone(this.phone, request);
+    if (replacedAt !== null) {
+      throw new ForbiddenException('다른 휴대폰으로 바꿨습니다.');
     }
-    throw new NotFoundException();
+    return true;
   }
 }
 
@@ -89,4 +96,21 @@ async function isSessionOwner(
     sessionId.success &&
     proctoring.isOwner(sessionId.data, readAccessToken(request, sessionId.data))
   );
+}
+
+async function findKnownPhone(
+  phones: PhoneService,
+  request: Request,
+): Promise<Phone> {
+  const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
+  const phone = sessionId.success
+    ? await phones.findPhone(
+        sessionId.data,
+        readPhoneToken(request, sessionId.data),
+      )
+    : undefined;
+  if (!phone) {
+    throw new NotFoundException();
+  }
+  return phone;
 }

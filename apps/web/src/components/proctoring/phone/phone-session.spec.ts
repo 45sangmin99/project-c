@@ -25,6 +25,7 @@ vi.mock('../media-connection', () => ({
 vi.mock('../upload-store', () => ({
   readEndings: async () => [],
   readSegments: async () => [],
+  saveSegment: async () => undefined,
 }));
 vi.mock('./screen-wake-lock', () => ({
   keepScreenOn: async () => true,
@@ -203,7 +204,7 @@ test('네트워크가 끊겨도 계속 녹화한다', async () => {
   expect(stopRecorder).not.toHaveBeenCalled();
 });
 
-test('다른 휴대폰을 연결해 권한이 사라지면 촬영을 멈춘다', async () => {
+test('감독이 지워지면 촬영을 멈춘다', async () => {
   const phone = await openRecordingPage();
 
   vi.mocked(sendPhoneHeartbeat).mockRejectedValue(new RequestError(404));
@@ -212,6 +213,42 @@ test('다른 휴대폰을 연결해 권한이 사라지면 촬영을 멈춘다',
   expect(phone.usePhone()).toMatchObject({ link: 'revoked', stream: null });
   expect(stopRecorder).toHaveBeenCalledOnce();
   expect(storage.has(LINK_KEY)).toBe(false);
+});
+
+test('다른 휴대폰으로 바꾸면 촬영을 멈추고, 찍던 조각까지 넘긴다', async () => {
+  const phone = await openRecordingPage();
+  let handOver = (): void => undefined;
+  stopRecorder.mockReturnValueOnce(
+    new Promise<undefined>((resolve) => {
+      handOver = () => resolve(undefined);
+    }),
+  );
+
+  vi.mocked(sendPhoneHeartbeat).mockRejectedValue(new RequestError(403));
+  await vi.advanceTimersByTimeAsync(4000);
+
+  expect(phone.usePhone()).toMatchObject({
+    link: 'replaced',
+    stream: null,
+    isFinished: false,
+  });
+  handOver();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.usePhone().isFinished).toBe(true);
+});
+
+test('브라우저가 영상을 만들지 못하면 알리고, 카메라를 다시 켜면 또 녹화한다', async () => {
+  const phone = await openRecordingPage();
+
+  vi.mocked(ChannelRecorder).mock.lastCall?.[0].onFailed();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.usePhone().hasRecorderFailed).toBe(true);
+  expect(lastBeat()).toEqual({ isActive: false });
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+
+  await phone.turnOnCamera();
+  expect(phone.usePhone().hasRecorderFailed).toBe(false);
+  expect(ChannelRecorder).toHaveBeenCalledTimes(2);
 });
 
 test('새로고침하면 QR 코드 없이 이어 가고 카메라를 바로 켠다', async () => {
@@ -239,4 +276,10 @@ test('이미 쓴 코드면 새 코드를 찍게 하고, 네트워크 문제면 �
   await phone.retryConnection();
   expect(connectPhone).toHaveBeenLastCalledWith('token');
   expect(phone.usePhone().link).toBe('connected');
+});
+
+test('저장한 정보가 망가졌으면 QR 코드를 다시 찍게 한다', async () => {
+  storage.set(LINK_KEY, '{망가진 값');
+
+  expect((await openPage('')).usePhone().link).toBe('no-code');
 });

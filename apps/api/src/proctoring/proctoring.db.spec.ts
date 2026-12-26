@@ -7,7 +7,12 @@ import {
   proctoringSessionSchema,
   segmentUploadSchema,
 } from '@project-c/contracts';
-import { type Database, proctoringSessions } from '@project-c/database';
+import {
+  type Database,
+  proctoringPhones,
+  proctoringSegments,
+  proctoringSessions,
+} from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
@@ -94,9 +99,8 @@ async function start(client: Client): Promise<string> {
 async function pretendPhoneIsActive({ sessionId }: Client): Promise<void> {
   await app
     .get<Database>(DATABASE)
-    .update(proctoringSessions)
-    .set({ phoneSeenAt: sql`now()` })
-    .where(eq(proctoringSessions.id, sessionId));
+    .insert(proctoringPhones)
+    .values({ sessionId, accessTokenHash: randomUUID(), seenAt: sql`now()` });
 }
 
 async function reserve(client: Client, segment: object) {
@@ -111,7 +115,7 @@ function upload(url: string | null, body: Buffer): Promise<Response> {
   }
   return fetch(url, {
     method: 'PUT',
-    headers: { 'content-type': 'video/webm' },
+    headers: { 'content-type': 'video/webm', 'if-none-match': '*' },
     body: new Uint8Array(body),
   });
 }
@@ -152,6 +156,23 @@ test('신고한 크기와 다른 파일은 받지 않는다', async () => {
   expect(response.status).toBe(403);
 });
 
+test('이미 올린 파일은 같은 주소로 바꿀 수 없다', async () => {
+  const client = await createClient(practice);
+  const segment = createSegment(await start(client));
+  const url = await reserve(client, segment);
+  expect((await upload(url, VIDEO)).status).toBe(200);
+  await client.send('POST', `/segments/${segment.id}/confirm`);
+
+  const other = Buffer.from(VIDEO).fill(0);
+  expect((await upload(url, other)).status).toBe(412);
+  const withoutHeader = await fetch(url ?? '', {
+    method: 'PUT',
+    headers: { 'content-type': 'video/webm' },
+    body: new Uint8Array(other),
+  });
+  expect(withoutHeader.status).toBe(403);
+});
+
 test('쿠키가 없거나 다른 감독의 쿠키면 거절한다', async () => {
   const client = await createClient(practice);
   const other = await createClient(practice);
@@ -189,7 +210,10 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   const record = proctoringRecordSchema.parse(await response.json());
 
   expect(record.id).toBe(client.sessionId);
-  expect(record.gaps.map(({ channel }) => channel)).toEqual(['screen']);
+  expect(record.gaps.map(({ channel }) => channel)).toEqual([
+    'screen',
+    'phone',
+  ]);
   // 응시자는 기업 시험의 기록을 지울 수 없다.
   expect((await client.send('DELETE', '')).status).toBe(403);
 });
@@ -224,4 +248,108 @@ test('보관 기간이 지난 감독만 지운다', async () => {
 
   expect((await expired.send('GET', '')).status).toBe(404);
   expect((await kept.send('GET', '')).status).toBe(200);
+});
+
+test('보관 기간이 지나면 지우기 전에도 권한이 없다', async () => {
+  const client = await createClient(practice);
+  await app
+    .get<Database>(DATABASE)
+    .update(proctoringSessions)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(proctoringSessions.id, client.sessionId));
+
+  expect((await client.send('GET', '')).status).toBe(404);
+});
+
+test('시작하지 않은 감독은 하루만, 시작한 감독은 90일 보관한다', async () => {
+  const db = app.get<Database>(DATABASE);
+  const findDaysLeft = async ({ sessionId }: Client) => {
+    const [session] = await db
+      .select({ expiresAt: proctoringSessions.expiresAt })
+      .from(proctoringSessions)
+      .where(eq(proctoringSessions.id, sessionId));
+    return Math.round((+session.expiresAt - Date.now()) / 86_400_000);
+  };
+  const client = await createClient(practice);
+  expect(await findDaysLeft(client)).toBe(1);
+
+  await start(client);
+  expect(await findDaysLeft(client)).toBe(90);
+});
+
+test('시작하기 전에만 준비를 취소할 수 있다', async () => {
+  const exam = await createClient({
+    mode: 'exam',
+    problemId: '1003',
+    inviteToken: `test-${randomUUID()}`,
+  });
+  expect((await exam.send('DELETE', '/preparation')).status).toBe(204);
+  expect((await exam.send('GET', '')).status).toBe(404);
+
+  // 시작 응답을 받지 못한 브라우저가 취소해도 기록은 남는다.
+  const started = await createClient(practice);
+  await start(started);
+  expect((await started.send('DELETE', '/preparation')).status).toBe(409);
+  expect((await started.send('GET', '')).status).toBe(200);
+});
+
+test('끝난 뒤에 찍은 영상은 받지 않고, 먼저 받은 것도 지운다', async () => {
+  const db = app.get<Database>(DATABASE);
+  const client = await createClient(practice);
+  const endedAt = Date.parse(await start(client)) - 20_000;
+  const at = (ms: number) => new Date(endedAt + ms).toISOString();
+  // 1분 전에 시작한 것으로 바꿔, 끝난 시각을 지난 시각으로 알린다.
+  await db
+    .update(proctoringSessions)
+    .set({ startedAt: new Date(endedAt - 40_000) })
+    .where(eq(proctoringSessions.id, client.sessionId));
+  const add = async (startedAt: string, durationMs: number) => {
+    const segment = createSegment(startedAt, durationMs);
+    const uploadUrl = await reserve(client, segment);
+    await upload(uploadUrl, VIDEO);
+    await client.send('POST', `/segments/${segment.id}/confirm`);
+    const video = await client.send('GET', `/segments/${segment.id}/video`);
+    return { ...segment, uploadUrl, url: video.headers.get('location') ?? '' };
+  };
+  const across = await add(at(-4000), 10_000);
+  const after = await add(at(0), 5000);
+  const tooLong = await add(at(-4000), 60_000);
+  const unconfirmed = createSegment(at(1000));
+  await upload(await reserve(client, unconfirmed), VIDEO);
+
+  await client.send('POST', '/end', { endedAt: at(0) });
+
+  const read = async ({ url }: { url: string }) => (await fetch(url)).status;
+  expect(await read(across)).toBe(200);
+  expect(await read(after)).toBe(404);
+  expect(await read(tooLong)).toBe(404);
+  const confirm = `/segments/${unconfirmed.id}/confirm`;
+  expect((await client.send('POST', confirm)).status).toBe(409);
+  const next = createSegment(at(2000));
+  expect((await client.send('POST', '/segments', next)).status).toBe(410);
+  const response = await client.send('GET', '/record');
+  const record = proctoringRecordSchema.parse(await response.json());
+  // 끝에 걸친 조각은 끝난 시각까지만 보여 준다.
+  expect(record.segments).toMatchObject([{ id: across.id, durationMs: 4000 }]);
+
+  // 이미 받은 주소로 뒤늦게 올려도 기록에 나오지 않고, 정리 작업이 지운다.
+  expect((await upload(after.uploadUrl, VIDEO)).status).toBe(200);
+  const confirmLate = `/segments/${after.id}/confirm`;
+  expect((await client.send('POST', confirmLate)).status).toBe(410);
+  await db
+    .update(proctoringSessions)
+    .set({
+      startedAt: sql`${proctoringSessions.startedAt} - interval '1 hour'`,
+      endedAt: sql`${proctoringSessions.endedAt} - interval '1 hour'`,
+    })
+    .where(eq(proctoringSessions.id, client.sessionId));
+  await db
+    .update(proctoringSegments)
+    .set({
+      startedAt: sql`${proctoringSegments.startedAt} - interval '1 hour'`,
+    })
+    .where(eq(proctoringSegments.sessionId, client.sessionId));
+  await app.get(ProctoringService).deleteLateSegments();
+  expect(await read(after)).toBe(404);
+  expect(await read(across)).toBe(200);
 });

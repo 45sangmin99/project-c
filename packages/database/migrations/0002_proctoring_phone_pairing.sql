@@ -1,2 +1,0 @@
-ALTER TABLE "proctoring_sessions" ADD COLUMN "phone_pairing_expires_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "proctoring_sessions" ADD CONSTRAINT "proctoring_sessions_phone_pairing_check" CHECK (("proctoring_sessions"."phone_pairing_hash" is null) = ("proctoring_sessions"."phone_pairing_expires_at" is null));

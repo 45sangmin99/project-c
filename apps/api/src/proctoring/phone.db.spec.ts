@@ -9,7 +9,11 @@ import {
   proctoringSessionSchema,
   segmentUploadSchema,
 } from '@project-c/contracts';
-import { type Database, proctoringSessions } from '@project-c/database';
+import {
+  type Database,
+  proctoringPhones,
+  proctoringSessions,
+} from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
@@ -143,7 +147,7 @@ async function uploadPhoneSegment(
   const { uploadUrl } = segmentUploadSchema.parse(await reserved.json());
   const uploaded = await fetch(uploadUrl ?? '', {
     method: 'PUT',
-    headers: { 'content-type': segment.mimeType },
+    headers: { 'content-type': segment.mimeType, 'if-none-match': '*' },
     body: new Uint8Array(VIDEO),
   });
   expect(uploaded.status).toBe(200);
@@ -183,8 +187,12 @@ test('DB에는 토큰의 해시만 두고, 쓴 토큰은 지운다', async () =>
 
   const [after] = await find();
   expect(after.phonePairingHash).toBeNull();
-  expect(after.phoneAccessHash).toMatch(/^[0-9a-f]{64}$/);
-  expect(phone.cookie).not.toContain(after.phoneAccessHash);
+  const [{ accessTokenHash }] = await db
+    .select()
+    .from(proctoringPhones)
+    .where(eq(proctoringPhones.sessionId, computer.sessionId));
+  expect(accessTokenHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(phone.cookie).not.toContain(accessTokenHash);
 });
 
 test('같은 토큰을 동시에 여러 번 써도 휴대폰 하나만 연결된다', async () => {
@@ -314,28 +322,70 @@ test('휴대폰은 시작, 끝, 삭제, 기록 보기를 할 수 없다', async 
   expect((await computer.send('GET', video)).status).toBe(302);
 });
 
-test('다시 연결하면 이전 휴대폰의 권한이 사라진다', async () => {
+test('다시 연결하면 이전 휴대폰은 바꾸기 전에 찍은 영상만 올릴 수 있다', async () => {
   const computer = await createComputer();
   const previous = await connectPhone(computer);
   const startedAt = await start(computer);
   await previous.send('POST', '/phone/heartbeat', { isActive: true });
   // QR 코드를 새로 만들기만 했을 때는 이전 휴대폰이 계속 찍는다.
   const token = await createToken(computer);
-  await uploadPhoneSegment(previous, startedAt);
+  await previous.send('POST', '/phone/heartbeat', { isActive: true });
+  expect(await findStatus(computer)).toBe('active');
 
   const next = await readDevice(await post('/phone/connect', { token }));
 
-  const segment = createSegment('phone', startedAt);
-  const heartbeat = { isActive: true };
-  expect((await previous.send('POST', '/phone/segments', segment)).status).toBe(
-    404,
-  );
-  expect(
-    (await previous.send('POST', '/phone/heartbeat', heartbeat)).status,
-  ).toBe(404);
   // 이전 휴대폰이 남긴 소식을 새 휴대폰의 것으로 보지 않는다.
   expect(await findStatus(computer)).toBe('camera-off');
-  await uploadPhoneSegment(next, startedAt);
+  // 지워진 감독(404)과 구별할 수 있게 403으로 답한다.
+  const heartbeat = { isActive: true };
+  const beat = await previous.send('POST', '/phone/heartbeat', heartbeat);
+  expect(beat.status).toBe(403);
+  expect(await findStatus(computer)).toBe('camera-off');
+
+  const kept = await uploadPhoneSegment(previous, startedAt);
+  const late = createSegment('phone', new Date(Date.now() + 1).toISOString());
+  const reserved = await previous.send('POST', '/phone/segments', late);
+  expect(reserved.status).toBe(410);
+  // 새 휴대폰이 예약한 조각도 이전 휴대폰이 확인할 수 없다.
+  await next.send('POST', '/phone/segments', late);
+  const { uploadUrl } = segmentUploadSchema.parse(
+    await (await next.send('POST', '/phone/segments', late)).json(),
+  );
+  await fetch(uploadUrl ?? '', {
+    method: 'PUT',
+    headers: { 'content-type': late.mimeType, 'if-none-match': '*' },
+    body: new Uint8Array(VIDEO),
+  });
+  const confirm = `/phone/segments/${late.id}/confirm`;
+  expect((await previous.send('POST', confirm)).status).toBe(410);
+  expect((await next.send('POST', confirm)).status).toBe(204);
+
+  const response = await computer.send('GET', '/record');
+  const record = proctoringRecordSchema.parse(await response.json());
+  expect(record.segments.map(({ id }) => id)).toEqual([kept, late.id]);
+  // 그 밖의 권한은 없다.
+  expect((await previous.send('GET', '/record')).status).toBe(404);
+  expect((await previous.send('POST', '/phone/pairing')).status).toBe(404);
+});
+
+test('보관 기간이 지난 감독에는 연결하거나 소식을 보낼 수 없다', async () => {
+  const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const startedAt = await start(computer);
+  const token = await createToken(computer);
+  await db
+    .update(proctoringSessions)
+    .set({ expiresAt: sql`now() - interval '1 second'` })
+    .where(eq(proctoringSessions.id, computer.sessionId));
+
+  expect((await post('/phone/connect', { token })).status).toBe(404);
+  const segment = createSegment('phone', startedAt);
+  for (const [path, body] of [
+    ['/phone/heartbeat', { isActive: true }],
+    ['/phone/segments', segment],
+  ] as const) {
+    expect((await phone.send('POST', path, body)).status).toBe(404);
+  }
 });
 
 test('휴대폰의 소식으로 촬영, 카메라 꺼짐, 끊김을 구별한다', async () => {
@@ -357,9 +407,9 @@ test('휴대폰의 소식으로 촬영, 카메라 꺼짐, 끊김을 구별한다
 
   await beat(true);
   await db
-    .update(proctoringSessions)
-    .set({ phoneSeenAt: sql`now() - interval '11 seconds'` })
-    .where(eq(proctoringSessions.id, computer.sessionId));
+    .update(proctoringPhones)
+    .set({ seenAt: sql`now() - interval '11 seconds'` })
+    .where(eq(proctoringPhones.sessionId, computer.sessionId));
   expect(await findStatus(computer)).toBe('lost');
 });
 
@@ -406,7 +456,7 @@ test('연결한 적이 있는 감독에만 휴대폰의 빈 구간을 적는다'
   expect(await findGapChannels(withoutPhone)).toEqual(['camera', 'screen']);
 });
 
-test('시작하기 전에만 휴대폰을 뺄 수 있다', async () => {
+test('시작하기 전의 연습에서만 휴대폰을 뺄 수 있다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
   const token = await createToken(computer);
@@ -422,6 +472,12 @@ test('시작하기 전에만 휴대폰을 뺄 수 있다', async () => {
   await connectPhone(computer);
   await start(computer);
   expect((await computer.send('DELETE', '/phone')).status).toBe(409);
+  const exam = await createComputer({
+    mode: 'exam',
+    problemId: '1003',
+    inviteToken: `test-${randomUUID()}`,
+  });
+  expect((await exam.send('DELETE', '/phone')).status).toBe(409);
 });
 
 test('끝난 감독에는 휴대폰을 연결할 수 없다', async () => {

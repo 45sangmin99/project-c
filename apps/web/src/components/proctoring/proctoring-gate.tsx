@@ -3,20 +3,24 @@
 import type { ReactNode } from 'react';
 import { Button, ButtonLink } from '../ui/button';
 import { ConnectButton } from './connect-button';
+import { PhoneAlert } from './phone-alert';
 import { finishProctoring, useProctoring } from './proctoring-session';
 
 interface ProctoringGateProps {
   /** 감독을 켠 시험이면 준비 화면의 주소를 넣는다. 감독을 시작하지 않으면 풀 수 없다. */
   readonly requiredFrom?: string;
+  /** 창에 꽉 차는 화면이면 켠다. 휴대폰 알림이 뜨면 그만큼 화면의 높이를 줄인다. */
+  readonly isFullHeight?: boolean;
   readonly children: ReactNode;
 }
 
 /** 웹캠이나 화면 공유가 끊기면 다시 연결할 때까지 화면을 가린다. 휴대폰이 끊긴 것은 PhoneAlert가 알리기만 한다. */
 export function ProctoringGate({
   requiredFrom,
+  isFullHeight = false,
   children,
 }: ProctoringGateProps) {
-  const { active, isLoaded, streams } = useProctoring();
+  const { active, isLoaded, streams, phone } = useProctoring();
 
   if (requiredFrom !== undefined && !active) {
     return (
@@ -36,9 +40,15 @@ export function ProctoringGate({
 
   const isBlocked = active !== null && !(streams.screen && streams.camera);
   return (
-    <>
+    <div className={isFullHeight ? 'flex h-dvh flex-col' : 'contents'}>
+      {active && !isBlocked && (phone === 'lost' || phone === 'camera-off') && (
+        <PhoneAlert sessionId={active.id} status={phone} />
+      )}
       {/* 화면을 가려도 남은 시간은 그대로 흘러야 하므로 풀이 화면을 지우지 않는다. */}
-      <div className="contents" inert={isBlocked}>
+      <div
+        className={isFullHeight ? 'min-h-0 flex-1 *:first:h-full!' : 'contents'}
+        inert={isBlocked}
+      >
         {children}
       </div>
       {isBlocked && (
@@ -74,7 +84,7 @@ export function ProctoringGate({
           </div>
         </Cover>
       )}
-    </>
+    </div>
   );
 }
 

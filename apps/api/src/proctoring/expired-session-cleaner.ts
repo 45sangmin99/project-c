@@ -25,7 +25,11 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
   }
 
   private async clean(): Promise<void> {
-    const count = await this.proctoring.deleteExpiredSessions();
+    // 하나가 실패해도 다른 하나는 끝까지 한다.
+    const [count] = await Promise.all([
+      this.proctoring.deleteExpiredSessions(),
+      this.proctoring.deleteLateSegments(),
+    ]);
     if (count > 0) {
       this.logger.log(`보관 기간이 지난 감독 기록 ${count}개를 지웠습니다.`);
     }

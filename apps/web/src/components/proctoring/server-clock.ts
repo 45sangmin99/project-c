@@ -22,3 +22,18 @@ export async function measureClock(
     roundTripMs: respondedAt - requestedAt,
   };
 }
+
+/**
+ * 더 정확한 쪽을 고른다. 두 값이 오차로 설명할 수 없을 만큼 다르면 기기의 시계가 바뀐 것이므로 새 값을 쓴다.
+ */
+export function chooseClock(
+  previous: ClockMeasurement | null,
+  next: ClockMeasurement,
+): ClockMeasurement {
+  if (!previous || next.roundTripMs < previous.roundTripMs) {
+    return next;
+  }
+  const maxError = (previous.roundTripMs + next.roundTripMs) / 2 + 1;
+  const difference = Math.abs(next.clockOffsetMs - previous.clockOffsetMs);
+  return difference > maxError ? next : previous;
+}

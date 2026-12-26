@@ -33,16 +33,15 @@ export function getPhoneCookieName(sessionId: string): string {
   return `${PHONE_COOKIE_PREFIX}${sessionId}`;
 }
 
-export function getAccessCookieOptions(expires: Date): CookieOptions {
-  return {
-    path: '/api/proctoring',
-    httpOnly: true,
-    // Chrome은 http://localhost에서도 받는다.
-    secure: true,
-    sameSite: 'strict',
-    expires,
-  };
-}
+/** 보관 기간보다 넉넉하게 잡는다. 권한이 남았는지는 서버가 요청마다 확인한다. */
+export const accessCookieOptions: CookieOptions = {
+  path: '/api/proctoring',
+  httpOnly: true,
+  // Chrome은 http://localhost에서도 받는다.
+  secure: true,
+  sameSite: 'strict',
+  maxAge: 100 * 24 * 60 * 60 * 1000,
+};
 
 export function readAccessToken(
   request: Request,

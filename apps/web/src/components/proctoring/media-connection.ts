@@ -74,12 +74,13 @@ export async function connectCamera(): Promise<ConnectionResult> {
   }
 }
 
-/** 휴대폰의 앱 안에서 연 화면(메신저의 QR 스캔 등)에서는 카메라를 쓸 수 없는 때가 있다. */
+/** 메신저 같은 앱 안에서 연 화면과 오래된 브라우저(iOS 15 등)에서는 녹화할 수 없다. */
 export function canRecordOnPhone(): boolean {
   return (
     window.isSecureContext &&
     'mediaDevices' in navigator &&
-    'MediaRecorder' in window
+    'MediaRecorder' in window &&
+    'timeout' in AbortSignal
   );
 }
 

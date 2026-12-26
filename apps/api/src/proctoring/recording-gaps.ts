@@ -1,14 +1,9 @@
 import type { RecordingChannel, RecordingGap } from '@project-c/contracts';
 
-/**
- * 녹화를 시작하고 끝낼 때와 조각을 바꿀 때 생기는 짧은 틈은 세지 않는다.
- * 휴대폰은 시작한 것을 1~2초마다 물어서 알므로 더 늦게 시작할 수 있다.
- */
-const TOLERANCE_MS: Readonly<Record<RecordingChannel, number>> = {
-  camera: 2000,
-  screen: 2000,
-  phone: 4000,
-};
+/** 녹화를 시작하고 끝낼 때와 조각을 바꿀 때 생기는 짧은 틈은 세지 않는다. */
+const TOLERANCE_MS = 2000;
+/** 휴대폰은 시작한 것을 서버에 물어서 알므로 더 늦게 시작할 수 있다. */
+const PHONE_START_TOLERANCE_MS = 4000;
 
 interface SegmentTime {
   readonly channel: RecordingChannel;
@@ -42,7 +37,10 @@ export function findRecordingGaps({
     let coveredUntil = startedAt.getTime();
 
     function addGapUntil(time: number): void {
-      if (time - coveredUntil > TOLERANCE_MS[channel]) {
+      const isPhoneStart =
+        channel === 'phone' && coveredUntil === startedAt.getTime();
+      const tolerance = isPhoneStart ? PHONE_START_TOLERANCE_MS : TOLERANCE_MS;
+      if (time - coveredUntil > tolerance) {
         gaps.push({
           channel,
           startedAt: new Date(coveredUntil).toISOString(),
@@ -55,7 +53,8 @@ export function findRecordingGaps({
       .filter((segment) => segment.channel === channel)
       .toSorted((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
     for (const segment of ownSegments) {
-      addGapUntil(segment.startedAt.getTime());
+      // 끝난 뒤에 시작한 조각이 있어도 시험 밖을 빈 구간으로 적지 않는다.
+      addGapUntil(Math.min(segment.startedAt.getTime(), periodEnd));
       coveredUntil = Math.max(coveredUntil, getSegmentEnd(segment));
     }
     addGapUntil(periodEnd);

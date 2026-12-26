@@ -36,13 +36,17 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { PhoneService } from './phone.service.js';
-import { PHONE_CHANNELS, ProctoringService } from './proctoring.service.js';
+import { ProctoringService } from './proctoring.service.js';
 import {
-  getAccessCookieOptions,
+  accessCookieOptions,
   getPhoneCookieName,
   readPhoneToken,
 } from './session-access.js';
-import { ConnectedPhoneGuard, SessionOwnerGuard } from './session-guards.js';
+import {
+  ConnectedPhoneGuard,
+  PhoneUploaderGuard,
+  SessionOwnerGuard,
+} from './session-guards.js';
 import { toSessionResponse } from './session-state.js';
 
 const idSchema = z.uuid();
@@ -94,17 +98,18 @@ export class PhoneController {
     @Body({ schema: connectPhoneSchema }) { token }: ConnectPhone,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ProctoringSession> {
-    const { session, accessToken, expiresAt } = await this.phone.connect(token);
+    const { session, accessToken } = await this.phone.connect(token);
     response.cookie(
       getPhoneCookieName(session.id),
       accessToken,
-      getAccessCookieOptions(expiresAt),
+      accessCookieOptions,
     );
     return toSessionResponse(session);
   }
 
   @Post('sessions/:sessionId/phone/heartbeat')
   @HttpCode(200)
+  @UseGuards(ConnectedPhoneGuard)
   @ApiOperation({
     summary: '휴대폰의 상태를 알리고 감독 상태를 받는다 (휴대폰용)',
   })
@@ -117,7 +122,7 @@ export class PhoneController {
     return toSessionResponse(
       await this.phone.recordHeartbeat(
         sessionId,
-        readPhoneToken(request, sessionId),
+        readPhoneToken(request, sessionId) ?? '',
         isActive,
       ),
     );
@@ -125,13 +130,19 @@ export class PhoneController {
 
   @Post('sessions/:sessionId/phone/segments')
   @HttpCode(200)
-  @UseGuards(ConnectedPhoneGuard)
+  @UseGuards(PhoneUploaderGuard)
   @ApiOperation({ summary: '휴대폰 영상 조각을 올릴 주소. 다시 불러도 된다' })
   @ApiOkResponse({ standardSchema: segmentUploadSchema })
   async reserveSegment(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Body({ schema: reservePhoneSegmentSchema }) segment: ReservePhoneSegment,
+    @Req() request: Request,
   ): Promise<SegmentUpload> {
+    await this.phone.checkCanUpload(
+      sessionId,
+      readPhoneToken(request, sessionId),
+      new Date(segment.startedAt),
+    );
     return {
       uploadUrl: await this.proctoring.reserveSegment(sessionId, segment),
     };
@@ -139,13 +150,17 @@ export class PhoneController {
 
   @Post('sessions/:sessionId/phone/segments/:segmentId/confirm')
   @HttpCode(204)
-  @UseGuards(ConnectedPhoneGuard)
+  @UseGuards(PhoneUploaderGuard)
   @ApiOperation({ summary: '올린 휴대폰 영상 조각 확인' })
   @ApiNoContentResponse()
   confirmSegment(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Param('segmentId', { schema: idSchema }) segmentId: string,
+    @Req() request: Request,
   ): Promise<void> {
-    return this.proctoring.confirmSegment(sessionId, segmentId, PHONE_CHANNELS);
+    return this.proctoring.confirmSegment(sessionId, segmentId, {
+      device: 'phone',
+      accessToken: readPhoneToken(request, sessionId),
+    });
   }
 }

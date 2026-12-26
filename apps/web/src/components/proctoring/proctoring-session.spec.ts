@@ -1,13 +1,16 @@
 import type { CreateProctoringSession } from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
+  cancelPreparation,
   createSession,
-  deleteSession,
   findPhoneStatus,
   findSession,
   RequestError,
   startSession,
+  endSession,
 } from './proctoring-api';
+import { connectCamera, stopStream } from './media-connection';
+import { saveEnding } from './upload-store';
 
 vi.mock('react', () => ({
   useSyncExternalStore: (_: unknown, getState: () => unknown) => getState(),
@@ -15,14 +18,22 @@ vi.mock('react', () => ({
 vi.mock('./proctoring-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./proctoring-api')>()),
   createSession: vi.fn(),
-  deleteSession: vi.fn(async () => undefined),
+  cancelPreparation: vi.fn(async () => undefined),
   findPhoneStatus: vi.fn(),
   findSession: vi.fn(),
   startSession: vi.fn(),
+  endSession: vi.fn(async () => undefined),
 }));
 vi.mock('./upload-store', () => ({
   readEndings: async () => [],
   readSegments: async () => [],
+  removeEnding: async () => undefined,
+  saveEnding: vi.fn(async () => undefined),
+}));
+vi.mock('./media-connection', () => ({
+  connectCamera: vi.fn(),
+  connectScreen: vi.fn(),
+  stopStream: vi.fn(),
 }));
 
 const FIRST_ID = '019b5a00-0000-7000-8000-000000000001';
@@ -96,12 +107,12 @@ test('준비하던 감독이 지워졌거나 다른 문제면 새로 만든다',
   const proctoring = await reload();
   await proctoring.prepareProctoring(practice);
   expect(proctoring.useProctoring().prepared?.id).toBe(SECOND_ID);
-  expect(deleteSession).not.toHaveBeenCalled();
+  expect(cancelPreparation).not.toHaveBeenCalled();
 
   vi.mocked(createSession).mockResolvedValueOnce(createResponse(FIRST_ID));
   await proctoring.prepareProctoring({ ...practice, problemId: '1005' });
   expect(proctoring.useProctoring().prepared?.id).toBe(FIRST_ID);
-  expect(deleteSession).toHaveBeenCalledExactlyOnceWith(SECOND_ID);
+  expect(cancelPreparation).toHaveBeenCalledExactlyOnceWith(SECOND_ID);
 });
 
 test('준비한 감독을 시작하고, 지워졌으면 다시 준비하게 한다', async () => {
@@ -143,4 +154,59 @@ test('이 컴퓨터의 네트워크가 끊긴 것을 휴대폰이 끊긴 것으�
   await vi.advanceTimersByTimeAsync(10_000);
   expect(findPhoneStatus).toHaveBeenCalledTimes(3);
   expect(proctoring.useProctoring().phone).toBeNull();
+});
+
+test('준비 화면을 나가면 감독을 취소하고, 뒤늦게 켜진 카메라도 끈다', async () => {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  const stream = { getTracks: () => [] } as unknown as MediaStream;
+  let allow = (): void => undefined;
+  vi.mocked(connectCamera).mockReturnValueOnce(
+    new Promise((resolve) => {
+      allow = () => resolve({ success: true, stream });
+    }),
+  );
+  const connecting = proctoring.connectChannel('camera');
+
+  proctoring.leavePreparation();
+  allow();
+  await connecting;
+
+  expect(stopStream).toHaveBeenCalledExactlyOnceWith(stream);
+  expect(proctoring.useProctoring().streams.camera).toBeNull();
+  expect(cancelPreparation).toHaveBeenCalledExactlyOnceWith(FIRST_ID);
+  expect(proctoring.hasPreparation(practice)).toBe(false);
+});
+
+test('이미 시작한 감독이라 취소하지 못하면 잊지 않고 이어 간다', async () => {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  vi.mocked(cancelPreparation).mockRejectedValueOnce(new RequestError(409));
+
+  proctoring.leavePreparation();
+  await proctoring.prepareProctoring(practice);
+
+  expect(proctoring.useProctoring().prepared?.id).toBe(FIRST_ID);
+  expect(createSession).toHaveBeenCalledOnce();
+});
+
+test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으로 마저 끝낸다', async () => {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
+  await proctoring.startProctoring(practice);
+  vi.mocked(endSession).mockRejectedValue(new TypeError('네트워크 끊김'));
+  // 디스크에 적는 일이 끝나지 않은 채 새로고침한다.
+  vi.mocked(saveEnding).mockReturnValueOnce(new Promise(() => undefined));
+  proctoring.finishProctoring().catch(reportError);
+  await vi.waitFor(() => expect(saveEnding).toHaveBeenCalledOnce());
+  const [first] = vi.mocked(saveEnding).mock.calls[0];
+
+  const reloaded = await reload();
+  reloaded.resumeProctoring();
+  await vi.waitFor(() => expect(saveEnding).toHaveBeenCalledTimes(2));
+
+  expect(vi.mocked(saveEnding).mock.lastCall).toEqual([first]);
+  expect(reloaded.useProctoring().active).toBeNull();
+  expect(reloaded.useProctoring().lastPracticeId).toBe(FIRST_ID);
 });

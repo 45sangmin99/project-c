@@ -3,6 +3,7 @@
 import type { ProctoringRecord } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
 import { findRecord, type RecordSource } from './proctoring-api';
+import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RecordingPlayer } from './recording-player';
 
 type ReviewState =
@@ -43,6 +44,35 @@ export function RecordingReview({ source }: RecordingReviewProps) {
       isCurrent = false;
     };
   }, [type, key]);
+
+  const record = state.status === 'ready' ? state.record : null;
+  useEffect(() => {
+    if (!record || !canRecordGrow(record, Date.now())) {
+      return;
+    }
+    let isCurrent = true;
+    let timer = setTimeout(refresh, RECORD_REFRESH_MS);
+    function refresh(): void {
+      findRecord(type === 'invite' ? { type, token: key } : { type, id: key })
+        .catch(() => null)
+        .then((next) => {
+          if (!isCurrent) {
+            return;
+          }
+          if (next) {
+            setState({ status: 'ready', record: next });
+          } else {
+            // 다시 읽지 못하면 보던 기록을 그대로 두고 다음에 또 읽는다.
+            timer = setTimeout(refresh, RECORD_REFRESH_MS);
+          }
+        })
+        .catch(reportError);
+    }
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [record, type, key]);
 
   return state.status === 'ready' ? (
     <RecordingPlayer record={state.record} />

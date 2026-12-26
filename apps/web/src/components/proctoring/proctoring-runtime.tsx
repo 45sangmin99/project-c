@@ -5,7 +5,6 @@ import { useEffect } from 'react';
 import { joinClassNames } from '@/lib/class-names';
 import { decideOnPath } from './attempt-path';
 import { PHONE_PATH } from './phone/phone-path';
-import { PhoneAlert } from './phone-alert';
 import {
   finishProctoring,
   leavePreparation,
@@ -29,8 +28,7 @@ interface ComputerRuntimeProps {
 
 /** 어느 화면에서든 녹화와 전송을 이어 가고 상태를 알린다. */
 function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
-  const { prepared, active, isLoaded, streams, phone, upload } =
-    useProctoring();
+  const { prepared, active, isLoaded, streams, upload } = useProctoring();
   const sessionId = active?.id ?? prepared?.id;
   const isUnsafeToClose = active !== null || !upload.isComplete;
 
@@ -71,24 +69,22 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
       ? '감독 녹화가 끊겼습니다'
       : describeStatus(isRecording, upload);
   return (
-    <div className="pointer-events-none fixed right-3 bottom-3 z-(--z-toast) grid max-w-[calc(100vw-24px)] justify-items-end gap-2">
-      {isRecording && (phone === 'lost' || phone === 'camera-off') && (
-        <PhoneAlert sessionId={active.id} status={phone} />
+    <div
+      role="status"
+      className="pointer-events-none fixed right-3 bottom-3 z-(--z-toast)"
+    >
+      {message && (
+        <p className="text-caption flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 font-medium text-ink">
+          <span
+            aria-hidden="true"
+            className={joinClassNames(
+              'size-2 rounded-round',
+              isRecording ? 'bg-red' : 'bg-blue',
+            )}
+          />
+          {message}
+        </p>
       )}
-      <div role="status">
-        {message && (
-          <p className="text-caption flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 font-medium text-ink">
-            <span
-              aria-hidden="true"
-              className={joinClassNames(
-                'size-2 rounded-round',
-                isRecording ? 'bg-red' : 'bg-blue',
-              )}
-            />
-            {message}
-          </p>
-        )}
-      </div>
     </div>
   );
 }

@@ -14,6 +14,8 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Injectable } from '@nestjs/common';
 
 const URL_LIFETIME_SECONDS = 5 * 60;
+/** S3가 요청 하나로 지울 수 있는 개수 */
+const MAX_DELETED_COUNT = 1000;
 
 /** compose.yaml의 storage. 이 키를 배포 환경에 쓰지 않는다. */
 const LOCAL_BUCKET = 'project-c-local';
@@ -55,7 +57,10 @@ export class RecordingStorage {
     }
   }
 
-  /** 형식과 크기가 다른 파일은 이 주소로 올릴 수 없다. */
+  /**
+   * 형식과 크기가 다른 파일은 이 주소로 올릴 수 없다.
+   * 이미 올린 파일도 바꿀 수 없다. 다시 올리면 저장소가 412로 거절한다.
+   */
   createUploadUrl({ key, mimeType, byteSize }: UploadTarget): Promise<string> {
     return getSignedUrl(
       this.client,
@@ -64,10 +69,18 @@ export class RecordingStorage {
         Key: key,
         ContentType: mimeType,
         ContentLength: byteSize,
+        IfNoneMatch: '*',
       }),
       {
         expiresIn: URL_LIFETIME_SECONDS,
-        signableHeaders: new Set(['content-type', 'content-length', 'host']),
+        signableHeaders: new Set([
+          'content-type',
+          'content-length',
+          'host',
+          'if-none-match',
+        ]),
+        // 주소에 넣으면 브라우저가 헤더를 빼고 올려도 통과할 수 있다.
+        unhoistableHeaders: new Set(['if-none-match']),
       },
     );
   }
@@ -104,17 +117,28 @@ export class RecordingStorage {
       if (files.length === 0) {
         return;
       }
-      const { Errors: errors = [] } = await this.client.send(
-        new DeleteObjectsCommand({
-          Bucket: this.bucket,
-          Delete: { Objects: files.map(({ Key }) => ({ Key })), Quiet: true },
-        }),
+      await this.deleteFiles(files.flatMap(({ Key }) => Key ?? []));
+    }
+  }
+
+  /** 없는 파일은 지운 것으로 본다. */
+  async deleteFiles(keys: readonly string[]): Promise<void> {
+    for (let start = 0; start < keys.length; start += MAX_DELETED_COUNT) {
+      await this.deleteBatch(keys.slice(start, start + MAX_DELETED_COUNT));
+    }
+  }
+
+  private async deleteBatch(keys: readonly string[]): Promise<void> {
+    const { Errors: errors = [] } = await this.client.send(
+      new DeleteObjectsCommand({
+        Bucket: this.bucket,
+        Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
+      }),
+    );
+    if (errors.length > 0) {
+      throw new Error(
+        `파일 ${errors.length}개를 지우지 못했습니다: ${errors[0].Message}`,
       );
-      if (errors.length > 0) {
-        throw new Error(
-          `파일 ${errors.length}개를 지우지 못했습니다: ${errors[0].Message}`,
-        );
-      }
     }
   }
 }

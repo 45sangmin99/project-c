@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Redirect,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -31,12 +32,13 @@ import {
   type SegmentUpload,
   segmentUploadSchema,
 } from '@project-c/contracts';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { COMPUTER_CHANNELS, ProctoringService } from './proctoring.service.js';
+import { ProctoringService } from './proctoring.service.js';
 import {
+  accessCookieOptions,
   getAccessCookieName,
-  getAccessCookieOptions,
+  readAccessToken,
 } from './session-access.js';
 import {
   RecordViewerGuard,
@@ -61,12 +63,11 @@ export class ProctoringController {
     input: CreateProctoringSession,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ProctoringSession> {
-    const { session, accessToken, expiresAt } =
-      await this.proctoring.createSession(input);
+    const { session, accessToken } = await this.proctoring.createSession(input);
     response.cookie(
       getAccessCookieName(session.id),
       accessToken,
-      getAccessCookieOptions(expiresAt),
+      accessCookieOptions,
     );
     return toSessionResponse(session);
   }
@@ -128,12 +129,12 @@ export class ProctoringController {
   confirmSegment(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Param('segmentId', { schema: idSchema }) segmentId: string,
+    @Req() request: Request,
   ): Promise<void> {
-    return this.proctoring.confirmSegment(
-      sessionId,
-      segmentId,
-      COMPUTER_CHANNELS,
-    );
+    return this.proctoring.confirmSegment(sessionId, segmentId, {
+      device: 'computer',
+      accessToken: readAccessToken(request, sessionId),
+    });
   }
 
   @Get('sessions/:sessionId/segments/:segmentId/video')
@@ -166,6 +167,17 @@ export class ProctoringController {
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<void> {
     return this.proctoring.deletePracticeSession(sessionId);
+  }
+
+  @Delete('sessions/:sessionId/preparation')
+  @HttpCode(204)
+  @UseGuards(SessionOwnerGuard)
+  @ApiOperation({ summary: '시작하지 않은 감독 취소' })
+  @ApiNoContentResponse()
+  cancelPreparation(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+  ): Promise<void> {
+    return this.proctoring.cancelPreparation(sessionId);
   }
 
   @Get('invites/:inviteToken/record')

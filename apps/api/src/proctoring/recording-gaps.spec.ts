@@ -72,7 +72,7 @@ test('끝내지 않고 나갔으면 마지막 영상까지만 본다', () => {
   expect(gaps).toEqual([gap('screen', 20, 30)]);
 });
 
-test('휴대폰은 시작을 늦게 알므로 조금 늦은 것은 세지 않는다', () => {
+test('휴대폰은 시작을 늦게 알므로 시작할 때만 조금 더 기다려 준다', () => {
   const gaps = findRecordingGaps({
     startedAt: at(0),
     endedAt: at(60),
@@ -80,9 +80,20 @@ test('휴대폰은 시작을 늦게 알므로 조금 늦은 것은 세지 않는
     segments: [
       segment('screen', 3, 60),
       segment('phone', 3, 20),
-      segment('phone', 30, 60),
+      segment('phone', 23, 60),
     ],
   });
 
-  expect(gaps).toEqual([gap('screen', 0, 3), gap('phone', 20, 30)]);
+  expect(gaps).toEqual([gap('screen', 0, 3), gap('phone', 20, 23)]);
+});
+
+test('끝난 뒤의 시간은 빈 구간으로 적지 않는다', () => {
+  const gaps = findRecordingGaps({
+    startedAt: at(0),
+    endedAt: at(20),
+    channels: ['phone'],
+    segments: [segment('phone', 0, 12), segment('phone', 30, 31)],
+  });
+
+  expect(gaps).toEqual([gap('phone', 12, 20)]);
 });

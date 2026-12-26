@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   index,
   integer,
@@ -7,6 +8,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -29,13 +31,9 @@ export const proctoringSessions = pgTable(
     phonePairingExpiresAt: timestamp('phone_pairing_expires_at', {
       withTimezone: true,
     }),
-    /** 연결한 휴대폰의 쿠키에 있는 토큰의 해시 */
-    phoneAccessHash: text('phone_access_hash'),
-    /** 휴대폰이 촬영하거나 영상을 보내고 있다고 마지막으로 알린 시각. 카메라가 꺼져 있으면 null이다. */
-    phoneSeenAt: timestamp('phone_seen_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
-    /** 이 시각이 지나면 영상과 함께 지운다. */
+    /** 이 시각이 지나면 영상과 함께 지운다. 시작하기 전에는 짧게 두고, 시작하면 보관 기간만큼 늘린다. */
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -52,6 +50,33 @@ export const proctoringSessions = pgTable(
     ),
     index('proctoring_sessions_invite_token_index').on(table.inviteToken),
     index('proctoring_sessions_expires_at_index').on(table.expiresAt),
+  ],
+);
+
+/** QR 코드로 연결한 휴대폰. 다시 연결하면 새 행을 만들고 이전 행에는 바꾼 시각을 적는다. */
+export const proctoringPhones = pgTable(
+  'proctoring_phones',
+  {
+    id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
+    /** 휴대폰의 쿠키에 있는 토큰의 SHA-256 해시 */
+    accessTokenHash: text('access_token_hash').notNull().unique(),
+    /** 촬영하거나 영상을 보내고 있다고 마지막으로 알린 시각. 카메라가 꺼져 있으면 null이다. */
+    seenAt: timestamp('seen_at', { withTimezone: true }),
+    /** 다른 휴대폰으로 바꾼 시각. 그 전에 찍은 영상만 계속 올릴 수 있다. 지금 쓰는 휴대폰이면 null이다. */
+    replacedAt: timestamp('replaced_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('proctoring_phones_session_id_index').on(table.sessionId),
+    // 감독 하나에 지금 쓰는 휴대폰은 하나뿐이다.
+    uniqueIndex('proctoring_phones_current_unique')
+      .on(table.sessionId)
+      .where(sql`${table.replacedAt} is null`),
   ],
 );
 

@@ -5,6 +5,8 @@ import {
   readEndings,
   readSegments,
   removeSegment,
+  saveEnding,
+  saveSegment,
   type StoredSegment,
 } from './upload-store';
 
@@ -100,14 +102,58 @@ test('계속 실패하는 조각이 다른 조각을 막지 않는다', async ()
   expect(status.isComplete).toBe(true);
 });
 
-test('지워진 감독의 조각은 다시 보내지 않는다', async () => {
-  vi.mocked(uploadSegment).mockRejectedValueOnce(new RequestError(404));
+test.each([400, 404, 410])(
+  '서버가 받지 않는 조각은 다시 보내지 않는다 (%i)',
+  async (code) => {
+    vi.mocked(uploadSegment).mockRejectedValueOnce(new RequestError(code));
 
+    uploader.addSegment(createSegment('a'));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(sentIds()).toEqual(['a']);
+    expect(status.isComplete).toBe(true);
+  },
+);
+
+test.each([403, 409, 500])(
+  '나중에 받을 수 있는 조각은 지우지 않는다 (%i)',
+  async (code) => {
+    vi.mocked(uploadSegment).mockRejectedValueOnce(new RequestError(code));
+
+    uploader.addSegment(createSegment('a'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(removeSegment).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sentIds()).toEqual(['a', 'a']);
+  },
+);
+
+test('디스크에 적은 다음에 지워 다 보낸 조각이 남지 않는다', async () => {
+  let finishSaving = (): void => undefined;
+  vi.mocked(saveSegment).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSaving = resolve;
+    }),
+  );
   uploader.addSegment(createSegment('a'));
-  await vi.advanceTimersByTimeAsync(60_000);
-
+  await vi.advanceTimersByTimeAsync(0);
   expect(sentIds()).toEqual(['a']);
-  expect(status.isComplete).toBe(true);
+  expect(removeSegment).not.toHaveBeenCalled();
+
+  finishSaving();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(removeSegment).toHaveBeenCalledExactlyOnceWith('a');
+});
+
+test('끝난 시각을 디스크에 적었는지 알려 준다', async () => {
+  const ending = {
+    sessionId: SESSION_ID,
+    endedAt: '2026-12-26T10:00:00.000Z',
+  };
+  expect(await uploader.addEnding(ending)).toBe(true);
+  vi.mocked(saveEnding).mockRejectedValueOnce(new Error('저장 공간 부족'));
+  expect(await uploader.addEnding(ending)).toBe(false);
 });
 
 test('다른 화면이 저장한 영상은 이어서 보내지 않는다', async () => {

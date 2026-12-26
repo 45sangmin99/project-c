@@ -4,7 +4,8 @@ import type { PhoneState } from './phone-session';
  * 휴대폰 화면에 보여 줄 단계. 시작하기 전에 할 일을 더하려면 camera와 waiting 사이에 넣는다.
  * - unsupported: 카메라를 쓸 수 없는 브라우저
  * - no-code: QR 코드 없이 열었거나, 이미 쓴 코드
- * - revoked: 다른 휴대폰을 연결했거나 감독이 지워졌다
+ * - replaced: 다른 휴대폰을 연결했다. 그 전에 찍은 영상은 계속 보낸다
+ * - revoked: 응시 준비를 취소했거나 감독이 지워졌다
  * - sending: 촬영을 마치고 남은 영상을 보내는 중
  */
 export type PhonePhase =
@@ -12,6 +13,7 @@ export type PhonePhase =
   | 'no-code'
   | 'unreachable'
   | 'connecting'
+  | 'replaced'
   | 'revoked'
   | 'camera'
   | 'waiting'

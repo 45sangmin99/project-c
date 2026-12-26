@@ -1,31 +1,41 @@
 import {
   ConflictException,
+  ForbiddenException,
+  GoneException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { PhonePairing, PhoneStatus } from '@project-c/contracts';
-import { type Database, proctoringSessions } from '@project-c/database';
+import {
+  type Database,
+  proctoringPhones,
+  proctoringSessions,
+} from '@project-c/database';
 import { and, eq, gt, isNull, type SQL, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { createAccessToken, hashAccessToken } from './session-access.js';
 import {
-  createAccessToken,
-  hashAccessToken,
-  isSameHash,
-} from './session-access.js';
-import { type SessionState, sessionColumns } from './session-state.js';
+  isNotExpired,
+  type SessionState,
+  sessionColumns,
+} from './session-state.js';
 
 const PAIRING_LIFETIME_MS = 3 * 60 * 1000;
-/** 휴대폰은 1~2초마다 알린다. 몇 번 놓친 것은 끊긴 것으로 보지 않는다. */
+/** 휴대폰은 1~4초마다 알린다. 한두 번 놓친 것은 끊긴 것으로 보지 않는다. */
 const LOST_AFTER_SECONDS = 10;
 
 /** 휴대폰이 조금 전까지 촬영하고 있었는지 */
-export const isPhoneActive: SQL<boolean> = sql<boolean>`coalesce(${proctoringSessions.phoneSeenAt} > now() - make_interval(secs => ${LOST_AFTER_SECONDS}), false)`;
+export const isPhoneActive: SQL<boolean> = sql<boolean>`coalesce(${proctoringPhones.seenAt} > now() - make_interval(secs => ${LOST_AFTER_SECONDS}), false)`;
 
 export interface ConnectedPhone {
   readonly session: SessionState;
   readonly accessToken: string;
-  readonly expiresAt: Date;
+}
+
+export interface Phone {
+  /** 지금 쓰는 휴대폰이면 null이다. */
+  readonly replacedAt: Date | null;
 }
 
 /** QR 코드로 연결한 휴대폰 */
@@ -46,6 +56,7 @@ export class PhoneService {
         and(
           eq(proctoringSessions.id, sessionId),
           isNull(proctoringSessions.endedAt),
+          isNotExpired,
         ),
       )
       .returning({ id: proctoringSessions.id });
@@ -56,115 +67,145 @@ export class PhoneService {
   }
 
   /**
-   * 토큰을 지우면서 휴대폰의 권한을 새로 적는다. 쿼리 하나로 처리하므로 동시에 써도 하나만 연결된다.
-   * 이전에 연결한 휴대폰의 권한은 이때 사라진다.
+   * 토큰을 지운 요청만 휴대폰을 연결한다. 동시에 써도 하나만 지울 수 있으므로 하나만 연결된다.
+   * 이전 휴대폰은 이때까지 찍은 영상만 계속 올릴 수 있다.
    */
-  async connect(token: string): Promise<ConnectedPhone> {
+  connect(token: string): Promise<ConnectedPhone> {
     const accessToken = createAccessToken();
-    const [connected] = await this.db
-      .update(proctoringSessions)
-      .set({
-        phonePairingHash: null,
-        phonePairingExpiresAt: null,
-        phoneAccessHash: hashAccessToken(accessToken),
-        phoneSeenAt: null,
-      })
-      .where(
-        and(
-          eq(proctoringSessions.phonePairingHash, hashAccessToken(token)),
-          gt(proctoringSessions.phonePairingExpiresAt, sql`now()`),
-          isNull(proctoringSessions.endedAt),
-        ),
-      )
-      .returning({
-        ...sessionColumns,
-        expiresAt: proctoringSessions.expiresAt,
+    return this.db.transaction(async (tx) => {
+      const [session] = await tx
+        .update(proctoringSessions)
+        .set({ phonePairingHash: null, phonePairingExpiresAt: null })
+        .where(
+          and(
+            eq(proctoringSessions.phonePairingHash, hashAccessToken(token)),
+            gt(proctoringSessions.phonePairingExpiresAt, sql`now()`),
+            isNull(proctoringSessions.endedAt),
+            isNotExpired,
+          ),
+        )
+        .returning(sessionColumns);
+      if (!session) {
+        throw new NotFoundException();
+      }
+      await tx
+        .update(proctoringPhones)
+        .set({ replacedAt: sql`now()` })
+        .where(
+          and(
+            eq(proctoringPhones.sessionId, session.id),
+            isNull(proctoringPhones.replacedAt),
+          ),
+        );
+      await tx.insert(proctoringPhones).values({
+        sessionId: session.id,
+        accessTokenHash: hashAccessToken(accessToken),
       });
-    if (!connected) {
-      throw new NotFoundException();
-    }
-    const { expiresAt, ...session } = connected;
-    return { session, accessToken, expiresAt };
+      return { session, accessToken };
+    });
   }
 
-  /** 시작하기 전에만 끊을 수 있다. 시작한 뒤에 끊으면 빈 구간이 기록에서 사라진다. */
+  /** 휴대폰 없이 연습할 때 쓴다. 시작한 뒤에 끊으면 빈 구간이 기록에서 사라지므로 막는다. */
   async disconnect(sessionId: string): Promise<void> {
-    const updated = await this.db
-      .update(proctoringSessions)
-      .set({
-        phonePairingHash: null,
-        phonePairingExpiresAt: null,
-        phoneAccessHash: null,
-        phoneSeenAt: null,
-      })
-      .where(
-        and(
-          eq(proctoringSessions.id, sessionId),
-          isNull(proctoringSessions.startedAt),
-        ),
-      )
-      .returning({ id: proctoringSessions.id });
-    if (updated.length === 0) {
-      throw new ConflictException('이미 시작한 감독입니다.');
-    }
+    await this.db.transaction(async (tx) => {
+      const updated = await tx
+        .update(proctoringSessions)
+        .set({ phonePairingHash: null, phonePairingExpiresAt: null })
+        .where(
+          and(
+            eq(proctoringSessions.id, sessionId),
+            eq(proctoringSessions.mode, 'practice'),
+            isNull(proctoringSessions.startedAt),
+          ),
+        )
+        .returning({ id: proctoringSessions.id });
+      if (updated.length === 0) {
+        throw new ConflictException(
+          '시작하지 않은 연습에서만 끊을 수 있습니다.',
+        );
+      }
+      await tx
+        .delete(proctoringPhones)
+        .where(eq(proctoringPhones.sessionId, sessionId));
+    });
   }
 
-  async isConnectedPhone(
+  /** 연결한 적이 있는 휴대폰을 찾는다. 다른 휴대폰으로 바꿨어도 찾는다. */
+  async findPhone(
     sessionId: string,
     accessToken: string | undefined,
-  ): Promise<boolean> {
+  ): Promise<Phone | undefined> {
     if (accessToken === undefined) {
-      return false;
+      return undefined;
     }
-    const [session] = await this.db
-      .select({ phoneAccessHash: proctoringSessions.phoneAccessHash })
-      .from(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
-    return (
-      session !== undefined &&
-      session.phoneAccessHash !== null &&
-      isSameHash(session.phoneAccessHash, hashAccessToken(accessToken))
-    );
+    const [phone] = await this.db
+      .select({ replacedAt: proctoringPhones.replacedAt })
+      .from(proctoringPhones)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringPhones.sessionId),
+      )
+      .where(
+        and(
+          eq(proctoringPhones.sessionId, sessionId),
+          eq(proctoringPhones.accessTokenHash, hashAccessToken(accessToken)),
+          isNotExpired,
+        ),
+      );
+    return phone;
+  }
+
+  /** 바꾼 휴대폰은 바꾸기 전에 찍은 영상만 올릴 수 있다. */
+  async checkCanUpload(
+    sessionId: string,
+    accessToken: string | undefined,
+    startedAt: Date,
+  ): Promise<void> {
+    const phone = await this.findPhone(sessionId, accessToken);
+    if (!phone) {
+      throw new NotFoundException();
+    }
+    if (phone.replacedAt !== null && startedAt >= phone.replacedAt) {
+      throw new GoneException('다른 휴대폰으로 바꾼 뒤에 찍은 영상입니다.');
+    }
   }
 
   /** 다른 휴대폰을 막 연결했을 수 있어, 확인과 수정을 쿼리 하나로 한다. */
   async recordHeartbeat(
     sessionId: string,
-    accessToken: string | undefined,
+    accessToken: string,
     isActive: boolean,
   ): Promise<SessionState> {
-    if (accessToken === undefined) {
-      throw new NotFoundException();
-    }
     const [session] = await this.db
-      .update(proctoringSessions)
-      .set({ phoneSeenAt: isActive ? sql`now()` : null })
+      .update(proctoringPhones)
+      .set({ seenAt: isActive ? sql`now()` : null })
+      .from(proctoringSessions)
       .where(
         and(
-          eq(proctoringSessions.id, sessionId),
-          eq(proctoringSessions.phoneAccessHash, hashAccessToken(accessToken)),
+          eq(proctoringPhones.sessionId, sessionId),
+          eq(proctoringPhones.accessTokenHash, hashAccessToken(accessToken)),
+          isNull(proctoringPhones.replacedAt),
+          eq(proctoringSessions.id, proctoringPhones.sessionId),
         ),
       )
       .returning(sessionColumns);
     if (!session) {
-      throw new NotFoundException();
+      throw new ForbiddenException('다른 휴대폰으로 바꿨습니다.');
     }
     return session;
   }
 
   async findStatus(sessionId: string): Promise<PhoneStatus> {
     const [phone] = await this.db
-      .select({
-        isPaired: sql<boolean>`${proctoringSessions.phoneAccessHash} is not null`,
-        isActive: isPhoneActive,
-        seenAt: proctoringSessions.phoneSeenAt,
-      })
-      .from(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
+      .select({ isActive: isPhoneActive, seenAt: proctoringPhones.seenAt })
+      .from(proctoringPhones)
+      .where(
+        and(
+          eq(proctoringPhones.sessionId, sessionId),
+          isNull(proctoringPhones.replacedAt),
+        ),
+      );
     if (!phone) {
-      throw new NotFoundException();
-    }
-    if (!phone.isPaired) {
       return 'unpaired';
     }
     if (phone.isActive) {

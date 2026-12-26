@@ -1,6 +1,7 @@
 import {
   ConflictException,
   ForbiddenException,
+  GoneException,
   Inject,
   Injectable,
   NotFoundException,
@@ -15,6 +16,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  proctoringPhones,
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
@@ -23,10 +25,12 @@ import {
   asc,
   desc,
   eq,
+  exists,
   inArray,
   isNotNull,
   isNull,
   lt,
+  not,
   or,
   type SQL,
   sql,
@@ -40,25 +44,46 @@ import {
   hashAccessToken,
   isSameHash,
 } from './session-access.js';
-import { type SessionState, sessionColumns } from './session-state.js';
+import {
+  isNotExpired,
+  type SessionState,
+  sessionColumns,
+} from './session-state.js';
 
 /** 시험 테이블이 생기면 기업이 정한 기간을 쓴다. */
 const RETENTION_DAYS = 90;
 /** 제한 시간이 가장 긴 문제의 조각 수보다 넉넉하게 잡는다. */
 const MAX_SEGMENTS = 10_000;
 const CLEANUP_LIMIT = 100;
+/** 준비만 하고 시작하지 않은 감독은 이 기간이 지나면 지운다. */
+const UNSTARTED_RETENTION_DAYS = 1;
+/** 종료에 걸친 조각이 끝난 뒤의 영상을 이보다 많이 담고 있으면 버린다. */
+const MAX_OVERRUN_SECONDS = 10;
+/** 업로드 주소의 유효 기간보다 길게 잡아, 늦게 올라온 파일까지 지운다. */
+const LATE_UPLOAD_MINUTES = 10;
 
-export const COMPUTER_CHANNELS: readonly ComputerChannel[] = [
-  'camera',
-  'screen',
-];
-export const PHONE_CHANNELS: readonly RecordingChannel[] = ['phone'];
+const COMPUTER_CHANNELS: readonly ComputerChannel[] = ['camera', 'screen'];
+const PHONE_CHANNELS: readonly RecordingChannel[] = ['phone'];
+
+/** 영상을 올리는 기기. 컴퓨터와 휴대폰은 서로 다른 토큰을 쓴다. */
+export interface Uploader {
+  readonly device: 'computer' | 'phone';
+  readonly accessToken: string | undefined;
+}
 
 export interface CreatedSession {
   readonly session: SessionState;
   readonly accessToken: string;
-  readonly expiresAt: Date;
 }
+
+/** 종료 전에 시작했고, 끝난 뒤의 영상은 조금만 담고 있는 조각 */
+const isWithinSession = or(
+  isNull(proctoringSessions.endedAt),
+  and(
+    lt(proctoringSegments.startedAt, proctoringSessions.endedAt),
+    sql`${proctoringSegments.startedAt} + make_interval(secs => ${proctoringSegments.durationMs} / 1000.0) <= ${proctoringSessions.endedAt} + make_interval(secs => ${MAX_OVERRUN_SECONDS})`,
+  ),
+);
 
 @Injectable()
 export class ProctoringService {
@@ -69,21 +94,17 @@ export class ProctoringService {
 
   async createSession(input: CreateProctoringSession): Promise<CreatedSession> {
     const accessToken = createAccessToken();
-    const [created] = await this.db
+    const [session] = await this.db
       .insert(proctoringSessions)
       .values({
         mode: input.mode,
         problemId: input.problemId,
         inviteToken: input.inviteToken,
         accessTokenHash: hashAccessToken(accessToken),
-        expiresAt: sql`now() + make_interval(days => ${RETENTION_DAYS})`,
+        expiresAt: sql`now() + make_interval(days => ${UNSTARTED_RETENTION_DAYS})`,
       })
-      .returning({
-        ...sessionColumns,
-        expiresAt: proctoringSessions.expiresAt,
-      });
-    const { expiresAt, ...session } = created;
-    return { session, accessToken, expiresAt };
+      .returning(sessionColumns);
+    return { session, accessToken };
   }
 
   async isOwner(
@@ -96,7 +117,7 @@ export class ProctoringService {
     const [session] = await this.db
       .select({ accessTokenHash: proctoringSessions.accessTokenHash })
       .from(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
+      .where(and(eq(proctoringSessions.id, sessionId), isNotExpired));
     return (
       session !== undefined &&
       isSameHash(session.accessTokenHash, hashAccessToken(accessToken))
@@ -121,12 +142,30 @@ export class ProctoringService {
   async startSession(sessionId: string): Promise<SessionState> {
     await this.db
       .update(proctoringSessions)
-      .set({ startedAt: sql`now()` })
+      .set({
+        startedAt: sql`now()`,
+        expiresAt: sql`now() + make_interval(days => ${RETENTION_DAYS})`,
+      })
       .where(
         and(
           eq(proctoringSessions.id, sessionId),
           isNull(proctoringSessions.startedAt),
-          or(eq(proctoringSessions.mode, 'practice'), isPhoneActive),
+          isNotExpired,
+          or(
+            eq(proctoringSessions.mode, 'practice'),
+            exists(
+              this.db
+                .select({ id: proctoringPhones.id })
+                .from(proctoringPhones)
+                .where(
+                  and(
+                    eq(proctoringPhones.sessionId, proctoringSessions.id),
+                    isNull(proctoringPhones.replacedAt),
+                    isPhoneActive,
+                  ),
+                ),
+            ),
+          ),
         ),
       );
     const session = await this.findSession(sessionId);
@@ -150,6 +189,78 @@ export class ProctoringService {
           isNull(proctoringSessions.endedAt),
         ),
       );
+    await this.deleteLateFiles(sessionId);
+  }
+
+  /**
+   * 휴대폰은 끝난 것을 늦게 알 수 있다. 끝난 뒤에 찍은 조각은 동의한 구간이 아니므로 파일을 지운다.
+   * 지우지 못하면 실패로 응답한다. 브라우저가 끝을 다시 알리면 그때 다시 지운다.
+   * 이미 준 주소로 뒤늦게 올라올 수 있어, 행은 정리 작업이 파일을 한 번 더 지울 때까지 남긴다.
+   */
+  private async deleteLateFiles(sessionId: string): Promise<void> {
+    const late = await this.findLateSegments(
+      eq(proctoringSessions.id, sessionId),
+      MAX_SEGMENTS,
+    );
+    if (late.length === 0) {
+      return;
+    }
+    await this.db
+      .update(proctoringSegments)
+      .set({ uploadedAt: null })
+      .where(
+        and(
+          eq(proctoringSegments.sessionId, sessionId),
+          inArray(
+            proctoringSegments.id,
+            late.map(({ id }) => id),
+          ),
+        ),
+      );
+    await this.storage.deleteFiles(
+      late.map(({ id }) => getSegmentKey(sessionId, id)),
+    );
+  }
+
+  /** 끝난 지 오래되어 더 올라올 수 없는 늦은 조각을 파일과 함께 지운다. */
+  async deleteLateSegments(): Promise<void> {
+    const late = await this.findLateSegments(
+      lt(
+        proctoringSessions.endedAt,
+        sql`now() - make_interval(mins => ${LATE_UPLOAD_MINUTES})`,
+      ),
+      MAX_SEGMENTS,
+    );
+    if (late.length === 0) {
+      return;
+    }
+    await this.storage.deleteFiles(
+      late.map(({ id, sessionId }) => getSegmentKey(sessionId, id)),
+    );
+    await this.db.delete(proctoringSegments).where(
+      inArray(
+        proctoringSegments.id,
+        late.map(({ id }) => id),
+      ),
+    );
+  }
+
+  private findLateSegments(
+    condition: SQL,
+    limit: number,
+  ): Promise<{ id: string; sessionId: string }[]> {
+    return this.db
+      .select({
+        id: proctoringSegments.id,
+        sessionId: proctoringSegments.sessionId,
+      })
+      .from(proctoringSegments)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringSegments.sessionId),
+      )
+      .where(and(condition, not(sql`${isWithinSession}`)))
+      .limit(limit);
   }
 
   /** 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다. */
@@ -157,9 +268,12 @@ export class ProctoringService {
     sessionId: string,
     segment: ReserveSegment,
   ): Promise<string | null> {
-    const { startedAt } = await this.findSession(sessionId);
+    const { startedAt, endedAt } = await this.findSession(sessionId);
     if (startedAt === null) {
       throw new ConflictException('시작하지 않은 감독입니다.');
+    }
+    if (endedAt !== null && !isWithinEnd(segment, endedAt)) {
+      throw new GoneException('감독이 끝난 뒤에 녹화한 영상입니다.');
     }
     await this.db
       .insert(proctoringSegments)
@@ -187,12 +301,21 @@ export class ProctoringService {
     });
   }
 
-  /** 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다. */
+  /**
+   * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다.
+   * 확인하는 사이에 휴대폰을 바꾸거나 감독이 끝날 수 있어, 권한과 구간을 수정 조건에 함께 넣는다.
+   */
   async confirmSegment(
     sessionId: string,
     segmentId: string,
-    channels: readonly RecordingChannel[],
+    { device, accessToken }: Uploader,
   ): Promise<void> {
+    if (accessToken === undefined) {
+      throw new NotFoundException();
+    }
+    const tokenHash = hashAccessToken(accessToken);
+    const isPhone = device === 'phone';
+    const channels = isPhone ? PHONE_CHANNELS : COMPUTER_CHANNELS;
     const segment = await this.findSegment(sessionId, segmentId, channels);
     if (segment.uploadedAt !== null) {
       return;
@@ -203,15 +326,43 @@ export class ProctoringService {
     if (byteSize !== segment.byteSize) {
       throw new ConflictException('저장소에 영상이 없습니다.');
     }
-    await this.db
+    const confirmed = await this.db
       .update(proctoringSegments)
       .set({ uploadedAt: sql`now()` })
+      .from(proctoringSessions)
       .where(
         and(
           eq(proctoringSegments.id, segmentId),
           eq(proctoringSegments.sessionId, sessionId),
+          inArray(proctoringSegments.channel, channels),
+          eq(proctoringSessions.id, proctoringSegments.sessionId),
+          isPhone
+            ? exists(
+                this.db
+                  .select({ id: proctoringPhones.id })
+                  .from(proctoringPhones)
+                  .where(
+                    and(
+                      eq(proctoringPhones.sessionId, sessionId),
+                      eq(proctoringPhones.accessTokenHash, tokenHash),
+                      or(
+                        isNull(proctoringPhones.replacedAt),
+                        lt(
+                          proctoringSegments.startedAt,
+                          proctoringPhones.replacedAt,
+                        ),
+                      ),
+                    ),
+                  ),
+              )
+            : eq(proctoringSessions.accessTokenHash, tokenHash),
+          isWithinSession,
         ),
-      );
+      )
+      .returning({ id: proctoringSegments.id });
+    if (confirmed.length === 0) {
+      throw new GoneException('더 받을 수 없는 영상입니다.');
+    }
   }
 
   async createVideoUrl(sessionId: string, segmentId: string): Promise<string> {
@@ -242,6 +393,31 @@ export class ProctoringService {
     if (mode !== 'practice') {
       throw new ForbiddenException('기업 시험의 기록은 지울 수 없습니다.');
     }
+    await this.deleteSession(sessionId);
+  }
+
+  /**
+   * 준비만 하고 나간 감독을 지운다. 시작 응답을 받지 못해 응시자가 모르고 취소할 수 있으므로, 시작한 감독은 남긴다.
+   * 먼저 만료시키면 그 뒤로는 시작할 수 없고, 지우다 실패해도 정리 작업이 다시 지운다.
+   */
+  async cancelPreparation(sessionId: string): Promise<void> {
+    const canceled = await this.db
+      .update(proctoringSessions)
+      .set({ expiresAt: sql`now()` })
+      .where(
+        and(
+          eq(proctoringSessions.id, sessionId),
+          isNull(proctoringSessions.startedAt),
+        ),
+      )
+      .returning({ id: proctoringSessions.id });
+    if (canceled.length === 0) {
+      throw new ConflictException('이미 시작한 감독입니다.');
+    }
+    await this.deleteSession(sessionId);
+  }
+
+  private async deleteSession(sessionId: string): Promise<void> {
     await this.storage.deleteFolder(getSessionPrefix(sessionId));
     await this.db
       .delete(proctoringSessions)
@@ -253,7 +429,7 @@ export class ProctoringService {
     const expired = await this.db
       .select({ id: proctoringSessions.id })
       .from(proctoringSessions)
-      .where(lt(proctoringSessions.expiresAt, sql`now()`))
+      .where(not(isNotExpired))
       .orderBy(asc(proctoringSessions.expiresAt))
       .limit(CLEANUP_LIMIT);
     const results = await Promise.allSettled(
@@ -309,7 +485,6 @@ export class ProctoringService {
       .select({
         ...sessionColumns,
         expiresAt: proctoringSessions.expiresAt,
-        hasPhone: sql<boolean>`${proctoringSessions.phoneAccessHash} is not null`,
       })
       .from(proctoringSessions)
       .where(and(condition, isNotNull(proctoringSessions.startedAt)))
@@ -318,6 +493,11 @@ export class ProctoringService {
     if (!session || session.startedAt === null) {
       throw new NotFoundException();
     }
+    const [phone] = await this.db
+      .select({ id: proctoringPhones.id })
+      .from(proctoringPhones)
+      .where(eq(proctoringPhones.sessionId, session.id))
+      .limit(1);
     const segments = await this.db
       .select({
         id: proctoringSegments.id,
@@ -326,14 +506,20 @@ export class ProctoringService {
         durationMs: proctoringSegments.durationMs,
       })
       .from(proctoringSegments)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringSegments.sessionId),
+      )
       .where(
         and(
+          isWithinSession,
           eq(proctoringSegments.sessionId, session.id),
           isNotNull(proctoringSegments.uploadedAt),
         ),
       )
       .orderBy(asc(proctoringSegments.startedAt))
       .limit(MAX_SEGMENTS);
+    const endMs = session.endedAt?.getTime() ?? Infinity;
     return {
       id: session.id,
       startedAt: session.startedAt.toISOString(),
@@ -343,14 +529,16 @@ export class ProctoringService {
         id: segment.id,
         channel: segment.channel,
         startedAt: segment.startedAt.toISOString(),
-        durationMs: segment.durationMs,
+        // 끝에 걸친 조각은 끝난 시각까지만 보여 준다.
+        durationMs: Math.max(
+          1,
+          Math.min(segment.durationMs, endMs - segment.startedAt.getTime()),
+        ),
       })),
       gaps: findRecordingGaps({
         startedAt: session.startedAt,
         endedAt: session.endedAt,
-        channels: session.hasPhone
-          ? recordingChannelSchema.options
-          : COMPUTER_CHANNELS,
+        channels: phone ? recordingChannelSchema.options : COMPUTER_CHANNELS,
         segments,
       }),
     };
@@ -363,4 +551,15 @@ function getSessionPrefix(sessionId: string): string {
 
 function getSegmentKey(sessionId: string, segmentId: string): string {
   return `${getSessionPrefix(sessionId)}segments/${segmentId}`;
+}
+
+function isWithinEnd(
+  { startedAt, durationMs }: ReserveSegment,
+  endedAt: Date,
+): boolean {
+  const startMs = Date.parse(startedAt);
+  return (
+    startMs < endedAt.getTime() &&
+    startMs + durationMs <= endedAt.getTime() + MAX_OVERRUN_SECONDS * 1000
+  );
 }

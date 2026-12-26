@@ -29,6 +29,7 @@ export default async function SolvePage({
     );
   return (
     <ProctoringGate
+      isFullHeight
       requiredFrom={
         isExam ? findProctoredPrepareHref(problemId, token) : undefined
       }

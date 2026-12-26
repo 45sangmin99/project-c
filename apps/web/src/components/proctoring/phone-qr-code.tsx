@@ -1,7 +1,7 @@
 'use client';
 
 import type { PhonePairing } from '@project-c/contracts';
-import { IconRefresh } from '@tabler/icons-react';
+import { IconCopy, IconRefresh } from '@tabler/icons-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/button';
@@ -22,6 +22,7 @@ export function PhoneQrCode({ sessionId }: PhoneQrCodeProps) {
   const [pairing, setPairing] = useState<PhonePairing | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   const [round, setRound] = useState(0);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let isCurrent = true;
@@ -31,6 +32,7 @@ export function PhoneQrCode({ sessionId }: PhoneQrCodeProps) {
         if (isCurrent) {
           setPairing(next);
           setHasFailed(false);
+          setCopyMessage(null);
           timer = setTimeout(
             () => setRound((value) => value + 1),
             next.lifetimeMs,
@@ -49,6 +51,20 @@ export function PhoneQrCode({ sessionId }: PhoneQrCodeProps) {
       clearTimeout(timer);
     };
   }, [sessionId, round]);
+
+  async function copyUrl(token: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        createPhoneUrl(location.origin, token),
+      );
+      setCopyMessage(
+        '주소를 복사했습니다. 휴대폰으로 보내 3분 안에 열어 주세요. 다른 사람에게 보내지 마세요.',
+      );
+    } catch (error) {
+      reportError(error);
+      setCopyMessage('주소를 복사하지 못했습니다. 다시 눌러 주세요.');
+    }
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
@@ -73,14 +89,28 @@ export function PhoneQrCode({ sessionId }: PhoneQrCodeProps) {
           <li>휴대폰 화면에서 ‘카메라 켜기’를 누릅니다.</li>
           <li>모니터, 상반신, 손이 모두 보이게 옆에 세워 둡니다.</li>
         </ol>
-        <Button
-          size="small"
-          className="mt-4"
-          onClick={() => setRound((value) => value + 1)}
-        >
-          <Icon icon={IconRefresh} size={15} />
-          QR 코드 새로 만들기
-        </Button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button size="small" onClick={() => setRound((value) => value + 1)}>
+            <Icon icon={IconRefresh} size={15} />
+            QR 코드 새로 만들기
+          </Button>
+          {/* 카메라로 QR 코드를 맞추기 어려운 사람도 연결할 수 있게 한다. */}
+          <Button
+            size="small"
+            disabled={!pairing}
+            onClick={() => {
+              if (pairing) {
+                copyUrl(pairing.token).catch(reportError);
+              }
+            }}
+          >
+            <Icon icon={IconCopy} size={15} />
+            연결 주소 복사
+          </Button>
+        </div>
+        <p role="status" className="text-chat mt-2 empty:hidden">
+          {copyMessage}
+        </p>
       </div>
     </div>
   );

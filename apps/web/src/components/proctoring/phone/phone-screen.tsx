@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from 'react';
 import { BrandMark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
-import { type PhonePhase, getPhonePhase } from './phone-phase';
+import { type PhonePhase, getPhonePhase, hasSentAll } from './phone-phase';
 import { PhonePreview } from './phone-preview';
 import {
   openPhone,
@@ -20,11 +20,16 @@ import {
 export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
+  const title = getTitle(phase, state);
+  const isUnsafeToClose =
+    phase === 'recording' ||
+    phase === 'sending' ||
+    (phase === 'replaced' && !hasSentAll(state));
 
   useEffect(openPhone, []);
 
   useEffect(() => {
-    if (phase !== 'recording' && phase !== 'sending') {
+    if (!isUnsafeToClose) {
       return;
     }
     function askBeforeLeaving(event: BeforeUnloadEvent): void {
@@ -32,7 +37,7 @@ export function PhoneScreen() {
     }
     addEventListener('beforeunload', askBeforeLeaving);
     return () => removeEventListener('beforeunload', askBeforeLeaving);
-  }, [phase]);
+  }, [isUnsafeToClose]);
 
   return (
     <>
@@ -45,58 +50,110 @@ export function PhoneScreen() {
         </div>
       </header>
       <main className="mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10">
-        <PhaseContent phase={phase} state={state} />
+        {/* 단계가 바뀌면 화면 읽기 프로그램이 새 제목을 읽는다. */}
+        <p role="status" className="sr-only">
+          {title}
+        </p>
+        <PhaseContent phase={phase} title={title} state={state} />
       </main>
     </>
   );
 }
 
+function getTitle(phase: PhonePhase, state: PhoneState): string {
+  switch (phase) {
+    case 'unsupported':
+      return '이 화면에서는 카메라를 쓸 수 없습니다';
+    case 'no-code':
+      return '컴퓨터 화면의 QR 코드를 찍어 주세요';
+    case 'unreachable':
+      return '연결하지 못했습니다';
+    case 'connecting':
+      return '연결하고 있습니다';
+    case 'replaced':
+      return '다른 휴대폰으로 바꿨습니다';
+    case 'revoked':
+      return '이 휴대폰의 연결이 끝났습니다';
+    case 'camera':
+      return '카메라를 켜 주세요';
+    case 'waiting':
+      return '시작을 기다리고 있습니다';
+    case 'recording':
+      return isFilming(state) ? '녹화 중입니다' : '녹화가 멈췄습니다';
+    case 'sending':
+      return '남은 영상을 보내고 있습니다';
+    case 'done':
+      return '이제 닫아도 됩니다';
+    default:
+      throw new Error(`처리하지 않은 단계: ${phase satisfies never}`);
+  }
+}
+
+function isFilming({ isCameraLive, hasRecorderFailed }: PhoneState): boolean {
+  return isCameraLive && !hasRecorderFailed;
+}
+
 interface PhaseContentProps {
   readonly phase: PhonePhase;
+  readonly title: string;
   readonly state: PhoneState;
 }
 
-function PhaseContent({ phase, state }: PhaseContentProps) {
+function PhaseContent({ phase, title, state }: PhaseContentProps) {
   switch (phase) {
     case 'unsupported':
       return (
-        <Message title="이 화면에서는 카메라를 쓸 수 없습니다">
+        <Message title={title}>
           메신저 같은 앱 안에서 열었다면, 휴대폰의 기본 카메라로 QR 코드를 다시
-          찍어 Safari나 Chrome에서 열어 주세요.
+          찍어 Safari나 Chrome에서 열어 주세요. iPhone은 iOS 16.4 이상이어야
+          합니다.
         </Message>
       );
     case 'no-code':
       return (
-        <Message title="컴퓨터 화면의 QR 코드를 찍어 주세요">
+        <Message title={title}>
           QR 코드는 한 번만 쓸 수 있고 3분이 지나면 바뀝니다. 컴퓨터 화면에서 새
           QR 코드를 만들어 다시 찍어 주세요.
         </Message>
       );
     case 'unreachable':
       return (
-        <Message title="연결하지 못했습니다">
+        <Message title={title}>
           휴대폰의 네트워크를 확인하고 다시 눌러 주세요.
           <Action onClick={retryConnection}>다시 연결하기</Action>
         </Message>
       );
     case 'connecting':
       return (
-        <Message title="연결하고 있습니다">
+        <Message title={title}>
           {state.isOnline
             ? '잠시만 기다려 주세요.'
             : '네트워크가 끊겼습니다. 돌아오면 저절로 이어집니다.'}
         </Message>
       );
+    case 'replaced':
+      return (
+        <Message title={title}>
+          {hasSentAll(state)
+            ? '바꾸기 전에 찍은 영상을 모두 보냈습니다. 이제 닫아도 됩니다.'
+            : '바꾸기 전에 찍은 영상을 보내고 있습니다. 다 보낼 때까지 이 화면을 닫지 마세요.'}
+          <PendingCount upload={state.upload} />
+          <p className="mt-3">
+            이 휴대폰을 다시 쓰려면 컴퓨터 화면에서 새 QR 코드를 만들어 찍어
+            주세요.
+          </p>
+        </Message>
+      );
     case 'revoked':
       return (
-        <Message title="이 휴대폰의 연결이 끝났습니다">
-          다른 휴대폰을 연결했거나 응시 준비를 취소했습니다. 이 휴대폰을 다시
-          쓰려면 컴퓨터 화면에서 새 QR 코드를 만들어 찍어 주세요.
+        <Message title={title}>
+          응시 준비를 취소했습니다. 카메라는 껐습니다. 다시 준비하려면 컴퓨터
+          화면에 나온 새 QR 코드를 찍어 주세요.
         </Message>
       );
     case 'camera':
       return (
-        <Message title="카메라를 켜 주세요">
+        <Message title={title}>
           시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다.{' '}
           {state.session?.startedAt
             ? '시험이 진행 중이라 카메라를 켜면 바로 녹화합니다.'
@@ -114,36 +171,29 @@ function PhaseContent({ phase, state }: PhaseContentProps) {
       );
     case 'waiting':
       return (
-        <Filming state={state} title="시작을 기다리고 있습니다">
+        <Filming state={state} title={title}>
           모니터, 상반신, 손이 모두 보이게 옆에 세워 두고 충전기를 연결해
           주세요. 컴퓨터에서 시작하기를 누르면 녹화를 시작합니다.
         </Filming>
       );
     case 'recording':
       return (
-        <Filming
-          state={state}
-          title={state.isCameraLive ? '녹화 중입니다' : '녹화가 멈췄습니다'}
-          isRecording={state.isCameraLive}
-        >
+        <Filming state={state} title={title} isRecording={isFilming(state)}>
           제출 후 질문이 끝날 때까지 그대로 두세요. 다른 앱으로 넘어가거나
           화면을 끄면 녹화가 끊깁니다.
         </Filming>
       );
     case 'sending':
       return (
-        <Message title="남은 영상을 보내고 있습니다">
+        <Message title={title}>
           다 보낼 때까지 이 화면을 닫지 마세요.
-          {state.upload.pendingCount > 0 &&
-            ` ${state.upload.pendingCount}개가 남았습니다.`}
-          {state.upload.isRetrying &&
-            ' 네트워크가 불안정해 다시 보내고 있습니다.'}
+          <PendingCount upload={state.upload} />
         </Message>
       );
     case 'done':
       return (
         <Message
-          title="이제 닫아도 됩니다"
+          title={title}
           icon={
             <Icon
               icon={IconCircleCheck}
@@ -152,12 +202,31 @@ function PhaseContent({ phase, state }: PhaseContentProps) {
             />
           }
         >
-          촬영을 마쳤고 영상을 모두 보냈습니다.
+          {state.hasUnreadVideo
+            ? '촬영을 마쳤습니다. 휴대폰에 저장해 둔 영상을 읽지 못해 일부를 보내지 못했을 수 있습니다.'
+            : '촬영을 마쳤고 영상을 모두 보냈습니다.'}
         </Message>
       );
     default:
       throw new Error(`처리하지 않은 단계: ${phase satisfies never}`);
   }
+}
+
+interface PendingCountProps {
+  readonly upload: PhoneState['upload'];
+}
+
+function PendingCount({
+  upload: { pendingCount, isRetrying },
+}: PendingCountProps) {
+  return (
+    pendingCount > 0 && (
+      <span>
+        {` ${pendingCount}개가 남았습니다.`}
+        {isRetrying && ' 네트워크가 불안정해 다시 보내고 있습니다.'}
+      </span>
+    )
+  );
 }
 
 interface MessageProps {
@@ -170,9 +239,7 @@ function Message({ title, icon, children }: MessageProps) {
   return (
     <div className="pt-6">
       {icon}
-      <h1 role="status" className="title-page">
-        {title}
-      </h1>
+      <h1 className="title-page">{title}</h1>
       <div className="mt-2 leading-[1.7]">{children}</div>
     </div>
   );
@@ -209,21 +276,23 @@ interface FilmingProps {
 
 /** 찍히는 모습을 보며 휴대폰의 자리를 맞춘다. */
 function Filming({
-  state: {
-    stream,
-    isCameraLive,
-    isCameraOpening,
-    isOnline,
-    isScreenKeptOn,
-    upload,
-  },
+  state,
   title,
   isRecording = false,
   children,
 }: FilmingProps) {
+  const {
+    stream,
+    isCameraLive,
+    isCameraOpening,
+    hasRecorderFailed,
+    isOnline,
+    isScreenKeptOn,
+    upload,
+  } = state;
   return (
     <>
-      <h1 role="status" className="title-page flex items-center gap-2.5">
+      <h1 className="title-page flex items-center gap-2.5">
         {isRecording && (
           <span aria-hidden="true" className="size-3 rounded-round bg-red" />
         )}
@@ -233,6 +302,12 @@ function Filming({
       <div role="alert" className="text-chat mt-3 grid gap-1.5 text-red">
         {!isCameraLive && (
           <p>카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.</p>
+        )}
+        {hasRecorderFailed && (
+          <p>
+            이 브라우저가 영상을 만들지 못했습니다. 카메라를 다시 켜고, 계속 안
+            되면 다른 브라우저로 QR 코드를 찍어 주세요.
+          </p>
         )}
         {!isOnline && (
           <p>
@@ -257,7 +332,7 @@ function Filming({
           <Icon icon={IconCameraRotate} />
           앞뒤 카메라 바꾸기
         </Button>
-        {!isCameraLive && (
+        {!isFilming(state) && (
           <Button
             variant="primary"
             disabled={isCameraOpening}

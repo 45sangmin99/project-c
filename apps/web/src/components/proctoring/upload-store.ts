@@ -52,7 +52,7 @@ async function write(
   });
 }
 
-async function readAll(storeName: string): Promise<unknown> {
+async function readAll(storeName: string): Promise<unknown[]> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const request = database
@@ -65,11 +65,23 @@ async function readAll(storeName: string): Promise<unknown> {
 }
 
 export async function readSegments(): Promise<StoredSegment[]> {
-  return z.array(storedSegmentSchema).parse(await readAll(SEGMENTS));
+  return pickValid(storedSegmentSchema, await readAll(SEGMENTS));
 }
 
 export async function readEndings(): Promise<StoredEnding[]> {
-  return z.array(storedEndingSchema).parse(await readAll(ENDINGS));
+  return pickValid(storedEndingSchema, await readAll(ENDINGS));
+}
+
+/** 읽을 수 없는 것이 하나 있어도 나머지는 보낸다. */
+function pickValid<T>(schema: z.ZodType<T>, values: unknown[]): T[] {
+  return values.flatMap((value) => {
+    const result = schema.safeParse(value);
+    if (!result.success) {
+      reportError(result.error);
+      return [];
+    }
+    return [result.data];
+  });
 }
 
 export function saveSegment(segment: StoredSegment): Promise<void> {

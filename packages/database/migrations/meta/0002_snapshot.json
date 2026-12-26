@@ -1,5 +1,5 @@
 {
-  "id": "149404dc-6313-478c-88b2-b8124dab6bb1",
+  "id": "01b3af83-d416-44f0-9503-fd0760d84fa6",
   "prevId": "e40463b4-18a5-43a5-bca5-f6a6a7ca0687",
   "version": "7",
   "dialect": "postgresql",
@@ -93,6 +93,121 @@
           "value": "\"proctoring_events\".\"type\" in ('window-left', 'monitor-added')"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_phones": {
+      "name": "proctoring_phones",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "proctoring_phones_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token_hash": {
+          "name": "access_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaced_at": {
+          "name": "replaced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_phones_session_id_index": {
+          "name": "proctoring_phones_session_id_index",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "proctoring_phones_current_unique": {
+          "name": "proctoring_phones_current_unique",
+          "columns": [
+            {
+              "expression": "session_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"proctoring_phones\".\"replaced_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_phones_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_phones_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_phones",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "proctoring_phones_access_token_hash_unique": {
+          "name": "proctoring_phones_access_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "access_token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.proctoring_photos": {
@@ -367,18 +482,6 @@
         },
         "phone_pairing_expires_at": {
           "name": "phone_pairing_expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phone_access_hash": {
-          "name": "phone_access_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phone_seen_at": {
-          "name": "phone_seen_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

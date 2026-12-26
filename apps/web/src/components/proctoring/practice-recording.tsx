@@ -7,6 +7,8 @@ import { deleteLastPractice, useProctoring } from './proctoring-session';
 import { RecordingReview } from './recording-review';
 
 const PHONE_CHECK_MS = 1000;
+/** 상태를 잠깐 묻지 못한 것은 다시 묻는다. */
+const MAX_FAILURES = 5;
 
 /** 감독을 켜고 연습했을 때만 보인다. 본인만 보고 지울 수 있다. */
 export function PracticeRecording() {
@@ -78,13 +80,18 @@ function usePhoneSending(sessionId: string | null): boolean {
     }
     let isCurrent = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failureCount = 0;
     async function check(id: string): Promise<void> {
       const status = await findPhoneStatus(id).catch(() => null);
       if (!isCurrent) {
         return;
       }
-      // 끊긴 휴대폰이나 알 수 없는 상태는 기다리지 않는다.
-      if (status === 'active') {
+      failureCount = status === null ? failureCount + 1 : 0;
+      // 끊긴 휴대폰은 기다리지 않는다. 돌아와서 보낸 영상은 기록을 다시 읽을 때 나온다.
+      if (
+        status === 'active' ||
+        (status === null && failureCount < MAX_FAILURES)
+      ) {
         timer = setTimeout(() => {
           check(id).catch(reportError);
         }, PHONE_CHECK_MS);
