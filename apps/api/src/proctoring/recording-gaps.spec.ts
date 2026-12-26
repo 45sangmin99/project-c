@@ -87,6 +87,17 @@ test('휴대폰은 시작을 늦게 알므로 시작할 때만 조금 더 기다
   expect(gaps).toEqual([gap('screen', 0, 3), gap('phone', 20, 23)]);
 });
 
+test('긴 조각 안에서 짧은 조각이 먼저 끝나도 빈 구간이 아니다', () => {
+  const gaps = findRecordingGaps({
+    startedAt: at(10),
+    endedAt: at(20),
+    channels: ['phone'],
+    segments: [segment('phone', 10, 20), segment('phone', 14, 15)],
+  });
+
+  expect(gaps).toEqual([]);
+});
+
 test('끝난 뒤의 시간은 빈 구간으로 적지 않는다', () => {
   const gaps = findRecordingGaps({
     startedAt: at(0),

@@ -26,6 +26,21 @@ test('지금 재생할 조각과 미리 받을 조각을 찾는다', () => {
   });
 });
 
+test('짧은 조각이 끝나면 아직 이어지는 앞의 조각을 다시 쓴다', () => {
+  // 서버의 findRecordingGaps도 같은 조각에서 빈 구간을 찾지 않는다.
+  const overlapped = [
+    { id: 'a', startMs: 10_000, endMs: 20_000 },
+    { id: 'b', startMs: 14_000, endMs: 15_000 },
+  ];
+  const find = (positionMs: number) =>
+    findNearbySegments(overlapped, positionMs).current?.id;
+
+  expect(find(12_000)).toBe('a');
+  expect(find(14_500)).toBe('b');
+  expect(find(16_000)).toBe('a');
+  expect(find(20_000)).toBeUndefined();
+});
+
 test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () => {
   const playback = createPlayback({
     id: '019b5a00-0000-7000-8000-000000000000',

@@ -67,18 +67,19 @@ interface NearbySegments {
   readonly next: PlaybackSegment | undefined;
 }
 
-/** 조각은 조금씩 겹친다. 겹친 구간에서는 뒤의 조각을 고른다. */
+/**
+ * 휴대폰을 바꾸면 두 휴대폰의 조각이 길게 겹칠 수 있다.
+ * 겹친 구간에서는 나중에 시작한 조각을 고르고, 그 조각이 먼저 끝나면 앞의 조각으로 돌아간다.
+ */
 export function findNearbySegments(
   segments: readonly PlaybackSegment[],
   positionMs: number,
 ): NearbySegments {
   const nextIndex = segments.findIndex(({ startMs }) => startMs > positionMs);
   const next = nextIndex === -1 ? undefined : segments[nextIndex];
-  const latest = segments.at(nextIndex === -1 ? -1 : nextIndex - 1);
-  const hasStarted = nextIndex !== 0;
+  const started = nextIndex === -1 ? segments : segments.slice(0, nextIndex);
   return {
-    current:
-      hasStarted && latest && positionMs < latest.endMs ? latest : undefined,
+    current: started.findLast(({ endMs }) => positionMs < endMs),
     next,
   };
 }

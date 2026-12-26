@@ -190,7 +190,10 @@ async function connect(token: string): Promise<void> {
   leaveSession();
   updateState({ link: 'connecting' });
   try {
-    const session = await connectPhone(token);
+    const measured = await measureClock(() => connectPhone(token));
+    const { session } = measured;
+    // 시험 중에 연결하면 첫 소식을 보내기 전에 녹화를 시작할 수 있어 시차를 바로 맞춘다.
+    clock = measured;
     unusedToken = null;
     link = { sessionId: session.id, connectedAt: Date.now() };
     writeStored('localStorage', LINK_KEY, link);

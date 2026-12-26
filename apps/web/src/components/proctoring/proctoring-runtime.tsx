@@ -12,6 +12,7 @@ import {
   useProctoring,
   watchPhone,
 } from './proctoring-session';
+import { describeUpload } from './upload-message';
 
 /** 맨 위 레이아웃에 한 번만 둔다. */
 export function ProctoringRuntime() {
@@ -67,7 +68,7 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
   const message =
     active && !isRecording
       ? '감독 녹화가 끊겼습니다'
-      : describeStatus(isRecording, upload);
+      : describeUpload(isRecording, upload);
   return (
     <div
       role="status"
@@ -87,19 +88,4 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
       )}
     </div>
   );
-}
-
-function describeStatus(
-  isRecording: boolean,
-  { pendingCount, isRetrying }: ReturnType<typeof useProctoring>['upload'],
-): string | null {
-  if (isRetrying && pendingCount > 0) {
-    return `감독 영상 ${pendingCount}개를 보내지 못했습니다. 다시 보내는 중입니다`;
-  }
-  if (isRecording) {
-    return '감독 녹화 중';
-  }
-  return pendingCount > 0
-    ? `감독 영상을 보내는 중입니다. 창을 닫지 마세요 (${pendingCount}개 남음)`
-    : null;
 }

@@ -283,3 +283,15 @@ test('저장한 정보가 망가졌으면 QR 코드를 다시 찍게 한다', as
 
   expect((await openPage('')).usePhone().link).toBe('no-code');
 });
+
+test('첫 소식의 응답이 늦어도 연결할 때 잰 시차로 녹화한다', async () => {
+  vi.setSystemTime(Date.parse(session.serverTime) - 5000);
+  session = { ...session, startedAt: session.serverTime };
+  vi.mocked(sendPhoneHeartbeat).mockReturnValue(new Promise(() => undefined));
+
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+
+  const getNow = vi.mocked(ChannelRecorder).mock.lastCall?.[0].getNow;
+  expect(getNow?.()).toBe(Date.parse(session.serverTime));
+});
