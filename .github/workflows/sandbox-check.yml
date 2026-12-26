@@ -1,0 +1,42 @@
+name: Sandbox verification
+on:
+  push:
+    branches: [feat/team-web-sandbox]
+  pull_request:
+    branches: [dev]
+    paths: ['infra/sandbox/web/**', 'apps/web/src/components/solver/sandbox*']
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check problems and session handling
+        run: node --test infra/sandbox/web/rooms.test.mjs
+      - name: Build disposable test image
+        run: |
+          docker build -t aiboj-workspace:pilot - < infra/sandbox/Dockerfile
+          docker build -t aiboj-workspace:team - <<'DOCKERFILE'
+          FROM aiboj-workspace:pilot
+          COPY --from=ghcr.io/coder/code-server:4.151.0 /usr/lib/code-server /usr/lib/code-server
+          RUN /usr/lib/code-server/bin/code-server --version && codex --version
+          DOCKERFILE
+      - name: Test Docker workspaces and authenticated IDE
+        run: |
+          sudo install -m 644 infra/sandbox/web/sphinx.slice /run/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemctl start sphinx.slice
+          export TEST_KEY="$RUNNER_TEMP/test.key" TEST_CERT="$RUNNER_TEMP/test.crt"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout "$TEST_KEY" -out "$TEST_CERT" 2>/dev/null
+          NODE_EXTRA_CA_CERTS="$TEST_CERT" SPHINX_DOCKER_TEST=yes node --test infra/sandbox/web/docker.test.mjs

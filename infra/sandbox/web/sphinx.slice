@@ -1,0 +1,11 @@
+[Unit]
+Description=Sphinx shared pilot budget
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=5500M
+MemoryMax=6G
+MemorySwapMax=0
+CPUAccounting=yes
+CPUQuota=180%
+TasksMax=850
