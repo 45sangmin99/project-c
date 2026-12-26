@@ -1,0 +1,32 @@
+[
+  {
+    "path": "samples/input-1.txt",
+    "editable": false,
+    "text": "2,7\n1,10,20,3\n2,11,21,2\n1,A001:10,A002:5\n2,A001:8,A003:3\n1,1,A001,2,10:30\n2,1,A001,3,10:00\n3,1,A001,6,10:45\n4,1,A002,2,09:30\n5,2,A001,5,15:00\n6,2,A003,5,20:30\n7,3,A001,1,12:00\n"
+  },
+  {
+    "path": "samples/output-1.txt",
+    "editable": false,
+    "text": "1,OK\n2,OK\n3,FAIL,STOCK\n4,FAIL,TIME\n5,OK\n6,FAIL,STOCK\n7,FAIL,STORE\n3\n"
+  },
+  {
+    "path": "samples/input-2.txt",
+    "editable": false,
+    "text": "1,1\n1,10,20,5\n1,A001:10\n1,1,A001,2,14:30\n"
+  },
+  {
+    "path": "samples/output-2.txt",
+    "editable": false,
+    "text": "1,OK\n1\n"
+  },
+  {
+    "path": "samples/input-3.txt",
+    "editable": false,
+    "text": "3,8\n1,10,20,3\n2,11,21,2\n3,09,18,5\n1,A001:10,A002:5\n2,A001:8\n3,-\n1,1,A001,2,14:00\n2,2,A001,3,15:00\n3,3,A001,1,12:00\n4,1,A002,2,14:30\n5,2,A001,6,16:00\n6,1,A001,5,14:45\n7,3,A002,1,10:00\n8,2,A002,1,20:00\n"
+  },
+  {
+    "path": "samples/output-3.txt",
+    "editable": false,
+    "text": "1,OK\n2,OK\n3,FAIL,STOCK\n4,OK\n5,FAIL,STOCK\n6,OK\n7,FAIL,STOCK\n8,FAIL,STOCK\n4\n"
+  }
+]

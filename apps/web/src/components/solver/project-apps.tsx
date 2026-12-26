@@ -18,9 +18,9 @@ import {
 import { AppIcon } from './desktop-art';
 import { DocumentPreview } from './files';
 import {
-  ANSWER,
+  getAnswerFile,
+  getTask,
   STATEMENT,
-  TASK,
   createChat,
   type Chat,
   type Problem,
@@ -101,7 +101,7 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
   const labels = calls
     ? ['현황', '상담 기록', '개선안']
     : ['개요', '자료', '답안'];
-  const answer = files.find((f) => f.name === ANSWER);
+  const answer = files.find((f) => f.name === getAnswerFile(problem));
   function go(next: number) {
     if (next !== page) {
       setHistory([...history.slice(0, index + 1), next]);
@@ -170,18 +170,43 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
             <Dashboard onDetails={() => go(1)} />
           ) : (
             <article className={PROSE}>
-              <h2>{problem.title}</h2>
-              <p>{problem.request}</p>
-              <h3>수행 과제</h3>
-              <p>{TASK}</p>
+              {problem.practice && files[0] ? (
+                <DocumentPreview file={files[0]} />
+              ) : (
+                <>
+                  <h2>{problem.title}</h2>
+                  <p>{problem.request}</p>
+                  <h3>수행 과제</h3>
+                  <p>{getTask(problem)}</p>
+                </>
+              )}
             </article>
           ))}
         {page === 1 && (
           <>
+            {problem.practice && (
+              <div className="mb-3 flex flex-wrap gap-4">
+                <button className={LINK} onClick={() => onOpen(STATEMENT)}>
+                  {STATEMENT}
+                  <ArrowUpRight size={14} />
+                </button>
+                {problem.practice.sourceUrl && (
+                  <a
+                    className={LINK}
+                    target="_blank"
+                    rel="noreferrer"
+                    href={problem.practice.sourceUrl}
+                  >
+                    GitHub 원문
+                    <ArrowUpRight size={14} />
+                  </a>
+                )}
+              </div>
+            )}
             {problem.materials.map((f) => (
               <button
                 key={f.path}
-                className={LINK}
+                className={LINK + ' mr-4 mb-2'}
                 onClick={() => onOpen(f.path)}
               >
                 {f.path}
@@ -208,6 +233,7 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
                 </tbody>
               </table>
             ) : (
+              !problem.practice &&
               problem.materials.map((f) => (
                 <p key={f.path} className="mt-3">
                   {f.description}
@@ -225,7 +251,10 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
                 '작성된 답안이 없습니다.'
               )}
             </article>
-            <button className={LINK + ' mt-4'} onClick={() => onOpen(ANSWER)}>
+            <button
+              className={LINK + ' mt-4'}
+              onClick={() => onOpen(getAnswerFile(problem))}
+            >
               VS Code에서 수정 <ArrowUpRight size={14} />
             </button>
           </>
@@ -250,11 +279,11 @@ export function Repository({
           '상담 기록이 없을 때 예외 처리',
           '배치 변경 전후 대기 시간 비교',
         ]
-      : ['고객 요청 확인', '자료 확인', '테스트 확인'];
+      : ['요구사항 확인', '자료 확인', '테스트 확인'];
   const captions = [
     problem.request,
-    problem.materials.map((f) => f.description).join(' '),
-    TASK,
+    problem.materials.map((f) => f.path).join(', '),
+    getTask(problem),
   ];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -264,6 +293,16 @@ export function Repository({
         <b className="truncate">
           {problem.id === '1007' ? 'call-center' : 'project-' + problem.id}
         </b>
+        {problem.practice?.sourceUrl && (
+          <a
+            href={problem.practice.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={LINK + ' ml-auto shrink-0'}
+          >
+            GitHub 원문 <ArrowUpRight size={14} />
+          </a>
+        )}
       </div>
       <div className="flex gap-1 border-b border-(--edge) bg-(--pale) px-3">
         {['Code', 'Issues', '변경 사항'].map((name, i) => {
@@ -355,7 +394,9 @@ export function AgentWindow({
   const feedRef = useRef<HTMLDivElement>(null);
   const isCode = agent === 'codex',
     name = isCode ? 'Codex' : 'Claude';
-  const ref = isCode ? (problem.materials[0]?.path ?? STATEMENT) : ANSWER;
+  const ref = isCode
+    ? (problem.materials[0]?.path ?? STATEMENT)
+    : getAnswerFile(problem);
   const options = isCode
     ? [
         problem.id === '1007' ? '상담 기록 분석하기' : '문제 자료 확인하기',
@@ -366,7 +407,11 @@ export function AgentWindow({
     const question = value.trim();
     if (!question) return;
     let reply: string;
-    if (isCode) {
+    if (problem.practice) {
+      reply = /테스트|예외|검증/.test(question)
+        ? problem.practice.criteria.join('\n')
+        : problem.request;
+    } else if (isCode) {
       reply = /테스트|예외/.test(question)
         ? '자료가 비어 있거나 값이 같은 경우도 테스트해 보세요.'
         : problem.id === '1007'

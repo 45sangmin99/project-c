@@ -34,16 +34,16 @@ function initialBounds(app: AppId, { width, height }: Size) {
   const isFiles = app === 'files';
   const isCode = app === 'vsc';
   const w = isKakao
-    ? Math.min(410, Math.max(338, width * 0.44))
+    ? Math.min(405, width - 40)
     : isFiles
-      ? Math.min(490, width - 40)
+      ? Math.min(840, width - 40)
       : isCode
         ? Math.min(width - 55, Math.max(575, width * 0.8), 1170)
         : Math.min(width - 108, Math.max(570, width * 0.79), 1050);
   const h = isKakao
-    ? Math.min(640, height - 20)
+    ? Math.min(624, height - 20)
     : isFiles
-      ? Math.min(357, height - 34)
+      ? Math.min(530, height - 34)
       : isCode
         ? Math.min(875, height - 22)
         : Math.min(790, height - Math.min(height * 0.1, 58));

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Desktop, useWindows } from './desktop';
 import {
-  ANSWER,
+  getAnswerFile,
   TASK,
   STATEMENT,
   getFiles,
@@ -30,7 +30,7 @@ import { ContactDialog, PromptConversation } from './conversations';
 import { Divider, DropPreview, useFileDrag } from './panes';
 import { isStacked, oppositeEdge, type Edge } from './split';
 import { Editor, SidePanel, type Panel } from './files';
-import { ProjectFiles } from './file-tools';
+import { ProjectFiles } from './project-files';
 import { CodeWindow } from './code-window';
 import { AgentWindow, BrowserWindow, Repository } from './project-apps';
 import { KakaoTalk } from './kakao-talk';
@@ -81,14 +81,19 @@ export function PromptStudio({
   onSubmit,
   onExit,
 }: PromptStudioProps) {
-  const windows = useWindows();
+  const windows = useWindows(problem.practice ? 'vsc' : undefined);
+  const answer = getAnswerFile(problem);
   const [contact, setContact] = useState<Source | null>(null);
   const [panel, setPanel] = useState<Panel | null>(() =>
     typeof window !== 'undefined' && window.innerWidth < 520 ? null : '탐색기',
   );
   const [target, setTarget] = useState<number>();
-  const [tabs, setTabs] = useState<string[]>([ANSWER]);
-  const [selected, setSelected] = useState(ANSWER);
+  const [tabs, setTabs] = useState<string[]>(
+    problem.practice ? [STATEMENT, answer] : [answer],
+  );
+  const [selected, setSelected] = useState(
+    problem.practice ? STATEMENT : answer,
+  );
   const contacts = getContacts(problem);
   const person =
     contacts.find((c) => c.person === contact?.person) ?? contacts[0];
@@ -146,7 +151,7 @@ export function PromptStudio({
         files: (
           <ProjectFiles
             {...shared}
-            onEditor={() => openCode(selected || ANSWER)}
+            onEditor={() => openCode(selected || answer)}
           />
         ),
         vsc: (
@@ -202,7 +207,9 @@ export function PromptStudio({
               onQuote={quote}
               messenger={{
                 contacts,
-                task: TASK,
+                task: problem.practice
+                  ? '공개된 문제 설명과 점검 항목을 참고하세요.'
+                  : TASK,
                 openFile: openCode,
                 onSelect: (name) => openContact(name, -1, target),
               }}
@@ -283,7 +290,7 @@ function Orca({
   const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
   const file =
     files.find((entry) => entry.name === studio.opened.at(-1)) ??
-    files.find((entry) => entry.name === ANSWER) ??
+    files.find((entry) => entry.name === getAnswerFile(problem)) ??
     files[0];
   const secondary = second === studio.active ? null : second;
   const overlay = small || (!!placement && width < 720);
@@ -538,6 +545,7 @@ function Orca({
               ) : (
                 <Editor
                   key={file.name}
+                  canEdit={studio.files.includes(file)}
                   {...{ file, hasError, fileButton, onFlip: flip }}
                   onEdit={(text) => editFile({ name: file.name, text })}
                   onBack={() => changeLayout(null)}

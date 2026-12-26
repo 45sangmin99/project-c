@@ -1,3 +1,4 @@
+import { PracticeResult } from '@/components/problems/practice-result';
 import {
   IconBulb,
   IconClock,
@@ -6,7 +7,8 @@ import {
 } from '@tabler/icons-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { findSampleProblem, getSampleQuestions } from '@/app/sample-problems';
+import { getProblem } from '@/lib/practice-catalog';
+import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
 import type { ProblemDetails } from '@/components/problems/problem';
 import type { ActivityRecord } from '@/components/report/evidence-timeline';
@@ -87,9 +89,12 @@ export default async function ResultPage({
   params,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  if (problem.practice) {
+    return <PracticeResult id={problem.id} practice={problem.practice} />;
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);

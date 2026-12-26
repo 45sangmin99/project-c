@@ -1,0 +1,7 @@
+[
+  {
+    "path": "example.json",
+    "editable": false,
+    "text": "{\n    \"lessons\": [\n    {\n        \"id\": 5,\n        \"content\": [\n        {\n            \"color\": \"#FFFFFF\",\n            \"text\": \"Hello World!\"\n        }]\n    },\n    {\n        \"id\": 6,\n        \"content\": [\n        {\n            \"color\": \"#FF0000\",\n            \"text\": \"var \"\n        },\n        {\n            \"color\": \"#FFFFFF\",\n            \"text\": \"x = \"\n        },\n        {\n            \"color\": \"#0000FF\",\n            \"text\": \"1\"\n        }]\n    },\n    {\n        \"id\": 7,\n        \"content\": [\n        {\n            \"color\": \"#FF0000\",\n            \"text\": \"var \"\n        },\n        {\n            \"color\": \"#FFFFFF\",\n            \"text\": \"number = \"\n        },\n        {\n            \"color\": \"#0000FF\",\n            \"text\": \"1\"\n        }],\n        \"input\": {\n            \"startIndex\": 4,\n            \"endIndex\": 10\n        }\n    }]\n}"
+  }
+]

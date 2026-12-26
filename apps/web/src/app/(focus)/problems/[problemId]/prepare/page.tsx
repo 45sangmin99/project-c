@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { SAMPLE_TODAY } from '@/app/sample-exams';
 import { findSampleInvite } from '@/app/sample-invites';
-import { findSampleProblem } from '@/app/sample-problems';
+import { getProblem } from '@/lib/practice-catalog';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
@@ -14,9 +14,12 @@ export default async function PreparePage({
   searchParams,
 }: PageProps<'/problems/[problemId]/prepare'>) {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  if (problem.practice) {
+    redirect(`/problems/${problem.id}`);
   }
   // 초대 API가 생기면 동의한 기록이 있는지 서버에서 확인한다.
   const { invite: token } = await searchParams;

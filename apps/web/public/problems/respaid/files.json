@@ -1,0 +1,7 @@
+[
+  {
+    "path": "challenge/PLAN.template.md",
+    "editable": false,
+    "text": "# PLAN.md (commit this BEFORE writing any solution code)\n\n> Delete the prompts below and replace with your own. Keep it tight.\n\n## Architecture\n<!-- How would you structure a system that takes a debtor row (name + address + maybe a registration code)\nand returns a verified contact? Components, data flow. How does it generalize to thousands of unseen rows\n(not a hardcoded path per company)? -->\n\n## Sources & strategy\n<!-- What kinds of public sources would you combine and why (registries, DUNS/D&B, the company's own site,\narchived pages)? How does each fail, and how do you prove you resolved the RIGHT entity (e.g. matching a\nregistry record's city to the debtor address) rather than a same-named one? -->\n\n## Quality\n<!-- Dedupe. Your confidence_score (0-1) logic. Provenance (every value traceable). How you represent\n\"cannot verify\". False-positive risk. How you avoid hallucinated contacts. -->\n\n## Privacy / compliance\n<!-- What you will and will NOT do. Passive verification only — no contacting real people. -->\n\n## Clarifying questions\n<!-- For EACH question: (a) why it matters, (b) your default assumption if unanswered, (c) what changes in\nyour design depending on the answer. 3 sharp > 15 shallow. -->\n\n1. **Question:**\n   - Why it matters:\n   - Default assumption:\n   - What changes if answered:\n"
+  }
+]

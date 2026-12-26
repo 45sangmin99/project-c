@@ -1,0 +1,67 @@
+{
+  "title": "고객 규모별 구독 매출 유지율 계산하기",
+  "client": "Tracksuit",
+  "job": "데이터 엔지니어링",
+  "difficulty": "어려움",
+  "timeLimitMinutes": 180,
+  "timeNote": "Sphinx 연습 시간은 3시간입니다. 원문은 몇 시간 안에 마칠 분량으로 안내합니다.",
+  "request": "구독 이력을 dbt로 모델링하고 최근 12개월의 월별 총매출 유지율(GRR)을 고객 규모별로 산출하세요.",
+  "sourceUrl": "https://github.com/gotracksuit/tracksuit-data-engineer-analytics-take-home-task-public/blob/e37ac0c701127406e23c5881a912f7d79f081e0e/README.md",
+  "sections": [
+    {
+      "title": "재무팀과 제품팀이 함께 쓸 구독 모델",
+      "items": [
+        "지금은 매달 스프레드시트와 SQL로 기존 고객의 매출이 얼마나 유지됐는지 계산합니다. 어느 달을 조회해도 당시 구독 상태를 일관되게 확인할 수 있는 차원 테이블과 사실 테이블을 만드세요.",
+        "이 두 테이블을 바탕으로 최근 12개월의 월별 GRR을 고객 규모별로 표시하는 보고서 모델 하나를 만드세요. 규모 구분에는 HubSpot의 size_grouped를 사용하세요."
+      ]
+    },
+    {
+      "title": "월별 GRR 계산 규칙",
+      "items": [
+        "보고할 달의 정확히 12개월 전을 기준 월로 정하세요. 기준 월에 요금을 내던 고객으로 집단을 고정하고, 이후 새로 가입한 고객은 제외하세요.",
+        "고객별로 보고 대상 월의 매출을 계산하되 기준 월보다 늘어난 금액은 빼세요. 한 고객에게서 유지한 매출은 1년 전 그 고객의 매출을 초과할 수 없습니다.",
+        "고객 규모별로 이렇게 계산한 유지 매출을 합산하고, 같은 고객 집단의 기준 월 매출 합계로 나눈 뒤 백분율로 표시하세요."
+      ]
+    },
+    {
+      "title": "원본 데이터와 실행 환경",
+      "items": [
+        "원본 저장소의 data/raw/에는 CSV 네 개가 있습니다. hubspot_companies의 company_id는 회사 식별자이고 merged_object_ids는 합병 전 회사 ID를 세미콜론으로 구분한 값입니다. subskribe_accounts의 crmid가 HubSpot 회사를 가리킵니다. 두 시스템의 회사명은 다를 수 있습니다.",
+        "subskribe_subscriptions에서 계정별 구독 기간과 해지일, 갱신 전 구독 ID를 확인하세요. subskribe_invoices에는 청구 상태와 발행일, 청구 통화 기준 금액(total), 뉴질랜드 달러 환산액(total_nzd)이 있습니다.",
+        "Python 3.9 이상에서 가상 환경을 만들고 pip install -r requirements.txt와 python3 load_raw_data.py를 실행하세요. tracksuit.duckdb의 raw 스키마에 CSV와 같은 이름의 테이블 네 개가 생깁니다. 열은 모두 문자열입니다.",
+        "네 테이블을 dbt 소스로 선언하세요. 패키지를 추가했다면 dbt deps를 먼저 실행하세요. 데이터를 적재한 뒤 dbt build 한 번으로 테스트와 보고서 생성까지 재현할 수 있어야 합니다."
+      ]
+    },
+    {
+      "title": "제출물과 AI 활용 기록",
+      "items": [
+        "모델과 테스트를 포함한 dbt 프로젝트를 제출하세요. 각 행이 무엇을 나타내는지, 모델을 어떻게 나누고 어떤 검증을 할지는 직접 정하세요.",
+        "기존 README.md를 유지하고 새 SUBMISSION.md에 실행 순서, 주요 가정, 발견한 데이터 품질 문제와 처리 방법을 짧게 적으세요.",
+        "AI 도구 사용은 자유입니다. PROMPTS.md 또는 대화 내보내기 등으로 주요 결정에 영향을 준 지시와 결과 검증 과정을 남기세요. 대화 전체를 기록할 필요는 없습니다."
+      ]
+    }
+  ],
+  "criteria": [
+    "원문은 구독 차원·사실 모델에 약 80%, GRR 보고서에 약 20%의 시간과 평가 비중을 둡니다.",
+    "과거 어느 달의 구독 현황도 조회할 수 있고 다른 팀이 모델을 다른 분석에 재사용할 수 있는지 확인하세요.",
+    "신규 고객 제외와 고객별 증액 상한이 매월 정확하게 적용되는지 검증하세요.",
+    "처음 데이터를 적재한 환경에서 dbt build로 테스트와 보고서를 재현해 보세요."
+  ],
+  "starters": [
+    "models/sources.yml",
+    "models/dim_customers.sql",
+    "models/fct_subscriptions.sql",
+    "models/monthly_grr.sql",
+    "models/schema.yml",
+    "SUBMISSION.md",
+    "PROMPTS.md"
+  ],
+  "questions": [
+    "차원 테이블과 사실 테이블에서 각각 한 행은 무엇을 나타내나요?",
+    "회사 합병 이력이나 중복 계정이 고객 수와 매출에 어떤 영향을 줬나요?",
+    "현재 구독 상태만으로 과거 시점의 매출을 계산하면 무엇을 놓칠 수 있나요?",
+    "한 고객이 구독을 늘리고 다른 고객이 해지했을 때 GRR 계산을 어떻게 검증했나요?",
+    "AI가 제안한 모델링 방식 중 원본 데이터를 확인하고 수정한 부분은 무엇인가요?"
+  ],
+  "files": "files.json"
+}
