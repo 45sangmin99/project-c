@@ -10,6 +10,7 @@ vi.mock('../ui/button', () => ({
     createElement('a', { href }, children),
 }));
 vi.mock('./connect-button', () => ({ ConnectButton: 'button' }));
+vi.mock('./flags/notice-bar', () => ({ NoticeBar: 'section' }));
 vi.mock('./phone-alert', () => ({ PhoneAlert: 'section' }));
 vi.mock('./proctoring-session', () => ({
   finishProctoring: vi.fn(),
