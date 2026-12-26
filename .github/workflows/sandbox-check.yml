@@ -40,3 +40,21 @@ jobs:
           export TEST_KEY="$RUNNER_TEMP/test.key" TEST_CERT="$RUNNER_TEMP/test.crt"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout "$TEST_KEY" -out "$TEST_CERT" 2>/dev/null
           NODE_EXTRA_CA_CERTS="$TEST_CERT" SPHINX_DOCKER_TEST=yes node --test infra/sandbox/web/docker.test.mjs
+      - name: Verify web and API, then run Chrome against the disposable IDE
+        env:
+          NEXT_PUBLIC_SANDBOX_ORIGIN: https://127.0.0.1:9443
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run typecheck
+          npm run test:apps
+          npm run build:apps
+          npm install --prefix "$RUNNER_TEMP" --no-fund --no-audit --ignore-scripts playwright-core@1.58.2
+          HOSTNAME=127.0.0.1 npm start > "$RUNNER_TEMP/next.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 16 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/ -o /dev/null
+          export TEST_KEY="$RUNNER_TEMP/test.key" TEST_CERT="$RUNNER_TEMP/test.crt"
+          export TEST_SPKI="$(openssl x509 -in "$TEST_CERT" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64)"
+          SPHINX_BROWSER_TEST=yes node --test infra/sandbox/web/browser.test.mjs

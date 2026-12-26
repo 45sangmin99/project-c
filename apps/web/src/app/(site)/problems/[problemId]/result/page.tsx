@@ -87,6 +87,7 @@ function preview(problem: ProblemDetails) {
 
 export default async function ResultPage({
   params,
+  searchParams,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
   const problem = await getProblem(problemId);
@@ -95,6 +96,18 @@ export default async function ResultPage({
   }
   if (problem.practice) {
     return <PracticeResult id={problem.id} practice={problem.practice} />;
+  }
+  if ((await searchParams).workspace === '1') {
+    return (
+      <PracticeResult
+        id={problem.id}
+        practice={{
+          title: problem.title,
+          client: problem.client,
+          questions: getSampleQuestions(problemId),
+        }}
+      />
+    );
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);
