@@ -45,7 +45,7 @@ export function GradingNotice() {
           <ButtonLink href="/activity" variant="primary" size="large">
             내 활동 보기
           </ButtonLink>
-          <ButtonLink href="/" size="large">
+          <ButtonLink href="/problems" size="large">
             다른 문제 보기
           </ButtonLink>
         </div>

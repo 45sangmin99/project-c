@@ -1,0 +1,199 @@
+/* 홈에서만 공통 헤더와 푸터에도 같은 종이색을 적용한다. */
+body:has(.assessment-home) {
+  --ink: #2b231e;
+  --body: #514840;
+  --muted: #706156;
+  --brand-ink: var(--ink);
+  --nav-ink: var(--body);
+  --surface: #fffbf3;
+  --soft: #f8f1e8;
+  --line: #ece1d5;
+  --divider: #e3d6c8;
+  --control-border: #d8cabc;
+  --peach: #ffd8bf;
+  --butter: #ffeca8;
+  --ginger: #f3ac72;
+  --gold: #f7d47c;
+  --survey-active: #dc753c;
+  --cocoa: #b99a81;
+  --blush: #f69986;
+  --blue: #a04f2f;
+  --blue-hover: #864428;
+  --blue-bg: #ffeddd;
+  --blue-bg-hover: #ffe3ce;
+  --alert-dot: #e5825d;
+  --focus: #ae573a;
+  --selection: var(--butter);
+  --selection-ink: var(--ink);
+}
+
+.assessment-home {
+  caret-color: var(--blue);
+  scrollbar-color: var(--control-border-hover) var(--surface);
+}
+
+.home-hero {
+  min-height: clamp(32rem, calc(100svh - 12rem), min(72vw, 52rem));
+  padding-block: clamp(3.25rem, 6.4svh, 5rem);
+}
+
+.home-ai {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.16em;
+  font-weight: 700;
+  line-height: 0;
+  letter-spacing: -0.04em;
+}
+
+.home-hero .home-ai {
+  letter-spacing: 0;
+}
+
+#practice-title .home-ai {
+  margin-right: 0.075em;
+}
+
+.home-highlight {
+  position: relative;
+  isolation: isolate;
+}
+
+.home-highlight::before {
+  position: absolute;
+  z-index: -1;
+  right: -0.04em;
+  bottom: 0.08em;
+  left: 0;
+  height: 0.23em;
+  border-radius: 55% 8% 40% 12%;
+  background: var(--butter);
+  content: '';
+  transform: rotate(-1.2deg);
+}
+
+.home-company-window {
+  position: relative;
+  container-type: inline-size;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 4%,
+    black 96%,
+    transparent
+  );
+}
+
+.home-company-track {
+  display: flex;
+  width: max-content;
+  animation: home-scroll 36s linear infinite;
+}
+
+.home-companies {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: clamp(min(39vw, 10rem), 15.5vw, 12rem);
+}
+
+@container (max-width: 320px) {
+  .home-companies {
+    grid-auto-columns: 50cqw;
+    font-size: min(1em, 4.1cqw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-company-track {
+    animation-duration: 64s;
+  }
+}
+
+@keyframes home-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.home-preview {
+  container-type: inline-size;
+}
+
+.home-window {
+  font-size: clamp(0.8125rem, 2.85cqw, 0.9375rem);
+  box-shadow:
+    0 2px 5px #6034140a,
+    0 18px 46px -14px #80543129;
+}
+
+.home-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 10px;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+
+.home-play:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.home-play:active {
+  background: var(--peach);
+}
+
+@media (max-width: 700px) {
+  .home-hero {
+    min-height: auto;
+    padding-block: 3rem 1.75rem;
+    row-gap: clamp(1.25rem, 5vw, 2rem);
+  }
+}
+
+@container (max-width: 350px) {
+  .home-window > div {
+    padding-inline: 1em;
+  }
+
+  .home-window dl {
+    padding-right: 0.6em;
+  }
+}
+
+.home-radar {
+  --green: #c46535;
+  --improve-mark: #dc813b;
+  --improve: #9d4125;
+}
+
+.home-radar svg text {
+  font-size: 17px;
+}
+
+@container (max-width: 455px) {
+  .home-radar {
+    grid-template-columns: 1fr;
+    align-content: center;
+    padding-inline: 1.25em;
+  }
+  .home-radar > :first-child {
+    max-width: 288px;
+  }
+  .home-takeaways {
+    grid-template-columns: repeat(2, 1fr);
+    font-size: 0.8125rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-start:hover svg {
+    transform: translateX(3px);
+  }
+
+  .home-start svg {
+    transition: transform 0.2s ease-out;
+  }
+}
