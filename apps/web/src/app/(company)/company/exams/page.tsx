@@ -4,7 +4,7 @@ import { sampleExamDrafts } from '@/app/sample-exam-drafts';
 import { SAMPLE_TODAY, sampleExams } from '@/app/sample-exams';
 import { ExamOverview } from '@/components/company/exam-overview';
 
-export const metadata: Metadata = { title: '시험 · AI 백준' };
+export const metadata: Metadata = { title: '시험' };
 
 export default function CompanyExamsPage() {
   return (

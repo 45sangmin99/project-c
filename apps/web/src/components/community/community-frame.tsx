@@ -1,15 +1,18 @@
 'use client';
 
 import { IconPencil } from '@tabler/icons-react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
+import type { ProblemSummary } from '../problems/problem';
 import { Button, ButtonLink } from '../ui/button';
 import { Field, Select } from '../ui/fields';
 import { Icon } from '../ui/icon';
 import { BackLink, EmptyState } from '../ui/layout';
 import { Tabs } from '../ui/tabs';
-import type { PostCategory, PostSummary } from './post';
+import type { PostCategory, PostDetails, PostSummary } from './post';
+import { PostEditor } from './post-editor';
+import { PostView } from './post-view';
 import { Thread } from './thread';
 
 const PAGE_SIZE = 5;
@@ -29,6 +32,8 @@ const ALL_PROBLEMS = 'all';
 const SUBMITTED_PROBLEMS = 'submitted';
 
 interface CommunityFrameProps {
+  readonly viewerName: string;
+  readonly problems: readonly Pick<ProblemSummary, 'id' | 'title' | 'state'>[];
   /** 최근 글이 맨 앞에 온다. */
   readonly posts: readonly PostSummary[];
   readonly submittedProblemIds: readonly string[];
@@ -39,59 +44,103 @@ interface CommunityFrameProps {
 /** 넓은 화면에서는 목록과 글을 나란히, 좁은 화면에서는 하나씩 보여 준다. */
 export function CommunityFrame({
   posts,
+  viewerName,
+  problems,
   submittedProblemIds,
   children,
 }: CommunityFrameProps) {
   const { postId } = useParams<{ postId?: string }>();
+  const router = useRouter();
   const hasSelected = postId !== undefined;
+  const isWriting = postId === 'new';
+  const [drafts, setDrafts] = useState<readonly PostDetails[]>([]);
+  const draft = drafts.find(({ id }) => id === postId);
+  const related = problems.find(({ id }) => id === draft?.problem?.id);
+
+  function publish(post: PostDetails): void {
+    setDrafts([post, ...drafts]);
+    router.replace(`/community/${post.id}`);
+  }
+
+  function content(): ReactNode {
+    if (isWriting) {
+      return (
+        <PostEditor
+          viewerName={viewerName}
+          id={`draft-${drafts.length + 1}`}
+          problems={problems}
+          onPublish={publish}
+        />
+      );
+    }
+    if (draft) {
+      return (
+        <PostView
+          key={draft.id}
+          post={draft}
+          viewerName={viewerName}
+          attemptState={related?.state ?? null}
+        />
+      );
+    }
+    if (postId?.startsWith('draft-')) {
+      return (
+        <EmptyState
+          title="임시 글을 찾을 수 없어요"
+          description="직접 쓴 글은 커뮤니티를 떠나거나 새로고침하면 사라져요."
+          action={<ButtonLink href="/community">목록으로</ButtonLink>}
+        />
+      );
+    }
+    return children;
+  }
   return (
     <>
       <div
         className={joinClassNames(
-          'flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5 pb-6',
+          'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 pb-8 max-md:pb-6',
           hasSelected && 'max-lg:hidden',
         )}
       >
-        <div>
-          <h1 className="title-page">커뮤니티</h1>
-          <p className="mt-[5px]">
-            같은 문제를 푼 사람들의 질문과 풀이를 읽습니다.
-          </p>
-        </div>
-        <ButtonLink href="/community/new" variant="primary">
-          <Icon icon={IconPencil} size={17} />
-          글쓰기
-        </ButtonLink>
-      </div>
-      <div
-        className={joinClassNames(
-          'grid grid-cols-[416px_minmax(0,1fr)] border-t border-line max-lg:grid-cols-1',
-          hasSelected && 'max-lg:border-t-0',
+        <h1 className="sphinx-title">
+          <span className="home-highlight">커뮤니티</span>
+        </h1>
+        <p className="text-base col-start-1 text-pretty max-md:col-span-full max-md:text-[0.9375rem]">
+          궁금한 점을 묻고, 같은 문제를 푼 사람들의 풀이를 살펴보세요.
+        </p>
+        {!isWriting && (
+          <ButtonLink
+            href="/community/new"
+            className="col-start-2 row-start-1 md:row-[1/span_2]"
+            variant="primary"
+          >
+            <Icon icon={IconPencil} size={18} />
+            글쓰기
+          </ButtonLink>
         )}
-      >
+      </div>
+      <div className="grid grid-cols-[minmax(320px,33%)_minmax(0,1fr)] gap-10 max-lg:grid-cols-1">
         <section
           aria-label="글 목록"
-          className={joinClassNames(
-            'border-e border-line max-lg:border-e-0',
-            hasSelected && 'max-lg:hidden',
-          )}
+          className={joinClassNames('min-w-0', hasSelected && 'max-lg:hidden')}
         >
           <PostList
-            posts={posts}
+            key={drafts.length}
+            posts={[...drafts, ...posts]}
             submittedProblemIds={submittedProblemIds}
             currentId={postId ?? posts[0]?.id}
           />
         </section>
         <div
           className={joinClassNames(
-            'min-w-0 ps-12 pt-[30px] max-lg:ps-0 max-lg:pt-0',
+            'min-w-0 self-start rounded-panel border border-line bg-(--paper) p-10 max-lg:border-none max-lg:bg-transparent max-lg:p-0',
             !hasSelected && 'max-lg:hidden',
           )}
         >
           <div className="mb-6 hidden max-lg:block">
             <BackLink href="/community">커뮤니티</BackLink>
           </div>
-          {children}
+          {content()}
         </div>
       </div>
     </>
@@ -123,7 +172,7 @@ function PostList({ posts, submittedProblemIds, currentId }: PostListProps) {
 
   return (
     <>
-      <div className="px-[18px] max-md:px-3">
+      <div className="pb-4">
         <Tabs
           label="글 종류"
           options={CATEGORY_OPTIONS}
@@ -134,8 +183,8 @@ function PostList({ posts, submittedProblemIds, currentId }: PostListProps) {
           }}
         />
       </div>
-      <div className="border-b border-line-row px-[18px] py-3.5 max-md:px-3">
-        <Field label="어떤 문제의 글을 볼까요?">
+      <div className="mb-4">
+        <Field label="관련 문제">
           <Select
             value={problemFilter}
             onChange={(event) => {
@@ -159,7 +208,7 @@ function PostList({ posts, submittedProblemIds, currentId }: PostListProps) {
           description="다른 종류나 문제를 골라 보세요."
         />
       ) : (
-        <ul>
+        <ul className="grid gap-2">
           {visiblePosts.map((post) => (
             <li key={post.id}>
               <Thread post={post} isCurrent={post.id === currentId} />
@@ -168,7 +217,7 @@ function PostList({ posts, submittedProblemIds, currentId }: PostListProps) {
         </ul>
       )}
       {visiblePosts.length < matches.length && (
-        <div className="px-[18px] py-4 max-md:px-3">
+        <div className="flex justify-center py-5">
           <Button size="small" onClick={() => setPageCount(pageCount + 1)}>
             이전 글 더 보기
           </Button>

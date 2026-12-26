@@ -297,7 +297,7 @@ export function ExamForm({
           없습니다.
         </p>
         <p className="mt-2.5">
-          AI 백준은 지원자에게 메일을 보내지 않습니다. 시험 목록에서 링크를
+          Sphinx는 지원자에게 메일을 보내지 않습니다. 시험 목록에서 링크를
           복사해 직접 전해 주세요.
         </p>
         <ActionRow>

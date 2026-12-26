@@ -8,8 +8,6 @@ import { AssessmentExample } from './assessment-example';
 import { WorkspaceDemo } from './workspace-demo';
 import './home-motion.css';
 
-export const metadata = { title: 'Sphinx' };
-
 const COMPANIES = [
   {
     name: 'CJ올리브영',
@@ -25,7 +23,7 @@ const COMPANIES = [
   },
   {
     name: '크래프톤',
-    logo: "h-[1.25em] w-[10.25em] bg-[url('/companies/krafton.png')] bg-contain bg-center",
+    logo: "h-[3em] w-[3.4em] bg-[url('/companies/krafton.svg')] bg-contain bg-center",
   },
   {
     name: 'NTT도코모',

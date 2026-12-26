@@ -19,11 +19,11 @@ export function AttemptConditions({ problem }: AttemptConditionsProps) {
   return (
     <section
       aria-label="응시 조건"
-      className="rounded-panel border border-control-border px-[26px] pt-[26px] pb-6"
+      className="rounded-panel border border-divider bg-(--paper) p-7 max-md:p-5"
     >
       <p className="text-cell">제한 시간</p>
-      <p className="mt-0.5 mb-[18px] text-[2.75rem] leading-[1.2] font-[740] tracking-[-0.045em] text-ink tabular-nums">
-        {problem.timeLimitMinutes}분
+      <p className="mt-0.5 mb-[18px] text-[2.75rem] leading-[1.2] font-[740] tracking-[-0.04em] text-ink tabular-nums">
+        <span className="home-highlight">{problem.timeLimitMinutes}분</span>
       </p>
       <dl>
         {FACTS.map(({ name, value }) => (

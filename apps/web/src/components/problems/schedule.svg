@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="226" viewBox="0 0 280 226" fill="none">
+  <defs>
+    <g id="week" stroke="none" fill="currentColor">
+      <rect x="0" width="20" height="13" rx="3"/>
+      <rect x="29" width="20" height="13" rx="3"/>
+      <rect x="58" width="20" height="13" rx="3"/>
+      <rect x="87" width="20" height="13" rx="3"/>
+      <rect x="116" width="20" height="13" rx="3"/>
+    </g>
+    <g id="ring" stroke="#4d3527" stroke-linecap="round" stroke-width="2.5">
+      <circle r="6" fill="#9f5030"/>
+      <rect x="-4.5" y="-24" width="9" height="26" rx="4.5" fill="#fff8de"/>
+    </g>
+    <path id="tick" d="M0-38v5"/>
+  </defs>
+  <ellipse cx="138" cy="200" rx="119" ry="11" fill="#e8c29a" opacity=".5"/>
+  <g stroke="#4d3527" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(-8 122 106)">
+      <rect x="34" y="40" width="178" height="146" rx="13" fill="#d8a473"/>
+      <rect x="31" y="35" width="178" height="145" rx="13" fill="#f4d2af"/>
+      <rect x="28" y="29" width="178" height="145" rx="13" fill="#fffcf2"/>
+      <path d="M28 68V42q0-13 13-13h152q13 0 13 13v26Z" fill="#f46a50"/>
+      <path d="M31 50v-7q0-11 11-11h151" stroke="#ffc1a4" stroke-width="2"/>
+      <use href="#ring" x="60" y="46"/>
+      <use href="#ring" x="98" y="46"/>
+      <use href="#ring" x="136" y="46"/>
+      <use href="#ring" x="174" y="46"/>
+      <g color="#efdfcd">
+        <use href="#week" x="49" y="85"/>
+        <use href="#week" x="49" y="111"/>
+        <use href="#week" x="49" y="137"/>
+      </g>
+      <rect x="78" y="85" width="20" height="13" rx="3" fill="#f8d174" stroke="none"/>
+      <rect x="49" y="137" width="20" height="13" rx="3" fill="#ff967e" stroke="none"/>
+      <circle cx="117" cy="117" r="17" stroke="#c4422c" fill="#ffedb1"/>
+      <path d="m109 117 6 6 12-15" stroke-width="3.5"/>
+    </g>
+    <circle cx="204" cy="157" r="50" fill="#de9255"/>
+    <circle cx="201" cy="154" r="50" fill="#fbd479"/>
+    <circle cx="201" cy="154" r="42" fill="#fffaf1" stroke-width="2.5"/>
+    <g transform="translate(201 154)" stroke-width="2.5">
+      <use href="#tick"/><use href="#tick" transform="rotate(90)"/><use href="#tick" transform="rotate(180)"/><use href="#tick" transform="rotate(270)"/>
+      <path d="M-13-17 0 0l23 10" stroke-width="5"/>
+      <circle r="4.5" fill="#ff7552"/>
+    </g>
+    <path d="m229 61 6-14m5 26 15-8m-9 25 13 1" stroke="#d94e32" stroke-width="4"/>
+  </g>
+</svg>

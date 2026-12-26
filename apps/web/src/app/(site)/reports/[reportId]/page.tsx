@@ -21,7 +21,7 @@ export async function generateMetadata({
   params,
 }: ReportPageProps): Promise<Metadata> {
   const report = findSampleReport((await params).reportId);
-  return report ? { title: `${report.problemTitle} 결과 · AI 백준` } : {};
+  return report ? { title: `${report.problemTitle} 결과` } : {};
 }
 
 export default async function ReportPage({ params }: ReportPageProps) {

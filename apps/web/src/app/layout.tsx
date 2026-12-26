@@ -10,7 +10,7 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'AI 백준',
+  title: { default: 'Sphinx', template: '%s · Sphinx' },
   description: '요구사항을 알아내는 것부터 평가하는 AI 코딩 연습장',
 };
 

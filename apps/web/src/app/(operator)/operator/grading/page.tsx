@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { BlindNotice } from '@/components/operator/grading-header';
 import { GradingTable } from '@/components/operator/grading-table';
 
-export const metadata: Metadata = { title: '채점 · AI 백준' };
+export const metadata: Metadata = { title: '채점' };
 
 export default function GradingListPage() {
   return (

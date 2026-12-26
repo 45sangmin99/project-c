@@ -42,13 +42,15 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
 
   return (
     <>
-      <div className="container flex flex-wrap items-end justify-between gap-x-8 gap-y-5 pt-10 pb-[34px]">
+      <div className="container flex flex-wrap items-center justify-between gap-x-8 gap-y-5 pt-12 pb-8 max-md:pt-8 max-md:pb-6">
         <div>
-          <h1 className="title-page">내 문제</h1>
-          <p className="text-post mt-1 leading-[1.6]">
+          <h1 className="sphinx-title">
+            <span className="home-highlight">문제 출제</span>
+          </h1>
+          <p className="sphinx-lede">
             {todoCount > 0
-              ? `고칠 문제가 ${todoCount}개 있습니다. 고치면 공개를 신청할 수 있습니다.`
-              : '지금 고칠 문제는 없습니다.'}
+              ? `문제 ${todoCount}개를 수정하면 공개를 신청할 수 있어요.`
+              : '지금은 수정할 문제가 없어요.'}
           </p>
         </div>
         <ButtonLink href="/author/new" variant="primary" size="large">
@@ -56,13 +58,13 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
         </ButtonLink>
       </div>
       {todoCount > 0 && (
-        <section
-          aria-labelledby="todo-title"
-          className="border-y border-divider bg-track pt-8 pb-11"
-        >
+        <section aria-labelledby="todo-title" className="pt-4 pb-6">
           <div className="container">
-            <h2 id="todo-title" className="title-studio mb-4">
-              내가 고칠 문제
+            <h2 id="todo-title" className="title-list mb-4 max-md:title-dialog">
+              수정할 문제{' '}
+              <span className="ms-1 text-[1rem] text-blue-hover">
+                {todoCount}
+              </span>
             </h2>
             <div className="grid gap-3.5">
               {returned.map((problem) => (
@@ -120,14 +122,11 @@ function WaitingList({ problems }: WaitingListProps) {
   return (
     <section
       aria-labelledby="waiting-title"
-      className="container grid grid-cols-[468px_minmax(0,1fr)] items-start gap-x-16 gap-y-1.5 py-[34px] max-lg:grid-cols-1"
+      className="container grid grid-cols-[minmax(260px,0.75fr)_minmax(0,1.25fr)] items-start gap-x-12 gap-y-4 py-8 max-lg:grid-cols-1"
     >
-      <h2
-        id="waiting-title"
-        className="text-base flex items-center gap-2 font-medium text-body"
-      >
+      <h2 id="waiting-title" className="title-dialog flex items-center gap-2">
         <Icon icon={IconClock} className="text-muted" />
-        운영자의 승인을 기다리는 문제
+        승인 대기
       </h2>
       <ul className="grid gap-5">
         {problems.map(({ id, content, requestedAt }) => (
@@ -161,11 +160,8 @@ interface PublishedListProps {
 
 function PublishedList({ problems }: PublishedListProps) {
   return (
-    <section
-      aria-labelledby="published-title"
-      className="container pt-[30px] pb-15"
-    >
-      <h2 id="published-title" className="title-studio">
+    <section aria-labelledby="published-title" className="container pt-5 pb-16">
+      <h2 id="published-title" className="title-list max-md:title-dialog">
         공개한 문제
       </h2>
       <p className="text-cell mt-1 mb-5 leading-[1.65]">

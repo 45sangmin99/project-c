@@ -25,7 +25,7 @@ export function PublishedResult({ problem }: PublishedResultProps) {
     0,
   );
   return (
-    <article className="grid grid-cols-[468px_minmax(0,1fr)] items-start gap-x-16 gap-y-5 border-t border-ink pt-[30px] pb-[34px] max-lg:grid-cols-1">
+    <article className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-x-12 gap-y-5 border-t border-divider pt-[30px] pb-[34px] max-lg:grid-cols-1">
       <div>
         <p className="text-[1.5rem] leading-[1.42] font-[720] tracking-[-0.04em] text-pretty text-ink max-md:text-[1.3125rem]">
           “{content.request}”

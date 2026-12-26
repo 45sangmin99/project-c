@@ -1,4 +1,4 @@
-import { IconLock } from '@tabler/icons-react';
+import { IconLock, IconMessageCircle } from '@tabler/icons-react';
 import Link from 'next/link';
 import { joinClassNames } from '@/lib/class-names';
 import { Icon } from '../ui/icon';
@@ -17,9 +17,9 @@ export function Thread({ post, isCurrent = false }: ThreadProps) {
       href={`/community/${post.id}`}
       aria-current={isCurrent ? 'page' : undefined}
       className={joinClassNames(
-        'block border-b border-line-row px-[18px] py-[17px] max-md:px-3',
+        'block rounded-panel px-5 py-[18px] max-lg:border-b max-lg:border-line max-lg:rounded-none max-lg:px-0',
         isCurrent
-          ? 'bg-blue-selected max-lg:bg-transparent'
+          ? 'bg-(--accent-soft) max-lg:bg-transparent max-lg:hover:bg-row-hover'
           : 'hover:bg-row-hover',
       )}
     >
@@ -32,17 +32,14 @@ export function Thread({ post, isCurrent = false }: ThreadProps) {
         >
           {post.category}
         </span>
-        <span>답글 {post.replyCount}</span>
+        <span className="inline-flex items-center gap-1 text-muted tabular-nums">
+          <Icon icon={IconMessageCircle} size={16} />
+          <span className="visually-hidden">답글</span>
+          {post.replyCount}
+        </span>
       </span>
-      <strong
-        className={joinClassNames(
-          'mt-[3px] block text-[1rem] leading-[1.45] font-bold',
-          isCurrent ? 'text-blue-hover max-lg:text-ink' : 'text-ink',
-        )}
-      >
-        {post.title}
-      </strong>
-      <span className="text-cell mt-1 flex items-start gap-1.5">
+      <strong className="title-sub mt-1.5 block text-ink">{post.title}</strong>
+      <span className="text-cell mt-1.5 flex items-start gap-1.5 leading-[1.65]">
         {post.preview ?? (
           <>
             <Icon icon={IconLock} size={15} className="mt-[3px]" />
@@ -50,7 +47,7 @@ export function Thread({ post, isCurrent = false }: ThreadProps) {
           </>
         )}
       </span>
-      <span className="mt-2 block">
+      <span className="mt-3 block">
         <MetaLine>
           <span>{post.author}</span>
           <span>{post.postedAt}</span>

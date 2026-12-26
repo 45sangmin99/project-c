@@ -4,7 +4,7 @@ import { IconRotate } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
-import { TextButton } from '../ui/button';
+import { TextButton, TextLink } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Icon } from '../ui/icon';
 import { EmptyState, MetaLine } from '../ui/layout';
@@ -88,9 +88,10 @@ function toProgress(state: AttemptState): Progress {
 
 interface ProblemTableProps {
   readonly problems: readonly ProblemSummary[];
+  readonly query: string;
 }
 
-export function ProblemTable({ problems }: ProblemTableProps) {
+export function ProblemTable({ problems, query }: ProblemTableProps) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty | null>(null);
   const [timeLimit, setTimeLimit] = useState<TimeLimit | null>(null);
@@ -115,54 +116,64 @@ export function ProblemTable({ problems }: ProblemTableProps) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectMenu
-          label="상태"
-          options={PROGRESS_OPTIONS}
-          value={progress}
-          onChange={setProgress}
-        />
-        <SelectMenu
-          label="난이도"
-          options={DIFFICULTY_OPTIONS}
-          value={difficulty}
-          onChange={setDifficulty}
-        />
-        <SelectMenu
-          label="제한 시간"
-          options={TIME_OPTIONS}
-          value={timeLimit}
-          onChange={setTimeLimit}
-        />
-        {hasFilter && (
-          <span className="ms-2">
-            <TextButton onClick={resetFilters}>
-              <Icon icon={IconRotate} size={15} />
-              필터 초기화
-            </TextButton>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-2.5">
+          <h2 id="problems-title" className="title-page max-md:title-dialog">
+            {query ? `‘${query}’ 검색 결과` : '전체 문제'}
+          </h2>
+          <span
+            role="status"
+            className="text-base font-semibold tabular-nums text-blue-hover"
+          >
+            {visibleProblems.length}
+            <span className="visually-hidden">문제</span>
           </span>
-        )}
-      </div>
-
-      <div className="mt-5 mb-2.5 flex items-center justify-between gap-3">
-        <p role="status" className="text-cell text-muted">
-          {visibleProblems.length}문제
-        </p>
-        <select
-          aria-label="정렬"
-          className="label-button min-h-control-sm rounded-control border border-control-border bg-surface px-2 font-sans text-body hover:border-control-border-hover"
-          value={sort.label}
-          onChange={(event) =>
-            setSort(
-              SORT_OPTIONS.find(({ label }) => label === event.target.value) ??
-                DEFAULT_SORT,
-            )
-          }
-        >
-          {SORT_OPTIONS.map(({ label }) => (
-            <option key={label}>{label}</option>
-          ))}
-        </select>
+          {query && <TextLink href="/problems">전체 문제 보기</TextLink>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:gap-1.5">
+          <SelectMenu
+            label="상태"
+            options={PROGRESS_OPTIONS}
+            value={progress}
+            onChange={setProgress}
+          />
+          <SelectMenu
+            label="난이도"
+            options={DIFFICULTY_OPTIONS}
+            value={difficulty}
+            onChange={setDifficulty}
+          />
+          <SelectMenu
+            label="제한 시간"
+            options={TIME_OPTIONS}
+            value={timeLimit}
+            onChange={setTimeLimit}
+          />
+          {hasFilter && (
+            <span className="ms-2">
+              <TextButton onClick={resetFilters}>
+                <Icon icon={IconRotate} size={15} />
+                필터 초기화
+              </TextButton>
+            </span>
+          )}
+          <select
+            aria-label="정렬"
+            className="label-button min-h-(--control-filter) max-w-full rounded-control border border-control-border bg-surface px-3 font-sans text-body hover:border-control-border-hover max-md:ms-auto"
+            value={sort.label}
+            onChange={(event) =>
+              setSort(
+                SORT_OPTIONS.find(
+                  ({ label }) => label === event.target.value,
+                ) ?? DEFAULT_SORT,
+              )
+            }
+          >
+            {SORT_OPTIONS.map(({ label }) => (
+              <option key={label}>{label}</option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {visibleProblems.length === 0 ? (
@@ -178,13 +189,13 @@ export function ProblemTable({ problems }: ProblemTableProps) {
               <th scope="col" className="w-full">
                 제목
               </th>
-              <th scope="col" className="max-md:hidden">
+              <th scope="col" className="min-w-[108px] max-md:hidden">
                 난이도
               </th>
-              <th scope="col" className="max-md:hidden">
+              <th scope="col" className="min-w-[108px] max-md:hidden">
                 제한 시간
               </th>
-              <th scope="col" className="max-md:hidden">
+              <th scope="col" className="min-w-[108px] max-md:hidden">
                 평균 점수
               </th>
             </tr>
@@ -210,7 +221,7 @@ function ProblemRow({ problem }: ProblemRowProps) {
   const score = averageScore === null ? '없음' : `${averageScore}점`;
   const timeLimit = `${problem.timeLimitMinutes}분`;
   return (
-    <tr className="relative hover:bg-row-hover">
+    <tr className="group relative hover:bg-row-hover focus-within:bg-row-hover">
       <td>
         <AttemptStatus state={problem.state} />
       </td>
@@ -218,10 +229,13 @@ function ProblemRow({ problem }: ProblemRowProps) {
         <div className="whitespace-normal">
           <Link
             href={`/problems/${problem.id}`}
-            className="label-row text-ink after:absolute after:inset-0"
+            className="label-row text-ink after:absolute after:inset-0 group-hover:text-blue-hover"
           >
             {problem.title}
           </Link>
+          <span className="text-caption ms-3 text-muted max-md:hidden">
+            {problem.client}
+          </span>
           {/* 좁은 화면에서는 오른쪽 세 열을 감추고 제목 아래에 보여 준다. */}
           <div className="mt-1 md:hidden">
             <MetaLine>
@@ -232,7 +246,20 @@ function ProblemRow({ problem }: ProblemRowProps) {
           </div>
         </div>
       </td>
-      <td className="max-md:hidden">{difficulty}</td>
+      <td className="max-md:hidden">
+        <span className="inline-flex items-center gap-2">
+          <span aria-hidden="true" className="flex h-3.5 items-end gap-0.5">
+            {DIFFICULTIES.map((level, index) => (
+              <span
+                key={level}
+                className={`w-1 rounded-small ${index <= rankDifficulty(problem) ? 'bg-blue' : 'bg-divider'}`}
+                style={{ height: 6 + 4 * index }}
+              />
+            ))}
+          </span>
+          {difficulty}
+        </span>
+      </td>
       <td className="tabular-nums max-md:hidden">{timeLimit}</td>
       <td className="tabular-nums max-md:hidden">{score}</td>
     </tr>

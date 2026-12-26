@@ -12,7 +12,7 @@ const MODES = [
 const ACCOUNTS = [
   {
     when: '지금',
-    name: 'AI 백준 계정',
+    name: 'Sphinx 계정',
     description: '푼 문제와 리포트를 저장하는 계정입니다.',
     isNow: true,
   },
@@ -42,8 +42,8 @@ export function AuthPanel({ nextHref, isPreparing }: AuthPanelProps) {
         </h1>
         <p className="mt-1.5">
           {mode === 'login'
-            ? 'AI 백준 계정으로 로그인합니다.'
-            : 'AI 백준 계정을 만듭니다.'}
+            ? 'Sphinx 계정으로 로그인합니다.'
+            : 'Sphinx 계정을 만듭니다.'}
           {isPreparing && ' 제한 시간은 아직 흐르지 않습니다.'}
         </p>
       </div>

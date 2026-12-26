@@ -41,16 +41,13 @@ export function GrowthChart({ latest, previous, outdated }: GrowthChartProps) {
 
   return (
     <section aria-labelledby="growth-title">
-      <h2
-        id="growth-title"
-        className="text-[1.6875rem] leading-[1.35] font-[750] tracking-[-0.04em] max-md:text-[1.4375rem]"
-      >
+      <h2 id="growth-title" className="title-page max-md:title-dialog">
         {describeGrowth(latest.scores, previous?.scores ?? null)}
       </h2>
-      <p className="text-reading mt-2">
+      <p className="text-reading mt-2 text-muted">
         {summarizeSkills(latest.scores, previous?.scores ?? null)}
       </p>
-      <ul className="text-cell mt-[18px] flex flex-wrap gap-x-[26px] gap-y-2">
+      <ul className="text-cell mt-6 flex flex-wrap gap-x-7 gap-y-2 text-muted">
         {outdated && (
           <Legend kind="outdated" attempt={outdated} note="이전 채점 기준" />
         )}
@@ -61,7 +58,7 @@ export function GrowthChart({ latest, previous, outdated }: GrowthChartProps) {
       <div aria-hidden="true" className="mt-5 hidden px-2.5 max-md:block">
         <Scale ticks={ticks} getPosition={getPosition} />
       </div>
-      <table className="mt-[26px] w-full table-fixed border-collapse border-b border-line max-md:mt-1 max-md:block">
+      <table className="mt-6 w-full table-fixed border-collapse border-b border-line max-md:mt-1 max-md:block">
         <caption className="visually-hidden">역량별 점수의 변화</caption>
         <thead className="max-md:hidden">
           <tr className="label-head align-bottom text-(--head-ink) *:pb-2.5 *:text-end">
@@ -249,8 +246,8 @@ function Lane({ ticks, getPosition, latest, previous, outdated }: LaneProps) {
     <svg
       aria-hidden="true"
       width="100%"
-      height="64"
-      className="block overflow-visible"
+      height="54"
+      className="block h-[54px] overflow-visible max-md:h-[40px]"
     >
       {ticks.map((tick) => (
         <line
@@ -258,17 +255,17 @@ function Lane({ ticks, getPosition, latest, previous, outdated }: LaneProps) {
           x1={getPosition(tick)}
           x2={getPosition(tick)}
           y1="0"
-          y2="64"
+          y2="100%"
           className="stroke-line"
         />
       ))}
       {outdated !== null && (
         <rect
           x={getPosition(outdated)}
-          y="27"
+          y="50%"
           width="10"
           height="10"
-          transform="translate(-5 0)"
+          transform="translate(-5 -5)"
           strokeWidth="2"
           className="fill-surface stroke-dim"
         />
@@ -278,14 +275,14 @@ function Lane({ ticks, getPosition, latest, previous, outdated }: LaneProps) {
           <line
             x1={getPosition(previous)}
             x2={getPosition(latest)}
-            y1="32"
-            y2="32"
+            y1="50%"
+            y2="50%"
             strokeWidth="6"
             className="stroke-blue"
           />
           <circle
             cx={getPosition(previous)}
-            cy="32"
+            cy="50%"
             r="6.5"
             strokeWidth="2.5"
             className="fill-surface stroke-blue"
@@ -294,7 +291,7 @@ function Lane({ ticks, getPosition, latest, previous, outdated }: LaneProps) {
       )}
       <circle
         cx={getPosition(latest)}
-        cy="32"
+        cy="50%"
         r="9"
         strokeWidth="2"
         className="fill-blue stroke-surface"

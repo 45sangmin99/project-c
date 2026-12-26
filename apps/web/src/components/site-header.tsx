@@ -18,7 +18,7 @@ export function SiteHeader({
   alerts,
 }: SiteHeaderProps) {
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-area={area}>
       <div className={`container ${styles.bar}`}>
         <BrandLink area={area} />
         <SiteNav area={area} />

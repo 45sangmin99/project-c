@@ -5,7 +5,7 @@ import { findSampleProblem } from '@/app/sample-problems';
 import { TOOL_NAMES } from '@/components/attempt/tool-picker';
 import { Workspace } from '@/components/solver/workspace';
 
-export const metadata: Metadata = { title: '문제 풀이 · AI 백준' };
+export const metadata: Metadata = { title: '문제 풀이' };
 
 export default async function SolvePage({
   params,

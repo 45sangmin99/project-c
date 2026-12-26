@@ -1,6 +1,10 @@
-import { IconChevronDown, IconLogout } from '@tabler/icons-react';
+'use client';
+
+import { IconCheck, IconChevronDown, IconLogout } from '@tabler/icons-react';
 import Link from 'next/link';
-import { AREA_VIEWS, type SiteArea } from '../site-area';
+import { usePathname } from 'next/navigation';
+import { joinClassNames } from '@/lib/class-names';
+import { AREA_VIEWS, isSectionActive, type SiteArea } from '../site-area';
 import { Avatar } from '../ui/avatar';
 import { Icon } from '../ui/icon';
 import { Popover } from '../ui/popover';
@@ -21,12 +25,23 @@ export function ProfileMenu({
   note,
   onSignOut,
 }: ProfileMenuProps) {
+  const pathname = usePathname();
+  const { profileLinks } = AREA_VIEWS[area];
+  const current = profileLinks.find(
+    ({ sections }) => sections && isSectionActive(pathname, sections),
+  );
+
   return (
     <Popover
       align="end"
       className={styles.profileMenu}
-      triggerClassName={styles.trigger}
-      triggerLabel={`내 계정: ${name}`}
+      triggerClassName={joinClassNames(
+        styles.trigger,
+        current && styles.current,
+      )}
+      triggerLabel={
+        area === 'personal' ? `내 프로필, ${name}` : `내 계정: ${name}`
+      }
       trigger={
         <>
           <Avatar name={name} size={34} />
@@ -42,10 +57,16 @@ export function ProfileMenu({
           <small>{note}</small>
         </span>
       </div>
-      {AREA_VIEWS[area].profileLinks.map(({ href, label, icon }) => (
-        <Link key={href} href={href} className={popoverStyles.item}>
+      {profileLinks.map(({ href, label, icon }) => (
+        <Link
+          key={href}
+          href={href}
+          className={popoverStyles.item}
+          aria-current={current?.href === href ? 'page' : undefined}
+        >
           <Icon icon={icon} />
           {label}
+          {current?.href === href && <Icon icon={IconCheck} size={16} />}
         </Link>
       ))}
       <button type="button" className={popoverStyles.item} onClick={onSignOut}>
