@@ -26,16 +26,7 @@ install -d -m 0700 /etc/sphinx
 install -m 0600 "$live/fullchain.pem" "$live/privkey.pem" /etc/sphinx/
 printf 'SANDBOX_IP=%s\n' "$ip" >/etc/sphinx/pilot.conf
 base=/opt/sphinx
-install -d -m 0755 "$base" "$base/infra/sandbox/web" "$base/infra/sandbox/team" "$base/apps/web/public/problems"
-for file in catalog.mjs files.mjs seed.cjs collect.cjs rooms.mjs main.mjs invite.mjs gateway.mjs; do
-  install -m 0644 "infra/sandbox/web/$file" "$base/infra/sandbox/web/"
-done
-install -m 0644 infra/sandbox/team/problems.mjs "$base/infra/sandbox/team/"
-src=apps/web/public/problems
-for file in "$src/index.json" "$src"/*/manifest.json "$src"/*/files.json; do
-  [[ -f "$file" && ! -L "$file" ]]
-  install -D -m 0644 "$file" "$base/$file"
-done
+bash infra/sandbox/web/stage.sh
 # Copy the Node runtime only, with no Docker socket or host mounts inside any IDE.
 cid=$(docker create --network none --pull=never aiboj-workspace:team node --version)
 trap 'docker rm "$cid" >/dev/null' EXIT

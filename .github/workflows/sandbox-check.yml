@@ -47,7 +47,7 @@ jobs:
           sudo install -m 600 "$RUNNER_TEMP/test.crt" /etc/sphinx/fullchain.pem
           echo SANDBOX_IP=127.0.0.1 | sudo tee /etc/sphinx/pilot.conf >/dev/null
           sudo install -D -m 755 "$(command -v node)" /opt/sphinx/node
-          sudo cp -R infra /opt/sphinx/
+          sudo bash infra/sandbox/web/stage.sh
           sudo install -m 644 infra/sandbox/web/sphinx.service /run/systemd/system/
           sudo systemctl daemon-reload
           sudo systemctl start sphinx.service
