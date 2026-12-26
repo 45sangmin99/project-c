@@ -14,4 +14,4 @@ const server = gateway({rooms, site:'https://sphinxjudge.duckdns.org', origin:'h
 await rooms.reconcile()
 await rooms.sweep()
 setInterval(() => rooms.sweep().catch(() => console.error('Workspace recovery pending')), 10000)
-server.listen(443, '0.0.0.0')
+server.listen(443, ip === '127.0.0.1' ? ip : '0.0.0.0')

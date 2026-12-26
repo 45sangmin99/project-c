@@ -139,7 +139,7 @@ export function gateway({rooms, site, origin, cert, key}) {
       }
       check(req.headers['content-type'] === 'application/json', 415)
       const action = req.url.slice('/session/'.length)
-      check(['redeem','start','status','ticket','preview','confirm'].includes(action), 404)
+      check(['redeem','start','status','ticket','preview','confirm','end'].includes(action), 404)
       const body = JSON.parse(await input(req))
       check(body && typeof body === 'object' && !Array.isArray(body), 400)
       if (action === 'redeem') return send(res, 200, rooms.redeem(body.code))

@@ -46,7 +46,7 @@ test('invite to result through the browser, including a VS Code terminal', {
     assert.equal(first.target.cid,original)
     console.log('Invitation, task selection and refresh passed')
     const [ide] = await Promise.all([page.waitForEvent('popup'),button('VS Code 열기').click()])
-    ide.on('response',r => {if (r.status()>=400) console.log('IDE HTTP',r.status(),r.request().resourceType())})
+    ide.on('response',r => {if (r.status()>=400) console.log('IDE HTTP',r.status(),r.request().resourceType(),new URL(r.url()).pathname.split('/').pop().replace(/[a-zA-Z0-9_-]{24,}/g,'...').slice(0,80))})
     let connected = false
     ide.on('websocket',ws=>ws.on('framereceived',()=>{connected=true}))
     const frame = ide.frameLocator('iframe[title="VS Code"]')

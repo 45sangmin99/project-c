@@ -45,7 +45,8 @@ export function leaveSandbox(): void {
 }
 
 export async function sandboxRequest<T>(
-  action: 'redeem' | 'start' | 'status' | 'ticket' | 'preview' | 'confirm',
+  action:
+    'redeem' | 'start' | 'status' | 'ticket' | 'preview' | 'confirm' | 'end',
   body: Record<string, string>,
   schema: z.ZodType<T>,
 ): Promise<T> {

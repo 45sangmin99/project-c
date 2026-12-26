@@ -38,6 +38,7 @@ function fixture() {
   const db = database(':memory:')
   const live = new Set()
   const provider = {
+    slots:[0,1,2],
     async create(files, slot) {
       assert.ok(!live.has(slot))
       live.add(slot)
@@ -119,4 +120,21 @@ test('a failed archive at expiry releases credentials but retains the private vo
   assert.equal(a.quarantined, true)
   assert.equal(live.size,0)
   assert.equal(erased,false)
+})
+
+test('manual end only closes after a saved copy and never grants another IDE ticket', async () => {
+  const {rooms,provider,live,invite} = fixture()
+  const user = invite()
+  const room = await rooms.run(user,'start',{problem:'1003'})
+  const original = provider.snapshot
+  provider.snapshot = async () => {throw Error('write failed')}
+  await assert.rejects(rooms.run(user,'end',room), {status:422})
+  assert.equal(live.size,1)
+  provider.snapshot = original
+  assert.equal((await rooms.run(user,'end',room)).online,false)
+  assert.equal(live.size,0)
+  await assert.rejects(rooms.run(user,'ticket',room), {status:410})
+  const saved = await rooms.run(user,'preview',room)
+  assert.equal(saved.files[0].text,'saved')
+  assert.ok((await rooms.run(user,'confirm',{id:room.id,version:saved.version})).closed)
 })

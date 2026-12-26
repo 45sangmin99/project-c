@@ -72,6 +72,26 @@ export function SandboxWorkspace({ problem, language }: Props) {
     };
   }, [roomId]);
 
+  async function end(): Promise<void> {
+    if (
+      !room ||
+      working ||
+      !window.confirm(
+        '저장된 파일을 보관하고 IDE를 종료할까요? 이후에는 파일을 바꿀 수 없습니다. 이 탭에서 제출까지 마쳐 주세요.',
+      )
+    )
+      return;
+    setWorking(true);
+    setWarning('');
+    try {
+      setRoom(await sandboxRequest('end', { id: room.id }, ROOM));
+    } catch (reason) {
+      setWarning(message(reason));
+    } finally {
+      setWorking(false);
+    }
+  }
+
   async function collect(): Promise<void> {
     if (!room || working) return;
     setWarning('');
@@ -217,7 +237,7 @@ export function SandboxWorkspace({ problem, language }: Props) {
               </>
             ) : (
               <p role="status">
-                작업 시간이 끝났습니다. 마지막으로 저장된 파일을 확인하고
+                작업이 종료되었습니다. 마지막으로 저장된 파일을 확인하고
                 제출하세요.
               </p>
             )}
@@ -228,6 +248,11 @@ export function SandboxWorkspace({ problem, language }: Props) {
             <Button onClick={collect} disabled={working}>
               {working ? '저장 확인 중…' : '제출 파일 확인하기'}
             </Button>
+            {room.online && (
+              <Button variant="subtle" onClick={end} disabled={working}>
+                파일 보관 후 IDE 종료
+              </Button>
+            )}
           </aside>
         </div>
       )}

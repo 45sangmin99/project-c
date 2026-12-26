@@ -40,6 +40,22 @@ jobs:
           export TEST_KEY="$RUNNER_TEMP/test.key" TEST_CERT="$RUNNER_TEMP/test.crt"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 -keyout "$TEST_KEY" -out "$TEST_CERT" 2>/dev/null
           NODE_EXTRA_CA_CERTS="$TEST_CERT" SPHINX_DOCKER_TEST=yes node --test infra/sandbox/web/docker.test.mjs
+      - name: Start the systemd gateway on loopback with ephemeral credentials
+        run: |
+          sudo install -d -m 0700 /etc/sphinx
+          sudo install -m 600 "$RUNNER_TEMP/test.key" /etc/sphinx/privkey.pem
+          sudo install -m 600 "$RUNNER_TEMP/test.crt" /etc/sphinx/fullchain.pem
+          echo SANDBOX_IP=127.0.0.1 | sudo tee /etc/sphinx/pilot.conf >/dev/null
+          sudo install -D -m 755 "$(command -v node)" /opt/sphinx/node
+          sudo cp -R infra /opt/sphinx/
+          sudo install -m 644 infra/sandbox/web/sphinx.service /run/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemctl start sphinx.service
+          trap 'sudo systemctl stop sphinx.service' EXIT
+          status=$(curl --retry 8 --retry-connrefused --retry-delay 1 --cacert "$RUNNER_TEMP/test.crt" -sS -o /dev/null -w '%{http_code}' https://127.0.0.1/) || { sudo journalctl -u sphinx.service -n 15 --no-pager; exit 1; }
+          test "$status" = 401
+          sudo systemctl reload sphinx.service
+          sudo test -s /run/sphinx/invitation
       - name: Verify web and API, then run Chrome against the disposable IDE
         env:
           NEXT_PUBLIC_SANDBOX_ORIGIN: https://127.0.0.1:9443

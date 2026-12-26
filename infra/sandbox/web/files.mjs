@@ -46,12 +46,13 @@ async function login(password, upstream) {
 }
 
 export const provider = {
+  slots: Object.freeze([0, 1, 2]),
   async list() {
     const result = await docker(['ps', '--no-trunc', '--filter', 'label=' + label, '--format', '{{.ID}}'])
     return result.split('\n').filter(cid => /^[a-f0-9]{64}$/.test(cid))
   },
   async create(files, slot, id) {
-    if (![0, 1, 2].includes(slot)) throw Error('Invalid slot')
+    if (!this.slots.includes(slot)) throw Error('Invalid slot')
     const port = 18443 + slot
     const upstream = 'http://127.0.0.1:' + port
     const password = randomBytes(32).toString('base64url')

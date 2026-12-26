@@ -82,7 +82,7 @@ export class Rooms {
         let spec
         try { spec = seed(problem, language) } catch { requireThat(false, 400) }
         const occupied = new Set([...this.sessions.values()].map(v => v.slot))
-        const slot = [0,1,2].find(i => !occupied.has(i))
+        const slot = this.provider.slots.find(i => !occupied.has(i))
         requireThat(slot !== undefined, 409)
         // Claim synchronously before the first await.
         Object.assign(s, {slot, problem, language, id:randomBytes(16).toString('hex')})
@@ -106,7 +106,11 @@ export class Rooms {
       requireThat(s.problem === problem && (s.language === language || !language), 409)
     } else requireThat(id === s.id && s.id, 404)
     if (s.target && !this.active(s)) await this.expire(s)
-    if (action === 'start' || action === 'status') {
+    if (action === 'end' && s.target) {
+      try { await this.save(s) } catch { requireThat(false, 422) }
+      await this.release(s)
+    }
+    if (action === 'start' || action === 'status' || action === 'end') {
       requireThat(s.target || s.version, 410)
       return {id:s.id, started:s.started, deadline:s.deadline, idle:s.idle,
         online:!!s.target && this.active(s), language:s.language, problem:s.problem}
