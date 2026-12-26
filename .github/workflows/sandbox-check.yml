@@ -1,7 +1,5 @@
 name: Sandbox verification
 on:
-  push:
-    branches: [feat/team-web-sandbox]
   pull_request:
     branches: [dev]
     paths: ['infra/sandbox/web/**', 'apps/web/src/components/solver/sandbox*']

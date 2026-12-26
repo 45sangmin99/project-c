@@ -20,7 +20,7 @@ test('invite to result through the browser, including a VS Code terminal', {
   service.listen(9443,'127.0.0.1')
   await once(service,'listening')
   const browser = await chromium.launch({channel:'chrome',args:['--ignore-certificate-errors-spki-list=' + process.env.TEST_SPKI]})
-  const page = await browser.newPage()
+  const page = await browser.newPage({viewport:{width:1550,height:980}})
   page.setDefaultTimeout(25000)
   const button = name => page.getByRole('button',{name,exact:true})
   const check = async label => {
@@ -51,19 +51,26 @@ test('invite to result through the browser, including a VS Code terminal', {
     ide.on('websocket',ws=>ws.on('framereceived',()=>{connected=true}))
     const frame = ide.frameLocator('iframe[title="VS Code"]')
     await frame.locator('.monaco-workbench').first().waitFor({timeout:45000})
+    await ide.bringToFront()
+    const trust = frame.getByRole('button',{name:/Yes, I trust|I trust the authors/i}).first()
+    if (await trust.isVisible()) await trust.click()
     await frame.locator('.monaco-workbench').first().click({position:{x:40,y:70}})
     await ide.keyboard.press('Control+Shift+Backquote')
-    await frame.locator('.terminal-wrapper .xterm, .terminal-instance .xterm').first().waitFor({timeout:20000})
-    await ide.keyboard.type('printf "print(42)" > main.py && python3 main.py',{delay:30})
-    await ide.keyboard.press('Enter')
-    await assert.doesNotReject(async () => {
-      for (let i=0;i<25;i++) {
-        const files = await rooms.snapshot(first)
-        if (files.some(f=>f.name==='main.py' && f.text==='print(42)')) return
-        await new Promise(done=>setTimeout(done,300))
-      }
-      throw Error('Terminal write missing')
-    })
+    const terminal = frame.locator('.terminal-wrapper .xterm, .terminal-instance .xterm').first()
+    await terminal.waitFor({timeout:20000})
+    // A terminal panel can be visible before the remote PTY takes keyboard input.
+    const written = async () => (await rooms.snapshot(first)).some(f=>f.name==='main.py' && f.text==='print(42)')
+    for(let attempt=0;attempt<3;attempt++){
+      if (await trust.isVisible()) await trust.click()
+      await terminal.click()
+      await ide.keyboard.press('Control+c')
+      await ide.keyboard.type('printf "print(42)" > /workspace/main.py && python3 /workspace/main.py',{delay:35})
+      await ide.keyboard.press('Enter')
+      for (let i=0;i<8 && !await written();i++) await new Promise(done=>setTimeout(done,400))
+      if (await written()) break
+      console.log('Waiting for remote shell', {connected, dialogs:await frame.getByRole('dialog').count(), terminalFocused:await frame.locator('.xterm.focus').count()})
+    }
+    assert.ok(await written(), 'Terminal write missing')
     assert.ok(connected)
     console.log('Authenticated WebSocket and terminal write passed')
     await page.bringToFront()
