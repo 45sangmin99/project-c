@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { SubmitDialog } from '../attempt/submit-dialog';
 import {
-  ANSWER,
+  getMissingFiles,
   archiveStudio,
   createStudio,
   studioSchema,
   type Problem,
 } from './solver';
+import { savePracticeRecord } from './practice-record';
 import { PromptStudio } from './studio';
 import { useLocalState } from './use-local-state';
 
@@ -26,6 +27,7 @@ const draftSchema = z
 interface WorkspaceProps {
   readonly problem: Problem;
   readonly seconds: number;
+  readonly language?: string;
   readonly isExam: boolean;
 }
 
@@ -39,7 +41,12 @@ function formatClock(seconds: number) {
     .join(':');
 }
 
-export function Workspace({ problem, seconds, isExam }: WorkspaceProps) {
+export function Workspace({
+  problem,
+  seconds,
+  isExam,
+  language,
+}: WorkspaceProps) {
   const router = useRouter();
   const {
     value: draft,
@@ -51,6 +58,7 @@ export function Workspace({ problem, seconds, isExam }: WorkspaceProps) {
     draftSchema,
     null,
   );
+  const [submitError, setSubmitError] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
   const [remaining, setRemaining] = useState(seconds);
   const href = `/problems/${problem.id}`;
@@ -63,7 +71,7 @@ export function Workspace({ problem, seconds, isExam }: WorkspaceProps) {
     const deadline = previous?.deadline ?? Date.now() + duration * 1000;
     if (!previous?.deadline) {
       save({
-        studio: previous?.studio ?? createStudio(),
+        studio: previous?.studio ?? createStudio(problem, language),
         remaining: duration,
         deadline,
         submitted: false,
@@ -79,7 +87,21 @@ export function Workspace({ problem, seconds, isExam }: WorkspaceProps) {
 
   function submit() {
     if (!draft || draft.submitted) return;
-    save({ ...draft, studio: archiveStudio(draft.studio), submitted: true });
+    const studio = archiveStudio(draft.studio);
+    if (
+      problem.practice &&
+      !savePracticeRecord(problem.id, {
+        studio,
+        usedSeconds: Math.max(0, seconds - remaining),
+        submittedAt: Date.now(),
+        answers: null,
+      })
+    ) {
+      setIsReviewing(true);
+      setSubmitError(true);
+      return;
+    }
+    save({ ...draft, studio, submitted: true });
     router.replace(`${href}/questions`);
   }
   useEffect(() => {
@@ -109,7 +131,8 @@ export function Workspace({ problem, seconds, isExam }: WorkspaceProps) {
       <SubmitDialog
         isOpen={isReviewing}
         files={files.map((file) => ({ path: file.name, modified: '' }))}
-        missing={files.some((file) => file.name === ANSWER) ? [] : [ANSWER]}
+        missing={isReviewing ? getMissingFiles(problem, files) : []}
+        hasError={submitError}
         onClose={() => setIsReviewing(false)}
         onSubmit={submit}
       />

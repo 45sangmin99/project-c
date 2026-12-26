@@ -17,7 +17,7 @@ export function ProblemSearch({ query }: ProblemSearchProps) {
       className="flex items-center gap-2 rounded-[15px] border border-control-border bg-(--paper) p-1.5 ps-4 focus-within:border-(--input-focus) focus-within:shadow-(--shadow-focus) max-md:ps-3"
     >
       <label htmlFor="problem-query" className="visually-hidden">
-        풀고 싶은 상황이나 문제 제목으로 검색
+        기업명, 직무, 문제 검색
       </label>
       <Icon icon={IconSearch} size={21} className="text-muted" />
       <input
@@ -25,7 +25,7 @@ export function ProblemSearch({ query }: ProblemSearchProps) {
         type="search"
         name="q"
         defaultValue={query}
-        placeholder="예: 진료 예약이 겹쳐요"
+        placeholder="기업명, 직무, 문제 검색"
         autoComplete="off"
         enterKeyHint="search"
         className="min-w-0 flex-1 border-0 bg-transparent font-sans text-[0.9375rem] text-ink outline-none placeholder:text-muted focus-visible:outline-none max-md:text-[0.875rem]"
@@ -35,7 +35,7 @@ export function ProblemSearch({ query }: ProblemSearchProps) {
         type="submit"
         className="label-button min-h-11 shrink-0 rounded-control bg-ink px-5 font-bold text-on-fill hover:bg-blue-hover max-md:px-3"
       >
-        AI로 찾기
+        검색
       </button>
     </Form>
   );

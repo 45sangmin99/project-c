@@ -7,7 +7,8 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { findSampleProblem } from '@/app/sample-problems';
+import { getProblem } from '@/lib/practice-catalog';
+import { PracticeDetail } from '@/components/problems/practice-detail';
 import { AttemptConditions } from '@/components/problems/attempt-conditions';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { TimePlan } from '@/components/problems/time-plan';
@@ -50,15 +51,18 @@ export async function generateMetadata({
   params,
 }: ProblemPageProps): Promise<Metadata> {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId);
   return problem ? { title: problem.title } : {};
 }
 
 export default async function ProblemPage({ params }: ProblemPageProps) {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  if (problem.practice) {
+    return <PracticeDetail id={problem.id} practice={problem.practice} />;
   }
   return (
     <main className="sphinx-page pt-9 max-md:pt-6">

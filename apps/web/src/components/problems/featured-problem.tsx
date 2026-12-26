@@ -2,16 +2,14 @@ import { IconArrowRight, IconSparkles } from '@tabler/icons-react';
 import Image from 'next/image';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
-import type { ProblemRecommendation } from './problem';
+import type { CatalogEntry } from '@/lib/practice-catalog';
 import schedule from './schedule.svg';
 
 interface FeaturedProblemProps {
-  readonly recommendation: ProblemRecommendation;
+  readonly problem: CatalogEntry;
 }
 
-export function FeaturedProblem({ recommendation }: FeaturedProblemProps) {
-  const { problem, reason } = recommendation;
-  const { averageScore } = problem;
+export function FeaturedProblem({ problem }: FeaturedProblemProps) {
   return (
     <article className="relative flex min-w-0 flex-1 flex-col justify-between gap-6 overflow-hidden rounded-panel bg-(--sand) p-8 max-md:gap-5 max-md:p-5">
       <Image
@@ -31,9 +29,6 @@ export function FeaturedProblem({ recommendation }: FeaturedProblemProps) {
         <blockquote className="mt-2 text-base font-medium text-ink max-md:mt-5">
           “{problem.request}”
         </blockquote>
-        <p className="text-cell mt-2 text-pretty leading-[1.65] text-muted">
-          {reason}
-        </p>
       </div>
       <div className="relative flex flex-wrap items-center gap-x-5 gap-y-3 max-md:flex-col-reverse max-md:items-stretch max-md:gap-4">
         <ButtonLink
@@ -45,11 +40,9 @@ export function FeaturedProblem({ recommendation }: FeaturedProblemProps) {
         </ButtonLink>
         <ul className="text-cell flex flex-wrap items-center gap-2.5 tabular-nums *:not-first:border-s *:not-first:border-control-border *:not-first:ps-2.5 *:leading-none max-md:text-caption">
           <li>{problem.client}</li>
+          <li>{problem.job}</li>
           <li>{problem.difficulty}</li>
           <li>{problem.timeLimitMinutes}분</li>
-          <li>
-            {averageScore === null ? '평균 없음' : `평균 ${averageScore}점`}
-          </li>
         </ul>
       </div>
     </article>

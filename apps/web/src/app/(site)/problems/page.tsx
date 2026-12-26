@@ -1,32 +1,21 @@
 import { IconBriefcase } from '@tabler/icons-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { sampleAttempts } from '@/app/sample-attempts';
-import {
-  sampleProblems,
-  sampleRecommendation,
-  searchSampleProblems,
-} from '@/app/sample-problems';
-import { FeaturedProblem } from '@/components/problems/featured-problem';
-import { PausedProblem } from '@/components/problems/paused-problem';
 import { ProblemSearch } from '@/components/problems/problem-search';
 import { ProblemTable } from '@/components/problems/problem-table';
 import { ButtonLink } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { EmptyState } from '@/components/ui/layout';
+import { listProblems } from '@/lib/practice-catalog';
 
-export const metadata: Metadata = { title: '문제' };
+export const metadata: Metadata = { title: '실무 문제' };
 
 export default async function ProblemsPage({
   searchParams,
 }: PageProps<'/problems'>) {
   const { q } = await searchParams;
   const query = typeof q === 'string' ? q.trim() : '';
-  const problems = query ? searchSampleProblems(query) : sampleProblems;
-  const paused = sampleProblems.find(({ state }) => state === 'paused');
-  const attempt = sampleAttempts.find(
-    ({ state, problemId }) => state === 'paused' && problemId === paused?.id,
-  );
+  const problems = await listProblems(query);
 
   return (
     <main className="sphinx-page container pt-12 pb-16 max-md:pt-8">
@@ -36,20 +25,12 @@ export default async function ProblemsPage({
             어떤 <span className="home-highlight">문제</span>를 풀어볼까요?
           </h1>
           <p className="sphinx-lede">
-            고객에게 필요한 조건을 묻고 AI와 함께 해결해 보세요.
+            기업이 공개한 과제를 한국어로 읽고 가상 데스크톱에서 풀어 보세요.
           </p>
         </div>
         <ProblemSearch query={query} />
       </div>
-      {!query && (sampleRecommendation || paused) && (
-        <div className="mt-8 flex gap-5 max-lg:flex-col max-md:mt-6 max-md:gap-4">
-          {sampleRecommendation && (
-            <FeaturedProblem recommendation={sampleRecommendation} />
-          )}
-          {paused && <PausedProblem problem={paused} attempt={attempt} />}
-        </div>
-      )}
-      <section className="mt-12 max-md:mt-9" aria-labelledby="problems-title">
+      <section className="mt-8 max-md:mt-6" aria-label="문제 목록">
         {problems.length === 0 ? (
           <>
             <h2 id="problems-title" className="title-list">
@@ -57,7 +38,7 @@ export default async function ProblemsPage({
             </h2>
             <EmptyState
               title="맞는 문제를 찾지 못했어요"
-              description="다른 말로 적거나 전체 문제에서 골라 보세요."
+              description="다른 기업명이나 직무로 검색해 보세요."
               action={<ButtonLink href="/problems">전체 문제 보기</ButtonLink>}
             />
           </>
@@ -71,7 +52,7 @@ export default async function ProblemsPage({
           className="label-button inline-flex min-h-11 items-center gap-2 text-muted hover:text-blue-hover"
         >
           <Icon icon={IconBriefcase} size={17} />
-          기업용
+          기업용 면접관 화면
         </Link>
       </div>
     </main>
