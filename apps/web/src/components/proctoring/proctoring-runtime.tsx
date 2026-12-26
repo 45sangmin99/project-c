@@ -34,7 +34,11 @@ interface ComputerRuntimeProps {
 function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
   const { prepared, active, isLoaded, streams, upload, notices } =
     useProctoring();
-  const sessionId = active?.id ?? prepared?.id;
+  // 다른 시험을 끝내지 않고 준비하고 있으면 새로 연결할 휴대폰을 본다.
+  const watched = pathname.endsWith('/prepare')
+    ? (prepared ?? active)
+    : (active ?? prepared);
+  const sessionId = watched?.id;
   const isUnsafeToClose = active !== null || !upload.isComplete;
 
   useEffect(resumeProctoring, []);
