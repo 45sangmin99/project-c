@@ -34,12 +34,18 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
   not,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import {
+  type Attempt,
+  isInProgress,
+  isSameOrEarlierAttempt,
+} from './attempts.js';
 import { createFaceSpans, findUncheckedFaces } from './flags/face-spans.js';
 import {
   type BrowserEvent,
@@ -60,6 +66,7 @@ import {
   isSameHash,
 } from './session-access.js';
 import {
+  areFilesClosed,
   assertFilesOpen,
   filesColumns,
   getSessionPrefix,
@@ -634,6 +641,7 @@ export class ProctoringService {
       .select({
         ...sessionColumns,
         ...filesColumns,
+        inviteToken: proctoringSessions.inviteToken,
       })
       .from(proctoringSessions)
       .where(and(condition, isNotNull(proctoringSessions.startedAt)))
@@ -643,10 +651,15 @@ export class ProctoringService {
       throw new NotFoundException();
     }
     const { id, startedAt, endedAt } = session;
-    const facts = getFacts(
-      await this.readFacts([{ id, startedAt, endedAt }]),
-      id,
-    );
+    const [factsById, review] = await Promise.all([
+      this.readFacts([{ id, startedAt, endedAt }]),
+      this.findReviewScope({
+        id,
+        startedAt,
+        inviteToken: session.inviteToken,
+      }),
+    ]);
+    const facts = getFacts(factsById, id);
     const now = new Date();
     const period = getPeriod({ startedAt, endedAt, now });
     const cameraSegments = pickCamera(facts);
@@ -658,6 +671,7 @@ export class ProctoringService {
         endedAt: endedAt?.toISOString() ?? null,
         expiresAt: session.expiresAt.toISOString(),
         files: toFilesResponse(session),
+        ...review,
         segments: facts.segments.map((segment) => ({
           id: segment.id,
           channel: segment.channel,
@@ -677,6 +691,25 @@ export class ProctoringService {
       },
       flags: findSessionFlags({ id, startedAt, endedAt }, facts),
     };
+  }
+
+  /** 검토를 완료하면 함께 폐기할 앞선 응시의 수와, 아직 응시하고 있어 폐기할 수 없는지 */
+  private async findReviewScope(
+    attempt: Attempt,
+  ): Promise<Pick<ProctoringRecord, 'earlierAttemptCount' | 'isInProgress'>> {
+    const isOpen = and(isSameOrEarlierAttempt(attempt), not(areFilesClosed));
+    const [earlierAttemptCount, active] = await Promise.all([
+      this.db.$count(
+        proctoringSessions,
+        and(isOpen, ne(proctoringSessions.id, attempt.id)),
+      ),
+      this.db
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
+        .where(and(isOpen, isInProgress))
+        .limit(1),
+    ]);
+    return { earlierAttemptCount, isInProgress: active.length > 0 };
   }
 
   private async readFacts(

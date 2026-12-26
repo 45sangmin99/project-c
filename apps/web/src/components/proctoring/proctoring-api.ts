@@ -115,7 +115,7 @@ export async function setFlagVerdict(
 }
 
 /**
- * 담당자가 부른다. 영상과 사진을 바로 폐기하고 장면과 판단은 남긴다. 여러 번 불러도 된다.
+ * 담당자가 부른다. 같은 초대로 먼저 시작한 응시까지 영상과 사진을 바로 폐기하고 장면과 판단은 남긴다. 여러 번 불러도 된다.
  * 폐기하기로 적었지만 파일을 다 지우지 못했을 때도 실패한다.
  */
 export async function completeReview(sessionId: string): Promise<void> {

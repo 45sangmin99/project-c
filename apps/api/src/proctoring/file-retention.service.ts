@@ -14,11 +14,13 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { isInProgress, isSameOrEarlierAttempt } from './attempts.js';
 import { RecordingStorage } from './recording-storage.js';
 import { areFilesClosed, getSessionPrefix } from './session-files.js';
 import { isNotExpired } from './session-state.js';
@@ -38,45 +40,86 @@ export class FileRetentionService {
   ) {}
 
   /**
-   * 담당자가 검토를 마치면 보관 기간을 기다리지 않고 폐기한다. 여러 번 불러도 된다.
+   * 담당자가 검토를 마치면 보관 기간을 기다리지 않고 폐기한다. 그 지원자의 파일이 남지 않도록 같은 초대로 먼저 시작한
+   * 응시와, 그 전에 준비만 한 감독의 사진까지 지운다. 여러 번 불러도 된다.
    * 파일을 지우지 못하면 실패로 응답한다. 이미 폐기하기로 적었으므로 정리 작업이 다시 지운다.
    */
   async completeReview(sessionId: string): Promise<void> {
-    const [session] = await this.db
-      .select({
-        mode: proctoringSessions.mode,
-        endedAt: proctoringSessions.endedAt,
-        filesDiscardReason: proctoringSessions.filesDiscardReason,
-        filesDeletedAt: proctoringSessions.filesDeletedAt,
-      })
-      .from(proctoringSessions)
-      .where(and(eq(proctoringSessions.id, sessionId), isNotExpired));
-    if (!session) {
-      throw new NotFoundException();
-    }
-    if (session.mode === 'practice') {
-      throw new ForbiddenException('연습 기록은 검토하지 않습니다.');
-    }
-    if (session.filesDeletedAt !== null) {
-      return;
-    }
-    if (session.filesDiscardReason === null) {
-      // 모드는 바뀌지 않고 끝난 응시는 다시 시작하지 않으므로, 읽은 값으로 판단해도 된다.
-      if (session.endedAt === null) {
-        throw new ConflictException('아직 응시가 끝나지 않았습니다.');
+    const { attemptIds, preparationIds } = await this.closeAttempts(sessionId);
+    const [attempts, preparations] = await Promise.all([
+      this.deleteFolders(attemptIds),
+      this.deleteFolders(preparationIds),
+    ]);
+    await this.recordDeletion(attempts.deletedIds);
+    throwIfFailed([...attempts.failures, ...preparations.failures]);
+  }
+
+  /** 폐기하기로 적고, 파일을 지울 감독을 돌려준다. */
+  private closeAttempts(
+    sessionId: string,
+  ): Promise<{ attemptIds: string[]; preparationIds: string[] }> {
+    return this.db.transaction(async (tx) => {
+      const [session] = await tx
+        .select({
+          mode: proctoringSessions.mode,
+          inviteToken: proctoringSessions.inviteToken,
+          startedAt: proctoringSessions.startedAt,
+        })
+        .from(proctoringSessions)
+        .where(and(eq(proctoringSessions.id, sessionId), isNotExpired));
+      if (!session) {
+        throw new NotFoundException();
       }
-      await this.db
-        .update(proctoringSessions)
-        .set({ filesDiscardReason: 'reviewed' })
+      const { mode, inviteToken, startedAt } = session;
+      if (mode === 'practice' || inviteToken === null) {
+        throw new ForbiddenException('연습 기록은 검토하지 않습니다.');
+      }
+      if (startedAt === null) {
+        throw new ConflictException('시작하지 않은 감독입니다.');
+      }
+      // 조각을 받는 요청도 이 행을 잠근다. 잠근 다음에 새 쿼리로 봐야 기다리는 동안 온 조각이 보인다.
+      const attempts = await tx
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
         .where(
           and(
-            eq(proctoringSessions.id, sessionId),
-            isNull(proctoringSessions.filesDiscardReason),
+            isSameOrEarlierAttempt({ id: sessionId, inviteToken, startedAt }),
+            isNull(proctoringSessions.filesDeletedAt),
           ),
-        );
-    }
-    await this.storage.deleteFolder(getSessionPrefix(sessionId));
-    await this.recordDeletion([sessionId]);
+        )
+        .orderBy(asc(proctoringSessions.id))
+        .for('update');
+      const attemptIds = attempts.map(({ id }) => id);
+      const isOpen = and(
+        inArray(proctoringSessions.id, attemptIds),
+        isNull(proctoringSessions.filesDiscardReason),
+      );
+      const active = await tx
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
+        .where(and(isOpen, isInProgress))
+        .limit(1);
+      if (active.length > 0) {
+        throw new ConflictException('아직 응시가 끝나지 않았습니다.');
+      }
+      await tx
+        .update(proctoringSessions)
+        .set({ filesDiscardReason: 'reviewed' })
+        .where(isOpen);
+      // 만료시키면 더 시작하거나 올릴 수 없고, 정리 작업이 늦게 온 파일과 행까지 지운다.
+      const preparations = await tx
+        .update(proctoringSessions)
+        .set({ expiresAt: sql`now() - interval '1 minute'` })
+        .where(
+          and(
+            eq(proctoringSessions.inviteToken, inviteToken),
+            isNull(proctoringSessions.startedAt),
+            lt(proctoringSessions.createdAt, startedAt),
+          ),
+        )
+        .returning({ id: proctoringSessions.id });
+      return { attemptIds, preparationIds: preparations.map(({ id }) => id) };
+    });
   }
 
   /**
@@ -95,33 +138,25 @@ export class FileRetentionService {
         ),
       );
     let discardedCount = 0;
-    let failure: PromiseRejectedResult | undefined;
+    const failures: unknown[] = [];
     let lastId: string | undefined;
     while (true) {
       const pending = await this.findPending(lastId);
       if (pending.length === 0) {
         break;
       }
-      const results = await Promise.allSettled(
-        pending.map(async (session) => {
-          await this.storage.deleteFolder(getSessionPrefix(session.id));
-          return session;
-        }),
+      const { deletedIds, failures: failed } = await this.deleteFolders(
+        pending.map(({ id }) => id),
       );
-      const deleted = results.flatMap((result) =>
-        result.status === 'fulfilled' ? [result.value] : [],
-      );
-      await this.recordDeletion(deleted.map(({ id }) => id));
-      discardedCount += deleted.filter(({ isFirst }) => isFirst).length;
-      failure ??= results.find((result) => result.status === 'rejected');
+      await this.recordDeletion(deletedIds);
+      discardedCount += pending.filter(
+        ({ id, isFirst }) => isFirst && deletedIds.includes(id),
+      ).length;
+      failures.push(...failed);
       // 지우지 못한 감독이 뒤의 감독을 막지 않게 ID의 순서로 넘어간다.
       lastId = pending.at(-1)?.id;
     }
-    if (failure) {
-      throw new Error('폐기할 영상과 사진을 일부 지우지 못했습니다.', {
-        cause: failure.reason,
-      });
-    }
+    throwIfFailed(failures);
     return discardedCount;
   }
 
@@ -147,6 +182,26 @@ export class FileRetentionService {
       .limit(BATCH_SIZE);
   }
 
+  /** 하나를 지우지 못해도 나머지는 지운다. */
+  private async deleteFolders(
+    sessionIds: readonly string[],
+  ): Promise<{ deletedIds: string[]; failures: unknown[] }> {
+    const results = await Promise.allSettled(
+      sessionIds.map(async (id) => {
+        await this.storage.deleteFolder(getSessionPrefix(id));
+        return id;
+      }),
+    );
+    return {
+      deletedIds: results.flatMap((result) =>
+        result.status === 'fulfilled' ? [result.value] : [],
+      ),
+      failures: results.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason] : [],
+      ),
+    };
+  }
+
   /** 파일을 다 지운 다음에 부른다. 처음 지운 시각은 다시 지워도 바꾸지 않는다. */
   private async recordDeletion(sessionIds: readonly string[]): Promise<void> {
     if (sessionIds.length === 0) {
@@ -159,5 +214,13 @@ export class FileRetentionService {
         filesSweptAt: sql`case when ${isPastLateUploads} then now() end`,
       })
       .where(inArray(proctoringSessions.id, [...sessionIds]));
+  }
+}
+
+function throwIfFailed(failures: readonly unknown[]): void {
+  if (failures.length > 0) {
+    throw new Error('폐기할 영상과 사진을 일부 지우지 못했습니다.', {
+      cause: failures[0],
+    });
   }
 }

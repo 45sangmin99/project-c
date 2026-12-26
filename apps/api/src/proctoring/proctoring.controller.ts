@@ -189,7 +189,7 @@ export class ProctoringController {
   @UseGuards(ReviewerGuard)
   @ApiOperation({
     summary:
-      '검토를 완료하고 영상과 사진을 바로 폐기. 장면과 판단은 남는다. 끝나지 않은 응시면 409 (담당자용)',
+      '검토를 완료하고, 같은 초대로 먼저 시작한 응시까지 영상과 사진을 바로 폐기. 장면과 판단은 남는다. 응시 중이면 409 (담당자용)',
   })
   @ApiNoContentResponse()
   completeReview(

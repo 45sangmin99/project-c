@@ -9,6 +9,8 @@ import { completeReview } from '../proctoring-api';
 import { announceDiscard } from './discard-signal';
 import { formatDate } from './retention-text';
 
+const ABANDONED = '응시를 끝내지 않고 나간 것으로 보입니다.';
+
 interface CompleteReviewProps {
   readonly record: ProctoringRecord;
   /** 기록을 다시 읽어 화면을 바꾼다. 읽지 못하면 null을 돌려준다. */
@@ -23,8 +25,10 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
 
   /** 그사이에 고른 판단과 늦게 온 장면까지 세도록, 열기 전에 기록을 다시 읽는다. */
   async function open(): Promise<void> {
-    if (await onRefresh()) {
-      setIsOpen(true);
+    const latest = await onRefresh();
+    if (latest) {
+      // 그사이에 응시자가 돌아왔으면 버튼 대신 안내가 나온다.
+      setIsOpen(!latest.isInProgress);
     } else {
       setMessage('감독 기록을 다시 읽지 못했습니다. 다시 눌러 주세요.');
     }
@@ -71,16 +75,17 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
       <h3 id="complete-review" className="title-sub">
         검토 완료
       </h3>
-      {record.endedAt === null ? (
+      {record.isInProgress ? (
         <p className="text-chat mt-1">
-          응시가 끝나지 않아 아직 검토를 완료할 수 없습니다. 끝내지 않고 나간
-          응시도 보관 기간이 지나면 폐기합니다.
+          아직 응시하고 있어 검토를 완료할 수 없습니다. 끝내지 않고 나갔으면
+          마지막 소식을 받은 지 30분 뒤부터 완료할 수 있습니다.
         </p>
       ) : (
         <>
           <p className="text-chat mt-1">
-            더 볼 필요가 없으면 보관 기간을 기다리지 않고 영상과 사진을 바로
-            폐기할 수 있습니다. 장면과 판단은 남습니다.
+            {record.endedAt === null && `${ABANDONED} `}더 볼 필요가 없으면 보관
+            기간을 기다리지 않고 영상과 사진을 바로 폐기할 수 있습니다. 장면과
+            판단은 남습니다.
           </p>
           <div className="mt-3">
             <Button
@@ -117,12 +122,15 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
 }
 
 interface DiscardSummaryProps {
-  readonly record: Pick<ProctoringRecord, 'flags' | 'expiresAt'>;
+  readonly record: Pick<
+    ProctoringRecord,
+    'flags' | 'expiresAt' | 'endedAt' | 'earlierAttemptCount'
+  >;
 }
 
 /** 무엇이 지워지고 무엇이 남는지 */
 export function DiscardSummary({
-  record: { flags, expiresAt },
+  record: { flags, expiresAt, endedAt, earlierAttemptCount },
 }: DiscardSummaryProps) {
   const unjudgedCount = flags.filter(({ verdict }) => verdict === null).length;
   return (
@@ -131,6 +139,18 @@ export function DiscardSummary({
         <strong className="font-[670] text-ink">되돌릴 수 없습니다.</strong>{' '}
         폐기한 뒤에는 다시 볼 수 없고, 장면의 판단도 바꿀 수 없습니다.
       </p>
+      {endedAt === null && (
+        <p className="mt-3 font-medium text-caution-ink">
+          {ABANDONED} 30분 넘게 영상과 휴대폰의 소식이 없습니다. 폐기하면
+          지원자가 돌아와도 영상을 더 받지 않습니다.
+        </p>
+      )}
+      {earlierAttemptCount > 0 && (
+        <p className="mt-3 font-medium text-caution-ink">
+          같은 초대로 먼저 시작한 응시 {earlierAttemptCount}개의 영상과 사진도
+          함께 폐기합니다.
+        </p>
+      )}
       {unjudgedCount > 0 && (
         <p className="mt-3 font-medium text-caution-ink">
           아직 판단하지 않은 장면이 {unjudgedCount}개 있습니다.

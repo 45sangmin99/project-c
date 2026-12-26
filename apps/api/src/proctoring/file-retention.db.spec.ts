@@ -15,7 +15,7 @@ import {
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import {
   afterAll,
@@ -96,10 +96,15 @@ afterAll(async () => {
 type SessionChanges = Partial<PgInsertValue<typeof proctoringSessions>>;
 
 /** 1분 전에 시작해 방금 끝낸 응시와 연결한 휴대폰 */
-async function createAttempt(changes: SessionChanges = {}) {
+async function createAttempt({
+  inviteToken = `test-${randomUUID()}`,
+  startedAt = new Date(Date.now() - 60_000),
+  ...changes
+}: Omit<SessionChanges, 'inviteToken' | 'startedAt'> & {
+  inviteToken?: string | null;
+  startedAt?: Date | null;
+} = {}) {
   const tokens = { computer: createAccessToken(), phone: createAccessToken() };
-  const startedAt = new Date(Date.now() - 60_000);
-  const inviteToken = `test-${randomUUID()}`;
   const [{ id }] = await db
     .insert(proctoringSessions)
     .values({
@@ -138,7 +143,7 @@ function createSegment({ startedAt }: Attempt, channel = 'camera') {
   return {
     id: randomUUID(),
     channel,
-    startedAt: startedAt.toISOString(),
+    startedAt: (startedAt ?? new Date()).toISOString(),
     durationMs: 10_000,
     mimeType: 'video/webm',
     byteSize: CONTENT.length,
@@ -532,4 +537,117 @@ test('폐기한 뒤에도 연습 기록은 본인이 모두 지울 수 있다', 
 
   expect((await practice.send('DELETE', '')).status).toBe(204);
   expect((await practice.send('GET', '/record')).status).toBe(404);
+});
+
+test('검토를 완료하면 같은 초대의 앞선 응시와 준비만 한 감독의 파일까지 지운다', async () => {
+  const latest = await createAttempt();
+  const { inviteToken } = latest;
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  const earlier = await createAttempt({ inviteToken, startedAt: ago(120) });
+  const left = await createAttempt({
+    inviteToken,
+    startedAt: ago(90),
+    endedAt: null,
+  });
+  const prepared = await createAttempt({
+    inviteToken,
+    startedAt: null,
+    endedAt: null,
+    filesExpireAt: null,
+    createdAt: ago(100),
+  });
+  const next = await createAttempt({
+    inviteToken,
+    startedAt: null,
+    endedAt: null,
+    filesExpireAt: null,
+  });
+  const other = await createAttempt({ startedAt: ago(120) });
+  const segment = await addSegment(latest);
+  const segments = [segment, await addSegment(earlier)];
+  const photoIds = new Map<Attempt, string>();
+  for (const attempt of [left, prepared, next, other]) {
+    photoIds.set(attempt, await addPhoto(attempt));
+  }
+  expect((await readRecord(latest)).earlierAttemptCount).toBe(2);
+
+  expect((await completeReview(latest)).status).toBe(204);
+
+  expect(await hasSegmentFile(latest, segments[0].id)).toBe(false);
+  expect(await hasSegmentFile(earlier, segments[1].id)).toBe(false);
+  const remaining = [];
+  for (const [attempt, photoId] of photoIds) {
+    if (await hasPhotoFile(attempt, photoId)) {
+      remaining.push(attempt);
+    }
+  }
+  // 마지막 응시보다 나중에 준비한 것과 다른 초대는 건드리지 않는다.
+  expect(remaining).toEqual([next, other]);
+  const discarded = await db
+    .select({ reason: proctoringSessions.filesDiscardReason })
+    .from(proctoringSessions)
+    .where(inArray(proctoringSessions.id, [latest.id, earlier.id, left.id]));
+  expect(discarded.map(({ reason }) => reason)).toEqual(
+    Array(3).fill('reviewed'),
+  );
+  expect((await prepared.send('GET', '')).status).toBe(404);
+  expect((await readRecord(latest)).earlierAttemptCount).toBe(0);
+});
+
+test('끝내지 않은 응시는 조각과 휴대폰의 마지막 소식에서 30분이 지나야 검토를 완료할 수 있다', async () => {
+  const attempt = await createAttempt({
+    endedAt: null,
+    startedAt: new Date(Date.now() - 60 * 60_000),
+  });
+  const { id } = await addSegment(attempt);
+  const setTimes = async (uploadedMinutes: number, seenMinutes: number) => {
+    await db
+      .update(proctoringSegments)
+      .set({
+        uploadedAt: sql`now() - make_interval(mins => ${uploadedMinutes})`,
+      })
+      .where(eq(proctoringSegments.id, id));
+    await db
+      .update(proctoringPhones)
+      .set({ seenAt: sql`now() - make_interval(mins => ${seenMinutes})` })
+      .where(eq(proctoringPhones.sessionId, attempt.id));
+  };
+
+  for (const [uploaded, seen] of [
+    [29, 50],
+    [50, 29],
+  ]) {
+    await setTimes(uploaded, seen);
+    expect((await readRecord(attempt)).isInProgress).toBe(true);
+    expect((await completeReview(attempt)).status).toBe(409);
+    expect(await hasSegmentFile(attempt, id)).toBe(true);
+  }
+
+  await setTimes(31, 31);
+  expect(await readRecord(attempt)).toMatchObject({
+    endedAt: null,
+    isInProgress: false,
+  });
+  expect((await completeReview(attempt)).status).toBe(204);
+  expect(await hasSegmentFile(attempt, id)).toBe(false);
+  // 돌아와도 더 받지 않는다.
+  const next = await attempt.send('POST', '/segments', createSegment(attempt));
+  expect(next.status).toBe(410);
+});
+
+test('앞선 응시를 다른 곳에서 아직 하고 있으면 아무것도 폐기하지 않는다', async () => {
+  const latest = await createAttempt();
+  const active = await createAttempt({
+    inviteToken: latest.inviteToken,
+    startedAt: new Date(Date.now() - 5 * 60_000),
+    endedAt: null,
+  });
+  const segment = await addSegment(latest);
+
+  expect((await readRecord(latest)).isInProgress).toBe(true);
+  expect((await completeReview(latest)).status).toBe(409);
+
+  expect(await hasSegmentFile(latest, segment.id)).toBe(true);
+  await change(active, { endedAt: sql`now()` });
+  expect((await completeReview(latest)).status).toBe(204);
 });

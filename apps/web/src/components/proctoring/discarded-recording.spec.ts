@@ -37,6 +37,8 @@ const record: ProctoringRecord = {
     reason: 'reviewed',
     deletedAt: '2027-01-02T09:00:00.000Z',
   },
+  isInProgress: false,
+  earlierAttemptCount: 0,
   segments: [],
   gaps: [],
   flags: [
@@ -91,4 +93,21 @@ test('폐기하기 전에 판단하지 않은 장면의 수와, 지우는 것과
   expect(page).toContain('바로 지우는 것');
   expect(page).toContain('2027년 3월 26일까지 남는 것');
   expect(summarize([createFlag(10, 'ok')])).not.toContain('판단하지 않은');
+});
+
+test('끝내지 않고 나간 응시와, 함께 폐기할 앞선 응시를 알린다', () => {
+  const summarize = (changes: Partial<ProctoringRecord>) =>
+    renderToStaticMarkup(
+      createElement(DiscardSummary, { record: { ...record, ...changes } }),
+    );
+
+  const plain = summarize({});
+  expect(plain).not.toContain('나간 것으로 보입니다');
+  expect(plain).not.toContain('먼저 시작한 응시');
+  expect(summarize({ endedAt: null })).toContain(
+    '응시를 끝내지 않고 나간 것으로 보입니다',
+  );
+  expect(summarize({ earlierAttemptCount: 2 })).toContain(
+    '먼저 시작한 응시 2개의 영상과 사진도',
+  );
 });

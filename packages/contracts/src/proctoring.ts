@@ -131,6 +131,13 @@ export const proctoringRecordSchema = z.object({
   /** 이 시각이 지나면 남은 기록을 모두 지운다. 영상과 사진은 더 일찍 폐기한다. */
   expiresAt: dateTimeSchema,
   files: proctoringFilesSchema,
+  /**
+   * 이 응시나 같은 초대로 먼저 시작한 응시를 아직 하고 있는지. 이때는 검토를 완료할 수 없다.
+   * 끝내지 않았어도 30분 동안 소식이 없으면 나간 것으로 보고 false다.
+   */
+  isInProgress: z.boolean(),
+  /** 같은 초대로 먼저 시작한 응시 가운데 영상과 사진이 남은 수. 검토를 완료하면 함께 폐기한다. */
+  earlierAttemptCount: z.int().nonnegative(),
   /** 영상이 있던 구간. 파일을 폐기해도 남는다. */
   segments: z.array(recordingSegmentSchema),
   gaps: z.array(recordingGapSchema),
