@@ -12,6 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { Icon } from '../../ui/icon';
 import { createPhotoUrl } from '../identity/photo-api';
 import { useInvitePhotos } from '../identity/use-invite-photos';
+import { describeFiles } from '../retention/retention-text';
 import { CHECKLIST_LABELS, OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
 import { findPhoto, pickPlacementParts } from './preparation-progress';
@@ -47,12 +48,13 @@ interface DeskReviewContentProps {
 export function DeskReviewContent({ found }: DeskReviewContentProps) {
   const desk = findPhoto(found, 'desk');
   const placement = findPhoto(found, 'placement');
+  const hasFiles = found.files.status === 'kept';
   return (
     <>
       <p className="text-chat">
-        시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다.
-        없는 물건을 찾거나 있는 물건을 놓칠 수 있으니, 영상과 사진을 직접 보고
-        판단해 주세요.
+        {hasFiles
+          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 없는 물건을 찾거나 있는 물건을 놓칠 수 있으니, 영상과 사진을 직접 보고 판단해 주세요.'
+          : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다. 자동 확인은 자주 틀립니다.`}
       </p>
       <div className="mt-5 grid grid-cols-2 items-start gap-x-6 gap-y-8 max-md:grid-cols-1">
         <Item title="치웠다고 확인한 물건">
@@ -84,27 +86,34 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
           <SurroundingsVideo
             sessionId={found.sessionId}
             clip={findPhoto(found, 'surroundings')}
+            hasFiles={hasFiles}
           />
         </Item>
         <Item title="책상 사진">
           <ReviewPhoto
             sessionId={found.sessionId}
             photo={desk}
+            hasFiles={hasFiles}
             objects={desk?.check?.objects ?? []}
             label="지원자의 책상"
           />
-          {desk?.check && <DeskFindings check={desk.check} />}
+          {desk?.check && (
+            <DeskFindings check={desk.check} hasFiles={hasFiles} />
+          )}
         </Item>
         <Item title="휴대폰 배치 사진">
           <ReviewPhoto
             sessionId={found.sessionId}
             photo={placement}
+            hasFiles={hasFiles}
             objects={
               placement?.check ? pickPlacementParts(placement.check) : []
             }
             label="지원자의 휴대폰 배치"
           />
-          {placement?.check && <PlacementFindings check={placement.check} />}
+          {placement?.check && (
+            <PlacementFindings check={placement.check} hasFiles={hasFiles} />
+          )}
         </Item>
       </div>
     </>
@@ -140,12 +149,20 @@ function Empty({ children }: EmptyProps) {
 interface SurroundingsVideoProps {
   readonly sessionId: string;
   readonly clip: ProctoringPhoto | undefined;
+  readonly hasFiles: boolean;
 }
 
-function SurroundingsVideo({ sessionId, clip }: SurroundingsVideoProps) {
+function SurroundingsVideo({
+  sessionId,
+  clip,
+  hasFiles,
+}: SurroundingsVideoProps) {
   const [hasFailed, setHasFailed] = useState(false);
   if (!clip) {
     return <Empty>올린 영상이 없습니다.</Empty>;
+  }
+  if (!hasFiles) {
+    return <p className="text-chat">영상을 폐기했습니다.</p>;
   }
   if (hasFailed) {
     return <Empty>영상을 불러오지 못했습니다. 새로고침해 주세요.</Empty>;
@@ -167,14 +184,24 @@ function SurroundingsVideo({ sessionId, clip }: SurroundingsVideoProps) {
 interface ReviewPhotoProps {
   readonly sessionId: string;
   readonly photo: ProctoringPhoto | undefined;
+  readonly hasFiles: boolean;
   readonly objects: PhotoCheck['objects'];
   readonly label: string;
 }
 
-function ReviewPhoto({ sessionId, photo, objects, label }: ReviewPhotoProps) {
+function ReviewPhoto({
+  sessionId,
+  photo,
+  hasFiles,
+  objects,
+  label,
+}: ReviewPhotoProps) {
   const [hasFailed, setHasFailed] = useState(false);
   if (!photo) {
     return <Empty>올린 사진이 없습니다.</Empty>;
+  }
+  if (!hasFiles) {
+    return <p className="text-chat">사진을 폐기했습니다.</p>;
   }
   if (hasFailed) {
     return <Empty>사진을 불러오지 못했습니다. 새로고침해 주세요.</Empty>;
@@ -191,11 +218,12 @@ function ReviewPhoto({ sessionId, photo, objects, label }: ReviewPhotoProps) {
 
 interface FindingsProps {
   readonly check: PhotoCheck;
+  readonly hasFiles: boolean;
 }
 
-function DeskFindings({ check }: FindingsProps) {
+function DeskFindings({ check, hasFiles }: FindingsProps) {
   if (check.status !== 'done') {
-    return <Unchecked />;
+    return <Unchecked hasFiles={hasFiles} />;
   }
   if (check.objects.length === 0) {
     return <p className="mt-3">자동 확인에서 찾은 물건이 없습니다.</p>;
@@ -225,9 +253,9 @@ function DeskFindings({ check }: FindingsProps) {
   );
 }
 
-function PlacementFindings({ check }: FindingsProps) {
+function PlacementFindings({ check, hasFiles }: FindingsProps) {
   if (check.status !== 'done') {
-    return <Unchecked />;
+    return <Unchecked hasFiles={hasFiles} />;
   }
   const missing = placementPartSchema.options.filter(
     (part) => !check.objects.some(({ name }) => name === part),
@@ -241,10 +269,10 @@ function PlacementFindings({ check }: FindingsProps) {
   );
 }
 
-function Unchecked() {
+function Unchecked({ hasFiles }: Pick<FindingsProps, 'hasFiles'>) {
   return (
     <p className="mt-3 leading-[1.7] text-caution-ink">
-      자동으로 확인하지 못했습니다. 사진을 직접 봐 주세요.
+      자동으로 확인하지 못했습니다.{hasFiles && ' 사진을 직접 봐 주세요.'}
     </p>
   );
 }

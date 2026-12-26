@@ -101,7 +101,7 @@ export async function findFaceFlags(
   return faceFlagsSchema.parse(await response.json()).flags;
 }
 
-/** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로 실패한다. */
+/** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로, 영상을 폐기했으면 410으로 실패한다. */
 export async function setFlagVerdict(
   sessionId: string,
   flagKey: string,
@@ -112,6 +112,14 @@ export async function setFlagVerdict(
     'PUT',
     { verdict },
   );
+}
+
+/**
+ * 담당자가 부른다. 영상과 사진을 바로 폐기하고 장면과 판단은 남긴다. 여러 번 불러도 된다.
+ * 폐기하기로 적었지만 파일을 다 지우지 못했을 때도 실패한다.
+ */
+export async function completeReview(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/complete-review`, 'POST');
 }
 
 /** 준비만 하고 나갔을 때 부른다. 이미 시작했으면 409로 실패한다. */

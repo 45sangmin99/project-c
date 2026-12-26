@@ -2,10 +2,13 @@
 
 import type { ProctoringRecord } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
+import { DiscardedRecording } from './discarded-recording';
 import { hasPendingFaces } from './flags/pending-faces';
 import { findRecord, type RecordSource } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RecordingPlayer } from './recording-player';
+import { CompleteReview } from './retention/complete-review';
+import { describeFiles } from './retention/retention-text';
 
 type ReviewState =
   | { readonly status: 'loading' | 'missing' | 'failed' }
@@ -79,11 +82,37 @@ export function RecordingReview({ source }: RecordingReviewProps) {
     };
   }, [record, type, key]);
 
-  return state.status === 'ready' ? (
-    <RecordingPlayer record={state.record} canJudge={type === 'invite'} />
-  ) : (
-    <p role="status" className="text-chat mt-2">
-      {MESSAGES[state.status]}
-    </p>
+  async function refreshNow(): Promise<ProctoringRecord | null> {
+    const next = await findRecord(source).catch((error: unknown) => {
+      reportError(error);
+      return null;
+    });
+    if (next) {
+      setState({ status: 'ready', record: next });
+    }
+    return next;
+  }
+
+  if (state.status !== 'ready') {
+    return (
+      <p role="status" className="text-chat mt-2">
+        {MESSAGES[state.status]}
+      </p>
+    );
+  }
+  const canJudge = type === 'invite';
+  if (state.record.files.status !== 'kept') {
+    return <DiscardedRecording record={state.record} canJudge={canJudge} />;
+  }
+  return (
+    <>
+      <p className="text-chat">
+        {describeFiles(state.record.files, Date.now())}
+      </p>
+      <RecordingPlayer record={state.record} canJudge={canJudge} />
+      {canJudge && (
+        <CompleteReview record={state.record} onRefresh={refreshNow} />
+      )}
+    </>
   );
 }

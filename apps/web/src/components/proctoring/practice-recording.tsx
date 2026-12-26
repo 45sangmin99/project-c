@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  FILE_RETENTION_DAYS,
+  RECORD_RETENTION_DAYS,
+} from '@project-c/contracts';
 import { useEffect, useState } from 'react';
 import { Button } from '../ui/button';
 import { findPhoneStatus } from './proctoring-api';
@@ -42,7 +46,9 @@ export function PracticeRecording() {
           </h2>
           <p className="text-chat mt-1">
             나만 볼 수 있습니다. 점수에는 넣지 않습니다. 시작하기 전에 찍은
-            사진은 보여 주지 않고, 영상과 함께 지웁니다.
+            사진은 보여 주지 않습니다. 시작한 때부터 {FILE_RETENTION_DAYS}일이
+            지나면 영상과 사진을, {RECORD_RETENTION_DAYS}일이 지나면 그 밖의
+            기록을 지웁니다. 직접 지우면 모두 바로 지웁니다.
           </p>
         </div>
         {lastPracticeId !== null && !isFinishing && (
@@ -53,7 +59,7 @@ export function PracticeRecording() {
               remove(lastPracticeId).catch(reportError);
             }}
           >
-            영상과 사진 지우기
+            영상, 사진, 기록 모두 지우기
           </Button>
         )}
       </div>
