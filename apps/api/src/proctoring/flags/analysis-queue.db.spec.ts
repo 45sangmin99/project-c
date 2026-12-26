@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  createDatabase,
   type Database,
   proctoringSegments,
   proctoringSessions,
@@ -8,6 +7,10 @@ import {
 import { asc, sql } from 'drizzle-orm';
 import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../separate-tables.fixture.js';
 import {
   type Analysis,
   type QueuedSegment,
@@ -17,24 +20,12 @@ import {
 // 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 // 켜 둔 API 서버가 테스트의 조각을 가져가지 않도록 테이블을 따로 만들어 쓴다.
 
-const SCHEMA = `queue_test_${randomUUID().replaceAll('-', '')}`;
-const url = new URL(
-  process.env.DATABASE_URL ??
-    'postgres://postgres:postgres@127.0.0.1:5433/project_c',
-);
-url.searchParams.set('options', `-c search_path=${SCHEMA}`);
-
 let db: Database;
+let tables: SeparateTables;
 
 beforeAll(async () => {
-  db = createDatabase(url.href);
-  await db.execute(sql`create schema ${sql.identifier(SCHEMA)}`);
-  for (const name of ['proctoring_segments', 'proctoring_sessions']) {
-    const table = sql.identifier(name);
-    await db.execute(
-      sql`create table ${table} (like public.${table} including all)`,
-    );
-  }
+  tables = await createSeparateTables();
+  ({ db } = tables);
 });
 
 beforeEach(async () => {
@@ -42,8 +33,8 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await db.execute(sql`drop schema ${sql.identifier(SCHEMA)} cascade`);
   await db.$client.end();
+  await tables.drop();
 });
 
 /** order초에 올라온 조각을 만든다. */

@@ -14,12 +14,16 @@ import {
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
 import { RecordingStorage } from '../recording-storage.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../separate-tables.fixture.js';
 import {
   createAccessToken,
   getAccessCookieName,
@@ -33,26 +37,26 @@ const at = (seconds: number) => new Date(START + seconds * 1000);
 
 let app: INestApplication;
 let db: Database;
+let tables: SeparateTables;
 let baseUrl: string;
-const sessionIds: string[] = [];
 
 beforeAll(async () => {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  tables = await createSeparateTables();
+  ({ db } = tables);
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DATABASE)
+    .useValue(db)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  db = app.get<Database>(DATABASE);
 });
 
 afterAll(async () => {
-  await db
-    .delete(proctoringSessions)
-    .where(inArray(proctoringSessions.id, sessionIds));
   await app.close();
+  await tables.drop();
 });
 
 interface Attempt {
@@ -84,7 +88,6 @@ async function createAttempt({
       filesExpireAt: sql`now() + interval '1 day'`,
     })
     .returning({ id: proctoringSessions.id });
-  sessionIds.push(id);
   return {
     id,
     inviteToken,

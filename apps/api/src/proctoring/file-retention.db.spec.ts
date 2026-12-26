@@ -15,7 +15,7 @@ import {
   proctoringSegments,
   proctoringSessions,
 } from '@project-c/database';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import {
   afterAll,
@@ -38,6 +38,10 @@ import {
   getPhoneCookieName,
   hashAccessToken,
 } from './session-access.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from './separate-tables.fixture.js';
 import { getSessionPrefix } from './session-files.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
@@ -50,20 +54,23 @@ const WAIT_MS = 300;
 
 let app: INestApplication;
 let db: Database;
+let tables: SeparateTables;
 let storage: RecordingStorage;
 let retention: FileRetentionService;
 let baseUrl: string;
 const sessionIds: string[] = [];
 
 beforeAll(async () => {
-  const module = await Test.createTestingModule({
-    imports: [AppModule],
-  }).compile();
+  tables = await createSeparateTables();
+  ({ db } = tables);
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DATABASE)
+    .useValue(db)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   storage = app.get(RecordingStorage);
   retention = app.get(FileRetentionService);
-  db = app.get<Database>(DATABASE);
   await storage.createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
@@ -82,10 +89,8 @@ afterAll(async () => {
   await Promise.all(
     sessionIds.map((id) => storage.deleteFolder(getSessionPrefix(id))),
   );
-  await db
-    .delete(proctoringSessions)
-    .where(inArray(proctoringSessions.id, sessionIds));
   await app.close();
+  await tables.drop();
 });
 
 type SessionChanges = Partial<PgInsertValue<typeof proctoringSessions>>;

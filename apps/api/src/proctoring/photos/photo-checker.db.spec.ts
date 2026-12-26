@@ -27,12 +27,16 @@ import {
 import type { DetectedObject } from '../../vision/object-detector.js';
 import { VisionService } from '../../vision/vision.service.js';
 import { RecordingStorage } from '../recording-storage.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../separate-tables.fixture.js';
 import { PhotoChecker } from './photo-checker.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. 모델은 가짜를 쓴다. 실제 모델은 detection.vision.spec.ts에서 본다.
 
 type Find = () => Promise<DetectedObject<string>[]>;
-/** 사진의 내용마다 모델이 할 일. 다른 테스트 파일이 올린 사진에서는 아무것도 찾지 못한다. */
+/** 사진의 내용마다 모델이 할 일 */
 const results = new Map<string, Find>();
 const vision = {
   prepareObjectModel: async () => {
@@ -46,10 +50,15 @@ const vision = {
 let app: INestApplication;
 let baseUrl: string;
 let db: Database;
+let tables: SeparateTables;
 
 beforeAll(async () => {
   Logger.overrideLogger(false);
+  tables = await createSeparateTables();
+  ({ db } = tables);
   const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DATABASE)
+    .useValue(db)
     .overrideProvider(VisionService)
     .useValue(vision)
     .compile();
@@ -58,13 +67,13 @@ beforeAll(async () => {
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  db = app.get<Database>(DATABASE);
   // 서버를 켤 때 모델을 준비하지 못해도 사진마다 다시 해 본다.
   app.get(PhotoChecker).start();
 });
 
 afterAll(async () => {
   await app.close();
+  await tables.drop();
   Logger.overrideLogger(['log', 'warn', 'error']);
 });
 
@@ -325,7 +334,4 @@ test('사진을 폐기한 감독은 건너뛰고 다음 사진을 찾는다', as
     .from(proctoringPhotos)
     .where(eq(proctoringPhotos.id, discardedId));
   expect(discarded).toEqual({ checkStartedAt: null, checkFailure: null });
-  await db
-    .delete(proctoringSessions)
-    .where(eq(proctoringSessions.id, sessionId));
 });
