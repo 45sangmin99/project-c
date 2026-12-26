@@ -1,3 +1,9 @@
+.accounts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .trigger {
   display: inline-flex;
   align-items: center;
@@ -10,19 +16,31 @@
   color: var(--muted);
 }
 
+.current {
+  color: var(--blue-hover);
+  --avatar-bg: var(--blue-selected);
+}
+
+.trigger[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
 .triggerName {
   white-space: nowrap;
 }
 
-/* 가장 좁은 휴대폰에서는 로고와 한 줄에 들어가도록 첫 글자만 남긴다. */
-@media (max-width: 374px) {
-  .triggerName {
-    display: none;
-  }
+.profileMenu {
+  width: 222px;
 }
 
-.profileMenu {
-  width: 200px;
+.profileMenu a[aria-current] {
+  background: var(--blue-selected);
+  color: var(--blue-hover);
+  font-weight: 640;
+}
+
+.profileMenu a[aria-current] svg:last-child {
+  margin-left: auto;
 }
 
 .user {
@@ -70,7 +88,32 @@
 }
 
 .alertsMenu {
-  width: min(330px, 100vw - 28px);
+  width: min(330px, 100vw - 2 * var(--page-margin));
+}
+
+@media (max-width: 560px) {
+  .accounts {
+    position: relative;
+    gap: 4px;
+    --popover-anchor: static;
+  }
+
+  .trigger,
+  .alertsTrigger {
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .triggerName,
+  .trigger > svg {
+    display: none;
+  }
+
+  .dot {
+    inset-block-start: 9px;
+    inset-inline-end: 10px;
+  }
 }
 
 .alertsHeading {

@@ -7,7 +7,7 @@ import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
 
-export const metadata: Metadata = { title: '응시 준비 · AI 백준' };
+export const metadata: Metadata = { title: '응시 준비' };
 
 export default async function PreparePage({
   params,

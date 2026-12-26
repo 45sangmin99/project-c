@@ -18,7 +18,7 @@ import { Icon } from '@/components/ui/icon';
 import { BackLink, MetaLine, Note } from '@/components/ui/layout';
 import { formatDuration } from '@/lib/format-duration';
 
-export const metadata: Metadata = { title: '평가 리포트 · AI 백준' };
+export const metadata: Metadata = { title: '평가 리포트' };
 
 // 이전 응시 기록이 없는 문제도 같은 레이아웃으로 보여 주기 위한 예시다.
 function preview(problem: ProblemDetails) {

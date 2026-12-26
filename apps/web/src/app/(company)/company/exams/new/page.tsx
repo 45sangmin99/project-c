@@ -5,7 +5,7 @@ import { SAMPLE_TODAY } from '@/app/sample-exams';
 import { listProblems } from '@/lib/practice-catalog';
 import { ExamForm } from '@/components/company/exam-form';
 
-export const metadata: Metadata = { title: '기업 시험 만들기 · AI 백준' };
+export const metadata: Metadata = { title: '기업 시험 만들기' };
 
 export default async function NewExamPage() {
   return (

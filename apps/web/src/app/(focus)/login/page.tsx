@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { AuthPanel } from '@/components/account/auth-panel';
 import { BrandBar } from '@/components/brand-bar';
 
-export const metadata: Metadata = { title: '로그인 · AI 백준' };
+export const metadata: Metadata = { title: '로그인' };
 
 const PREPARE_PATH = /^\/problems\/\w+\/prepare$/;
 

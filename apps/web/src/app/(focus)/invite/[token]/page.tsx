@@ -17,9 +17,7 @@ export async function generateMetadata({
 }: InvitePageProps): Promise<Metadata> {
   const invite = findSampleInvite((await params).token);
   // 지원자마다 주소가 다른 화면이라 검색 결과에 나오지 않게 한다.
-  return invite
-    ? { title: `${invite.examName} · AI 백준`, robots: { index: false } }
-    : {};
+  return invite ? { title: invite.examName, robots: { index: false } } : {};
 }
 
 export default async function InvitePage({ params }: InvitePageProps) {

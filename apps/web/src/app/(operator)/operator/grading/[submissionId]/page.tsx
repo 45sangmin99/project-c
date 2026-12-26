@@ -17,7 +17,7 @@ export async function generateMetadata({
 }: GradingPageProps): Promise<Metadata> {
   const { submissionId } = await params;
   return hasSubmission(submissionId)
-    ? { title: `제출물 ${submissionId} 채점 · AI 백준` }
+    ? { title: `제출물 ${submissionId} 채점` }
     : {};
 }
 

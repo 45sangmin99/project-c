@@ -38,7 +38,7 @@ export function TimePlan({ timeLimitMinutes }: TimePlanProps) {
   return (
     <section
       aria-labelledby="time-plan-title"
-      className="border-y border-line bg-soft pt-[38px] pb-10"
+      className="border-y border-line bg-(--paper) py-9"
     >
       <div className="container">
         <div className="mb-[22px] flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5">
@@ -60,9 +60,9 @@ export function TimePlan({ timeLimitMinutes }: TimePlanProps) {
               <span
                 aria-hidden="true"
                 className={joinClassNames(
-                  'block h-3 max-lg:hidden',
+                  'block h-2.5 rounded-small max-lg:hidden',
                   isTimed
-                    ? 'bg-blue'
+                    ? 'bg-(--ginger)'
                     : 'border border-control-border-hover bg-surface',
                 )}
               />

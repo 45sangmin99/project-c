@@ -17,13 +17,22 @@ interface AreaMenu {
 interface AreaView {
   /** 로고 옆에 붙는 이름. 개인 화면에는 붙이지 않는다. */
   readonly badge: string | null;
-  readonly homeHref: string;
   readonly menus: readonly AreaMenu[];
   readonly profileLinks: readonly {
     readonly href: string;
     readonly label: string;
     readonly icon: TablerIcon;
+    readonly sections?: readonly string[];
   }[];
+}
+
+export function isSectionActive(
+  pathname: string,
+  sections: readonly string[],
+): boolean {
+  return sections.some(
+    (section) => pathname === section || pathname.startsWith(`${section}/`),
+  );
 }
 
 const GUIDE_LINK = {
@@ -35,26 +44,28 @@ const GUIDE_LINK = {
 export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
   personal: {
     badge: null,
-    homeHref: '/',
     menus: [
       { href: '/problems', label: '문제', sections: ['/problems'] },
       { href: '/community', label: '커뮤니티', sections: ['/community'] },
+    ],
+    profileLinks: [
       {
         href: '/activity',
         label: '내 활동',
+        icon: IconUser,
         sections: ['/activity', '/reports'],
       },
-      { href: '/author', label: '문제 출제', sections: ['/author'] },
-    ],
-    profileLinks: [
-      { href: '/activity', label: '내 활동', icon: IconUser },
-      { href: '/author', label: '문제 출제', icon: IconEdit },
+      {
+        href: '/author',
+        label: '문제 출제',
+        icon: IconEdit,
+        sections: ['/author'],
+      },
       GUIDE_LINK,
     ],
   },
   company: {
     badge: '기업',
-    homeHref: '/company/exams',
     menus: [
       { href: '/company/exams', label: '시험', sections: ['/company/exams'] },
       {
@@ -67,7 +78,6 @@ export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
   },
   operator: {
     badge: '운영',
-    homeHref: '/operator/grading',
     menus: [
       {
         href: '/operator/reviews',

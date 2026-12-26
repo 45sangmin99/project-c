@@ -39,12 +39,12 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
     ? href + '/solve?language=' + encodeURIComponent(selected.name)
     : href + '/solve';
   return (
-    <main className="container pt-8 pb-16">
+    <main className="sphinx-page container pt-9 pb-16 max-md:pt-6">
       <BackLink href="/problems">문제 목록</BackLink>
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-x-18 gap-y-8 max-lg:grid-cols-1">
         <header>
           <p className="label-field text-blue-hover">{practice.client}</p>
-          <h1 className="title-page mt-1 mb-3">{practice.title}</h1>
+          <h1 className="sphinx-title mt-2 mb-4">{practice.title}</h1>
           <MetaLine>
             <span>{practice.job}</span>
             <span>{practice.difficulty}</span>
@@ -52,17 +52,19 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
               {practice.sourceUrl ? '기업 공개 과제' : 'Sphinx 자체 실습'}
             </span>
           </MetaLine>
-          <p className="mt-7 border-t border-ink pt-6 text-[1.32rem] leading-[1.55] font-semibold tracking-[-0.03em] text-ink">
+          <p className="mt-7 rounded-panel bg-(--sand) p-7 max-md:p-5 text-[1.32rem] leading-[1.55] font-semibold tracking-[-0.03em] text-ink">
             {practice.request}
           </p>
         </header>
-        <aside className="rounded-panel border border-control-border p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2">
+        <aside className="rounded-panel border border-divider bg-(--paper) p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2">
           <h2 className="label-head flex items-center gap-2">
             <Icon icon={IconClock} size={17} />
             연습 시간
           </h2>
           <p className="my-1 text-[2.25rem] font-bold tracking-[-0.04em] text-ink">
-            {practice.timeLimitMinutes}분
+            <span className="home-highlight">
+              {practice.timeLimitMinutes}분
+            </span>
           </p>
           <p className="text-cell mb-5">{practice.timeNote}</p>
           {selected && (

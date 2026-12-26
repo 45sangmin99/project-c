@@ -1,4 +1,3 @@
-import { PracticeDetail } from '@/components/problems/practice-detail';
 import {
   IconFileCode,
   IconFileText,
@@ -9,6 +8,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { getProblem } from '@/lib/practice-catalog';
+import { PracticeDetail } from '@/components/problems/practice-detail';
 import { AttemptConditions } from '@/components/problems/attempt-conditions';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { TimePlan } from '@/components/problems/time-plan';
@@ -52,7 +52,7 @@ export async function generateMetadata({
 }: ProblemPageProps): Promise<Metadata> {
   const { problemId } = await params;
   const problem = await getProblem(problemId);
-  return problem ? { title: `${problem.title} · AI 백준` } : {};
+  return problem ? { title: problem.title } : {};
 }
 
 export default async function ProblemPage({ params }: ProblemPageProps) {
@@ -65,15 +65,15 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     return <PracticeDetail id={problem.id} practice={problem.practice} />;
   }
   return (
-    <main className="pt-[30px]">
+    <main className="sphinx-page pt-9 max-md:pt-6">
       <div className="container">
         <BackLink href="/problems">문제 목록</BackLink>
-        <div className="mt-[22px] grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-18 gap-y-10 max-lg:grid-cols-1">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">
           <ProblemRequest problem={problem} />
           <AttemptConditions problem={problem} />
         </div>
       </div>
-      <div className="mt-16">
+      <div className="mt-12 max-md:mt-8">
         <TimePlan timeLimitMinutes={problem.timeLimitMinutes} />
       </div>
       <div className="container divide-y divide-line pt-3.5 pb-11">
@@ -146,8 +146,8 @@ function ProblemRequest({ problem }: ProblemRequestProps) {
   const { averageScore } = problem;
   return (
     <div>
-      <h1 className="title-page">{problem.title}</h1>
-      <div className="mt-1.5">
+      <h1 className="sphinx-title">{problem.title}</h1>
+      <div className="mt-3">
         <MetaLine>
           <span>{problem.difficulty}</span>
           <span>{problem.job}</span>
@@ -156,21 +156,21 @@ function ProblemRequest({ problem }: ProblemRequestProps) {
           </span>
         </MetaLine>
       </div>
-      <figure className="m-0 mt-[30px] border-t border-ink pt-7">
-        <blockquote className="text-[1.75rem] leading-[1.45] font-bold tracking-[-0.04em] text-balance text-ink max-md:text-[1.4375rem]">
+      <figure className="m-0 mt-8 rounded-panel bg-(--sand) p-8 max-md:mt-6 max-md:p-5">
+        <blockquote className="text-[1.625rem] leading-[1.5] font-bold tracking-[-0.035em] text-pretty text-ink max-md:text-[1.25rem]">
           {splitSentences(`“${problem.request}”`).map((sentence) => (
             <span key={sentence} className="block">
               {sentence}
             </span>
           ))}
         </blockquote>
-        <figcaption className="mt-5 flex items-center gap-[11px]">
+        <figcaption className="mt-7 flex items-center gap-3 [--avatar-bg:var(--peach)]">
           <Avatar name={problem.client} size={38} />
           <span>
             <strong className="block font-semibold text-ink">
               {problem.client}
             </strong>
-            <span className="text-cell">의뢰는 이 말이 전부입니다</span>
+            <span className="text-cell">추가 조건은 직접 물어보세요</span>
           </span>
         </figcaption>
       </figure>
@@ -186,7 +186,7 @@ interface GuideProps {
 function Guide({ title, children }: GuideProps) {
   return (
     <section className="grid grid-cols-[260px_minmax(0,1fr)] gap-x-10 gap-y-3.5 pt-[38px] pb-10 max-lg:grid-cols-1">
-      <h2 className="title-section">{title}</h2>
+      <h2 className="title-dialog">{title}</h2>
       <div className="max-w-[720px]">{children}</div>
     </section>
   );

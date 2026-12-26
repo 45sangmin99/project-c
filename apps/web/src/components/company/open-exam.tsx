@@ -103,9 +103,9 @@ export function OpenExam({ exam, today, onCopyLink }: OpenExamProps) {
         ))}
       </ul>
       <p className="text-chat mt-3.5">
-        응시 링크는 한 번만 쓸 수 있습니다. AI 백준은 링크를 메일로 보내지
-        않으니 복사해서 지원자에게 직접 전해 주세요. 지원자가 시작하면 ‘사용한
-        링크’로 바뀌고 더는 복사할 수 없습니다.
+        응시 링크는 한 번만 쓸 수 있습니다. Sphinx는 링크를 메일로 보내지 않으니
+        복사해서 지원자에게 직접 전해 주세요. 지원자가 시작하면 ‘사용한 링크’로
+        바뀌고 더는 복사할 수 없습니다.
       </p>
     </section>
   );
