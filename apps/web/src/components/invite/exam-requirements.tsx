@@ -28,7 +28,7 @@ export function ExamRequirements({ isProctored }: ExamRequirementsProps) {
           <p className="mt-[7px] leading-[1.7]">
             편집기와 터미널이 브라우저 안에서 열립니다.{' '}
             {isProctored
-              ? '웹캠과 마이크가 있는 컴퓨터에서 Chrome이나 Edge로 응시하세요. 모니터는 한 대만 연결해 주세요. 옆모습을 찍을 휴대폰과 충전기, 휴대폰을 세워 둘 자리도 필요합니다.'
+              ? '웹캠과 마이크가 있는 컴퓨터에서 Chrome이나 Edge로 응시하세요. 모니터는 한 대만 연결해 주세요. 옆모습을 찍을 휴대폰과 충전기, 휴대폰을 세워 둘 자리, 주민등록증이나 운전면허증도 필요합니다.'
               : '화면이 넓은 컴퓨터에서 응시하세요.'}
           </p>
         </div>

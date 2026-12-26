@@ -14,6 +14,9 @@ const connected = {
   link: 'connected',
   session,
   stream: null,
+  isCameraOpening: false,
+  idCard: 'uploaded',
+  isIdCardOpen: false,
   isFinished: false,
   isResumed: true,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
@@ -31,6 +34,39 @@ test('연결, 카메라, 시작 기다림, 녹화 순서로 넘어간다', () =>
   expect(getPhonePhase({ ...started, stream })).toBe('recording');
   // 녹화하다가 카메라를 잃으면 다시 켜게 한다.
   expect(getPhonePhase(started)).toBe('camera');
+});
+
+test('시작하기 전에는 카메라를 켠 다음 신분증을 찍는다', () => {
+  const missing = {
+    ...connected,
+    idCard: 'missing',
+    isIdCardOpen: true,
+  } as const;
+  expect(getPhonePhase(missing)).toBe('camera');
+  expect(getPhonePhase({ ...missing, stream })).toBe('id-card');
+  // 앞뒤 카메라를 바꾸는 동안에도 이어진다.
+  expect(getPhonePhase({ ...missing, isCameraOpening: true })).toBe('id-card');
+  // 올렸는지 아직 모르면 어느 쪽도 보여 주지 않는다.
+  expect(getPhonePhase({ ...connected, stream, idCard: 'unknown' })).toBe(
+    'connecting',
+  );
+  // 연습에서 건너뛰었다.
+  expect(getPhonePhase({ ...missing, stream, isIdCardOpen: false })).toBe(
+    'waiting',
+  );
+});
+
+test('시작한 뒤에 연결하면 신분증을 묻지 않고, 찍는 중에 시작하면 치우게 한다', () => {
+  const started = {
+    ...connected,
+    stream,
+    session: { ...session, startedAt },
+    idCard: 'unknown',
+  } as const;
+  expect(getPhonePhase(started)).toBe('recording');
+  expect(getPhonePhase({ ...started, isIdCardOpen: true })).toBe(
+    'id-card-held',
+  );
 });
 
 test('남은 영상을 모두 보내기 전에는 닫아도 된다고 하지 않는다', () => {

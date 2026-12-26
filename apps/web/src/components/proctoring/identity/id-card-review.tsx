@@ -1,0 +1,133 @@
+'use client';
+
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { Button } from '../../ui/button';
+import { paintMask, type Point } from './id-card-photo';
+
+interface IdCardReviewProps {
+  readonly photo: HTMLCanvasElement;
+  /** 가려졌는지 확인할 정보 */
+  readonly hidden: readonly string[];
+  readonly isUploading: boolean;
+  readonly errorMessage: string | null;
+  readonly onRetake: () => void;
+  readonly onConfirm: () => void;
+}
+
+/** 올라갈 사진을 그대로 보여 준다. 손가락으로 칠하면 사진의 픽셀이 바로 바뀐다. */
+export function IdCardReview({
+  photo,
+  hidden,
+  isUploading,
+  errorMessage,
+  onRetake,
+  onConfirm,
+}: IdCardReviewProps) {
+  const [isChecked, setIsChecked] = useState(false);
+  return (
+    <>
+      <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
+      <p role="status" className="mt-2 leading-[1.7]">
+        이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠하고, 두
+        손가락으로 벌려 크게 볼 수 있습니다.
+      </p>
+      <PaintablePhoto photo={photo} isDisabled={isUploading} />
+      <ul className="mt-4 grid gap-1 leading-[1.7]">
+        {hidden.map((item) => (
+          <li key={item} className="flex gap-2.5">
+            <span
+              aria-hidden="true"
+              className="mt-[7px] h-3 w-5 shrink-0 bg-ink"
+            />
+            {item}
+          </li>
+        ))}
+      </ul>
+      <label className="mt-4 flex cursor-pointer items-start gap-[13px] rounded-control border border-control-border-hover px-[18px] py-[15px] has-checked:border-blue has-checked:bg-blue-selected">
+        <input
+          type="checkbox"
+          className="mt-0.5! size-5!"
+          checked={isChecked}
+          disabled={isUploading}
+          onChange={(event) => setIsChecked(event.target.checked)}
+        />
+        <strong className="font-semibold text-ink">
+          가려야 할 정보가 모두 가려졌습니다
+        </strong>
+      </label>
+      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+        {errorMessage}
+      </p>
+      <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
+        <Button size="large" disabled={isUploading} onClick={onRetake}>
+          다시 찍기
+        </Button>
+        <Button
+          variant="primary"
+          size="large"
+          disabled={!isChecked || isUploading}
+          onClick={onConfirm}
+        >
+          {isUploading ? '올리는 중' : '가린 사진 올리기'}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+interface PaintablePhotoProps {
+  readonly photo: HTMLCanvasElement;
+  readonly isDisabled: boolean;
+}
+
+function PaintablePhoto({ photo, isDisabled }: PaintablePhotoProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  /** 손가락이 마지막으로 있던 자리. 대고 있지 않으면 null이다. */
+  const lastPointRef = useRef<Point | null>(null);
+
+  useEffect(() => {
+    photo.className = 'block h-auto w-full';
+    frameRef.current?.append(photo);
+    return () => photo.remove();
+  }, [photo]);
+
+  function readPoint(event: PointerEvent): Point {
+    const { left, top, width, height } = photo.getBoundingClientRect();
+    return {
+      x: ((event.clientX - left) / width) * photo.width,
+      y: ((event.clientY - top) / height) * photo.height,
+    };
+  }
+
+  function paintTo(event: PointerEvent): void {
+    const last = lastPointRef.current;
+    if (last && event.isPrimary) {
+      const point = readPoint(event);
+      paintMask(photo, last, point);
+      lastPointRef.current = point;
+    }
+  }
+
+  return (
+    <div
+      ref={frameRef}
+      role="img"
+      aria-label="가린 신분증 사진"
+      className="-mx-[18px] mt-4 touch-pinch-zoom select-none"
+      onPointerDown={(event) => {
+        // 두 번째 손가락은 크게 보려는 것이므로 칠하지 않는다.
+        lastPointRef.current =
+          event.isPrimary && !isDisabled ? readPoint(event) : null;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={paintTo}
+      onPointerUp={(event) => {
+        paintTo(event);
+        lastPointRef.current = null;
+      }}
+      onPointerCancel={() => {
+        lastPointRef.current = null;
+      }}
+    />
+  );
+}

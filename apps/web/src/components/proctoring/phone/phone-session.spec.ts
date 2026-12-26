@@ -1,6 +1,7 @@
 import type { ProctoringSession } from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ChannelRecorder } from '../channel-recorder';
+import { findPhotos } from '../identity/photo-api';
 import { connectPhoneCamera } from '../media-connection';
 import {
   connectPhone,
@@ -16,6 +17,7 @@ vi.mock('../proctoring-api', async (importOriginal) => ({
   connectPhone: vi.fn(),
   sendPhoneHeartbeat: vi.fn(),
 }));
+vi.mock('../identity/photo-api', () => ({ findPhotos: vi.fn() }));
 vi.mock('../channel-recorder', () => ({ ChannelRecorder: vi.fn() }));
 vi.mock('../media-connection', () => ({
   canRecordOnPhone: () => true,
@@ -48,6 +50,7 @@ let page: FakePage;
 let browser: EventTarget;
 let storage: Map<string, string>;
 let session: ProctoringSession;
+let hasIdCard: boolean;
 const stopRecorder = vi.fn(async () => undefined);
 
 const lastBeat = () => vi.mocked(sendPhoneHeartbeat).mock.lastCall?.[1];
@@ -90,6 +93,13 @@ beforeEach(() => {
   );
   vi.mocked(connectPhone).mockImplementation(async () => session);
   vi.mocked(sendPhoneHeartbeat).mockImplementation(async () => session);
+  hasIdCard = true;
+  vi.mocked(findPhotos).mockImplementation(async () => ({
+    sessionId: session.id,
+    photos: hasIdCard
+      ? [{ id: session.id, kind: 'id-card', createdAt: session.serverTime }]
+      : [],
+  }));
   vi.mocked(connectPhoneCamera).mockImplementation(async () => {
     track = new FakeTrack();
     return {
@@ -294,4 +304,73 @@ test('첫 소식의 응답이 늦어도 연결할 때 잰 시차로 녹화한다
 
   const getNow = vi.mocked(ChannelRecorder).mock.lastCall?.[0].getNow;
   expect(getNow?.()).toBe(Date.parse(session.serverTime));
+});
+
+test('신분증을 올린 적이 없을 때만 찍는 화면을 연다', async () => {
+  hasIdCard = false;
+  const phone = await openPage('#token');
+  expect(phone.usePhone()).toMatchObject({
+    idCard: 'missing',
+    isIdCardOpen: true,
+  });
+  phone.finishIdCard();
+  expect(phone.usePhone()).toMatchObject({
+    idCard: 'uploaded',
+    isIdCardOpen: false,
+  });
+
+  hasIdCard = true;
+  const reopened = await openPage('#token');
+  expect(reopened.usePhone()).toMatchObject({
+    idCard: 'uploaded',
+    isIdCardOpen: false,
+  });
+});
+
+test('올렸는지 확인하지 못하면 다음 소식 뒤에 다시 묻는다', async () => {
+  const findUploaded = vi.mocked(findPhotos).getMockImplementation();
+  vi.mocked(findPhotos).mockRejectedValue(new TypeError('끊김'));
+  const phone = await openPage('#token');
+  expect(phone.usePhone().idCard).toBe('unknown');
+
+  if (findUploaded) {
+    vi.mocked(findPhotos).mockImplementation(findUploaded);
+  }
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(phone.usePhone().idCard).toBe('uploaded');
+});
+
+test('시작한 뒤에 연결하면 신분증을 묻지 않고 바로 녹화한다', async () => {
+  hasIdCard = false;
+  session = { ...session, startedAt: session.serverTime };
+
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(findPhotos).not.toHaveBeenCalled();
+  expect(phone.usePhone().isIdCardOpen).toBe(false);
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+});
+
+test('신분증을 찍는 중에 시작하면, 치웠다고 누를 때까지 녹화하지 않는다', async () => {
+  hasIdCard = false;
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  expect(lastBeat()).toEqual({ isActive: true });
+
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(ChannelRecorder).not.toHaveBeenCalled();
+  // 컴퓨터 화면에 휴대폰을 확인하라고 나오게 한다.
+  expect(lastBeat()).toEqual({ isActive: false });
+
+  phone.closeIdCard();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+  expect(lastBeat()).toEqual({ isActive: true });
+  // 녹화를 시작한 뒤에는 다시 찍을 수 없다.
+  phone.openIdCard();
+  expect(phone.usePhone().isIdCardOpen).toBe(false);
 });
