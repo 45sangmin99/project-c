@@ -70,15 +70,18 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
     return () => removeEventListener('beforeunload', askBeforeLeaving);
   }, [isUnsafeToClose]);
 
+  // ProctoringGate가 있는 화면에서는 답을 덮지 않도록 맨 위의 NoticeBar가 알린다.
+  const hasNoticeBar = /\/(solve|questions)$/.test(pathname);
   const isRecording =
     active !== null && streams.screen !== null && streams.camera !== null;
   const message =
     active && !isRecording
       ? '감독 녹화가 끊겼습니다'
       : describeUpload(isRecording, upload);
+  // 풀이 화면의 편집기에 걸치지 않도록 맨 아래 줄 높이 안에 둔다.
   return (
-    <div className="pointer-events-none fixed right-3 bottom-3 z-(--z-toast) grid justify-items-end gap-2">
-      <NoticeList notices={notices} />
+    <div className="pointer-events-none fixed right-3 bottom-0.5 z-(--z-toast) grid justify-items-end gap-2">
+      {!hasNoticeBar && <NoticeList notices={notices} />}
       <div role="status">
         {message && (
           <p className="text-caption flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 font-medium text-ink">

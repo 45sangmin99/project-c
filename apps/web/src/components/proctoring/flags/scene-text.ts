@@ -1,4 +1,8 @@
-import type { ProctoringFlag, RecordingChannel } from '@project-c/contracts';
+import type {
+  ProctoringFlag,
+  RecordingChannel,
+  UncheckedFaces,
+} from '@project-c/contracts';
 import type { PlaybackScene } from '../playback';
 
 export const CHANNEL_NAMES: Readonly<Record<RecordingChannel, string>> = {
@@ -38,6 +42,29 @@ export function describeScene({
       throw new Error(`처리하지 않은 장면: ${type satisfies never}`);
   }
 }
+
+/** 기다리면 되는 구간과 담당자가 직접 봐야 하는 구간을 구별한다. */
+export const UNCHECKED_TEXTS: Readonly<
+  Record<
+    UncheckedFaces['status'],
+    { readonly name: string; readonly description: string }
+  >
+> = {
+  waiting: {
+    name: '확인 대기 중',
+    description: '차례가 되면 자동으로 확인합니다. 잠시 기다려 주세요.',
+  },
+  delayed: {
+    name: '확인하지 못함',
+    description:
+      '영상이 올라온 지 2분이 넘었지만 확인하지 못했습니다. 서버가 얼굴을 세지 못하는 상태일 수 있습니다.',
+  },
+  failed: {
+    name: '확인하지 못함',
+    description:
+      '영상을 읽지 못해 자동으로 확인할 수 없습니다. 영상을 직접 봐 주세요.',
+  },
+};
 
 /** 예: 4200 → 4초, 65000 → 1분 5초 */
 export function formatLength(durationMs: number): string {

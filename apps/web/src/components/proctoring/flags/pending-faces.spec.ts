@@ -1,20 +1,21 @@
+import type { UncheckedFaces } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import { hasPendingFaces } from './pending-faces';
 
 const endedAt = '2026-12-26T10:00:00.000Z';
 const NOW = Date.parse(endedAt) + 60_000;
-const createRange = (isPending: boolean) => ({
+const createRange = (status: UncheckedFaces['status']) => ({
   startedAt: '2026-12-26T09:00:00.000Z',
   endedAt: '2026-12-26T09:00:10.000Z',
-  isPending,
+  status,
 });
 
 test('얼굴을 세는 중인 구간이 있는 동안만 기록을 다시 읽는다', () => {
-  const pending = { endedAt, uncheckedFaces: [createRange(true)] };
+  const pending = { endedAt, uncheckedFaces: [createRange('waiting')] };
   expect(hasPendingFaces(pending, NOW)).toBe(true);
   expect(hasPendingFaces(pending, NOW + 60 * 60 * 1000)).toBe(false);
   // 세다가 그만둔 구간은 기다려도 바뀌지 않는다.
   expect(
-    hasPendingFaces({ endedAt, uncheckedFaces: [createRange(false)] }, NOW),
+    hasPendingFaces({ endedAt, uncheckedFaces: [createRange('failed')] }, NOW),
   ).toBe(false);
 });

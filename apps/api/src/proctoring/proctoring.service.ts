@@ -9,8 +9,6 @@ import {
 import {
   type ComputerChannel,
   type CreateProctoringSession,
-  type FlagVerdict,
-  type ProctoringFlag,
   type ProctoringRecord,
   type RecordingChannel,
   recordingChannelSchema,
@@ -49,6 +47,7 @@ import {
   type UnjudgedFlag,
 } from './flags/find-flags.js';
 import { groupBySession } from './flags/group-by-session.js';
+import { addVerdicts } from './flags/match-verdicts.js';
 import { isPhoneActive } from './phone.service.js';
 import { findRecordingGaps } from './recording-gaps.js';
 import { RecordingStorage } from './recording-storage.js';
@@ -101,6 +100,7 @@ interface SessionSegment {
   readonly channel: RecordingChannel;
   readonly startedAt: Date;
   readonly durationMs: number;
+  readonly uploadedAt: Date | null;
   readonly faceCounts: number[] | null;
   readonly analysisFailures: number;
 }
@@ -415,7 +415,7 @@ export class ProctoringService {
     const { record, flags } = await this.findLatestRecord(
       eq(proctoringSessions.id, sessionId),
     );
-    return { ...record, flags: addVerdicts(flags, new Map()) };
+    return { ...record, flags: addVerdicts(flags, []) };
   }
 
   /** 같은 초대로 여러 번 시작했으면 마지막 것을 돌려준다. */
@@ -430,13 +430,7 @@ export class ProctoringService {
       })
       .from(proctoringVerdicts)
       .where(eq(proctoringVerdicts.sessionId, record.id));
-    return {
-      ...record,
-      flags: addVerdicts(
-        flags,
-        new Map(verdicts.map(({ flagKey, verdict }) => [flagKey, verdict])),
-      ),
-    };
+    return { ...record, flags: addVerdicts(flags, verdicts) };
   }
 
   /** 시작한 감독의 의심 장면을 감독의 ID로 찾을 수 있게 돌려준다. */
@@ -473,6 +467,7 @@ export class ProctoringService {
       .select({
         startedAt: proctoringSegments.startedAt,
         durationMs: proctoringSegments.durationMs,
+        uploadedAt: proctoringSegments.uploadedAt,
         faceCounts: proctoringSegments.faceCounts,
         analysisFailures: proctoringSegments.analysisFailures,
       })
@@ -612,7 +607,8 @@ export class ProctoringService {
       await this.readFacts([{ id, startedAt, endedAt }]),
       id,
     );
-    const period = getPeriod({ startedAt, endedAt, now: new Date() });
+    const now = new Date();
+    const period = getPeriod({ startedAt, endedAt, now });
     const cameraSegments = pickCamera(facts);
     const endMs = endedAt?.getTime() ?? Infinity;
     return {
@@ -635,7 +631,7 @@ export class ProctoringService {
         uncheckedFaces: findUncheckedFaces(
           cameraSegments,
           createFaceSpans(cameraSegments, period),
-          period,
+          { ...period, now },
         ),
       },
       flags: findSessionFlags({ id, startedAt, endedAt }, facts),
@@ -658,6 +654,7 @@ export class ProctoringService {
           channel: proctoringSegments.channel,
           startedAt: proctoringSegments.startedAt,
           durationMs: proctoringSegments.durationMs,
+          uploadedAt: proctoringSegments.uploadedAt,
           faceCounts: proctoringSegments.faceCounts,
           analysisFailures: proctoringSegments.analysisFailures,
         })
@@ -732,16 +729,6 @@ function findSessionFlags(
     cameraSegments: pickCamera(facts),
     gaps: findRecordingGaps({ startedAt, endedAt, ...facts }),
   });
-}
-
-function addVerdicts(
-  flags: readonly UnjudgedFlag[],
-  verdicts: ReadonlyMap<string, FlagVerdict>,
-): ProctoringFlag[] {
-  return flags.map((flag) => ({
-    ...flag,
-    verdict: verdicts.get(flag.key) ?? null,
-  }));
 }
 
 function getSessionPrefix(sessionId: string): string {

@@ -131,10 +131,18 @@ function createFlag(
 ): UnjudgedFlag {
   const startedAt = new Date(startMs).toISOString();
   return {
-    key: [type, ...(channel ? [channel] : []), startedAt].join(':'),
+    key: `${createKeyPrefix({ type, channel })}${startedAt}`,
     type,
     channel,
     startedAt,
     endedAt: new Date(endMs).toISOString(),
   };
+}
+
+/** 장면의 이름에서 시작 시각 앞에 오는 부분. 예: recording-gap:camera: */
+export function createKeyPrefix({
+  type,
+  channel,
+}: Pick<ProctoringFlag, 'type' | 'channel'>): string {
+  return channel ? `${type}:${channel}:` : `${type}:`;
 }

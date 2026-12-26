@@ -45,10 +45,11 @@ const left = (start: number, end: number | null): BrowserEvent => ({
 const segment = (
   start: number,
   faceCounts: readonly number[] | null,
-  { duration = 10, failures = 0 } = {},
+  { duration = 10, failures = 0, uploaded = 690 } = {},
 ): CameraSegment => ({
   startedAt: at(start),
   durationMs: Math.round(duration * 1000),
+  uploadedAt: at(uploaded),
   faceCounts,
   analysisFailures: failures,
 });
@@ -57,15 +58,16 @@ const repeat = (count: number, length: number): number[] =>
   Array.from({ length }, () => count);
 
 function findUnchecked(cameraSegments: readonly CameraSegment[]) {
-  const period = getPeriod(createFacts({}));
+  const facts = createFacts({});
+  const period = getPeriod(facts);
   return findUncheckedFaces(
     cameraSegments,
     createFaceSpans(cameraSegments, period),
-    period,
-  ).map(({ startedAt, endedAt, isPending }) => [
+    { ...period, now: facts.now },
+  ).map(({ startedAt, endedAt, status }) => [
     (Date.parse(startedAt) - START) / 1000,
     (Date.parse(endedAt) - START) / 1000,
-    isPending,
+    status,
   ]);
 }
 
@@ -211,15 +213,32 @@ test('분석하지 못한 조각은 얼굴 없음이 아니라 확인하지 못�
   ];
   expect(find({ cameraSegments })).toEqual([]);
   expect(findUnchecked(cameraSegments)).toEqual([
-    [10, 30, false],
-    [30, 40, true],
+    [10, 30, 'failed'],
+    [30, 40, 'waiting'],
+  ]);
+});
+
+test('올라온 지 2분이 넘도록 세지 못했으면 차례를 기다리는 것과 구별한다', () => {
+  // 지금은 700초다.
+  expect(
+    findUnchecked([
+      segment(0, null, { uploaded: 579 }),
+      segment(10, null, { uploaded: 580 }),
+      segment(20, null, { uploaded: 580, failures: 3 }),
+    ]),
+  ).toEqual([
+    [0, 10, 'delayed'],
+    [10, 20, 'waiting'],
+    [20, 30, 'failed'],
   ]);
 });
 
 test('조각의 뒷부분만 세지 못했거나 다른 조각과 겹치면 모르는 구간만 알린다', () => {
-  expect(findUnchecked([segment(0, repeat(1, 4))])).toEqual([[4, 10, false]]);
+  expect(findUnchecked([segment(0, repeat(1, 4))])).toEqual([
+    [4, 10, 'failed'],
+  ]);
   expect(findUnchecked([segment(0, null), segment(4, repeat(1, 10))])).toEqual([
-    [0, 4, true],
+    [0, 4, 'waiting'],
   ]);
   // 조각 끝의 1초도 안 되는 시간은 알리지 않는다.
   expect(

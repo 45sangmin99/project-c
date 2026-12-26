@@ -112,8 +112,12 @@ export type ProctoringFlag = z.infer<typeof proctoringFlagSchema>;
 export const uncheckedFacesSchema = z.object({
   startedAt: dateTimeSchema,
   endedAt: dateTimeSchema,
-  /** 앞으로 셀 구간이면 true, 세지 못해 그만뒀으면 false다. */
-  isPending: z.boolean(),
+  /**
+   * - waiting: 올라온 지 얼마 되지 않아 차례를 기다린다.
+   * - delayed: 한참 지났는데도 세지 못했다. 서버가 세지 못하는 상태일 수 있다.
+   * - failed: 영상을 읽지 못해 그만뒀다.
+   */
+  status: z.enum(['waiting', 'delayed', 'failed']),
 });
 export type UncheckedFaces = z.infer<typeof uncheckedFacesSchema>;
 

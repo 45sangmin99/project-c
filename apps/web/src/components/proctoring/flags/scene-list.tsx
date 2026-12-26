@@ -3,6 +3,7 @@ import {
   IconAlertTriangle,
   IconAppWindow,
   IconCheck,
+  IconClock,
   IconDevicesPlus,
   IconPlayerPlayFilled,
   IconUserOff,
@@ -15,7 +16,7 @@ import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { formatPosition, type Playback, type PlaybackScene } from '../playback';
 import { RequestError, setFlagVerdict } from '../proctoring-api';
-import { describeScene, SCENE_NAMES } from './scene-text';
+import { describeScene, SCENE_NAMES, UNCHECKED_TEXTS } from './scene-text';
 
 const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
   'window-left': IconAppWindow,
@@ -89,20 +90,17 @@ export function SceneList({
         <>
           <h3 className="title-sub mt-7">얼굴을 확인하지 못한 구간</h3>
           <p className="text-chat mt-1">
-            영상은 있지만 얼굴 수를 모릅니다. 얼굴이 없었다는 뜻이 아니므로
-            영상을 직접 봐 주세요.
+            영상은 있지만 얼굴 수를 아직 모릅니다. 얼굴이 없었다는 뜻은
+            아닙니다.
           </p>
           <ul className="mt-2 divide-y divide-line-row border-y border-line">
             {uncheckedFaces.map((range) => (
               <li key={range.startMs} className="py-1.5">
                 <SceneButton
-                  icon={IconAlertTriangle}
-                  name="확인하지 못함"
-                  description={
-                    range.isPending
-                      ? '아직 확인하지 않았습니다.'
-                      : '영상을 읽지 못해 자동으로 확인할 수 없습니다.'
+                  icon={
+                    range.status === 'waiting' ? IconClock : IconAlertTriangle
                   }
+                  {...UNCHECKED_TEXTS[range.status]}
                   scene={range}
                   onPlay={onPlay}
                 />

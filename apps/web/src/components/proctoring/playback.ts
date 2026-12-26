@@ -2,6 +2,7 @@ import type {
   ProctoringFlag,
   ProctoringRecord,
   RecordingChannel,
+  UncheckedFaces,
 } from '@project-c/contracts';
 
 /** 녹화를 시작한 때부터 잰 구간 */
@@ -26,7 +27,7 @@ export interface PlaybackScene
 }
 
 export interface UncheckedRange extends PlaybackRange {
-  readonly isPending: boolean;
+  readonly status: UncheckedFaces['status'];
 }
 
 export interface Playback {
@@ -89,7 +90,7 @@ export function createPlayback(record: ProctoringRecord): Playback {
       ...toRange(flag),
     })),
     uncheckedFaces: record.uncheckedFaces.map((range) => ({
-      isPending: range.isPending,
+      status: range.status,
       ...toRange(range),
     })),
   };

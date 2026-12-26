@@ -6,7 +6,7 @@ interface NoticeListProps {
   readonly notices: readonly Notice[];
 }
 
-/** 화면 구석에 잠깐 뜨는 알림. 아래의 버튼을 누를 수 있도록 눌러지지 않게 둔다. */
+/** 시험 중에 풀이가 아닌 화면을 열었을 때 구석에 잠깐 뜨는 알림. 아래의 버튼을 누를 수 있도록 눌러지지 않게 둔다. */
 export function NoticeList({ notices }: NoticeListProps) {
   return (
     <div role="status" className="grid justify-items-end gap-2">

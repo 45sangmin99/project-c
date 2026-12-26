@@ -12,7 +12,7 @@ export function hasPendingFaces(
   now: number,
 ): boolean {
   return (
-    uncheckedFaces.some(({ isPending }) => isPending) &&
+    uncheckedFaces.some(({ status }) => status !== 'failed') &&
     (endedAt === null || now - Date.parse(endedAt) < MAX_WAIT_MS)
   );
 }

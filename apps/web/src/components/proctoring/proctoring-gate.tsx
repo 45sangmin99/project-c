@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Button, ButtonLink } from '../ui/button';
 import { ConnectButton } from './connect-button';
+import { NoticeBar } from './flags/notice-bar';
 import { PhoneAlert } from './phone-alert';
 import { finishProctoring, useProctoring } from './proctoring-session';
 
@@ -44,6 +45,7 @@ export function ProctoringGate({
       {active && !isBlocked && (phone === 'lost' || phone === 'camera-off') && (
         <PhoneAlert sessionId={active.id} status={phone} />
       )}
+      <NoticeBar />
       {/* 화면을 가려도 남은 시간은 그대로 흘러야 하므로 풀이 화면을 지우지 않는다. */}
       <div
         className={isFullHeight ? 'min-h-0 flex-1 *:first:h-full!' : 'contents'}

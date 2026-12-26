@@ -11,7 +11,6 @@ import {
   type FlagVerdict,
   type ProctoringEvent,
   type ProctoringFlag,
-  type ProctoringFlagType,
   proctoringFlagTypeSchema,
 } from '@project-c/contracts';
 import {
@@ -19,10 +18,11 @@ import {
   proctoringEvents,
   proctoringVerdicts,
 } from '@project-c/database';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { groupBySession } from './group-by-session.js';
+import { addVerdicts, findOwnVerdicts } from './match-verdicts.js';
 
 /** 한 번에 장면을 계산할 감독 수. 오래 쌓인 기록을 한꺼번에 메모리에 올리지 않는다. */
 const SESSION_BATCH_SIZE = 20;
@@ -81,16 +81,36 @@ export class FlagsService {
       throw new ForbiddenException('연습 기록은 판단하지 않습니다.');
     }
     const flagsById = await this.proctoring.findFlagsBySession([sessionId]);
-    if (!flagsById.get(sessionId)?.some(({ key }) => key === flagKey)) {
+    const flag = flagsById.get(sessionId)?.find(({ key }) => key === flagKey);
+    if (!flag) {
       throw new NotFoundException('지금은 없는 장면입니다.');
     }
-    await this.db
-      .insert(proctoringVerdicts)
-      .values({ sessionId, flagKey, verdict })
-      .onConflictDoUpdate({
-        target: [proctoringVerdicts.sessionId, proctoringVerdicts.flagKey],
-        set: { verdict, updatedAt: sql`now()` },
-      });
+    await this.db.transaction(async (tx) => {
+      const stored = await tx
+        .select({
+          flagKey: proctoringVerdicts.flagKey,
+          verdict: proctoringVerdicts.verdict,
+        })
+        .from(proctoringVerdicts)
+        .where(eq(proctoringVerdicts.sessionId, sessionId));
+      // 이어받은 옛 판단이 남아 있으면 방금 고른 것을 다시 덮는다.
+      await tx.delete(proctoringVerdicts).where(
+        and(
+          eq(proctoringVerdicts.sessionId, sessionId),
+          inArray(
+            proctoringVerdicts.flagKey,
+            findOwnVerdicts(flag, stored).map((own) => own.flagKey),
+          ),
+        ),
+      );
+      await tx
+        .insert(proctoringVerdicts)
+        .values({ sessionId, flagKey, verdict })
+        .onConflictDoUpdate({
+          target: [proctoringVerdicts.sessionId, proctoringVerdicts.flagKey],
+          set: { verdict, updatedAt: sql`now()` },
+        });
+    });
   }
 
   /**
@@ -107,39 +127,32 @@ export class FlagsService {
       .from(proctoringVerdicts);
     const verdictsById = groupBySession(verdicts);
     const sessionIds = [...verdictsById.keys()];
-    const judged: { type: ProctoringFlagType; verdict: FlagVerdict }[] = [];
+    const flagged: ProctoringFlag[] = [];
     for (let i = 0; i < sessionIds.length; i += SESSION_BATCH_SIZE) {
       const flagsById = await this.proctoring.findFlagsBySession(
         sessionIds.slice(i, i + SESSION_BATCH_SIZE),
       );
       for (const [sessionId, flags] of flagsById) {
-        const typesByKey = new Map(flags.map(({ key, type }) => [key, type]));
-        for (const { flagKey, verdict } of verdictsById.get(sessionId) ?? []) {
-          const type = typesByKey.get(flagKey);
-          if (type) {
-            judged.push({ type, verdict });
-          }
-        }
+        flagged.push(...addVerdicts(flags, verdictsById.get(sessionId) ?? []));
       }
     }
-    return countFalsePositives(judged);
+    return countFalsePositives(flagged);
   }
 }
 
-export function countFalsePositives(
-  judged: readonly {
-    readonly type: ProctoringFlagType;
-    readonly verdict: FlagVerdict;
-  }[],
+function countFalsePositives(
+  flags: readonly ProctoringFlag[],
 ): FalsePositiveRate[] {
   return proctoringFlagTypeSchema.options.map((type) => {
-    const own = judged.filter((flag) => flag.type === type);
-    const okCount = own.filter(({ verdict }) => verdict === 'ok').length;
+    const judged = flags.filter(
+      (flag) => flag.type === type && flag.verdict !== null,
+    );
+    const okCount = judged.filter(({ verdict }) => verdict === 'ok').length;
     return {
       type,
-      judgedCount: own.length,
+      judgedCount: judged.length,
       okCount,
-      rate: own.length === 0 ? null : okCount / own.length,
+      rate: judged.length === 0 ? null : okCount / judged.length,
     };
   });
 }

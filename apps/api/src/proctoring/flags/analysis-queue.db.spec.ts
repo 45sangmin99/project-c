@@ -156,6 +156,49 @@ test('분석하는 조각은 다른 작업자가 꺼내지 않고, 작업자가 
   await expect(crashed).rejects.toThrow('죽은 작업자');
 });
 
+test('꺼낸 조각만 잠가 다른 작업자가 나머지를 동시에 처리한다', async () => {
+  const ids = await Promise.all(
+    Array.from({ length: 60 }, (_, order) => add(order)),
+  );
+  // 통계가 있으면 실행 계획이 달라져, 잠그는 함수가 limit보다 먼저 불릴 수 있다.
+  await db.execute(sql`analyze proctoring_segments`);
+  let finish = (): void => undefined;
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const taken: string[] = [];
+  const work = () =>
+    takeSegments(db, 1, async ({ id }) => {
+      taken.push(id);
+      await finished;
+      return counted;
+    });
+  const findLockedIds = async () => {
+    const { rows } = await db.execute<{ id: string }>(sql`
+      select id from proctoring_segments
+      where exists (
+        select from pg_locks
+        where locktype = 'advisory'
+          and objid::bigint = hashtext(id::text)::bigint & 4294967295
+      )
+      order by uploaded_at
+    `);
+    return rows.map(({ id }) => id);
+  };
+
+  // 앞의 작업자가 끝나지 않은 채로 다음 작업자가 꺼낸다.
+  const first = work();
+  await expect.poll(() => taken).toEqual([ids[0]]);
+  expect(await findLockedIds()).toEqual([ids[0]]);
+  const second = work();
+  await expect.poll(() => taken).toEqual([ids[0], ids[1]]);
+  expect(await findLockedIds()).toEqual([ids[0], ids[1]]);
+
+  finish();
+  await Promise.all([first, second]);
+  expect(await findLockedIds()).toEqual([]);
+});
+
 test('여러 작업자가 함께 꺼내도 조각 하나를 한 번만 센다', async () => {
   const ids = await Promise.all(Array.from({ length: 12 }, (_, i) => add(i)));
   const taken: string[] = [];

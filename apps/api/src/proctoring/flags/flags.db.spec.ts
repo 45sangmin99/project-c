@@ -203,7 +203,8 @@ test('얼굴 수로 장면을 만들고, 세지 못한 구간은 따로 알린�
     faceCounts: [0, 0, 0, 0, 0, 2, 2, 2, 2, 1],
   });
   await addCamera(attempt.id, 20, { analysisFailures: 3 });
-  await addCamera(attempt.id, 30);
+  await addCamera(attempt.id, 30, { uploadedAt: new Date() });
+  await addCamera(attempt.id, 40);
 
   const record = await readForReviewer(attempt);
   expect(summarize(record)).toEqual([
@@ -214,12 +215,17 @@ test('얼굴 수로 장면을 만들고, 세지 못한 구간은 따로 알린�
     {
       startedAt: at(20).toISOString(),
       endedAt: at(30).toISOString(),
-      isPending: false,
+      status: 'failed',
     },
     {
       startedAt: at(30).toISOString(),
       endedAt: at(40).toISOString(),
-      isPending: true,
+      status: 'waiting',
+    },
+    {
+      startedAt: at(40).toISOString(),
+      endedAt: at(50).toISOString(),
+      status: 'delayed',
     },
   ]);
 
@@ -250,6 +256,42 @@ test('담당자의 판단이 남고 바꿀 수 있으며, 응시자에게는 보
 
   expect((await judge(attempt.id, 'window-left:없음', 'ok')).status).toBe(404);
   expect((await judge(attempt.id, key, 'maybe')).status).toBe(400);
+});
+
+test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률에 한 번만 들어간다', async () => {
+  const attempt = await createAttempt();
+  const absent = Array<number>(10).fill(0);
+  await addCamera(attempt.id, 0, {
+    faceCounts: [...Array(4).fill(1), ...absent.slice(4)],
+  });
+  await addCamera(attempt.id, 20, { faceCounts: absent });
+  await addCamera(attempt.id, 30, { faceCounts: absent });
+  const readNoFace = async () =>
+    (await readForReviewer(attempt)).flags
+      .filter(({ type }) => type === 'no-face')
+      .map(({ startedAt, verdict }) => [
+        (Date.parse(startedAt) - START) / 1000,
+        verdict,
+      ]);
+  const countNoFace = async () => {
+    const response = await fetch(`${baseUrl}/flags/false-positive-rates`);
+    const { rates } = falsePositiveRatesSchema.parse(await response.json());
+    const rate = rates.find(({ type }) => type === 'no-face');
+    return [rate?.judgedCount ?? 0, rate?.okCount ?? 0];
+  };
+  const [judgedBefore, okBefore] = await countNoFace();
+  await judge(attempt.id, `no-face:${at(20).toISOString()}`, 'suspicious');
+  expect(await readNoFace()).toEqual([[20, 'suspicious']]);
+
+  await addCamera(attempt.id, 10, { faceCounts: absent });
+  expect(await readNoFace()).toEqual([[4, 'suspicious']]);
+  expect(await countNoFace()).toEqual([judgedBefore + 1, okBefore]);
+
+  // 바뀐 장면을 다시 판단하면 이어받은 판단 대신 새 판단이 남는다.
+  const key = `no-face:${at(4).toISOString()}`;
+  expect((await judge(attempt.id, key, 'ok')).status).toBe(204);
+  expect(await readNoFace()).toEqual([[4, 'ok']]);
+  expect(await countNoFace()).toEqual([judgedBefore + 1, okBefore + 1]);
 });
 
 test('연습의 장면은 판단하지 않는다', async () => {

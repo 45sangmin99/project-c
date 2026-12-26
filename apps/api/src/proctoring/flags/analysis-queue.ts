@@ -70,6 +70,10 @@ export async function takeSegments(
   }
 }
 
+/**
+ * 잠그는 함수를 조각 테이블의 조건에 바로 쓰면 PostgreSQL이 limit보다 먼저 불러 모든 후보를 잠글 수 있다.
+ * 꺼낼 조각을 picked에서 확정한 다음 그 행에만 부른다.
+ */
 async function claim(
   connection: NodePgDatabase,
   limit: number,
@@ -92,12 +96,15 @@ async function claim(
       order by uploaded_at
       limit ${limit}
       for update skip locked
+    ), locked as materialized (
+      select id
+      from picked
+      where pg_try_advisory_lock(${LOCK_SPACE}, hashtext(id::text))
     )
     update proctoring_segments
     set analysis_failures = analysis_failures + 1
-    from picked
-    where proctoring_segments.id = picked.id
-      and pg_try_advisory_lock(${LOCK_SPACE}, hashtext(proctoring_segments.id::text))
+    from locked
+    where proctoring_segments.id = locked.id
     returning
       proctoring_segments.id,
       session_id as "sessionId",

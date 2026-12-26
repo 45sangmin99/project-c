@@ -6,6 +6,8 @@ export const SAMPLE_MS = 1000;
 export const MAX_ANALYSIS_FAILURES = 3;
 /** 조각을 바꾸는 사이처럼 짧게 모르는 구간은 앞뒤를 이어서 본다. 녹화가 끊긴 것으로 보는 길이와 같다. */
 const MAX_BRIDGE_MS = 2000;
+/** 보통은 올라오고 몇 초 안에 센다. 이보다 오래 걸리면 차례를 기다리는 것과 구별해 알린다. */
+const MAX_WAIT_MS = 2 * 60 * 1000;
 
 export interface TimeRange {
   readonly startMs: number;
@@ -20,6 +22,8 @@ export interface FaceSpan extends TimeRange {
 export interface CameraSegment {
   readonly startedAt: Date;
   readonly durationMs: number;
+  /** 서버가 파일을 확인한 시각 */
+  readonly uploadedAt: Date | null;
   /** 1초마다 센 얼굴 수. 아직 세지 않았으면 null이다. */
   readonly faceCounts: readonly number[] | null;
   readonly analysisFailures: number;
@@ -115,18 +119,16 @@ export function findFaceRanges(
 export function findUncheckedFaces(
   segments: readonly CameraSegment[],
   spans: readonly FaceSpan[],
-  period: TimeRange,
+  period: TimeRange & { readonly now: Date },
 ): UncheckedFaces[] {
-  const unchecked: (TimeRange & { readonly isPending: boolean })[] = [];
+  const unchecked: (TimeRange & Pick<UncheckedFaces, 'status'>)[] = [];
   for (const segment of sortByStart(segments)) {
     const range = clip(getRange(segment), period);
-    const isPending =
-      segment.faceCounts === null &&
-      segment.analysisFailures < MAX_ANALYSIS_FAILURES;
+    const status = getUncheckedStatus(segment, period.now);
     for (const piece of range ? subtract(range, spans) : []) {
       const last = unchecked.at(-1);
       if (
-        last?.isPending === isPending &&
+        last?.status === status &&
         piece.startMs - last.endMs <= MAX_BRIDGE_MS &&
         !hasSpanBetween(spans, last.endMs, piece.startMs)
       ) {
@@ -135,17 +137,30 @@ export function findUncheckedFaces(
           endMs: Math.max(last.endMs, piece.endMs),
         };
       } else {
-        unchecked.push({ ...piece, isPending });
+        unchecked.push({ ...piece, status });
       }
     }
   }
   return unchecked
     .filter(({ startMs, endMs }) => endMs - startMs > MAX_BRIDGE_MS)
-    .map(({ startMs, endMs, isPending }) => ({
+    .map(({ startMs, endMs, status }) => ({
       startedAt: new Date(startMs).toISOString(),
       endedAt: new Date(endMs).toISOString(),
-      isPending,
+      status,
     }));
+}
+
+function getUncheckedStatus(
+  { faceCounts, analysisFailures, uploadedAt }: CameraSegment,
+  now: Date,
+): UncheckedFaces['status'] {
+  // 앞부분만 센 조각은 나머지에 화면이 없는 것이라 다시 세지 않는다.
+  if (faceCounts !== null || analysisFailures >= MAX_ANALYSIS_FAILURES) {
+    return 'failed';
+  }
+  return uploadedAt !== null && +now - +uploadedAt > MAX_WAIT_MS
+    ? 'delayed'
+    : 'waiting';
 }
 
 function subtract(range: TimeRange, spans: readonly FaceSpan[]): TimeRange[] {
