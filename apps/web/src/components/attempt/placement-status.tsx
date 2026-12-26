@@ -3,6 +3,7 @@
 import type { ProctoringPhotos } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
 import { PlacementResult } from '../proctoring/desk/placement-result';
+import { REMOTE_SHOT_SECONDS } from '../proctoring/desk/placement-shot';
 import {
   findPhoto,
   hasFinishedPlacement,
@@ -15,7 +16,7 @@ import {
 } from '../proctoring/identity/photo-api';
 import { Button } from '../ui/button';
 
-/** 휴대폰이 요청을 받아 3초를 세고 사진을 올리기까지 넉넉하게 기다린다. */
+/** 휴대폰이 요청을 받아 숫자를 세고 사진을 올리기까지 넉넉하게 기다린다. */
 const SHOT_TIMEOUT_MS = 25_000;
 
 interface PlacementStatusProps {
@@ -124,7 +125,7 @@ export function PlacementStatus({
     <>
       <p role="status" className="mt-3 leading-[1.7] text-ink empty:hidden">
         {isWaitingShot &&
-          '휴대폰이 3초를 센 다음 찍습니다. 손을 키보드에 올리고 화면을 봐 주세요.'}
+          `휴대폰이 ${REMOTE_SHOT_SECONDS}초를 센 다음 찍습니다. 손을 키보드에 올리고 화면을 봐 주세요.`}
       </p>
       <p role="alert" className="text-chat mt-2 text-red empty:hidden">
         {message}

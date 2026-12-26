@@ -97,7 +97,11 @@ const INITIAL_STATE: ProctoringState = {
 
 let state = INITIAL_STATE;
 const listeners = new Set<() => void>();
-const recorders = new Map<ComputerChannel, ChannelRecorder>();
+/** 어느 감독의 영상을 찍는지 함께 적어, 다른 감독의 녹화기를 이어 쓰지 않는다. */
+const recorders = new Map<
+  ComputerChannel,
+  { readonly sessionId: string; readonly recorder: ChannelRecorder }
+>();
 /** 준비 화면을 나가면 바뀐다. 권한을 묻는 사이에 나갔는지 확인한다. */
 let connectionScope = {};
 let finishing: Promise<void> | null = null;
@@ -351,9 +355,10 @@ export async function startProctoring(
   if (!prepared || !isPreparedFor(prepared, input)) {
     throw new Error('감독을 준비하지 않고 시작했습니다.');
   }
-  await finishPrevious();
   const { id, mode, problemId } = prepared;
   const { clockOffsetMs } = await startOrForget(id);
+  // 시작하지 못하면 앞의 시험을 그대로 이어 간다. 끝내는 것은 되돌릴 수 없다.
+  await finishPrevious();
   const active: ActiveSession = { id, mode, problemId, clockOffsetMs };
   writeStored('sessionStorage', ACTIVE_KEY, active);
   removeStored('sessionStorage', PREPARED_KEY);
@@ -363,7 +368,7 @@ export async function startProctoring(
 }
 
 /**
- * 다른 문제의 시험을 끝내지 않고 준비했으면 그 감독을 먼저 끝낸다. 남겨 두면 녹화기가 새 시험의 영상을
+ * 다른 문제의 시험을 끝내지 않고 준비했으면 새 녹화기를 만들기 전에 그 감독을 끝낸다. 남겨 두면 녹화기가 새 시험의 영상을
  * 앞의 기록으로 보낸다. 준비하며 연결한 화면과 웹캠은 새 시험에서 이어 쓴다.
  */
 async function finishPrevious(): Promise<void> {
@@ -505,8 +510,13 @@ function recordConnectedChannels(): void {
   }
   for (const channel of CHANNELS) {
     const stream = streams[channel];
-    if (stream && !recorders.has(channel)) {
-      recorders.set(channel, createRecorder(active, channel, stream));
+    if (stream && recorders.get(channel)?.sessionId !== active.id) {
+      // 앞의 시험을 끝내는 사이에 다시 연결했으면 그 시험의 녹화기가 남아 있을 수 있다.
+      stopRecorder(channel).catch(reportError);
+      recorders.set(channel, {
+        sessionId: active.id,
+        recorder: createRecorder(active, channel, stream),
+      });
     }
   }
 }
@@ -528,9 +538,9 @@ function createRecorder(
 }
 
 async function stopRecorder(channel: ComputerChannel): Promise<void> {
-  const recorder = recorders.get(channel);
+  const current = recorders.get(channel);
   recorders.delete(channel);
-  await recorder?.stop();
+  await current?.recorder.stop();
 }
 
 function getServerNow({ clockOffsetMs }: ActiveSession): number {

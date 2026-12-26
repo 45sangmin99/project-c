@@ -379,13 +379,18 @@ test('끝내면 이어지던 사건도 같은 시각에 끝낸다', async () => 
   expect(stored?.event.endedAt).toBe(ending?.endedAt);
 });
 
-test('끝내지 않은 시험이 있으면 먼저 끝내고, 새 시험의 영상은 새 기록으로 보낸다', async () => {
+test('새 시험을 시작하면 앞의 시험을 끝내고, 새 녹화기의 영상만 새 기록으로 보낸다', async () => {
   vi.useFakeTimers();
   const proctoring = await startRecording();
   const [oldScreen, oldCamera] = recorders;
   const next = { ...practice, problemId: '1005' };
   await proctoring.prepareProctoring(next);
-  vi.mocked(startSession).mockResolvedValueOnce(createResponse(SECOND_ID));
+  vi.mocked(startSession).mockImplementationOnce(async () => {
+    // 서버의 답을 기다리는 동안에는 앞의 시험을 계속 녹화한다.
+    expect(oldScreen.isStopped || oldCamera.isStopped).toBe(false);
+    oldScreen.record();
+    return createResponse(SECOND_ID);
+  });
 
   await proctoring.startProctoring(next);
 
@@ -402,10 +407,32 @@ test('끝내지 않은 시험이 있으면 먼저 끝내고, 새 시험의 영�
   const savedIds = vi
     .mocked(saveSegment)
     .mock.calls.map(([{ sessionId }]) => sessionId);
-  expect(savedIds).toEqual([FIRST_ID, FIRST_ID, SECOND_ID, SECOND_ID]);
+  expect(savedIds).toEqual([
+    FIRST_ID,
+    FIRST_ID,
+    FIRST_ID,
+    SECOND_ID,
+    SECOND_ID,
+  ]);
 
   // 새로고침하면 앞의 시험이 아니라 새 시험으로 이어진다.
   const reloaded = await reload();
   reloaded.resumeProctoring();
   expect(reloaded.useProctoring().active?.id).toBe(SECOND_ID);
+});
+
+test('새 시험을 시작하지 못하면 앞의 시험을 끝내지 않고 계속 녹화한다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording();
+  const next = { ...practice, problemId: '1005' };
+  await proctoring.prepareProctoring(next);
+  vi.mocked(startSession).mockRejectedValueOnce(new RequestError(409));
+
+  await expect(proctoring.startProctoring(next)).rejects.toThrow();
+
+  const { active, prepared } = proctoring.useProctoring();
+  expect(active?.id).toBe(FIRST_ID);
+  expect(prepared?.id).toBe(SECOND_ID);
+  expect(saveEnding).not.toHaveBeenCalled();
+  expect(recorders.map(({ isStopped }) => isStopped)).toEqual([false, false]);
 });

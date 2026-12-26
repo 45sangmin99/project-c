@@ -12,6 +12,7 @@ import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { PlacementOutline } from './placement-outline';
 import { PlacementResult } from './placement-result';
+import { REMOTE_SHOT_SECONDS } from './placement-shot';
 import { findPhoto, isChecking } from './preparation-progress';
 import { StepCamera, useRaisedResolution } from './step-camera';
 import { takePhoto } from './take-photo';
@@ -21,8 +22,6 @@ import { usePhotoPolling } from './use-photo-polling';
 
 /** 휴대폰을 세우고 자리에 앉을 시간 */
 const TIMER_SECONDS = 10;
-/** 컴퓨터에서 누른 다음 손을 키보드로 옮길 시간 */
-export const REMOTE_SECONDS = 3;
 
 interface TakenPhoto {
   readonly id: string;
@@ -98,7 +97,7 @@ export function PlacementStep({
     if (shotId !== null) {
       onShotTaken();
       setTaken(null);
-      start(REMOTE_SECONDS);
+      start(REMOTE_SHOT_SECONDS);
     }
   }, [shotId, onShotTaken, start]);
 

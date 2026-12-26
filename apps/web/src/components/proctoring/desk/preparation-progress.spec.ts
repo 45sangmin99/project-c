@@ -64,9 +64,10 @@ test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', ()
   expect(withCheck(createCheck({ objects: [book, book] }))).toContain(
     '찾은 물건: 책이나 공책.',
   );
-  expect(withCheck(createCheck({ status: 'unavailable' }))).toContain(
-    '다음으로',
-  );
+  // 새로고침한 휴대폰에는 결과 화면이 없으므로, 결과 화면에만 있는 버튼을 누르라고 하지 않는다.
+  const uploaded = withCheck(createCheck({ status: 'unavailable' }));
+  expect(uploaded).toContain('다시 찍어');
+  expect(uploaded).not.toContain('다음으로');
 });
 
 test('차례를 기다리면 앞에 있는 사진 수를 알린다', () => {
