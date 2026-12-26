@@ -9,9 +9,12 @@ const image = 'aiboj-workspace:team'
 const label = 'sphinx.managed=web'
 
 
-function docker(args, input) {
+function docker(args, input, env = process.env) {
   return new Promise((resolve, reject) => {
-    const child = execFile('docker', args, {timeout: 60000, maxBuffer: 2105344}, (err, stdout) => {
+    const child = execFile('docker', args, {env,timeout: 60000, maxBuffer: 2105344}, (err, stdout, stderr) => {
+      if (err && process.env.SPHINX_DOCKER_TEST === 'yes' && args[0] === 'run') {
+        console.error(stderr.replaceAll(env.PASSWORD, '[redacted]').slice(0, 500))
+      }
       if (err) reject(Error('Docker ' + args[0] + ' failed'))
       else resolve(stdout.trim())
     })
@@ -49,7 +52,7 @@ export const provider = {
     const upstream = 'http://127.0.0.1:' + port
     const password = randomBytes(32).toString('base64url')
     const cid = await docker(['run','-d','--pull=never','--init','--rm','--name','sphinx-workspace-' + slot,
-      '--label',label,'--env-file','/dev/stdin','--log-driver=none',
+      '--label',label,'--env','PASSWORD','--log-driver=none',
       '--cgroup-parent=sphinx.slice','--cpus=2','--cpu-shares=1024','--memory=4g','--memory-swap=4g','--pids-limit=256','--user','1000:1000',
       '--cap-drop=ALL','--security-opt=no-new-privileges','--read-only',
       '--tmpfs','/workspace:rw,exec,nosuid,nodev,uid=0,gid=0,mode=1777,size=1536m',
@@ -59,7 +62,7 @@ export const provider = {
       '-p','127.0.0.1:' + port + ':8080','-w','/workspace',image,
       '/usr/lib/code-server/bin/code-server','--auth','password','--bind-addr','0.0.0.0:8080',
       '--disable-telemetry','--disable-update-check','--disable-proxy','--disable-getting-started-override',
-      '/workspace'], 'PASSWORD=' + password + '\n')
+      '/workspace'], undefined, {...process.env, PASSWORD:password})
     if (!/^[a-f0-9]{64}$/.test(cid)) throw Error('Invalid container ID')
     try {
       for (const readOnly of [true, false]) {
