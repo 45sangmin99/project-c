@@ -132,7 +132,7 @@ export const proctoringRecordSchema = z.object({
   expiresAt: dateTimeSchema,
   files: proctoringFilesSchema,
   /**
-   * 이 응시나 같은 초대로 먼저 시작한 응시를 아직 하고 있는지. 이때는 검토를 완료할 수 없다.
+   * 아직 응시하고 있는지. 이때는 검토를 완료할 수 없다.
    * 끝내지 않았어도 30분 동안 소식이 없으면 나간 것으로 보고 false다.
    */
   isInProgress: z.boolean(),

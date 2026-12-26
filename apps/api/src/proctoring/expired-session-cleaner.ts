@@ -28,20 +28,34 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
     clearInterval(this.timer);
   }
 
+  /** 하나가 실패해도 나머지는 끝까지 하고, 실패한 것은 모두 적는다. */
   private async clean(): Promise<void> {
-    // 하나가 실패해도 다른 하나는 끝까지 한다.
-    const [count, discardedCount] = await Promise.all([
-      this.proctoring.deleteExpiredSessions(),
-      this.files.discardFiles(),
-      this.proctoring.deleteLateSegments(),
+    await Promise.all([
+      this.run(async () => {
+        const count = await this.proctoring.deleteExpiredSessions();
+        if (count > 0) {
+          this.logger.log(
+            `보관 기간이 지났거나 지운 감독 기록 ${count}개를 지웠습니다.`,
+          );
+        }
+      }),
+      this.run(async () => {
+        const count = await this.files.discardFiles();
+        if (count > 0) {
+          this.logger.log(
+            `감독 ${count}개의 영상과 사진을 폐기했습니다. 기록은 남아 있습니다.`,
+          );
+        }
+      }),
+      this.run(() => this.proctoring.deleteLateSegments()),
     ]);
-    if (count > 0) {
-      this.logger.log(`보관 기간이 지난 감독 기록 ${count}개를 지웠습니다.`);
-    }
-    if (discardedCount > 0) {
-      this.logger.log(
-        `감독 ${discardedCount}개의 영상과 사진을 폐기했습니다. 기록은 남아 있습니다.`,
-      );
+  }
+
+  private async run(task: () => Promise<void>): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      this.logger.error(error);
     }
   }
 }

@@ -41,7 +41,8 @@ export class FileRetentionService {
 
   /**
    * 담당자가 검토를 마치면 보관 기간을 기다리지 않고 폐기한다. 그 지원자의 파일이 남지 않도록 같은 초대로 먼저 시작한
-   * 응시와, 그 전에 준비만 한 감독의 사진까지 지운다. 여러 번 불러도 된다.
+   * 응시와, 그 전에 준비만 한 감독의 사진까지 지운다. 새로 시작한 응시가 있으므로 앞선 응시는 끝내지 않았어도 지운다.
+   * 여러 번 불러도 된다.
    * 파일을 지우지 못하면 실패로 응답한다. 이미 폐기하기로 적었으므로 정리 작업이 다시 지운다.
    */
   async completeReview(sessionId: string): Promise<void> {
@@ -97,8 +98,7 @@ export class FileRetentionService {
       const active = await tx
         .select({ id: proctoringSessions.id })
         .from(proctoringSessions)
-        .where(and(isOpen, isInProgress))
-        .limit(1);
+        .where(and(eq(proctoringSessions.id, sessionId), isOpen, isInProgress));
       if (active.length > 0) {
         throw new ConflictException('아직 응시가 끝나지 않았습니다.');
       }

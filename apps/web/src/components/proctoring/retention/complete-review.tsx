@@ -6,6 +6,7 @@ import { Button } from '../../ui/button';
 import { Dialog } from '../../ui/dialog';
 import { ActionRow } from '../../ui/layout';
 import { completeReview } from '../proctoring-api';
+import { canRecordGrow } from '../record-refresh';
 import { announceDiscard } from './discard-signal';
 import { formatDate } from './retention-text';
 
@@ -122,16 +123,12 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
 }
 
 interface DiscardSummaryProps {
-  readonly record: Pick<
-    ProctoringRecord,
-    'flags' | 'expiresAt' | 'endedAt' | 'earlierAttemptCount'
-  >;
+  readonly record: Omit<ProctoringRecord, 'segments' | 'uncheckedFaces'>;
 }
 
 /** 무엇이 지워지고 무엇이 남는지 */
-export function DiscardSummary({
-  record: { flags, expiresAt, endedAt, earlierAttemptCount },
-}: DiscardSummaryProps) {
+export function DiscardSummary({ record }: DiscardSummaryProps) {
+  const { flags, expiresAt, endedAt, earlierAttemptCount } = record;
   const unjudgedCount = flags.filter(({ verdict }) => verdict === null).length;
   return (
     <>
@@ -143,6 +140,12 @@ export function DiscardSummary({
         <p className="mt-3 font-medium text-caution-ink">
           {ABANDONED} 30분 넘게 영상과 휴대폰의 소식이 없습니다. 폐기하면
           지원자가 돌아와도 영상을 더 받지 않습니다.
+        </p>
+      )}
+      {endedAt !== null && canRecordGrow(record, Date.now()) && (
+        <p className="mt-3 font-medium text-caution-ink">
+          아직 올라오는 영상이 있을 수 있습니다. 지금 폐기하면 그 구간은 ‘녹화
+          끊김’으로 남습니다.
         </p>
       )}
       {earlierAttemptCount > 0 && (

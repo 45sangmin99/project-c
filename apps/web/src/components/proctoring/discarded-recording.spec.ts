@@ -95,6 +95,22 @@ test('폐기하기 전에 판단하지 않은 장면의 수와, 지우는 것과
   expect(summarize([createFlag(10, 'ok')])).not.toContain('판단하지 않은');
 });
 
+test('방금 끝난 응시에 빈 구간이 있으면 늦게 오는 영상을 잃을 수 있다고 알린다', () => {
+  vi.useFakeTimers({ now: START + 180_000 });
+  const files = { status: 'kept', expiresAt: record.expiresAt } as const;
+  const gap = { channel: 'phone', startedAt: at(0), endedAt: at(20) } as const;
+  const summarize = (gaps: ProctoringRecord['gaps']) =>
+    renderToStaticMarkup(
+      createElement(DiscardSummary, { record: { ...record, files, gaps } }),
+    );
+
+  expect(summarize([gap])).toContain('아직 올라오는 영상이 있을 수 있습니다');
+  expect(summarize([])).not.toContain('아직 올라오는 영상');
+  vi.setSystemTime(START + 24 * 60 * 60_000);
+  expect(summarize([gap])).not.toContain('아직 올라오는 영상');
+  vi.useRealTimers();
+});
+
 test('끝내지 않고 나간 응시와, 함께 폐기할 앞선 응시를 알린다', () => {
   const summarize = (changes: Partial<ProctoringRecord>) =>
     renderToStaticMarkup(

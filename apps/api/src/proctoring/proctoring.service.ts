@@ -20,6 +20,7 @@ import {
   type Database,
   proctoringEvents,
   proctoringPhones,
+  proctoringPhotos,
   proctoringSegments,
   proctoringSessions,
   proctoringVerdicts,
@@ -539,14 +540,18 @@ export class ProctoringService {
 
   /**
    * 기업 시험의 기록은 응시자가 지울 수 없다.
-   * 파일을 먼저 지운다. 파일을 지우지 못하면 기록이 남아 다시 지울 수 있다.
+   * 먼저 만료시켜 업로드와 조회를 막는다. 파일을 지우지 못해도 정리 작업이 다시 지운다.
    */
   async deletePracticeSession(sessionId: string): Promise<void> {
     const { mode } = await this.findSession(sessionId);
     if (mode !== 'practice') {
       throw new ForbiddenException('기업 시험의 기록은 지울 수 없습니다.');
     }
-    await this.deleteSession(sessionId);
+    await this.db
+      .update(proctoringSessions)
+      .set({ expiresAt: sql`now()` })
+      .where(eq(proctoringSessions.id, sessionId));
+    await this.deleteExpiredSession(sessionId);
   }
 
   /**
@@ -567,14 +572,43 @@ export class ProctoringService {
     if (canceled.length === 0) {
       throw new ConflictException('이미 시작한 감독입니다.');
     }
-    await this.deleteSession(sessionId);
+    await this.deleteExpiredSession(sessionId);
   }
 
-  private async deleteSession(sessionId: string): Promise<void> {
+  private async deleteExpiredSession(sessionId: string): Promise<void> {
     await this.storage.deleteFolder(getSessionPrefix(sessionId));
-    await this.db
-      .delete(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
+    await this.deleteRows([sessionId]);
+  }
+
+  /**
+   * 파일을 다 지운 감독의 기록을 지우고, 완전히 지운 감독의 수를 돌려준다.
+   * 만료되기 전에 준 주소로 파일이 늦게 올라올 수 있어, 감독의 행은 정리 작업이 폴더를 한 번 더 지울 때까지 남긴다.
+   */
+  private deleteRows(sessionIds: string[]): Promise<number> {
+    return this.db.transaction(async (tx) => {
+      for (const table of [
+        proctoringSegments,
+        proctoringPhotos,
+        proctoringEvents,
+        proctoringVerdicts,
+        proctoringPhones,
+      ]) {
+        await tx.delete(table).where(inArray(table.sessionId, sessionIds));
+      }
+      const deleted = await tx
+        .delete(proctoringSessions)
+        .where(
+          and(
+            inArray(proctoringSessions.id, sessionIds),
+            lt(
+              proctoringSessions.expiresAt,
+              sql`now() - make_interval(mins => ${LATE_UPLOAD_MINUTES})`,
+            ),
+          ),
+        )
+        .returning({ id: proctoringSessions.id });
+      return deleted.length;
+    });
   }
 
   /** 보관 기간이 지난 감독을 지우고 지운 개수를 돌려준다. */
@@ -594,18 +628,14 @@ export class ProctoringService {
     const deletedIds = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
     );
-    if (deletedIds.length > 0) {
-      await this.db
-        .delete(proctoringSessions)
-        .where(inArray(proctoringSessions.id, deletedIds));
-    }
+    const count = deletedIds.length > 0 ? await this.deleteRows(deletedIds) : 0;
     const failure = results.find((result) => result.status === 'rejected');
     if (failure) {
       throw new Error('보관 기간이 지난 영상을 일부 지우지 못했습니다.', {
         cause: failure.reason,
       });
     }
-    return deletedIds.length;
+    return count;
   }
 
   private async findSegment(
@@ -644,7 +674,9 @@ export class ProctoringService {
         inviteToken: proctoringSessions.inviteToken,
       })
       .from(proctoringSessions)
-      .where(and(condition, isNotNull(proctoringSessions.startedAt)))
+      .where(
+        and(condition, isNotNull(proctoringSessions.startedAt), isNotExpired),
+      )
       .orderBy(desc(proctoringSessions.startedAt))
       .limit(1);
     if (!session || session.startedAt === null) {
@@ -693,23 +725,25 @@ export class ProctoringService {
     };
   }
 
-  /** 검토를 완료하면 함께 폐기할 앞선 응시의 수와, 아직 응시하고 있어 폐기할 수 없는지 */
+  /** 검토를 완료하면 함께 폐기할 앞선 응시의 수와, 이 응시를 아직 하고 있어 완료할 수 없는지 */
   private async findReviewScope(
     attempt: Attempt,
   ): Promise<Pick<ProctoringRecord, 'earlierAttemptCount' | 'isInProgress'>> {
-    const isOpen = and(isSameOrEarlierAttempt(attempt), not(areFilesClosed));
-    const [earlierAttemptCount, active] = await Promise.all([
+    const [earlierAttemptCount, activeCount] = await Promise.all([
       this.db.$count(
         proctoringSessions,
-        and(isOpen, ne(proctoringSessions.id, attempt.id)),
+        and(
+          isSameOrEarlierAttempt(attempt),
+          ne(proctoringSessions.id, attempt.id),
+          not(areFilesClosed),
+        ),
       ),
-      this.db
-        .select({ id: proctoringSessions.id })
-        .from(proctoringSessions)
-        .where(and(isOpen, isInProgress))
-        .limit(1),
+      this.db.$count(
+        proctoringSessions,
+        and(eq(proctoringSessions.id, attempt.id), isInProgress),
+      ),
     ]);
-    return { earlierAttemptCount, isInProgress: active.length > 0 };
+    return { earlierAttemptCount, isInProgress: activeCount > 0 };
   }
 
   private async readFacts(

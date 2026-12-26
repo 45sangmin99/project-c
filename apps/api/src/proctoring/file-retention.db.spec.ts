@@ -31,6 +31,7 @@ import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { getPhotoKey } from './photos/photo-key.js';
+import { ProctoringService } from './proctoring.service.js';
 import { RecordingStorage } from './recording-storage.js';
 import {
   createAccessToken,
@@ -635,19 +636,95 @@ test('끝내지 않은 응시는 조각과 휴대폰의 마지막 소식에서 3
   expect(next.status).toBe(410);
 });
 
-test('앞선 응시를 다른 곳에서 아직 하고 있으면 아무것도 폐기하지 않는다', async () => {
-  const latest = await createAttempt();
-  const active = await createAttempt({
-    inviteToken: latest.inviteToken,
-    startedAt: new Date(Date.now() - 5 * 60_000),
+test('앞선 응시는 조금 전까지 소식이 있었어도 함께 폐기하고, 새로 시작한 응시는 남긴다', async () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+  const reviewed = await createAttempt({ startedAt: minutesAgo(3) });
+  const { inviteToken } = reviewed;
+  const earlier = await createAttempt({
+    inviteToken,
+    startedAt: minutesAgo(5),
     endedAt: null,
   });
-  const segment = await addSegment(latest);
+  // 담당자가 화면을 열어 둔 사이에 새로 시작했다.
+  const newer = await createAttempt({
+    inviteToken,
+    startedAt: minutesAgo(1),
+    endedAt: null,
+  });
+  const earlierSegment = await addSegment(earlier);
+  const newerSegment = await addSegment(newer);
 
-  expect((await readRecord(latest)).isInProgress).toBe(true);
-  expect((await completeReview(latest)).status).toBe(409);
+  expect((await completeReview(reviewed)).status).toBe(204);
 
-  expect(await hasSegmentFile(latest, segment.id)).toBe(true);
-  await change(active, { endedAt: sql`now()` });
-  expect((await completeReview(latest)).status).toBe(204);
+  expect(await hasSegmentFile(earlier, earlierSegment.id)).toBe(false);
+  const late = await earlier.send('POST', '/segments', createSegment(earlier));
+  expect(late.status).toBe(410);
+  expect(await hasSegmentFile(newer, newerSegment.id)).toBe(true);
+  expect(await readFiles(newer)).toMatchObject({ status: 'kept' });
+  const next = await newer.send('POST', '/segments', createSegment(newer));
+  expect(next.status).toBe(200);
+});
+
+test('기간이 지나 폐기하던 감독의 검토를 완료해도 폐기한 이유를 바꾸지 않는다', async () => {
+  const attempt = await createAttempt({ filesDiscardReason: 'expired' });
+  const segment = randomUUID();
+  const url = await storage.createUploadUrl({
+    key: `${getSessionPrefix(attempt.id)}segments/${segment}`,
+    mimeType: 'video/webm',
+    byteSize: CONTENT.length,
+  });
+  await put(url);
+
+  expect((await completeReview(attempt)).status).toBe(204);
+
+  expect(await hasSegmentFile(attempt, segment)).toBe(false);
+  expect(await readFiles(attempt)).toMatchObject({
+    status: 'deleted',
+    reason: 'expired',
+  });
+});
+
+test.each([
+  ['연습을 지운', { mode: 'practice', inviteToken: null } as const, ''],
+  [
+    '준비를 취소한',
+    { startedAt: null, endedAt: null, filesExpireAt: null },
+    '/preparation',
+  ],
+])('%s 뒤에 늦게 올라온 파일도 지운다', async (_, changes, path) => {
+  const attempt = await createAttempt(changes);
+  await addPhoto(attempt);
+  const lateId = randomUUID();
+  const url = await storage.createUploadUrl({
+    key: getPhotoKey(attempt.id, lateId),
+    mimeType: 'image/jpeg',
+    byteSize: CONTENT.length,
+  });
+  const deleteExpired = () =>
+    app.get(ProctoringService).deleteExpiredSessions();
+  const countSessions = () =>
+    db.$count(proctoringSessions, eq(proctoringSessions.id, attempt.id));
+
+  expect((await attempt.send('DELETE', path)).status).toBe(204);
+
+  // 기록은 바로 지우고, 늦게 온 파일을 찾을 행만 잠시 남긴다. 누구도 볼 수 없다.
+  expect((await attempt.send('GET', '')).status).toBe(404);
+  expect(
+    await db.$count(
+      proctoringPhotos,
+      eq(proctoringPhotos.sessionId, attempt.id),
+    ),
+  ).toBe(0);
+  expect((await put(url, 'image/jpeg')).status).toBe(200);
+  await deleteExpired();
+  expect(await countSessions()).toBe(1);
+
+  expect(await hasPhotoFile(attempt, lateId)).toBe(false);
+  // 주소가 살아 있는 동안 다시 올라와도, 더 올 수 없게 된 다음에 한 번 더 지운다.
+  expect((await put(url, 'image/jpeg')).status).toBe(200);
+  await change(attempt, { expiresAt: sql`now() - interval '11 minutes'` });
+  await deleteExpired();
+  expect(await hasPhotoFile(attempt, lateId)).toBe(false);
+  expect(await countSessions()).toBe(0);
 });
