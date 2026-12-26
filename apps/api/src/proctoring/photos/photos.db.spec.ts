@@ -298,8 +298,11 @@ test('기업 시험은 얼굴 사진과 신분증이 모두 있어야 시작한�
   expect(await start()).toBe(200);
 });
 
-test('시작한 뒤에는 사진을 바꿀 수 없다', async () => {
+test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다', async () => {
   const computer = await createComputer();
+  const phone = await connectPhone(computer);
+  const pendingIdCard = createPhoto('id-card');
+  await upload(await reserve(phone, pendingIdCard));
   const faceId = await addPhoto(computer, 'face');
   const pending = createPhoto('face');
   await upload(await reserve(computer, pending));
@@ -310,6 +313,12 @@ test('시작한 뒤에는 사진을 바꿀 수 없다', async () => {
   expect((await confirm(computer, pending.id)).status).toBe(409);
   const next = await computer.send('POST', '/photos', createPhoto('face'));
   expect(next.status).toBe(409);
+  expect((await confirm(phone, pendingIdCard.id)).status).toBe(409);
+  // 시작한 뒤에 다시 연결한 휴대폰도 마찬가지다.
+  const reconnected = await connectPhone(computer);
+  const idCard = createPhoto('id-card');
+  const late = await reconnected.send('POST', '/phone/photos', idCard);
+  expect(late.status).toBe(409);
   expect(await findPhotos(computer)).toEqual([['face', faceId]]);
 });
 

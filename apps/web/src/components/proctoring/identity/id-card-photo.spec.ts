@@ -85,6 +85,26 @@ class FakeCanvas {
     );
   }
 
+  /** 이 자리에서 칠하지 않은 픽셀의 수 */
+  countVisible(
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+  ): number {
+    return this.pixels.filter((pixel, index) => {
+      const x = index % this.width;
+      const y = Math.floor(index / this.width);
+      return (
+        pixel !== MASKED &&
+        x >= left &&
+        x < left + width &&
+        y >= top &&
+        y < top + height
+      );
+    }).length;
+  }
+
   /** 픽셀을 그대로 담아, 올라간 파일에서 다시 읽을 수 있게 한다. */
   toBlob(callback: (image: Blob) => void, type: string): void {
     callback(new Blob([this.pixels.slice()], { type }));
@@ -97,10 +117,20 @@ const video = {
 } as HTMLVideoElement;
 /** 이 기기에서 나간 요청 */
 let requests: Request[];
+/** 사진을 찍고 올리는 동안 만든 캔버스 */
+let canvases: FakeCanvas[];
 
 beforeEach(() => {
   requests = [];
-  vi.stubGlobal('document', { createElement: () => new FakeCanvas() });
+  canvases = [];
+  vi.stubGlobal('document', {
+    createElement: (name: string) => {
+      expect(name).toBe('canvas');
+      const canvas = new FakeCanvas();
+      canvases.push(canvas);
+      return canvas;
+    },
+  });
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const request = new Request(new URL(url, 'https://phone.test'), init);
     requests.push(request);
@@ -180,6 +210,26 @@ test.each<IdCardKind>(['resident', 'driver'])(
     ]);
   },
 );
+
+test('찍는 함수가 끝났을 때 칠하지 않은 픽셀은 어디에도 없다', () => {
+  // 픽셀을 다른 곳으로 옮기는 방법을 쓰면 실패한다.
+  const copyPixels = vi.fn();
+  vi.stubGlobal('createImageBitmap', copyPixels);
+  vi.stubGlobal('ImageCapture', copyPixels);
+  vi.stubGlobal('OffscreenCanvas', copyPixels);
+  const encode = vi.spyOn(FakeCanvas.prototype, 'toBlob');
+
+  // 기다리는 곳이 없으므로 칠하기 전의 캔버스를 다른 코드가 볼 수 없다.
+  const photo = takeMaskedPhoto(video, 'resident');
+
+  expect(canvases).toEqual([photo]);
+  expect(encode).not.toHaveBeenCalled();
+  expect(copyPixels).not.toHaveBeenCalled();
+  const [canvas] = canvases;
+  for (const { x, y, width, height } of findMaskedPixels('resident', photo)) {
+    expect(canvas.countVisible(x, y, width, height)).toBe(0);
+  }
+});
 
 test('손가락으로 칠한 자리도 올라간 사진에서 가려진다', async () => {
   const photo = takeMaskedPhoto(video, 'resident');
