@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import type { Database } from '@project-c/database';
 import { DATABASE } from '../../database/database.module.js';
-import { InvalidImageError } from '../../vision/image.js';
+import {
+  InvalidImageError,
+  ModelUnavailableError,
+  VisionBusyError,
+} from '../../vision/errors.js';
 import { VisionService } from '../../vision/vision.service.js';
 import { ProctoringService } from '../proctoring.service.js';
 import {
@@ -25,9 +29,9 @@ import {
 /** 함께 처리할 조각 수. 영상을 받고 푸는 동안 얼굴을 세도록 겹친다. */
 const BATCH_SIZE = 4;
 const IDLE_MS = 1000;
-/** 저장소나 DB에 연결하지 못했을 때 다시 해 보기까지 기다리는 시간 */
+/** 저장소나 DB에 연결하지 못했거나 얼굴을 셀 사진이 밀렸을 때 다시 해 보기까지 기다리는 시간 */
 const RETRY_MS = 10_000;
-/** ffmpeg나 모델은 사람이 고쳐야 하므로 뜸하게 확인한다. */
+/** ffmpeg나 모델은 사람이 고쳐야 할 수 있으므로 뜸하게 확인한다. */
 const TOOL_CHECK_MS = 5 * 60 * 1000;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const SHUTDOWN_TIMEOUT_MS = 5000;
@@ -127,6 +131,14 @@ export class FaceAnalyzer implements BeforeApplicationShutdown {
       if (signal.aborted) {
         return { status: 'postponed' };
       }
+      if (error instanceof VisionBusyError) {
+        return { status: 'postponed' };
+      }
+      if (error instanceof ModelUnavailableError) {
+        // 다음 조각을 꺼내기 전에 모델을 다시 확인하고, 여전히 쓸 수 없으면 알린다.
+        this.areToolsReady = false;
+        return { status: 'postponed' };
+      }
       const isUnreadable =
         error instanceof UnreadableVideoError ||
         error instanceof InvalidImageError;
@@ -163,6 +175,11 @@ export class FaceAnalyzer implements BeforeApplicationShutdown {
       );
       this.areToolsReady = true;
     } catch (error) {
+      if (error instanceof VisionBusyError) {
+        // 다른 사진을 처리하고 있으니 모델은 쓸 수 있다.
+        this.areToolsReady = true;
+        return true;
+      }
       this.areToolsReady = false;
       if (!this.stopping.signal.aborted) {
         this.report(

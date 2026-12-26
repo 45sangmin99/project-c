@@ -1,6 +1,11 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import type { Database } from '@project-c/database';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import {
+  InvalidImageError,
+  ModelUnavailableError,
+  VisionBusyError,
+} from '../../vision/errors.js';
 import type { VisionService } from '../../vision/vision.service.js';
 import type { ProctoringService } from '../proctoring.service.js';
 import { type Analysis, takeSegments } from './analysis-queue.js';
@@ -132,20 +137,51 @@ test('저장소에 연결하지 못한 것은 조각의 실패로 세지 않는�
   expect(logError).toHaveBeenCalledOnce();
 });
 
-test('세는 도중에 도구가 멈췄으면 조각의 실패로 세지 않는다', async () => {
-  // 처음의 빈 사진은 읽었지만 조각에서 실패하고, 다시 확인하니 도구가 멈춰 있다.
-  countFaces
-    .mockResolvedValueOnce(0)
-    .mockRejectedValueOnce(new Error('모델이 꺼졌습니다'))
-    .mockRejectedValueOnce(new Error('모델이 꺼졌습니다'));
+test.each([
+  ['사진이 밀렸거나', new VisionBusyError('밀림')],
+  ['모델을 쓸 수 없는', new ModelUnavailableError('꺼짐')],
+])('%s 것은 조각의 실패로 세지 않는다', async (_, error) => {
+  // 처음 부르는 것은 도구를 확인하는 빈 사진이다.
+  countFaces.mockResolvedValueOnce(0).mockRejectedValueOnce(error);
   await run();
   expect(analyses).toEqual([{ status: 'postponed' }]);
 });
 
-test('도구가 멀쩡한데 실패하면 그 조각의 실패로 센다', async () => {
+test('모델이 멈추면 조각을 더 꺼내지 않고 다시 쓸 수 있을 때까지 기다린다', async () => {
   countFaces
     .mockResolvedValueOnce(0)
-    .mockRejectedValueOnce(new Error('추론 실패'));
+    .mockRejectedValue(new ModelUnavailableError('꺼짐'));
+  await run();
+  await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+  expect(takeSegments).toHaveBeenCalledOnce();
+  expect(logError).toHaveBeenCalledOnce();
+
+  countFaces.mockResolvedValue(1);
+  await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+  expect(vi.mocked(takeSegments).mock.calls.length).toBeGreaterThan(1);
+});
+
+test('뽑은 사진이 깨졌으면 그 조각의 실패로 센다', async () => {
+  countFaces
+    .mockResolvedValueOnce(0)
+    .mockRejectedValueOnce(new InvalidImageError('깨짐'));
+  await run();
+  expect(analyses).toEqual([{ status: 'failed' }]);
+});
+
+test('세는 도중에 ffmpeg가 없어졌으면 조각의 실패로 세지 않는다', async () => {
+  vi.mocked(extractFrames).mockRejectedValueOnce(new Error('ENOENT'));
+  vi.mocked(createBlankFrame)
+    .mockResolvedValueOnce(Buffer.from('빈 사진'))
+    .mockRejectedValueOnce(new Error('ENOENT'));
+  await run();
+  expect(analyses).toEqual([{ status: 'postponed' }]);
+});
+
+test('도구가 멀쩡한데 알 수 없는 이유로 실패하면 그 조각의 실패로 센다', async () => {
+  countFaces
+    .mockResolvedValueOnce(0)
+    .mockRejectedValueOnce(new Error('알 수 없음'));
   await run();
   expect(analyses).toEqual([{ status: 'failed' }]);
 });
