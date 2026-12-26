@@ -67,6 +67,21 @@ Docker가 필요하다. 로컬 DB는 5433 포트를 쓰고, 다른 DB에 연결�
 - 실제 휴대폰으로 확인하려면 HTTPS 주소와 S3가 필요하다. 휴대폰에서는 `localhost`와 로컬 저장소를 열 수 없다. S3를 설정한 뒤 `cloudflared tunnel --url http://localhost:3000`이 알려 주는 주소로 컴퓨터에서 응시하면 QR 코드에도 그 주소가 들어간다. S3의 CORS에도 이 주소를 넣는다. 주소를 아는 사람은 누구나 열 수 있으므로 확인할 때만 켠다.
 - 담당자 로그인이 없어, 지원자의 영상은 API 서버와 같은 컴퓨터에서만 볼 수 있다.
 
+감독 기록에는 자동으로 찾은 의심 장면이 함께 나온다. 담당자는 장면마다 "문제 없음"이나 "의심됨"을 고른다. 응시자에게도 화면 구석에 짧게 알린다.
+
+| 장면 | 기준 | 확인하는 곳 |
+|---|---|---|
+| 창 이탈 | 3초 넘게 작업 화면 밖 | 브라우저 |
+| 모니터 추가 | 연결되면 바로 | 브라우저 |
+| 얼굴 없음 | 10초 넘게 안 보임 | API 서버 |
+| 두 명 이상 | 3초 넘게 보임 | API 서버 |
+| 녹화 끊김 | 화면, 웹캠, 휴대폰 중 하나라도 영상이 빔 | API 서버 |
+
+- 얼굴을 세려면 API 서버에 `ffmpeg`가 있어야 한다. macOS는 `brew install ffmpeg`, Ubuntu는 `sudo apt install ffmpeg`, Windows는 `winget install ffmpeg`로 설치한다. `ffmpeg`나 얼굴 모델이 없어도 API는 켜지고, 세지 않는다고 로그에 한 번 적는다. 설치하면 5분 안에 밀린 영상부터 센다.
+- 세지 못한 구간은 "얼굴 없음"과 구별해 "확인하지 못함"으로 보여 준다. 포스터나 화면 속 얼굴도 사람으로 센다.
+- DB에는 벗어난 시각과 1초마다 센 얼굴 수만 저장하고, 장면은 읽을 때 계산한다. 기준은 `apps/api/src/proctoring/flags/find-flags.ts`에 있고, 바꿔도 영상을 다시 분석하지 않는다.
+- 오탐률(판단한 장면 중 "문제 없음"의 비율)은 `GET /api/proctoring/flags/false-positive-rates`로 본다. 지금 기준으로도 장면인 것만 세고, 판단한 장면이 없는 종류는 `null`이다.
+
 ### 코딩 컨벤션
 
 `apps/`와 `packages/`의 코드는 [코딩 컨벤션](docs/coding-convention.md)을 따른다. DB를 다룰 때는 [Drizzle 사용 규칙](docs/drizzle-convention.md)도 따른다.

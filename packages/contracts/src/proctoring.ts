@@ -82,6 +82,41 @@ export const recordingGapSchema = z.object({
 });
 export type RecordingGap = z.infer<typeof recordingGapSchema>;
 
+export const flagVerdictSchema = z.enum(['ok', 'suspicious']);
+export type FlagVerdict = z.infer<typeof flagVerdictSchema>;
+
+export const proctoringFlagTypeSchema = z.enum([
+  'window-left',
+  'monitor-added',
+  'no-face',
+  'multiple-faces',
+  'recording-gap',
+]);
+export type ProctoringFlagType = z.infer<typeof proctoringFlagTypeSchema>;
+
+/** 저장한 사실에 기준을 적용해 읽을 때마다 계산한 의심 장면 */
+export const proctoringFlagSchema = z.object({
+  /** 종류와 시작 시각으로 만든 이름. 담당자의 판단이 이 값을 가리킨다. */
+  key: z.string(),
+  type: proctoringFlagTypeSchema,
+  /** 녹화가 끊긴 장면에만 있다. */
+  channel: recordingChannelSchema.nullable(),
+  startedAt: dateTimeSchema,
+  endedAt: dateTimeSchema,
+  /** 담당자가 아직 보지 않았으면 null이다. 응시자에게는 항상 null을 준다. */
+  verdict: flagVerdictSchema.nullable(),
+});
+export type ProctoringFlag = z.infer<typeof proctoringFlagSchema>;
+
+/** 웹캠 영상은 있지만 얼굴 수를 모르는 구간. 얼굴이 없는 것과 다르다. */
+export const uncheckedFacesSchema = z.object({
+  startedAt: dateTimeSchema,
+  endedAt: dateTimeSchema,
+  /** 앞으로 셀 구간이면 true, 세지 못해 그만뒀으면 false다. */
+  isPending: z.boolean(),
+});
+export type UncheckedFaces = z.infer<typeof uncheckedFacesSchema>;
+
 export const proctoringRecordSchema = z.object({
   id: z.uuid(),
   startedAt: dateTimeSchema,
@@ -90,5 +125,8 @@ export const proctoringRecordSchema = z.object({
   expiresAt: dateTimeSchema,
   segments: z.array(recordingSegmentSchema),
   gaps: z.array(recordingGapSchema),
+  /** 시작한 순서 */
+  flags: z.array(proctoringFlagSchema),
+  uncheckedFaces: z.array(uncheckedFacesSchema),
 });
 export type ProctoringRecord = z.infer<typeof proctoringRecordSchema>;
