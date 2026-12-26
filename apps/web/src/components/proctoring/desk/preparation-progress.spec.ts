@@ -102,17 +102,17 @@ test('배치 사진에서는 점수가 높은 것을 하나씩만 고른다', ()
   ]);
 });
 
-test('배치에서 찾지 못한 것이 있으면 다시 찍기를 권하고, 확인하지 못했으면 권하지 않는다', () => {
+test('배치에서 모니터나 상반신을 찾지 못하면 다시 찍기를 권하고, 확인하지 못했으면 권하지 않는다', () => {
   const createObjects = (...names: ('monitor' | 'person' | 'hand')[]) =>
     names.map((name) => ({ name, score: 0.5, box, isDismissed: false }));
-  const all = createObjects('monitor', 'person', 'hand');
+  const shouldRetake = (...names: ('monitor' | 'person' | 'hand')[]) =>
+    shouldRetakePlacement(createCheck({ objects: createObjects(...names) }));
 
-  expect(shouldRetakePlacement(createCheck({ objects: all }))).toBe(false);
-  expect(
-    shouldRetakePlacement(
-      createCheck({ objects: createObjects('monitor', 'person', 'person') }),
-    ),
-  ).toBe(true);
+  // 손은 자동으로 찾지 않으므로 없어도 권하지 않는다.
+  expect(shouldRetake('monitor', 'person')).toBe(false);
+  expect(shouldRetake('monitor', 'person', 'hand')).toBe(false);
+  expect(shouldRetake('monitor', 'monitor')).toBe(true);
+  expect(shouldRetake('person', 'hand')).toBe(true);
   expect(shouldRetakePlacement(createCheck({ status: 'unavailable' }))).toBe(
     false,
   );

@@ -1,5 +1,5 @@
 import { clampToRatio, removeOverlaps, type ScoredBox } from './boxes.js';
-import { type FittedImage, toTensor } from './image.js';
+import { type RgbImage, toTensor } from './image.js';
 import type { Tensors } from './onnx-worker.js';
 
 // OpenCV YuNet. 입력과 결과의 뜻은 OpenCV의 face_detect.cpp를 따른다.
@@ -17,16 +17,15 @@ export const FACE_OUTPUTS = STRIDES.flatMap((stride) => [
 ]);
 
 /** 파랑, 초록, 빨강 순서이고 값은 0~255 그대로다. */
-export function createFaceInputs(image: FittedImage): Tensors {
+export function createFaceInputs(image: RgbImage): Tensors {
   return {
-    input: toTensor(image, {
+    input: toTensor([image], {
       size: FACE_IMAGE_SIZE,
       channels: [
         { source: 2, scale: 1, offset: 0 },
         { source: 1, scale: 1, offset: 0 },
         { source: 0, scale: 1, offset: 0 },
       ],
-      padding: 0,
     }),
   };
 }
@@ -41,16 +40,12 @@ export function readFaces(outputs: Tensors): ScoredBox[] {
     const boxes = outputs[`bbox_${stride}`].data;
     for (let i = 0; i < classScores.length; i++) {
       const score = Math.sqrt(
-        clampToRatio(Number(classScores[i])) *
-          clampToRatio(Number(faceScores[i])),
+        clampToRatio(classScores[i]) * clampToRatio(faceScores[i]),
       );
       if (score < MIN_SCORE) {
         continue;
       }
-      const [x, y, width, height] = Array.from(
-        boxes.subarray(i * 4, i * 4 + 4),
-        Number,
-      );
+      const [x, y, width, height] = boxes.subarray(i * 4, i * 4 + 4);
       const boxWidth = Math.exp(width) * stride;
       const boxHeight = Math.exp(height) * stride;
       found.push({

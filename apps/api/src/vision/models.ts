@@ -17,26 +17,23 @@ export const faceModel = describeFile({
   sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
 });
 
-const OWLV2 = {
-  repository: 'Xenova/owlv2-base-patch16-ensemble',
-  commit: '3e255bc9bf304b3358a8c1945c0a9514eefe7f10',
-};
-
-/** Google OWLv2를 ONNX로 바꾼 것. 원본은 Apache-2.0. 614MB */
-export const objectModel = describeFile({
-  ...OWLV2,
+/**
+ * 물건의 자리를 찾는 D-FINE 소를 ONNX로 바꾼 것. 42MB. 원본은 Apache-2.0이고, 학습에 쓴 Objects365의
+ * 이용 조건은 따로 있다.
+ */
+export const detectorModel = describeFile({
+  repository: 'onnx-community/dfine_s_obj365-ONNX',
+  commit: 'a61e4cdfe4f9d3188a305d91e37dbf38688ffbb8',
   file: 'onnx/model.onnx',
-  sha256: 'a58f0efe148481660a0b1e4843b59cf7af52c8d2965afb6abc98a252c63552d2',
+  sha256: '372feaa33ac6ba67d7df8589628f6abc395b3c6981c4edc70dfcfe2949751120',
 });
-export const objectTokenizer = describeFile({
-  ...OWLV2,
-  file: 'tokenizer.json',
-  sha256: 'bbce3185c27ac4daf41ea2dfc864785bdcd1a42815e7646324af20edd671a578',
-});
-export const objectTokenizerConfig = describeFile({
-  ...OWLV2,
-  file: 'tokenizer_config.json',
-  sha256: '58138a2dd14f51a9b4ad5f01ce7d55e8c60a62579b3d09d828374308e6c79285',
+
+/** 찾은 자리를 다시 확인하는 Google SigLIP2의 이미지 부분을 int8로 줄인 것. Apache-2.0. 95MB */
+export const classifierModel = describeFile({
+  repository: 'onnx-community/siglip2-base-patch16-224-ONNX',
+  commit: 'dedd1e35000301332db9d8d769b3c0f9d5af72ad',
+  file: 'onnx/vision_model_int8.onnx',
+  sha256: '0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70',
 });
 
 interface HuggingFaceFile {

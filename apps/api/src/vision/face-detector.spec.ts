@@ -18,10 +18,9 @@ function createOutputs(cells: Record<number, Cell[]>): Tensors {
       scores[row * columns + column] = score;
     }
     const dims = [1, scores.length, 1];
-    outputs[`cls_${stride}`] = { type: 'float32', data: scores, dims };
-    outputs[`obj_${stride}`] = { type: 'float32', data: scores, dims };
+    outputs[`cls_${stride}`] = { data: scores, dims };
+    outputs[`obj_${stride}`] = { data: scores, dims };
     outputs[`bbox_${stride}`] = {
-      type: 'float32',
       // 0이면 가운데가 칸의 왼쪽 위에 있고 크기는 칸과 같다.
       data: new Float32Array(scores.length * 4),
       dims: [1, scores.length, 4],

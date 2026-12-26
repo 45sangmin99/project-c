@@ -3,7 +3,6 @@
 import {
   deskItemSchema,
   type PhotoCheck,
-  placementPartSchema,
   type ProctoringPhoto,
   type ProctoringPhotos,
 } from '@project-c/contracts';
@@ -13,9 +12,13 @@ import { Icon } from '../../ui/icon';
 import { createPhotoUrl } from '../identity/photo-api';
 import { useInvitePhotos } from '../identity/use-invite-photos';
 import { describeFiles } from '../retention/retention-text';
-import { CHECKLIST_LABELS, OBJECT_NAMES } from './desk-labels';
+import { CHECKLIST_LABELS, listObjectNames, OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
-import { findPhoto, pickPlacementParts } from './preparation-progress';
+import {
+  findPhoto,
+  listMissingParts,
+  pickPlacementParts,
+} from './preparation-progress';
 
 const MESSAGES = {
   loading: '책상과 배치 사진을 불러오고 있습니다.',
@@ -112,7 +115,11 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
             label="지원자의 휴대폰 배치"
           />
           {placement?.check && (
-            <PlacementFindings check={placement.check} hasFiles={hasFiles} />
+            <PlacementFindings
+              check={placement.check}
+              hasFiles={hasFiles}
+              isAccepted={placement.acceptedAt !== null}
+            />
           )}
         </Item>
       </div>
@@ -253,20 +260,52 @@ function DeskFindings({ check, hasFiles }: FindingsProps) {
   );
 }
 
-function PlacementFindings({ check, hasFiles }: FindingsProps) {
+interface PlacementFindingsProps extends FindingsProps {
+  /** 지원자가 “모두 보입니다”를 눌렀는지 */
+  readonly isAccepted: boolean;
+}
+
+/** 자동으로 찾은 것과 지원자의 답을 나눠 적는다. */
+function PlacementFindings({
+  check,
+  hasFiles,
+  isAccepted,
+}: PlacementFindingsProps) {
   if (check.status !== 'done') {
     return <Unchecked hasFiles={hasFiles} />;
   }
-  const missing = placementPartSchema.options.filter(
-    (part) => !check.objects.some(({ name }) => name === part),
-  );
   return (
     <p className="mt-3 leading-[1.7]">
-      {missing.length === 0
-        ? '자동 확인에서 모니터, 상반신, 손을 모두 찾았습니다.'
-        : `자동 확인에서 찾지 못한 것: ${missing.map((part) => OBJECT_NAMES[part]).join(', ')}. 지원자는 모두 보인다고 확인했습니다.`}
+      {describePlacement(check)}{' '}
+      {isAccepted
+        ? describePlacementAnswer(check)
+        : '지원자는 아직 확인하지 않았습니다.'}
     </p>
   );
+}
+
+function describePlacement(check: PhotoCheck): string {
+  const missing = listMissingParts(check);
+  if (missing.length > 0) {
+    return `자동 확인에서 찾지 못한 것: ${listObjectNames(missing.map((name) => ({ name })))}.`;
+  }
+  return hasFoundHand(check)
+    ? '자동 확인에서 모니터, 상반신, 손을 찾았습니다.'
+    : '자동 확인에서 모니터와 상반신을 찾았습니다.';
+}
+
+function describePlacementAnswer(check: PhotoCheck): string {
+  if (hasFoundHand(check)) {
+    return '지원자는 모두 보인다고 확인했습니다.';
+  }
+  return listMissingParts(check).length > 0
+    ? '손은 자동으로 찾지 않습니다. 지원자는 모두 보인다고 확인했습니다.'
+    : '손은 지원자가 보인다고 확인했습니다.';
+}
+
+/** 예전에는 손도 자동으로 찾았다. 그때 확인한 사진의 기록에만 있다. */
+function hasFoundHand({ objects }: PhotoCheck): boolean {
+  return objects.some(({ name }) => name === 'hand');
 }
 
 function Unchecked({ hasFiles }: Pick<FindingsProps, 'hasFiles'>) {
