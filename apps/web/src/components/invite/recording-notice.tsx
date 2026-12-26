@@ -11,6 +11,7 @@ const RECORDED = [
 interface RecordingNoticeProps {
   readonly company: string;
   readonly retentionDays: number;
+  readonly isProctored: boolean;
   readonly prepareHref: string;
 }
 
@@ -18,6 +19,7 @@ interface RecordingNoticeProps {
 export function RecordingNotice({
   company,
   retentionDays,
+  isProctored,
   prepareHref,
 }: RecordingNoticeProps) {
   return (
@@ -32,11 +34,19 @@ export function RecordingNotice({
               {RECORDED.map((text) => (
                 <li key={text}>{text}</li>
               ))}
+              {isProctored && (
+                <li>
+                  시작한 때부터 제출 후 질문이 끝날 때까지 전체 화면, 웹캠,
+                  마이크를 녹화한 영상
+                </li>
+              )}
             </ul>
           </Term>
           <Term name="하지 않는 것">
-            AI 도구의 로그인 정보는 저장하지 않습니다. 카메라나 화면 녹화로
-            감독하지 않습니다.
+            AI 도구의 로그인 정보는 저장하지 않습니다.{' '}
+            {isProctored
+              ? '녹화한 영상은 점수에 넣지 않습니다.'
+              : '카메라나 화면 녹화로 감독하지 않습니다.'}
           </Term>
           <Term name="확인할 수 없는 것">
             다른 기기에서 AI를 썼는지는 확인할 수 없습니다. 기업이 보는 결과에도
@@ -58,7 +68,7 @@ export function RecordingNotice({
           </Term>
         </dl>
       </div>
-      <InviteConsent prepareHref={prepareHref} />
+      <InviteConsent isProctored={isProctored} prepareHref={prepareHref} />
     </section>
   );
 }

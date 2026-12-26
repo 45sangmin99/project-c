@@ -10,6 +10,8 @@ export interface Invite {
   readonly examName: string;
   readonly problemId: string;
   readonly timeLimitMinutes: number;
+  /** 화면과 웹캠을 녹화하는 시험인지 */
+  readonly isProctored: boolean;
   /** 시작할 수 있는 첫날과 마지막 날. YYYY-MM-DD */
   readonly startsOn: string;
   readonly endsOn: string;

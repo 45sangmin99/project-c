@@ -6,17 +6,27 @@ import {
   IconFilePlus,
   IconLock,
   IconMessages,
+  IconVideo,
 } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
 import type { ProblemDetails } from '../problems/problem';
-import { Button, ButtonLink } from '../ui/button';
+import { CameraPreview } from '../proctoring/camera-preview';
+import { ConnectButton } from '../proctoring/connect-button';
+import {
+  findBrowserIssue,
+  hasSecondMonitor,
+} from '../proctoring/media-connection';
+import {
+  releaseStreams,
+  startProctoring,
+  useProctoring,
+} from '../proctoring/proctoring-session';
+import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { ConsentPanel } from './consent-panel';
-import { TOOL_NAMES, ToolPicker, type AgentTool } from './tool-picker';
-import { ToolSignIn } from './tool-sign-in';
 
 const SAMPLE_WORKSPACE_DELAY_MS = 1200;
 
@@ -28,20 +38,31 @@ const RECORDED = [
 
 interface AttemptPreparationProps {
   readonly problem: ProblemDetails;
+  /** 이 서버에서 감독 기능을 쓸 수 있는지 */
+  readonly canProctor: boolean;
   /** 기업의 초대로 들어왔을 때만 넣는다. 초대 화면에서 이미 기록에 동의했다. */
-  readonly invite?: { readonly href: string; readonly examName: string };
+  readonly invite?: {
+    readonly token: string;
+    readonly examName: string;
+    readonly isProctored: boolean;
+  };
 }
 
-/** 동의, 도구 선택, 작업 공간, 도구 로그인을 차례로 마쳐야 시작할 수 있다. */
+/** 앞의 단계를 모두 마쳐야 시작할 수 있다. */
 export function AttemptPreparation({
   problem,
+  canProctor,
   invite,
 }: AttemptPreparationProps) {
   const router = useRouter();
+  const { streams } = useProctoring();
   const [hasConsented, setHasConsented] = useState(invite !== undefined);
-  const [tool, setTool] = useState<AgentTool | null>(null);
+  const [isProctored, setIsProctored] = useState(
+    canProctor && invite?.isProctored === true,
+  );
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
-  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const problemHref = `/problems/${problem.id}`;
   const paths = problem.materials.map(({ path }) => path).join(', ');
 
@@ -57,26 +78,83 @@ export function AttemptPreparation({
     return () => clearTimeout(timer);
   }, [hasConsented]);
 
-  function selectTool(nextTool: AgentTool): void {
-    setTool(nextTool);
-    setIsSignedIn(false);
-  }
-
-  const doneFlags = [hasConsented, tool !== null, isWorkspaceReady, isSignedIn];
-  const isReady = doneFlags.every(Boolean);
-  const currentStep = isReady ? doneFlags.length : doneFlags.indexOf(false);
-
-  function getState(step: number): StepState {
-    if (doneFlags[step]) {
-      return 'done';
+  async function start(): Promise<void> {
+    if (isProctored) {
+      // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
+      if (invite && hasSecondMonitor()) {
+        setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
+        return;
+      }
+      setIsStarting(true);
+      setStartError(null);
+      try {
+        await startProctoring({
+          mode: invite ? 'exam' : 'practice',
+          problemId: problem.id,
+          inviteToken: invite?.token ?? null,
+        });
+      } catch (error) {
+        reportError(error);
+        setIsStarting(false);
+        setStartError(
+          '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+        );
+        return;
+      }
     }
-    return step === currentStep ? 'current' : 'waiting';
+    router.push(
+      `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
+    );
   }
+
+  const steps: PreparationStep[] = [
+    {
+      title: '기록 안내',
+      isDone: hasConsented,
+      content: hasConsented ? (
+        <StepNote>응시 기록에 동의했어요.</StepNote>
+      ) : (
+        <div className="mt-4">
+          <ConsentPanel
+            action={() => setHasConsented(true)}
+            onCancel={() => router.push(problemHref)}
+          />
+        </div>
+      ),
+    },
+    ...(isProctored
+      ? [
+          {
+            title: '화면 공유',
+            isDone: streams.screen !== null,
+            content: <ScreenStep isConnected={streams.screen !== null} />,
+          },
+          {
+            title: '웹캠과 마이크',
+            isDone: streams.camera !== null,
+            content: <CameraStep stream={streams.camera} />,
+          },
+        ]
+      : []),
+    {
+      title: '작업 공간',
+      isDone: isWorkspaceReady,
+      content: (
+        <StepNote>
+          <span role="status">
+            {describeWorkspace(hasConsented, isWorkspaceReady, paths)}
+          </span>
+        </StepNote>
+      ),
+    },
+  ];
+  const currentIndex = steps.findIndex(({ isDone }) => !isDone);
+  const isReady = currentIndex === -1;
 
   return (
     <main className="grid grid-cols-[minmax(0,calc(50%+220px))_minmax(0,1fr)] max-lg:grid-cols-1">
       <div className="ms-auto w-full max-w-[860px] ps-10 pe-16 pt-[34px] pb-14 max-lg:max-w-none max-lg:px-[22px] max-lg:pt-8 max-lg:pb-9 max-md:px-[18px]">
-        <BackLink href={invite?.href ?? problemHref}>
+        <BackLink href={invite ? `/invite/${invite.token}` : problemHref}>
           {invite?.examName ?? problem.title}
         </BackLink>
         <h1 className="title-page mt-3.5">응시 준비</h1>
@@ -84,77 +162,56 @@ export function AttemptPreparation({
           준비가 끝나면 시작하기를 누릅니다. 제한 시간은 아직 흐르지 않습니다.
         </p>
         <ol className="divide-y divide-line border-t border-ink">
-          <Step number={1} title="기록 안내" state={getState(0)}>
-            {hasConsented ? (
-              <StepNote>응시 기록에 동의했어요.</StepNote>
-            ) : (
-              <div className="mt-4">
-                <ConsentPanel
-                  action={() => setHasConsented(true)}
-                  onCancel={() => router.push(problemHref)}
-                />
-              </div>
-            )}
-          </Step>
-          <Step number={2} title="AI 도구" state={getState(1)}>
-            {hasConsented ? (
-              <div className="mt-3">
-                <ToolPicker value={tool} onChange={selectTool} />
-              </div>
-            ) : (
-              <StepNote>Claude Code와 Codex 중 하나를 고릅니다.</StepNote>
-            )}
-          </Step>
-          <Step number={3} title="작업 공간" state={getState(2)}>
-            <StepNote>
-              <span role="status">
-                {describeWorkspace(hasConsented, isWorkspaceReady, paths)}
-              </span>
-            </StepNote>
-          </Step>
+          {steps.map(({ title, isDone, content }, index) => (
+            <Step
+              key={title}
+              number={index + 1}
+              title={title}
+              state={
+                isDone ? 'done' : index === currentIndex ? 'current' : 'waiting'
+              }
+            >
+              {isDone || index === currentIndex ? content : null}
+            </Step>
+          ))}
           <Step
-            number={4}
-            title={tool ? `${TOOL_NAMES[tool]}에 로그인` : 'AI 도구에 로그인'}
-            state={getState(3)}
-          >
-            {tool && getState(3) === 'current' ? (
-              <ToolSignIn
-                key={tool}
-                tool={tool}
-                onSignIn={() => setIsSignedIn(true)}
-              />
-            ) : (
-              <StepNote>
-                {isSignedIn
-                  ? '본인 계정으로 로그인했어요.'
-                  : '본인 계정으로 로그인합니다.'}
-              </StepNote>
-            )}
-          </Step>
-          <Step
-            number={5}
+            number={steps.length + 1}
             title="응시 시작"
-            state={getState(4)}
+            state={isReady ? 'current' : 'waiting'}
             action={
-              isReady && tool ? (
-                <ButtonLink
-                  href={`${problemHref}/solve?tool=${tool}${invite ? '&mode=exam' : ''}`}
-                  variant="primary"
-                >
-                  시작하기
-                </ButtonLink>
-              ) : (
-                <Button disabled>시작하기</Button>
-              )
+              <Button
+                className="self-start"
+                variant={isReady ? 'primary' : 'secondary'}
+                disabled={!isReady || isStarting}
+                onClick={() => {
+                  start().catch(reportError);
+                }}
+              >
+                시작하기
+              </Button>
             }
           >
             <StepNote>
               {isReady
                 ? `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`
-                : '로그인하면 시작할 수 있습니다.'}
+                : '앞의 단계를 마치면 시작할 수 있습니다.'}
             </StepNote>
+            <p role="alert" className="text-chat mt-2 text-red empty:hidden">
+              {startError}
+            </p>
           </Step>
         </ol>
+        {canProctor && !invite && hasConsented && (
+          <PracticeProctoring
+            isOn={isProctored}
+            onChange={(isOn) => {
+              setIsProctored(isOn);
+              if (!isOn) {
+                releaseStreams();
+              }
+            }}
+          />
+        )}
       </div>
       <aside
         aria-label="시간과 기록 안내"
@@ -170,7 +227,7 @@ export function AttemptPreparation({
               <strong className="font-semibold text-ink">
                 아직 흐르지 않습니다.
               </strong>{' '}
-              준비와 로그인에 걸린 시간은 빼고, 시작하기를 누른 때부터 잽니다.
+              준비에 걸린 시간은 빼고, 시작하기를 누른 때부터 잽니다.
             </p>
           </section>
           {/* 동의하기 전에는 같은 내용이 기록 안내에 있다. */}
@@ -185,6 +242,13 @@ export function AttemptPreparation({
                       {text}
                     </li>
                   ))}
+                  {isProctored && (
+                    <li className="flex gap-[11px]">
+                      <Icon icon={IconVideo} className="mt-0.5" />
+                      전체 화면, 웹캠, 마이크를 녹화한 영상. 시작하기를 누른
+                      때부터 제출 후 질문이 끝날 때까지 녹화합니다
+                    </li>
+                  )}
                 </ul>
               </section>
               <section>
@@ -223,7 +287,102 @@ function describeWorkspace(
     : '작업 공간을 준비하고 있어요.';
 }
 
+interface ScreenStepProps {
+  readonly isConnected: boolean;
+}
+
+function ScreenStep({ isConnected }: ScreenStepProps) {
+  if (isConnected) {
+    return <StepNote>전체 화면을 공유하고 있어요.</StepNote>;
+  }
+  return (
+    <>
+      <p className="mt-[5px] mb-5 leading-[1.7]">
+        버튼을 누르고 ‘전체 화면’을 고른 뒤 공유해 주세요. 알림처럼 보이면 안
+        되는 것은 미리 꺼 두세요. 모니터는 한 대만 연결해 주세요.
+      </p>
+      <BrowserCheck>
+        <ConnectButton channel="screen">전체 화면 공유하기</ConnectButton>
+      </BrowserCheck>
+    </>
+  );
+}
+
+interface CameraStepProps {
+  readonly stream: MediaStream | null;
+}
+
+function CameraStep({ stream }: CameraStepProps) {
+  if (stream) {
+    return (
+      <>
+        <StepNote>
+          얼굴 전체가 밝게 나오는지, 말할 때 마이크 막대가 움직이는지 확인해
+          주세요.
+        </StepNote>
+        <CameraPreview stream={stream} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="mt-[5px] mb-5 leading-[1.7]">
+        얼굴이 화면 가운데에 나오게 앉아 주세요. 아직 녹화하지 않습니다.
+      </p>
+      <BrowserCheck>
+        <ConnectButton channel="camera">웹캠과 마이크 연결하기</ConnectButton>
+      </BrowserCheck>
+    </>
+  );
+}
+
+interface BrowserCheckProps {
+  readonly children: ReactNode;
+}
+
+/** 녹화할 수 없는 브라우저에서는 버튼 대신 할 일을 알려 준다. */
+function BrowserCheck({ children }: BrowserCheckProps) {
+  const [issue, setIssue] = useState<string | null>(null);
+  useEffect(() => setIssue(findBrowserIssue()), []);
+  return issue ? <p className="text-red">{issue}</p> : children;
+}
+
+interface PracticeProctoringProps {
+  readonly isOn: boolean;
+  readonly onChange: (isOn: boolean) => void;
+}
+
+/** 연습에서는 고른 사람만 감독을 켠다. */
+function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
+  return (
+    <section
+      aria-labelledby="practice-proctoring"
+      className="mt-9 flex flex-wrap items-start justify-between gap-x-8 gap-y-4 rounded-panel bg-soft px-6 py-5"
+    >
+      <div className="max-w-[500px]">
+        <h2 id="practice-proctoring" className="title-sub">
+          기업 시험처럼 감독을 켜고 연습하기
+        </h2>
+        <p className="text-chat mt-1">
+          전체 화면, 웹캠, 마이크를 녹화합니다. 영상은 나만 볼 수 있고, 연습을
+          마친 뒤 바로 지울 수 있습니다. 지우지 않으면 90일 뒤에 삭제합니다.
+        </p>
+      </div>
+      <Button onClick={() => onChange(!isOn)}>
+        {isOn ? '감독 끄기' : '녹화에 동의하고 켜기'}
+      </Button>
+    </section>
+  );
+}
+
 type StepState = 'done' | 'current' | 'waiting';
+
+interface PreparationStep {
+  readonly title: string;
+  readonly isDone: boolean;
+  /** 아직 차례가 아니면 보여 주지 않는다. */
+  readonly content: ReactNode;
+}
 
 interface StepProps {
   readonly number: number;

@@ -20,6 +20,7 @@ const sampleInvites: readonly Invite[] = sampleExams.flatMap((exam) => {
     examName: exam.name,
     problemId: exam.problemId,
     timeLimitMinutes: exam.timeLimitMinutes,
+    isProctored: exam.isProctored,
     startsOn,
     endsOn,
     retentionDays: 90,

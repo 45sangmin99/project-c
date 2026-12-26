@@ -15,6 +15,7 @@ export interface ExamValues {
   readonly startsOn: string | null;
   readonly endsOn: string | null;
   readonly weights: SkillWeights;
+  readonly isProctored: boolean;
   readonly applicantNames: readonly string[];
 }
 
@@ -58,6 +59,7 @@ export function createExamValues(modelOptions: ModelOptions): ExamValues {
     startsOn: null,
     endsOn: null,
     weights: DEFAULT_WEIGHTS,
+    isProctored: true,
     applicantNames: [],
   };
 }

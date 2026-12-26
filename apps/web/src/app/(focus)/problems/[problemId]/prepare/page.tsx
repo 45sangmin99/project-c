@@ -6,6 +6,7 @@ import { findSampleProblem } from '@/app/sample-problems';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = { title: '응시 준비 · AI 백준' };
 
@@ -30,11 +31,8 @@ export default async function PreparePage({
       <BrandBar />
       <AttemptPreparation
         problem={problem}
-        invite={
-          isInvited
-            ? { href: `/invite/${invite.token}`, examName: invite.examName }
-            : undefined
-        }
+        canProctor={isProctoringEnabled()}
+        invite={isInvited ? invite : undefined}
       />
     </>
   );

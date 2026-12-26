@@ -1,0 +1,89 @@
+import {
+  endProctoringSessionSchema,
+  reserveSegmentSchema,
+} from '@project-c/contracts';
+import { z } from 'zod';
+
+// 아직 보내지 못한 영상을 IndexedDB에 둔다. 새로고침하거나 브라우저를 껐다 켜도 남는다.
+
+const DATABASE_NAME = 'project-c-proctoring';
+const SEGMENTS = 'segments';
+const ENDINGS = 'endings';
+
+const storedSegmentSchema = z.object({
+  id: z.uuid(),
+  sessionId: z.uuid(),
+  segment: reserveSegmentSchema,
+  video: z.instanceof(Blob),
+});
+export type StoredSegment = z.infer<typeof storedSegmentSchema>;
+
+const storedEndingSchema = endProctoringSessionSchema.extend({
+  sessionId: z.uuid(),
+});
+export type StoredEnding = z.infer<typeof storedEndingSchema>;
+
+let opening: Promise<IDBDatabase> | null = null;
+
+function openDatabase(): Promise<IDBDatabase> {
+  opening ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(SEGMENTS, { keyPath: 'id' });
+      request.result.createObjectStore(ENDINGS, { keyPath: 'sessionId' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  return opening;
+}
+
+/** 디스크에 다 적은 다음에 끝난다. */
+async function write(
+  storeName: string,
+  change: (store: IDBObjectStore) => void,
+): Promise<void> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(storeName, 'readwrite');
+    change(transaction.objectStore(storeName));
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+async function readAll(storeName: string): Promise<unknown> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = database
+      .transaction(storeName)
+      .objectStore(storeName)
+      .getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function readSegments(): Promise<StoredSegment[]> {
+  return z.array(storedSegmentSchema).parse(await readAll(SEGMENTS));
+}
+
+export async function readEndings(): Promise<StoredEnding[]> {
+  return z.array(storedEndingSchema).parse(await readAll(ENDINGS));
+}
+
+export function saveSegment(segment: StoredSegment): Promise<void> {
+  return write(SEGMENTS, (store) => store.put(segment));
+}
+
+export function removeSegment(id: string): Promise<void> {
+  return write(SEGMENTS, (store) => store.delete(id));
+}
+
+export function saveEnding(ending: StoredEnding): Promise<void> {
+  return write(ENDINGS, (store) => store.put(ending));
+}
+
+export function removeEnding(sessionId: string): Promise<void> {
+  return write(ENDINGS, (store) => store.delete(sessionId));
+}

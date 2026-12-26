@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { sampleAttempts } from '@/app/sample-attempts';
+import { findSampleInvite } from '@/app/sample-invites';
 import { findSampleProblem } from '@/app/sample-problems';
 import { TOOL_NAMES } from '@/components/attempt/tool-picker';
+import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
 import { Workspace } from '@/components/solver/workspace';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = { title: '문제 풀이 · AI 백준' };
 
@@ -15,7 +18,7 @@ export default async function SolvePage({
   const problem = findSampleProblem(problemId);
   if (!problem) notFound();
 
-  const { tool, mode } = await searchParams;
+  const { tool, mode, invite: token } = await searchParams;
   const agent = TOOL_NAMES[tool === 'claude-code' ? 'claude-code' : 'codex'];
   const isExam = mode === 'exam';
   const paused =
@@ -25,13 +28,33 @@ export default async function SolvePage({
         attempt.problemId === problemId && attempt.state === 'paused',
     );
   return (
-    <Workspace
-      key={`${problemId}-${isExam}`}
-      problem={{ ...problem, agent }}
-      isExam={isExam}
-      seconds={
-        (problem.timeLimitMinutes - (paused ? paused.usedMinutes : 0)) * 60
+    <ProctoringGate
+      requiredFrom={
+        isExam ? findProctoredPrepareHref(problemId, token) : undefined
       }
-    />
+    >
+      <Workspace
+        key={`${problemId}-${isExam}`}
+        problem={{ ...problem, agent }}
+        isExam={isExam}
+        seconds={
+          (problem.timeLimitMinutes - (paused ? paused.usedMinutes : 0)) * 60
+        }
+      />
+    </ProctoringGate>
   );
+}
+
+/** 초대를 알 수 없으면 감독이 필요한 시험으로 본다. 주소에서 초대를 지워 피할 수 없게 한다. */
+function findProctoredPrepareHref(
+  problemId: string,
+  token: string | string[] | undefined,
+): string | undefined {
+  const invite =
+    typeof token === 'string' ? findSampleInvite(token) : undefined;
+  if (!isProctoringEnabled() || invite?.isProctored === false) {
+    return undefined;
+  }
+  const prepareHref = `/problems/${problemId}/prepare`;
+  return invite ? `${prepareHref}?invite=${invite.token}` : prepareHref;
 }

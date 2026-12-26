@@ -12,12 +12,14 @@ import {
   Mismatches,
   MismatchNote,
 } from '@/components/company/unscored-records';
+import { RecordingReview } from '@/components/proctoring/recording-review';
 import { ConditionList } from '@/components/report/condition-list';
 import { EvidenceTimeline } from '@/components/report/evidence-timeline';
 import { ScoreRadar } from '@/components/report/score-radar';
 import { calculateTotal, SKILLS } from '@/components/report/skills';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 type ApplicantPageProps =
   PageProps<'/company/exams/[examId]/applicants/[applicantId]'>;
@@ -80,6 +82,13 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
               }
             />
           </div>
+        )}
+        {exam.isProctored && isProctoringEnabled() && (
+          <ResultSection title="감독 기록" aside="점수에 넣지 않습니다">
+            <RecordingReview
+              source={{ type: 'invite', token: `${exam.id}-${applicant.id}` }}
+            />
+          </ResultSection>
         )}
       </div>
     </main>

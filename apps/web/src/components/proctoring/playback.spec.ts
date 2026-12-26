@@ -1,0 +1,65 @@
+import { expect, test } from 'vitest';
+import { createPlayback, findNearbySegments, formatPosition } from './playback';
+
+const segments = [
+  { id: 'a', startMs: 100, endMs: 10_100 },
+  { id: 'b', startMs: 10_000, endMs: 20_000 },
+  { id: 'c', startMs: 30_000, endMs: 40_000 },
+];
+
+test('지금 재생할 조각과 미리 받을 조각을 찾는다', () => {
+  const find = (positionMs: number) => {
+    const { current, next } = findNearbySegments(segments, positionMs);
+    return [current?.id, next?.id];
+  };
+
+  expect(find(0)).toEqual([undefined, 'a']);
+  expect(find(5000)).toEqual(['a', 'b']);
+  // 겹친 구간에서는 뒤의 조각을 쓴다.
+  expect(find(10_050)).toEqual(['b', 'c']);
+  expect(find(25_000)).toEqual([undefined, 'c']);
+  expect(find(35_000)).toEqual(['c', undefined]);
+  expect(find(40_000)).toEqual([undefined, undefined]);
+  expect(findNearbySegments([], 0)).toEqual({
+    current: undefined,
+    next: undefined,
+  });
+});
+
+test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () => {
+  const playback = createPlayback({
+    id: '019b5a00-0000-7000-8000-000000000000',
+    startedAt: '2026-12-26T09:00:00.000Z',
+    endedAt: null,
+    expiresAt: '2027-03-26T09:00:00.000Z',
+    segments: [
+      {
+        id: '3f0c8f5e-1c56-4c5b-9a43-1f0f6f3b2a10',
+        channel: 'camera',
+        startedAt: '2026-12-26T09:00:05.000Z',
+        durationMs: 10_000,
+      },
+    ],
+    gaps: [
+      {
+        channel: 'camera',
+        startedAt: '2026-12-26T09:00:00.000Z',
+        endedAt: '2026-12-26T09:00:05.000Z',
+      },
+    ],
+  });
+
+  expect(playback.durationMs).toBe(15_000);
+  expect(playback.segments.camera[0]).toMatchObject({
+    startMs: 5000,
+    endMs: 15_000,
+  });
+  expect(playback.gaps).toEqual([
+    { channel: 'camera', startMs: 0, endMs: 5000 },
+  ]);
+});
+
+test('위치를 시계처럼 적는다', () => {
+  expect(formatPosition(83_400)).toBe('1:23');
+  expect(formatPosition(3_723_000)).toBe('1:02:03');
+});

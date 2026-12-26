@@ -44,10 +44,18 @@ Docker가 필요하다. 로컬 DB는 5433 포트를 쓰고, 다른 DB에 연결�
 
 | 명령 | 하는 일 |
 |---|---|
-| `npm run db:up` | 로컬 PostgreSQL 시작 |
+| `npm run db:up` | 로컬 PostgreSQL과 영상 저장소 시작 |
 | `npm run db:migrate` | 마이그레이션 적용. 첫 테이블을 만든 뒤부터 쓴다 |
 | `npm run db:generate` | 테이블 정의(`src/schema`)를 고친 뒤 마이그레이션 생성. 생긴 파일도 함께 커밋한다 |
-| `npm run test:db` | 실제 PostgreSQL에 연결되는지 테스트 |
+| `npm run test:db` | 실제 PostgreSQL과 영상 저장소를 쓰는 테스트. `db:up`과 `db:migrate`를 먼저 실행한다 |
+
+### 시험 감독
+
+응시자의 화면과 웹캠을 녹화해 지원자 상세 화면에서 보여 준다. 로컬에서는 바로 쓸 수 있고, `npm run db:up`, `npm run db:migrate`, `npm run dev:api`, `npm run dev:web`이 필요하다.
+
+- 브라우저는 `localhost`나 HTTPS에서만 카메라를 연다. 배포한 웹은 HTTP이고 API 서버도 없으므로 감독이 꺼져 있다. 준비되면 `PROCTORING=on`으로 빌드하고 실행한다.
+- 영상은 로컬 저장소에 둔다. S3에 저장하려면 `apps/api/env.local.example`을 `apps/api/.env.local`로 복사해 값을 채운다. 브라우저가 S3로 바로 올리므로 버킷의 CORS에서 화면 주소의 `GET`과 `PUT`을 허용한다.
+- 담당자 로그인이 없어, 지원자의 영상은 API 서버와 같은 컴퓨터에서만 볼 수 있다.
 
 ### 코딩 컨벤션
 

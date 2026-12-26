@@ -1,5 +1,9 @@
+interface ExamRequirementsProps {
+  readonly isProctored: boolean;
+}
+
 /** 응시하기 전에 갖춰야 하는 계정과 기기 */
-export function ExamRequirements() {
+export function ExamRequirements({ isProctored }: ExamRequirementsProps) {
   return (
     <section aria-labelledby="requirements-title" className="mt-18">
       <h2 id="requirements-title" className="title-page">
@@ -22,8 +26,10 @@ export function ExamRequirements() {
         <div>
           <h3 className="title-sub mt-1">설치할 프로그램은 없습니다</h3>
           <p className="mt-[7px] leading-[1.7]">
-            편집기와 터미널이 브라우저 안에서 열립니다. 화면이 넓은 컴퓨터에서
-            응시하세요.
+            편집기와 터미널이 브라우저 안에서 열립니다.{' '}
+            {isProctored
+              ? '웹캠과 마이크가 있는 컴퓨터에서 Chrome이나 Edge로 응시하세요. 모니터는 한 대만 연결해 주세요.'
+              : '화면이 넓은 컴퓨터에서 응시하세요.'}
           </p>
         </div>
       </div>

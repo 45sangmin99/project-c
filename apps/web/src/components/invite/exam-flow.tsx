@@ -4,10 +4,11 @@ import { QUESTION_MINUTES } from './invite';
 
 interface ExamFlowProps {
   readonly timeLimitMinutes: number;
+  readonly isProctored: boolean;
 }
 
 /** 되돌릴 수 있는 준비와 멈출 수 없는 응시를 ‘시작하기’를 경계로 나눈다. */
-export function ExamFlow({ timeLimitMinutes }: ExamFlowProps) {
+export function ExamFlow({ timeLimitMinutes, isProctored }: ExamFlowProps) {
   const tasks = [
     '고객이 보낸 짧은 의뢰를 읽습니다.',
     '자세한 조건은 고객에게 채팅으로 묻습니다. 고객은 사람이 아니라 AI입니다.',
@@ -35,8 +36,10 @@ export function ExamFlow({ timeLimitMinutes }: ExamFlowProps) {
           </Step>
           <Step when="다음 화면" title="응시 준비">
             <p className="mt-[5px] leading-[1.7]">
-              AI 도구에 로그인합니다. 준비와 로그인에 걸린 시간은 제한 시간에
-              넣지 않습니다.
+              {isProctored
+                ? '화면 공유와 웹캠을 연결합니다.'
+                : '작업 공간을 준비합니다.'}{' '}
+              준비에 걸린 시간은 제한 시간에 넣지 않습니다.
             </p>
           </Step>
         </Zone>
