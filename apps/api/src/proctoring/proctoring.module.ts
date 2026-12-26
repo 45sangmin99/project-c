@@ -7,5 +7,6 @@ import { RecordingStorage } from './recording-storage.js';
 @Module({
   controllers: [ProctoringController],
   providers: [ProctoringService, RecordingStorage, ExpiredSessionCleaner],
+  exports: [ProctoringService, RecordingStorage],
 })
 export class ProctoringModule {}
