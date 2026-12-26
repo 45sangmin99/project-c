@@ -1,4 +1,6 @@
 const SEGMENT_MS = 10_000;
+/** 말소리를 알아듣기에 충분한 크기. 정하지 않으면 Chrome이 100kbps 넘게 쓴다. 소리가 없는 영상에는 영향이 없다. */
+const AUDIO_BITS_PER_SECOND = 32_000;
 
 /** 앞에 있을수록 먼저 쓴다. */
 const WEBM_TYPES = [
@@ -113,6 +115,7 @@ export class ChannelRecorder {
       recorder = new MediaRecorder(stream, {
         mimeType: this.mimeType,
         videoBitsPerSecond,
+        audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
       });
     } catch (error) {
       this.fail(error);
