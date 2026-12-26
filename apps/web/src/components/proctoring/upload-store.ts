@@ -1,14 +1,16 @@
 import {
   endProctoringSessionSchema,
+  proctoringEventSchema,
   reserveSegmentSchema,
 } from '@project-c/contracts';
 import { z } from 'zod';
 
-// 아직 보내지 못한 영상을 IndexedDB에 둔다. 새로고침하거나 브라우저를 껐다 켜도 남는다.
+// 아직 보내지 못한 영상과 사건을 IndexedDB에 둔다. 새로고침하거나 브라우저를 껐다 켜도 남는다.
 
 const DATABASE_NAME = 'project-c-proctoring';
 const SEGMENTS = 'segments';
 const ENDINGS = 'endings';
+const EVENTS = 'events';
 
 const storedSegmentSchema = z.object({
   id: z.uuid(),
@@ -23,14 +25,25 @@ const storedEndingSchema = endProctoringSessionSchema.extend({
 });
 export type StoredEnding = z.infer<typeof storedEndingSchema>;
 
+const storedEventSchema = z.object({
+  /** 사건의 ID. 돌아온 시각을 적으면 앞서 적은 것을 바꾼다. */
+  id: z.uuid(),
+  sessionId: z.uuid(),
+  event: proctoringEventSchema,
+});
+export type StoredEvent = z.infer<typeof storedEventSchema>;
+
 let opening: Promise<IDBDatabase> | null = null;
 
 function openDatabase(): Promise<IDBDatabase> {
   opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 1);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(SEGMENTS, { keyPath: 'id' });
-      request.result.createObjectStore(ENDINGS, { keyPath: 'sessionId' });
+    const request = indexedDB.open(DATABASE_NAME, 2);
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion < 1) {
+        request.result.createObjectStore(SEGMENTS, { keyPath: 'id' });
+        request.result.createObjectStore(ENDINGS, { keyPath: 'sessionId' });
+      }
+      request.result.createObjectStore(EVENTS, { keyPath: 'id' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -72,6 +85,10 @@ export async function readEndings(): Promise<StoredEnding[]> {
   return pickValid(storedEndingSchema, await readAll(ENDINGS));
 }
 
+export async function readEvents(): Promise<StoredEvent[]> {
+  return pickValid(storedEventSchema, await readAll(EVENTS));
+}
+
 /** 읽을 수 없는 것이 하나 있어도 나머지는 보낸다. */
 function pickValid<T>(schema: z.ZodType<T>, values: unknown[]): T[] {
   return values.flatMap((value) => {
@@ -98,4 +115,12 @@ export function saveEnding(ending: StoredEnding): Promise<void> {
 
 export function removeEnding(sessionId: string): Promise<void> {
   return write(ENDINGS, (store) => store.delete(sessionId));
+}
+
+export function saveEvent(event: StoredEvent): Promise<void> {
+  return write(EVENTS, (store) => store.put(event));
+}
+
+export function removeEvent(id: string): Promise<void> {
+  return write(EVENTS, (store) => store.delete(id));
 }

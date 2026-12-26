@@ -4,6 +4,9 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { joinClassNames } from '@/lib/class-names';
 import { decideOnPath } from './attempt-path';
+import { NoticeList } from './flags/notice-list';
+import { useEventTracking } from './flags/use-event-tracking';
+import { useFaceNotices } from './flags/use-face-notices';
 import { PHONE_PATH } from './phone/phone-path';
 import {
   finishProctoring,
@@ -29,7 +32,8 @@ interface ComputerRuntimeProps {
 
 /** 어느 화면에서든 녹화와 전송을 이어 가고 상태를 알린다. */
 function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
-  const { prepared, active, isLoaded, streams, upload } = useProctoring();
+  const { prepared, active, isLoaded, streams, upload, notices } =
+    useProctoring();
   const sessionId = active?.id ?? prepared?.id;
   const isUnsafeToClose = active !== null || !upload.isComplete;
 
@@ -52,6 +56,9 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
     [sessionId],
   );
 
+  useEventTracking(active !== null, streams);
+  useFaceNotices(active?.id);
+
   useEffect(() => {
     if (!isUnsafeToClose) {
       return;
@@ -70,22 +77,22 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
       ? '감독 녹화가 끊겼습니다'
       : describeUpload(isRecording, upload);
   return (
-    <div
-      role="status"
-      className="pointer-events-none fixed right-3 bottom-3 z-(--z-toast)"
-    >
-      {message && (
-        <p className="text-caption flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 font-medium text-ink">
-          <span
-            aria-hidden="true"
-            className={joinClassNames(
-              'size-2 rounded-round',
-              isRecording ? 'bg-red' : 'bg-blue',
-            )}
-          />
-          {message}
-        </p>
-      )}
+    <div className="pointer-events-none fixed right-3 bottom-3 z-(--z-toast) grid justify-items-end gap-2">
+      <NoticeList notices={notices} />
+      <div role="status">
+        {message && (
+          <p className="text-caption flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 font-medium text-ink">
+            <span
+              aria-hidden="true"
+              className={joinClassNames(
+                'size-2 rounded-round',
+                isRecording ? 'bg-red' : 'bg-blue',
+              )}
+            />
+            {message}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

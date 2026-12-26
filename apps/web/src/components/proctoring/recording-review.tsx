@@ -2,6 +2,7 @@
 
 import type { ProctoringRecord } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
+import { hasPendingFaces } from './flags/pending-faces';
 import { findRecord, type RecordSource } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RecordingPlayer } from './recording-player';
@@ -47,7 +48,11 @@ export function RecordingReview({ source }: RecordingReviewProps) {
 
   const record = state.status === 'ready' ? state.record : null;
   useEffect(() => {
-    if (!record || !canRecordGrow(record, Date.now())) {
+    if (!record) {
+      return;
+    }
+    const now = Date.now();
+    if (!canRecordGrow(record, now) && !hasPendingFaces(record, now)) {
       return;
     }
     let isCurrent = true;
@@ -75,7 +80,7 @@ export function RecordingReview({ source }: RecordingReviewProps) {
   }, [record, type, key]);
 
   return state.status === 'ready' ? (
-    <RecordingPlayer record={state.record} />
+    <RecordingPlayer record={state.record} canJudge={type === 'invite'} />
   ) : (
     <p role="status" className="text-chat mt-2">
       {MESSAGES[state.status]}
