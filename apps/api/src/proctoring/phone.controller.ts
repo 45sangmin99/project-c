@@ -26,6 +26,8 @@ import {
   phoneHeartbeatSchema,
   type PhonePairing,
   phonePairingSchema,
+  type PhoneSession,
+  phoneSessionSchema,
   type ProctoringSession,
   proctoringSessionSchema,
   type ReservePhoneSegment,
@@ -113,19 +115,32 @@ export class PhoneController {
   @ApiOperation({
     summary: '휴대폰의 상태를 알리고 감독 상태를 받는다 (휴대폰용)',
   })
-  @ApiOkResponse({ standardSchema: proctoringSessionSchema })
+  @ApiOkResponse({ standardSchema: phoneSessionSchema })
   async recordHeartbeat(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Body({ schema: phoneHeartbeatSchema }) { isActive }: PhoneHeartbeat,
     @Req() request: Request,
-  ): Promise<ProctoringSession> {
-    return toSessionResponse(
-      await this.phone.recordHeartbeat(
-        sessionId,
-        readPhoneToken(request, sessionId) ?? '',
-        isActive,
-      ),
+  ): Promise<PhoneSession> {
+    const session = await this.phone.recordHeartbeat(
+      sessionId,
+      readPhoneToken(request, sessionId) ?? '',
+      isActive,
     );
+    return {
+      ...toSessionResponse(session),
+      placementShotId: session.placementShotId,
+    };
+  }
+
+  @Post('sessions/:sessionId/phone/placement-shot')
+  @HttpCode(204)
+  @UseGuards(SessionOwnerGuard)
+  @ApiOperation({ summary: '세워 둔 휴대폰으로 배치 사진 찍기 (컴퓨터용)' })
+  @ApiNoContentResponse()
+  requestPlacementShot(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+  ): Promise<void> {
+    return this.phone.requestPlacementShot(sessionId);
   }
 
   @Post('sessions/:sessionId/phone/segments')

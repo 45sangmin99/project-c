@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -31,6 +32,14 @@ export const proctoringSessions = pgTable(
     phonePairingExpiresAt: timestamp('phone_pairing_expires_at', {
       withTimezone: true,
     }),
+    /** 책상을 정리하며 치웠다고 확인한 물건 */
+    clearedItems: text('cleared_items')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** 컴퓨터에서 배치 사진을 찍으라고 마지막으로 누른 요청. 휴대폰이 소식을 보낼 때 알린다. */
+    placementShotId: uuid('placement_shot_id'),
+    placementShotAt: timestamp('placement_shot_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
     /** 이 시각이 지나면 영상과 함께 지운다. 시작하기 전에는 짧게 두고, 시작하면 보관 기간만큼 늘린다. */
@@ -175,7 +184,19 @@ export const proctoringVerdicts = pgTable(
   ],
 );
 
-/** 시작하기 전에 찍은 사진. 파일은 저장소에 있다. */
+/** 책상이나 배치 사진에서 찾은 물건. 위치는 사진의 너비와 높이를 1로 본다. */
+interface FoundObject {
+  readonly name: string;
+  readonly score: number;
+  readonly box: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+}
+
+/** 시작하기 전에 찍은 사진과 짧은 영상. 파일은 저장소에 있다. */
 export const proctoringPhotos = pgTable(
   'proctoring_photos',
   {
@@ -185,11 +206,28 @@ export const proctoringPhotos = pgTable(
       .notNull()
       .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
     /** id-card는 휴대폰에서 가린 이미지만 받는다. */
-    kind: text({ enum: ['face', 'id-card', 'desk', 'placement'] }).notNull(),
+    kind: text({
+      enum: ['face', 'id-card', 'surroundings', 'desk', 'placement'],
+    }).notNull(),
     mimeType: text('mime_type').notNull(),
     byteSize: integer('byte_size').notNull(),
     /** 저장소에 파일이 있는 것을 서버가 확인한 시각 */
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
+    /** 물건을 찾기 시작한 시각. 차례를 기다리면 null이다. */
+    checkStartedAt: timestamp('check_started_at', { withTimezone: true }),
+    /** 물건을 찾지 못한 이유. 올린 뒤 오래 지난 것은 적지 않아도 unavailable로 본다. */
+    checkFailure: text('check_failure', {
+      enum: ['unavailable', 'unreadable'],
+    }),
+    /** 확인을 마치기 전에는 null이다. 찾은 것이 없으면 빈 배열이다. */
+    foundObjects: jsonb('found_objects').$type<readonly FoundObject[]>(),
+    /** 응시자가 “없는 물건입니다”를 고른 물건이 foundObjects에서 몇 번째인지 */
+    dismissedIndexes: integer('dismissed_indexes')
+      .array()
+      .notNull()
+      .default(sql`'{}'::integer[]`),
+    /** 응시자가 책상이나 배치 사진을 확인하고 넘어간 시각 */
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -197,8 +235,18 @@ export const proctoringPhotos = pgTable(
   (table) => [
     check(
       'proctoring_photos_kind_check',
-      sql`${table.kind} in ('face', 'id-card', 'desk', 'placement')`,
+      sql`${table.kind} in ('face', 'id-card', 'surroundings', 'desk', 'placement')`,
+    ),
+    check(
+      'proctoring_photos_check_failure_check',
+      sql`${table.checkFailure} in ('unavailable', 'unreadable')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
+    // 물건을 찾을 사진을 올라온 순서대로 꺼내는 대기열
+    index('proctoring_photos_check_queue_index')
+      .on(table.uploadedAt)
+      .where(
+        sql`${table.kind} in ('desk', 'placement') and ${table.foundObjects} is null and ${table.checkFailure} is null`,
+      ),
   ],
 );

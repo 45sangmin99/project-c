@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { reserveSegmentSchema } from './proctoring.js';
+import { proctoringSessionSchema, reserveSegmentSchema } from './proctoring.js';
 
 /** QR 코드에 넣는 일회용 토큰 */
 const pairingTokenSchema = z.string().min(1).max(200);
@@ -19,6 +19,13 @@ export const phoneHeartbeatSchema = z.object({
   isActive: z.boolean(),
 });
 export type PhoneHeartbeat = z.infer<typeof phoneHeartbeatSchema>;
+
+/** 휴대폰이 소식을 보낼 때마다 받는 감독 상태 */
+export const phoneSessionSchema = proctoringSessionSchema.extend({
+  /** 컴퓨터에서 배치 사진을 찍으라고 조금 전에 눌렀으면 그 요청의 ID. 새 ID를 받을 때마다 한 장을 찍는다. */
+  placementShotId: z.uuid().nullable(),
+});
+export type PhoneSession = z.infer<typeof phoneSessionSchema>;
 
 /**
  * - unpaired: 연결한 적이 없다

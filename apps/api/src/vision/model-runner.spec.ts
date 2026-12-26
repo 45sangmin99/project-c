@@ -129,3 +129,23 @@ test('끄면 하던 추론은 마치고 새 요청은 받지 않는다', async (
 
   await expect(negate(runner, [2])).rejects.toThrow('껐습니다');
 });
+
+test('미리 준비해 두면 모델을 읽는 시간이 첫 요청의 기한에 들어가지 않는다', async () => {
+  await saveModel(NEGATE_MODEL);
+  const runner = createRunner(NEGATE_MODEL);
+
+  await runner.prepare();
+  await rm(join(folder, 'model.onnx'));
+
+  expect(await negate(runner, [2])).toHaveProperty('y');
+});
+
+test('준비하지 못하면 알리고, 나중에 다시 준비할 수 있다', async () => {
+  const runner = createRunner(NEGATE_MODEL);
+  await expect(runner.prepare()).rejects.toThrow(ModelUnavailableError);
+
+  await saveModel(NEGATE_MODEL);
+  await vi.waitFor(() => runner.prepare());
+
+  expect(await negate(runner, [2])).toHaveProperty('y');
+});

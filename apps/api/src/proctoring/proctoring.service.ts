@@ -175,7 +175,7 @@ export class ProctoringService {
 
   /**
    * 다시 불러도 처음 시작한 시각이 바뀌지 않는다.
-   * 기업 시험은 휴대폰이 촬영하고 있고 얼굴 사진과 신분증이 있어야 시작한다. 연습은 모두 없어도 시작한다.
+   * 기업 시험은 휴대폰이 촬영하고 있고 사진과 책상 정리, 배치를 모두 마쳐야 시작한다. 연습은 모두 없어도 시작한다.
    */
   async startSession(sessionId: string): Promise<SessionState> {
     await this.db
@@ -212,7 +212,7 @@ export class ProctoringService {
     const session = await this.findSession(sessionId);
     if (session.startedAt === null) {
       throw new ConflictException(
-        '휴대폰을 연결하고 얼굴 사진과 신분증을 올려야 시작할 수 있습니다.',
+        '휴대폰을 연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 모두 마쳐야 시작할 수 있습니다.',
       );
     }
     return session;

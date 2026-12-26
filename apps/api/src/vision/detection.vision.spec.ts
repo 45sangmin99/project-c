@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { deskObjects } from './desk-objects.js';
+import { placementParts } from './placement-parts.js';
 import { InvalidImageError } from './errors.js';
 import { ensureFile } from './model-files.js';
 import { VisionModule } from './vision.module.js';
@@ -80,6 +81,22 @@ test('책상 위의 휴대폰과 책을 찾고 위치를 돌려준다', SLOW, as
   // 휴대폰은 오른쪽 아래에 있다.
   expect(phone.box.x).toBeCloseTo(0.7, 1);
   expect(phone.box.y).toBeCloseTo(0.57, 1);
+});
+
+test('사람과 모니터가 있는지 구별한다', SLOW, async () => {
+  const find = async (name: keyof typeof photos) => {
+    const parts = await vision.findObjects(
+      await readPhoto(name),
+      placementParts,
+    );
+    return new Set(parts.map((part) => part.name));
+  };
+
+  expect(await find('onePerson')).toContain('person');
+  const desk = await find('cleanDesk');
+  expect(desk).toContain('monitor');
+  expect(desk).not.toContain('person');
+  expect(desk).not.toContain('hand');
 });
 
 test('치울 것이 없는 책상에서는 찾지 않는다', SLOW, async () => {
