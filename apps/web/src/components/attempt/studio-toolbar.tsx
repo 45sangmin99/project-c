@@ -33,7 +33,7 @@ export function StudioToolbar({
     <div className={styles.toolbar}>
       {isPractice && (
         <Link
-          href="/#problems"
+          href="/problems"
           className={buttonStyles.iconButton}
           aria-label="문제 목록"
         >
