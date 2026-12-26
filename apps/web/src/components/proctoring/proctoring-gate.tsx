@@ -11,7 +11,7 @@ interface ProctoringGateProps {
   readonly children: ReactNode;
 }
 
-/** 웹캠이나 화면 공유가 끊기면 다시 연결할 때까지 화면을 가린다. */
+/** 웹캠이나 화면 공유가 끊기면 다시 연결할 때까지 화면을 가린다. 휴대폰이 끊긴 것은 PhoneAlert가 알리기만 한다. */
 export function ProctoringGate({
   requiredFrom,
   children,
@@ -23,8 +23,8 @@ export function ProctoringGate({
       isLoaded && (
         <Cover title="응시 준비를 먼저 마쳐 주세요">
           <p className="mt-2 mb-6 leading-[1.7]">
-            이 시험은 화면과 웹캠을 녹화합니다. 준비 화면에서 연결한 다음 시작할
-            수 있습니다.
+            이 시험은 화면, 웹캠, 휴대폰 카메라를 녹화합니다. 준비 화면에서
+            연결한 다음 시작할 수 있습니다.
           </p>
           <ButtonLink href={requiredFrom} variant="primary">
             응시 준비로 가기

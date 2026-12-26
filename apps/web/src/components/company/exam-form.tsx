@@ -240,11 +240,12 @@ export function ExamForm({
           />
           <span>
             <span className="label-field block text-ink">
-              지원자의 화면과 웹캠을 녹화합니다
+              지원자의 화면, 웹캠, 휴대폰으로 찍은 옆모습을 녹화합니다
             </span>
             <span className="text-chat mt-0.5 block text-muted">
               영상은 지원자별 결과에서 볼 수 있고 점수에는 넣지 않습니다.
-              지원자는 웹캠과 마이크가 있는 컴퓨터로 응시해야 합니다.
+              지원자는 웹캠과 마이크가 있는 컴퓨터와 휴대폰이 있어야 응시할 수
+              있습니다.
             </span>
           </span>
         </label>

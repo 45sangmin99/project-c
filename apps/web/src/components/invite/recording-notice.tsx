@@ -37,7 +37,7 @@ export function RecordingNotice({
               {isProctored && (
                 <li>
                   시작한 때부터 제출 후 질문이 끝날 때까지 전체 화면, 웹캠,
-                  마이크를 녹화한 영상
+                  마이크와 휴대폰으로 찍은 옆모습을 녹화한 영상
                 </li>
               )}
             </ul>
@@ -45,7 +45,7 @@ export function RecordingNotice({
           <Term name="하지 않는 것">
             AI 도구의 로그인 정보는 저장하지 않습니다.{' '}
             {isProctored
-              ? '녹화한 영상은 점수에 넣지 않습니다.'
+              ? '휴대폰의 소리는 녹음하지 않습니다. 녹화한 영상은 점수에 넣지 않습니다.'
               : '카메라나 화면 녹화로 감독하지 않습니다.'}
           </Term>
           <Term name="확인할 수 없는 것">

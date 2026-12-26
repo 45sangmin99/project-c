@@ -51,9 +51,12 @@ beforeEach(() => {
   vi.stubGlobal('reportError', vi.fn());
   vi.stubGlobal('addEventListener', vi.fn());
   vi.stubGlobal('removeEventListener', vi.fn());
-  uploader = new SegmentUploader((next) => {
-    status = next;
-  });
+  uploader = new SegmentUploader(
+    (next) => {
+      status = next;
+    },
+    ({ segment }) => segment.channel === 'camera',
+  );
 });
 
 afterEach(() => {
@@ -102,6 +105,20 @@ test('지워진 감독의 조각은 다시 보내지 않는다', async () => {
 
   uploader.addSegment(createSegment('a'));
   await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(sentIds()).toEqual(['a']);
+  expect(status.isComplete).toBe(true);
+});
+
+test('다른 화면이 저장한 영상은 이어서 보내지 않는다', async () => {
+  const other = createSegment('b');
+  vi.mocked(readSegments).mockResolvedValueOnce([
+    createSegment('a'),
+    { ...other, segment: { ...other.segment, channel: 'phone' } },
+  ]);
+
+  await uploader.resume();
+  await vi.advanceTimersByTimeAsync(0);
 
   expect(sentIds()).toEqual(['a']);
   expect(status.isComplete).toBe(true);

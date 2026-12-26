@@ -1,0 +1,444 @@
+import type { ProctoringSession } from '@project-c/contracts';
+import { useSyncExternalStore } from 'react';
+import { z } from 'zod';
+import { ChannelRecorder } from '../channel-recorder';
+import {
+  type CameraFacing,
+  canRecordOnPhone,
+  connectPhoneCamera,
+  stopStream,
+} from '../media-connection';
+import {
+  connectPhone,
+  RequestError,
+  sendPhoneHeartbeat,
+} from '../proctoring-api';
+import { createStoredSegment } from '../recorded-segment';
+import { SegmentUploader, type UploadStatus } from '../segment-uploader';
+import { type ClockMeasurement, measureClock } from '../server-clock';
+import { hasSentAll } from './phone-phase';
+import { keepScreenOn, letScreenTurnOff } from './screen-wake-lock';
+
+// 휴대폰 화면의 상태. 감독이 시작하고 끝난 것은 소식을 보낼 때마다 받는 응답으로 안다.
+// 휴대폰은 언제든 다른 앱으로 넘어가므로, 상태가 바뀔 때마다 syncRecorder로 녹화를 켜고 끈다.
+
+const VIDEO_BITS_PER_SECOND = 300_000;
+/** 시작한 것은 빨리 알아야 앞부분이 비지 않는다. */
+const WAITING_BEAT_MS = 1000;
+/** 서버는 10초 동안 소식이 없으면 끊긴 것으로 본다. */
+const STARTED_BEAT_MS = 4000;
+/** 다른 앱에서 돌아온 직후에는 멈춘 카메라가 스스로 돌아오기도 한다. */
+const CAMERA_RECOVERY_MS = 1000;
+
+const LINK_KEY = 'project-c:proctoring:phone';
+
+/** 새로고침하거나 브라우저를 다시 열어도 이어 갈 수 있게 남기는 정보. 권한은 쿠키에 있다. */
+const phoneLinkSchema = z.object({
+  sessionId: z.uuid(),
+  connectedAt: z.number(),
+});
+type PhoneLink = z.infer<typeof phoneLinkSchema>;
+
+export interface PhoneState {
+  readonly link:
+    | 'connecting'
+    | 'connected'
+    | 'unsupported'
+    | 'no-code'
+    | 'unreachable'
+    | 'revoked';
+  /** 마지막으로 받은 감독 상태 */
+  readonly session: ProctoringSession | null;
+  readonly stream: MediaStream | null;
+  /** 카메라에서 영상이 들어오고 있는지. 전화를 받거나 다른 앱으로 넘어가면 멈춘다. */
+  readonly isCameraLive: boolean;
+  readonly isCameraOpening: boolean;
+  readonly cameraError: string | null;
+  readonly facing: CameraFacing;
+  /** 마지막 소식이 서버에 닿았는지 */
+  readonly isOnline: boolean;
+  readonly isScreenKeptOn: boolean;
+  /** 촬영을 마치고 마지막 조각까지 넘겼는지 */
+  readonly isFinished: boolean;
+  /** 지난번에 보내지 못한 영상을 다 읽었는지 */
+  readonly isResumed: boolean;
+  readonly upload: UploadStatus;
+}
+
+const INITIAL_STATE: PhoneState = {
+  link: 'connecting',
+  session: null,
+  stream: null,
+  isCameraLive: false,
+  isCameraOpening: false,
+  cameraError: null,
+  facing: 'environment',
+  isOnline: true,
+  isScreenKeptOn: true,
+  isFinished: false,
+  isResumed: false,
+  upload: { pendingCount: 0, isComplete: true, isRetrying: false },
+};
+
+let state = INITIAL_STATE;
+const listeners = new Set<() => void>();
+let isOpened = false;
+let link: PhoneLink | null = null;
+/** 연결하지 못해 아직 쓰지 않은 토큰 */
+let unusedToken: string | null = null;
+let clock: ClockMeasurement | null = null;
+let recorder: ChannelRecorder | null = null;
+/** 녹화를 끈 뒤에도 조각은 조금 늦게 나온다. */
+let recorderStopped: Promise<void> = Promise.resolve();
+let isFinishing = false;
+let beatTimer: ReturnType<typeof setTimeout> | undefined;
+let isBeating = false;
+let shouldBeatAgain = false;
+
+const uploader = new SegmentUploader(
+  (upload) => {
+    updateState({ upload });
+    if (state.session?.endedAt && hasSentAll(state)) {
+      beat();
+    }
+  },
+  ({ segment }) => segment.channel === 'phone',
+);
+
+function updateState(changes: Partial<PhoneState>): void {
+  state = { ...state, ...changes };
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function usePhone(): PhoneState {
+  return useSyncExternalStore(
+    subscribe,
+    () => state,
+    () => INITIAL_STATE,
+  );
+}
+
+/** 화면을 처음 열었을 때 한 번 부른다. */
+export function openPhone(): void {
+  if (isOpened) {
+    return;
+  }
+  isOpened = true;
+  if (!canRecordOnPhone()) {
+    // 토큰을 쓰지 않고 주소에 남겨 둔다. 같은 주소를 다른 브라우저에서 열 수 있다.
+    updateState({ link: 'unsupported' });
+    return;
+  }
+  uploader
+    .resume()
+    .catch(reportError)
+    .finally(() => {
+      updateState({ isResumed: true });
+      beat();
+    });
+  document.addEventListener('visibilitychange', handleVisibility);
+  // 이 화면을 열어 둔 채로 새 QR 코드를 찍으면 # 뒤만 바뀔 수 있다.
+  addEventListener('hashchange', connectWithCode);
+  // 같은 휴대폰의 다른 탭에서 새로 연결했으면 이 탭은 물러난다.
+  addEventListener('storage', ({ key, newValue }) => {
+    if (key === LINK_KEY && newValue !== null) {
+      revoke();
+    }
+  });
+  connectWithCode();
+}
+
+function connectWithCode(): void {
+  const token = location.hash.slice(1);
+  if (token !== '') {
+    // 한 번 쓴 토큰이 방문 기록에 남지 않게 한다.
+    history.replaceState(null, '', location.pathname);
+    unusedToken = token;
+    connect(token).catch(reportError);
+  } else if (!link) {
+    resumeLink();
+  }
+}
+
+export async function retryConnection(): Promise<void> {
+  if (unusedToken !== null) {
+    await connect(unusedToken);
+  }
+}
+
+async function connect(token: string): Promise<void> {
+  leaveSession();
+  updateState({ link: 'connecting' });
+  try {
+    const session = await connectPhone(token);
+    unusedToken = null;
+    link = { sessionId: session.id, connectedAt: Date.now() };
+    localStorage.setItem(LINK_KEY, JSON.stringify(link));
+    updateState({ link: 'connected', session });
+    beat();
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.status >= 500) {
+      updateState({ link: 'unreachable' });
+      return;
+    }
+    unusedToken = null;
+    // 같은 코드를 두 번 찍었으면 이 휴대폰은 이미 연결되어 있다.
+    resumeLink();
+  }
+}
+
+/** 지난번에 연결한 감독으로 이어 간다. */
+function resumeLink(): void {
+  link = readLink();
+  if (link) {
+    updateState({ link: 'connected' });
+    beat();
+  } else {
+    updateState({ link: 'no-code' });
+  }
+}
+
+function readLink(): PhoneLink | null {
+  const text = localStorage.getItem(LINK_KEY);
+  if (text === null) {
+    return null;
+  }
+  const result = phoneLinkSchema.safeParse(JSON.parse(text));
+  return result.success ? result.data : null;
+}
+
+/** 다른 휴대폰을 연결했거나 감독이 지워져 더 찍을 수 없다. */
+function revoke(): void {
+  leaveSession();
+  updateState({ link: 'revoked' });
+}
+
+function leaveSession(): void {
+  link = null;
+  clock = null;
+  isFinishing = false;
+  clearTimeout(beatTimer);
+  closeCamera();
+  letScreenTurnOff().catch(reportError);
+  updateState({ session: null, isFinished: false, cameraError: null });
+}
+
+/** 지금 상태를 서버에 알리고 감독의 상태를 받는다. 그 뒤로 정해진 간격마다 되풀이한다. */
+function beat(): void {
+  clearTimeout(beatTimer);
+  if (!link) {
+    return;
+  }
+  if (isBeating) {
+    shouldBeatAgain = true;
+    return;
+  }
+  isBeating = true;
+  sendBeat(link)
+    .catch(reportError)
+    .finally(() => {
+      isBeating = false;
+      if (shouldBeatAgain) {
+        shouldBeatAgain = false;
+        beat();
+      } else if (link) {
+        beatTimer = setTimeout(
+          beat,
+          state.session?.startedAt ? STARTED_BEAT_MS : WAITING_BEAT_MS,
+        );
+      }
+    });
+}
+
+async function sendBeat(sender: PhoneLink): Promise<void> {
+  const hasEnded = state.session !== null && state.session.endedAt !== null;
+  const isDone = hasEnded && hasSentAll(state);
+  const isActive = hasEnded ? !isDone : state.isCameraLive;
+  let measured: ClockMeasurement;
+  try {
+    measured = await measureClock(() =>
+      sendPhoneHeartbeat(sender.sessionId, { isActive }),
+    );
+  } catch (error) {
+    if (link !== sender) {
+      return;
+    }
+    if (error instanceof RequestError && error.status === 404) {
+      localStorage.removeItem(LINK_KEY);
+      revoke();
+    } else {
+      updateState({ isOnline: false });
+    }
+    return;
+  }
+  if (link !== sender) {
+    return;
+  }
+  if (!clock || measured.roundTripMs < clock.roundTripMs) {
+    clock = measured;
+  }
+  const isFirst = state.session === null;
+  updateState({ session: measured.session, isOnline: true });
+  if (isDone) {
+    // 마지막 소식까지 보냈다. 더 할 일이 없다.
+    link = null;
+    localStorage.removeItem(LINK_KEY);
+    return;
+  }
+  syncRecorder();
+  if (isFirst && measured.session.endedAt === null) {
+    // 새로고침했거나 브라우저를 다시 열었다. 녹화가 비지 않게 카메라를 바로 켠다.
+    // 권한을 묻는 동안에도 소식은 계속 보내야 하므로 기다리지 않는다.
+    turnOnCamera().catch(reportError);
+  }
+}
+
+/** 이미 켜는 중이면 다시 켜지 않는다. */
+export async function turnOnCamera(
+  facing: CameraFacing = state.facing,
+): Promise<void> {
+  if (state.isCameraOpening) {
+    return;
+  }
+  // iPhone은 카메라를 한 번에 하나만 열므로 먼저 닫는다.
+  closeCamera();
+  updateState({ isCameraOpening: true, facing });
+  const opener = link;
+  const result = await connectPhoneCamera(facing);
+  updateState({ isCameraOpening: false });
+  if (!result.success) {
+    updateState({ cameraError: result.message });
+    return;
+  }
+  const { stream } = result;
+  if (link !== opener || state.session?.endedAt) {
+    stopStream(stream);
+    return;
+  }
+  for (const track of stream.getVideoTracks()) {
+    for (const event of ['ended', 'mute', 'unmute']) {
+      track.addEventListener(event, () => handleCameraChange(stream));
+    }
+  }
+  updateState({ stream, cameraError: null });
+  handleCameraChange(stream);
+  updateState({ isScreenKeptOn: await keepScreenOn() });
+}
+
+export function switchCamera(): Promise<void> {
+  return turnOnCamera(state.facing === 'environment' ? 'user' : 'environment');
+}
+
+function closeCamera(): void {
+  const { stream } = state;
+  stopRecorder();
+  if (stream) {
+    updateState({ stream: null, isCameraLive: false });
+    stopStream(stream);
+  }
+}
+
+function handleCameraChange(stream: MediaStream): void {
+  if (state.stream !== stream) {
+    return;
+  }
+  updateState({ isCameraLive: isLive(stream) });
+  syncRecorder();
+  beat();
+  if (stream.getVideoTracks().some((track) => track.readyState === 'ended')) {
+    scheduleCameraRecovery();
+  }
+}
+
+/** 화면이 가려지면 검은 영상만 들어오므로 카메라가 멈춘 것으로 본다. */
+function isLive(stream: MediaStream): boolean {
+  return (
+    document.visibilityState === 'visible' &&
+    stream
+      .getVideoTracks()
+      .every((track) => track.readyState === 'live' && !track.muted)
+  );
+}
+
+function handleVisibility(): void {
+  if (state.stream) {
+    handleCameraChange(state.stream);
+  } else {
+    beat();
+  }
+  if (document.visibilityState === 'visible' && state.stream) {
+    scheduleCameraRecovery();
+    keepScreenOn()
+      .then((isScreenKeptOn) => updateState({ isScreenKeptOn }))
+      .catch(reportError);
+  }
+}
+
+/** 스스로 돌아오지 않은 카메라를 다시 연다. */
+function scheduleCameraRecovery(): void {
+  setTimeout(() => {
+    if (
+      document.visibilityState === 'visible' &&
+      state.stream &&
+      !isLive(state.stream)
+    ) {
+      turnOnCamera().catch(reportError);
+    }
+  }, CAMERA_RECOVERY_MS);
+}
+
+/** 감독과 카메라의 상태에 맞춰 녹화를 켜거나 끈다. 여러 번 불러도 된다. */
+function syncRecorder(): void {
+  const { session, stream, isCameraLive } = state;
+  if (session?.endedAt) {
+    finish().catch(reportError);
+  } else if (session?.startedAt && stream && isCameraLive) {
+    recorder ??= createRecorder(session.id, stream);
+  } else {
+    stopRecorder();
+  }
+}
+
+function createRecorder(
+  sessionId: string,
+  stream: MediaStream,
+): ChannelRecorder {
+  return new ChannelRecorder({
+    stream,
+    videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
+    getNow: () => Date.now() + (clock?.clockOffsetMs ?? 0),
+    onRecorded: (recorded) =>
+      uploader.addSegment(createStoredSegment(sessionId, 'phone', recorded)),
+  });
+}
+
+function stopRecorder(): void {
+  if (recorder) {
+    const stopped = recorder.stop();
+    recorder = null;
+    recorderStopped = Promise.all([recorderStopped, stopped]).then(
+      () => undefined,
+    );
+  }
+}
+
+async function finish(): Promise<void> {
+  if (isFinishing) {
+    return;
+  }
+  isFinishing = true;
+  const finished = link;
+  closeCamera();
+  await recorderStopped;
+  await letScreenTurnOff();
+  if (link !== finished) {
+    return;
+  }
+  updateState({ isFinished: true });
+  beat();
+}

@@ -1,8 +1,9 @@
 'use client';
 
+import type { ComputerChannel } from '@project-c/contracts';
 import { useState } from 'react';
 import { Button } from '../ui/button';
-import { type ComputerChannel, connectChannel } from './proctoring-session';
+import { connectChannel } from './proctoring-session';
 
 interface ConnectButtonProps {
   readonly channel: ComputerChannel;

@@ -1,5 +1,6 @@
 'use client';
 
+import type { CreateProctoringSession } from '@project-c/contracts';
 import {
   IconCheck,
   IconCpu,
@@ -18,8 +19,12 @@ import {
   findBrowserIssue,
   hasSecondMonitor,
 } from '../proctoring/media-connection';
+import { RequestError } from '../proctoring/proctoring-api';
 import {
-  releaseStreams,
+  discardPreparation,
+  hasPreparation,
+  isPreparedFor,
+  prepareProctoring,
   startProctoring,
   useProctoring,
 } from '../proctoring/proctoring-session';
@@ -27,6 +32,7 @@ import { Button } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { ConsentPanel } from './consent-panel';
+import { PhoneStep } from './phone-step';
 
 const SAMPLE_WORKSPACE_DELAY_MS = 1200;
 
@@ -55,16 +61,60 @@ export function AttemptPreparation({
   invite,
 }: AttemptPreparationProps) {
   const router = useRouter();
-  const { streams } = useProctoring();
+  const { isLoaded, active, streams, phone, ...proctoring } = useProctoring();
   const [hasConsented, setHasConsented] = useState(invite !== undefined);
   const [isProctored, setIsProctored] = useState(
     canProctor && invite?.isProctored === true,
   );
+  const [isPhoneSkipped, setIsPhoneSkipped] = useState(false);
+  const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
   const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const problemHref = `/problems/${problem.id}`;
   const paths = problem.materials.map(({ path }) => path).join(', ');
+
+  const mode = invite ? 'exam' : 'practice';
+  const problemId = problem.id;
+  const inviteToken = invite?.token ?? null;
+  const input: CreateProctoringSession = { mode, problemId, inviteToken };
+  const prepared =
+    proctoring.prepared && isPreparedFor(proctoring.prepared, input)
+      ? proctoring.prepared
+      : null;
+  /** 푸는 중에 뒤로 가기로 돌아왔으면 새로 만들지 않고 이어 간다. */
+  const isInProgress = active?.mode === mode && active.problemId === problemId;
+  const shouldPrepare =
+    isLoaded &&
+    isProctored &&
+    hasConsented &&
+    !prepared &&
+    !isInProgress &&
+    !isStarting &&
+    !hasPrepareFailed;
+
+  // 연습에서 감독을 켠 뒤에 새로고침했으면 켠 채로 이어 간다.
+  useEffect(() => {
+    if (
+      isLoaded &&
+      canProctor &&
+      mode === 'practice' &&
+      hasPreparation({ mode, problemId, inviteToken })
+    ) {
+      setIsProctored(true);
+    }
+  }, [isLoaded, canProctor, mode, problemId, inviteToken]);
+
+  useEffect(() => {
+    if (shouldPrepare) {
+      prepareProctoring({ mode, problemId, inviteToken }).catch(
+        (error: unknown) => {
+          reportError(error);
+          setHasPrepareFailed(true);
+        },
+      );
+    }
+  }, [shouldPrepare, mode, problemId, inviteToken]);
 
   // 작업 공간 API가 생기면 준비 상태를 서버에서 받는다.
   useEffect(() => {
@@ -79,7 +129,7 @@ export function AttemptPreparation({
   }, [hasConsented]);
 
   async function start(): Promise<void> {
-    if (isProctored) {
+    if (isProctored && !isInProgress) {
       // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
       if (invite && hasSecondMonitor()) {
         setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
@@ -88,16 +138,14 @@ export function AttemptPreparation({
       setIsStarting(true);
       setStartError(null);
       try {
-        await startProctoring({
-          mode: invite ? 'exam' : 'practice',
-          problemId: problem.id,
-          inviteToken: invite?.token ?? null,
-        });
+        await startProctoring(input);
       } catch (error) {
         reportError(error);
         setIsStarting(false);
         setStartError(
-          '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+          error instanceof RequestError && error.status === 409
+            ? '휴대폰이 촬영하고 있지 않습니다. 휴대폰 화면을 켜고 다시 눌러 주세요.'
+            : '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
         );
         return;
       }
@@ -133,6 +181,21 @@ export function AttemptPreparation({
             title: '웹캠과 마이크',
             isDone: streams.camera !== null,
             content: <CameraStep stream={streams.camera} />,
+          },
+          {
+            title: '휴대폰 연결',
+            isDone: phone === 'active' || isPhoneSkipped,
+            content: (
+              <PhoneStep
+                sessionId={prepared?.id ?? active?.id}
+                status={phone}
+                canSkip={!invite && !isInProgress}
+                isSkipped={isPhoneSkipped}
+                onSkipChange={setIsPhoneSkipped}
+                hasPrepareFailed={hasPrepareFailed}
+                onRetryPrepare={() => setHasPrepareFailed(false)}
+              />
+            ),
           },
         ]
       : []),
@@ -206,8 +269,9 @@ export function AttemptPreparation({
             isOn={isProctored}
             onChange={(isOn) => {
               setIsProctored(isOn);
+              setIsPhoneSkipped(false);
               if (!isOn) {
-                releaseStreams();
+                discardPreparation().catch(reportError);
               }
             }}
           />
@@ -245,8 +309,9 @@ export function AttemptPreparation({
                   {isProctored && (
                     <li className="flex gap-[11px]">
                       <Icon icon={IconVideo} className="mt-0.5" />
-                      전체 화면, 웹캠, 마이크를 녹화한 영상. 시작하기를 누른
-                      때부터 제출 후 질문이 끝날 때까지 녹화합니다
+                      전체 화면, 웹캠, 마이크, 휴대폰으로 찍은 옆모습을 녹화한
+                      영상. 시작하기를 누른 때부터 제출 후 질문이 끝날 때까지
+                      녹화합니다
                     </li>
                   )}
                 </ul>
@@ -364,8 +429,9 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
           기업 시험처럼 감독을 켜고 연습하기
         </h2>
         <p className="text-chat mt-1">
-          전체 화면, 웹캠, 마이크를 녹화합니다. 영상은 나만 볼 수 있고, 연습을
-          마친 뒤 바로 지울 수 있습니다. 지우지 않으면 90일 뒤에 삭제합니다.
+          전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화합니다.
+          휴대폰은 건너뛸 수 있습니다. 영상은 나만 볼 수 있고, 연습을 마친 뒤
+          바로 지울 수 있습니다. 지우지 않으면 90일 뒤에 삭제합니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>

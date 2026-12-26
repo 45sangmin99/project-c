@@ -1,0 +1,242 @@
+import type { ProctoringSession } from '@project-c/contracts';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { ChannelRecorder } from '../channel-recorder';
+import { connectPhoneCamera } from '../media-connection';
+import {
+  connectPhone,
+  RequestError,
+  sendPhoneHeartbeat,
+} from '../proctoring-api';
+
+vi.mock('react', () => ({
+  useSyncExternalStore: (_: unknown, getState: () => unknown) => getState(),
+}));
+vi.mock('../proctoring-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../proctoring-api')>()),
+  connectPhone: vi.fn(),
+  sendPhoneHeartbeat: vi.fn(),
+}));
+vi.mock('../channel-recorder', () => ({ ChannelRecorder: vi.fn() }));
+vi.mock('../media-connection', () => ({
+  canRecordOnPhone: () => true,
+  connectPhoneCamera: vi.fn(),
+  stopStream: vi.fn(),
+}));
+vi.mock('../upload-store', () => ({
+  readEndings: async () => [],
+  readSegments: async () => [],
+}));
+vi.mock('./screen-wake-lock', () => ({
+  keepScreenOn: async () => true,
+  letScreenTurnOff: async () => undefined,
+}));
+
+const LINK_KEY = 'project-c:proctoring:phone';
+
+class FakeTrack extends EventTarget {
+  readyState = 'live';
+  muted = false;
+}
+
+class FakePage extends EventTarget {
+  visibilityState = 'visible';
+}
+
+let track: FakeTrack;
+let page: FakePage;
+let browser: EventTarget;
+let storage: Map<string, string>;
+let session: ProctoringSession;
+const stopRecorder = vi.fn(async () => undefined);
+
+const lastBeat = () => vi.mocked(sendPhoneHeartbeat).mock.lastCall?.[1];
+
+/** 화면을 새로 연 것처럼 모듈의 상태를 처음으로 되돌린다. */
+async function openPage(hash: string) {
+  vi.stubGlobal('location', { hash, pathname: '/phone' });
+  vi.resetModules();
+  const phone = await import('./phone-session');
+  phone.openPhone();
+  await vi.advanceTimersByTimeAsync(0);
+  return phone;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  track = new FakeTrack();
+  page = new FakePage();
+  browser = new EventTarget();
+  storage = new Map();
+  session = {
+    id: '019b5a00-0000-7000-8000-000000000000',
+    mode: 'exam',
+    startedAt: null,
+    endedAt: null,
+    serverTime: '2026-12-26T09:00:00.000Z',
+  };
+  vi.stubGlobal('reportError', vi.fn());
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('history', { replaceState: vi.fn() });
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  vi.stubGlobal('addEventListener', browser.addEventListener.bind(browser));
+  vi.stubGlobal(
+    'removeEventListener',
+    browser.removeEventListener.bind(browser),
+  );
+  vi.mocked(connectPhone).mockImplementation(async () => session);
+  vi.mocked(sendPhoneHeartbeat).mockImplementation(async () => session);
+  vi.mocked(connectPhoneCamera).mockImplementation(async () => {
+    track = new FakeTrack();
+    return {
+      success: true,
+      stream: { getVideoTracks: () => [track] } as unknown as MediaStream,
+    };
+  });
+  vi.mocked(ChannelRecorder).mockImplementation(function () {
+    return { stop: stopRecorder } as unknown as ChannelRecorder;
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+async function openRecordingPage() {
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+  return phone;
+}
+
+test('주소의 토큰을 지우고 한 번만 쓴다', async () => {
+  const phone = await openPage('#token');
+  phone.openPhone();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(connectPhone).toHaveBeenCalledExactlyOnceWith('token');
+  expect(history.replaceState).toHaveBeenCalledWith(null, '', '/phone');
+  expect(phone.usePhone().link).toBe('connected');
+});
+
+test('응시자가 시작하면 녹화하고, 끝나면 마지막 조각까지 넘긴 뒤 마친다', async () => {
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(ChannelRecorder).not.toHaveBeenCalled();
+  expect(lastBeat()).toEqual({ isActive: true });
+
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+
+  let handOver = (): void => undefined;
+  stopRecorder.mockReturnValueOnce(
+    new Promise<undefined>((resolve) => {
+      handOver = () => resolve(undefined);
+    }),
+  );
+  session = { ...session, endedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(stopRecorder).toHaveBeenCalledOnce();
+  expect(phone.usePhone().isFinished).toBe(false);
+  handOver();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(phone.usePhone().isFinished).toBe(true);
+  expect(lastBeat()).toEqual({ isActive: false });
+  expect(storage.has(LINK_KEY)).toBe(false);
+  // 마친 뒤에는 더 알리지 않는다.
+  const count = vi.mocked(sendPhoneHeartbeat).mock.calls.length;
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(sendPhoneHeartbeat).toHaveBeenCalledTimes(count);
+});
+
+test('전화를 받아 카메라가 멈추면 녹화를 끊고, 돌아오면 다시 녹화한다', async () => {
+  await openRecordingPage();
+
+  track.muted = true;
+  track.dispatchEvent(new Event('mute'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(stopRecorder).toHaveBeenCalledOnce();
+  expect(lastBeat()).toEqual({ isActive: false });
+
+  track.muted = false;
+  track.dispatchEvent(new Event('unmute'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(ChannelRecorder).toHaveBeenCalledTimes(2);
+  expect(lastBeat()).toEqual({ isActive: true });
+});
+
+test('다른 앱으로 넘어갔다 돌아왔을 때 카메라가 꺼져 있으면 다시 연다', async () => {
+  await openRecordingPage();
+
+  page.visibilityState = 'hidden';
+  page.dispatchEvent(new Event('visibilitychange'));
+  track.readyState = 'ended';
+  track.dispatchEvent(new Event('ended'));
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(stopRecorder).toHaveBeenCalledOnce();
+  expect(connectPhoneCamera).toHaveBeenCalledOnce();
+
+  page.visibilityState = 'visible';
+  page.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(connectPhoneCamera).toHaveBeenCalledTimes(2);
+  expect(ChannelRecorder).toHaveBeenCalledTimes(2);
+});
+
+test('네트워크가 끊겨도 계속 녹화한다', async () => {
+  const phone = await openRecordingPage();
+
+  vi.mocked(sendPhoneHeartbeat).mockRejectedValue(new TypeError('끊김'));
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(phone.usePhone().isOnline).toBe(false);
+  expect(stopRecorder).not.toHaveBeenCalled();
+});
+
+test('다른 휴대폰을 연결해 권한이 사라지면 촬영을 멈춘다', async () => {
+  const phone = await openRecordingPage();
+
+  vi.mocked(sendPhoneHeartbeat).mockRejectedValue(new RequestError(404));
+  await vi.advanceTimersByTimeAsync(4000);
+
+  expect(phone.usePhone()).toMatchObject({ link: 'revoked', stream: null });
+  expect(stopRecorder).toHaveBeenCalledOnce();
+  expect(storage.has(LINK_KEY)).toBe(false);
+});
+
+test('새로고침하면 QR 코드 없이 이어 가고 카메라를 바로 켠다', async () => {
+  storage.set(
+    LINK_KEY,
+    JSON.stringify({ sessionId: session.id, connectedAt: 1 }),
+  );
+  session = { ...session, startedAt: session.serverTime };
+
+  await openPage('');
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(connectPhone).not.toHaveBeenCalled();
+  expect(connectPhoneCamera).toHaveBeenCalledOnce();
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+});
+
+test('이미 쓴 코드면 새 코드를 찍게 하고, 네트워크 문제면 같은 코드로 다시 해 본다', async () => {
+  vi.mocked(connectPhone).mockRejectedValueOnce(new RequestError(404));
+  expect((await openPage('#used')).usePhone().link).toBe('no-code');
+
+  vi.mocked(connectPhone).mockRejectedValueOnce(new TypeError('끊김'));
+  const phone = await openPage('#token');
+  expect(phone.usePhone().link).toBe('unreachable');
+  await phone.retryConnection();
+  expect(connectPhone).toHaveBeenLastCalledWith('token');
+  expect(phone.usePhone().link).toBe('connected');
+});

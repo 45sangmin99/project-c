@@ -29,7 +29,14 @@ export class SegmentUploader {
   private isRunning = false;
   private isRetrying = false;
 
-  constructor(private readonly onChange: (status: UploadStatus) => void) {}
+  /**
+   * 같은 브라우저에서 컴퓨터 화면과 휴대폰 화면을 함께 열면 저장한 영상이 섞인다.
+   * isOwn으로 이 화면이 보낼 영상만 고른다.
+   */
+  constructor(
+    private readonly onChange: (status: UploadStatus) => void,
+    private readonly isOwn: (segment: StoredSegment) => boolean,
+  ) {}
 
   /** 지난번에 보내지 못한 영상을 이어서 보낸다. */
   async resume(): Promise<void> {
@@ -37,7 +44,9 @@ export class SegmentUploader {
       readSegments(),
       readEndings(),
     ]);
-    segments.forEach((segment) => this.segments.set(segment.id, segment));
+    segments
+      .filter(this.isOwn)
+      .forEach((segment) => this.segments.set(segment.id, segment));
     endings.forEach((ending) => this.endings.set(ending.sessionId, ending));
     this.run();
   }

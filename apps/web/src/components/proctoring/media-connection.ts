@@ -27,6 +27,9 @@ const CAMERA_OPTIONS: MediaStreamConstraints = {
   audio: true,
 };
 
+/** environment는 뒷면, user는 앞면 카메라다. */
+export type CameraFacing = 'environment' | 'user';
+
 /** 카메라와 화면 공유를 모두 쓸 수 있는 브라우저인지 확인한다. */
 export function findBrowserIssue(): string | null {
   if (!window.isSecureContext) {
@@ -68,6 +71,35 @@ export async function connectCamera(): Promise<ConnectionResult> {
     };
   } catch (error) {
     return { success: false, message: describeError(error, '웹캠과 마이크') };
+  }
+}
+
+/** 휴대폰의 앱 안에서 연 화면(메신저의 QR 스캔 등)에서는 카메라를 쓸 수 없는 때가 있다. */
+export function canRecordOnPhone(): boolean {
+  return (
+    window.isSecureContext &&
+    'mediaDevices' in navigator &&
+    'MediaRecorder' in window
+  );
+}
+
+/** 소리는 웹캠에서 이미 녹음하므로 받지 않는다. */
+export async function connectPhoneCamera(
+  facing: CameraFacing,
+): Promise<ConnectionResult> {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: facing },
+        width: { ideal: 640 },
+        height: { ideal: 360 },
+        frameRate: { ideal: 15 },
+      },
+      audio: false,
+    });
+    return { success: true, stream };
+  } catch (error) {
+    return { success: false, message: describeError(error, '카메라') };
   }
 }
 

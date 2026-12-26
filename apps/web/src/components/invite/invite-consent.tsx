@@ -36,7 +36,7 @@ export function InviteConsent({
         />
         {isProctored && (
           <ConsentBox
-            title="화면, 웹캠, 마이크 녹화에 동의합니다"
+            title="화면, 웹캠, 마이크, 휴대폰 카메라 녹화에 동의합니다"
             isChecked={hasConsentedRecording}
             onChange={setHasConsentedRecording}
           />

@@ -1,6 +1,11 @@
 import {
   type CreateProctoringSession,
   type EndProctoringSession,
+  phoneConnectionSchema,
+  type PhoneHeartbeat,
+  type PhonePairing,
+  phonePairingSchema,
+  type PhoneStatus,
   type ProctoringRecord,
   proctoringRecordSchema,
   type ProctoringSession,
@@ -11,6 +16,8 @@ import {
 
 const BASE_URL = '/api/proctoring';
 const TIMEOUT_MS = 15_000;
+/** 휴대폰의 상태는 금방 다시 물으므로 오래 기다리지 않는다. */
+const HEARTBEAT_TIMEOUT_MS = 5000;
 /** 느린 네트워크에서도 조각 하나는 올릴 수 있는 시간 */
 const UPLOAD_TIMEOUT_MS = 60_000;
 
@@ -24,10 +31,12 @@ async function send(
   path: string,
   method: 'GET' | 'POST' | 'DELETE' = 'GET',
   body?: unknown,
+  options: RequestInit = {},
 ): Promise<Response> {
   const response = await fetch(`${BASE_URL}${path}`, {
     method,
     signal: AbortSignal.timeout(TIMEOUT_MS),
+    ...options,
     ...(body !== undefined && {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -43,6 +52,13 @@ export async function createSession(
   input: CreateProctoringSession,
 ): Promise<ProctoringSession> {
   const response = await send('/sessions', 'POST', input);
+  return proctoringSessionSchema.parse(await response.json());
+}
+
+export async function findSession(
+  sessionId: string,
+): Promise<ProctoringSession> {
+  const response = await send(`/sessions/${sessionId}`);
   return proctoringSessionSchema.parse(await response.json());
 }
 
@@ -64,13 +80,58 @@ export async function deleteSession(sessionId: string): Promise<void> {
   await send(`/sessions/${sessionId}`, 'DELETE');
 }
 
+/** 새로 만들면 앞서 만든 토큰은 쓸 수 없다. */
+export async function createPhonePairing(
+  sessionId: string,
+): Promise<PhonePairing> {
+  const response = await send(`/sessions/${sessionId}/phone/pairing`, 'POST');
+  return phonePairingSchema.parse(await response.json());
+}
+
+export async function findPhoneStatus(sessionId: string): Promise<PhoneStatus> {
+  const response = await send(`/sessions/${sessionId}/phone`);
+  return phoneConnectionSchema.parse(await response.json()).status;
+}
+
+export async function disconnectPhone(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/phone`, 'DELETE');
+}
+
+/** 휴대폰에서 부른다. 토큰은 한 번만 쓸 수 있다. */
+export async function connectPhone(token: string): Promise<ProctoringSession> {
+  const response = await send('/phone/connect', 'POST', { token });
+  return proctoringSessionSchema.parse(await response.json());
+}
+
+/** 휴대폰에서 부른다. */
+export async function sendPhoneHeartbeat(
+  sessionId: string,
+  heartbeat: PhoneHeartbeat,
+): Promise<ProctoringSession> {
+  const response = await send(
+    `/sessions/${sessionId}/phone/heartbeat`,
+    'POST',
+    heartbeat,
+    {
+      signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS),
+      // 다른 앱으로 넘어가는 순간에 보낸 것도 도착하게 한다.
+      keepalive: true,
+    },
+  );
+  return proctoringSessionSchema.parse(await response.json());
+}
+
 /** 여러 번 불러도 한 번만 저장된다. */
 export async function uploadSegment(
   sessionId: string,
   segment: ReserveSegment,
   video: Blob,
 ): Promise<void> {
-  const path = `/sessions/${sessionId}/segments`;
+  // 휴대폰은 컴퓨터와 다른 쿠키를 쓰므로 주소도 다르다.
+  const path =
+    segment.channel === 'phone'
+      ? `/sessions/${sessionId}/phone/segments`
+      : `/sessions/${sessionId}/segments`;
   const reserved = await send(path, 'POST', segment);
   const { uploadUrl } = segmentUploadSchema.parse(await reserved.json());
   if (uploadUrl === null) {

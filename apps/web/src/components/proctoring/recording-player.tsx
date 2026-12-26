@@ -23,7 +23,7 @@ const CHANNEL_NAMES: Readonly<Record<RecordingChannel, string>> = {
   camera: '웹캠과 마이크',
   phone: '휴대폰',
 };
-const SHOWN_CHANNELS = ['screen', 'camera'] as const;
+const COMPUTER_CHANNELS = ['screen', 'camera'] as const;
 
 interface RecordingPlayerProps {
   readonly record: ProctoringRecord;
@@ -69,18 +69,25 @@ export function RecordingPlayer({ record }: RecordingPlayerProps) {
     setIsPlaying(true);
   }
 
+  function renderVideo(channel: RecordingChannel) {
+    return (
+      <ChannelVideo
+        sessionId={record.id}
+        name={CHANNEL_NAMES[channel]}
+        segments={segments[channel]}
+        clock={clock}
+      />
+    );
+  }
+
   return (
     <>
       <div className="mt-4 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4 max-md:grid-cols-1">
-        {SHOWN_CHANNELS.map((channel) => (
-          <ChannelVideo
-            key={channel}
-            sessionId={record.id}
-            name={CHANNEL_NAMES[channel]}
-            segments={segments[channel]}
-            clock={clock}
-          />
-        ))}
+        {renderVideo('screen')}
+        <div className="grid gap-3">
+          {renderVideo('camera')}
+          {segments.phone.length > 0 && renderVideo('phone')}
+        </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
         <Button onClick={togglePlaying}>
@@ -147,10 +154,17 @@ interface CoverageProps {
 }
 
 /** 영상이 있는 구간과 끊긴 구간을 재생 위치 막대에 맞춰 그린다. 같은 내용이 아래 목록에 있다. */
-function Coverage({ playback: { durationMs, gaps } }: CoverageProps) {
+function Coverage({ playback: { durationMs, segments, gaps } }: CoverageProps) {
+  // 연결했지만 영상을 하나도 보내지 못한 휴대폰도 끊긴 구간으로 그린다.
+  const hasPhone =
+    segments.phone.length > 0 ||
+    gaps.some(({ channel }) => channel === 'phone');
+  const channels: readonly RecordingChannel[] = hasPhone
+    ? [...COMPUTER_CHANNELS, 'phone']
+    : COMPUTER_CHANNELS;
   return (
     <div aria-hidden="true" className="mt-2 grid gap-1.5">
-      {SHOWN_CHANNELS.map((channel) => (
+      {channels.map((channel) => (
         <div
           key={channel}
           className="relative h-2 overflow-hidden rounded-small bg-blue-border"

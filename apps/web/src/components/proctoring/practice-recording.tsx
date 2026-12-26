@@ -1,15 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../ui/button';
+import { findPhoneStatus } from './proctoring-api';
 import { deleteLastPractice, useProctoring } from './proctoring-session';
 import { RecordingReview } from './recording-review';
+
+const PHONE_CHECK_MS = 1000;
 
 /** 감독을 켜고 연습했을 때만 보인다. 본인만 보고 지울 수 있다. */
 export function PracticeRecording() {
   const { active, lastPracticeId, upload } = useProctoring();
   const [message, setMessage] = useState<string | null>(null);
-  const isFinishing = active?.mode === 'practice' || !upload.isComplete;
+  const isPhoneSending = usePhoneSending(lastPracticeId);
+  const isFinishing =
+    active?.mode === 'practice' || !upload.isComplete || isPhoneSending;
 
   async function remove(id: string): Promise<void> {
     try {
@@ -61,4 +66,39 @@ export function PracticeRecording() {
       )}
     </section>
   );
+}
+
+/** 휴대폰은 끝난 것을 몇 초 뒤에 알고 남은 영상을 보낸다. 그동안 기록을 보여 주면 빈 구간으로 보인다. */
+function usePhoneSending(sessionId: string | null): boolean {
+  const [isSending, setIsSending] = useState(true);
+
+  useEffect(() => {
+    if (sessionId === null) {
+      return;
+    }
+    let isCurrent = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function check(id: string): Promise<void> {
+      const status = await findPhoneStatus(id).catch(() => null);
+      if (!isCurrent) {
+        return;
+      }
+      // 끊긴 휴대폰이나 알 수 없는 상태는 기다리지 않는다.
+      if (status === 'active') {
+        timer = setTimeout(() => {
+          check(id).catch(reportError);
+        }, PHONE_CHECK_MS);
+      } else {
+        setIsSending(false);
+      }
+    }
+    setIsSending(true);
+    check(sessionId).catch(reportError);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
+  }, [sessionId]);
+
+  return sessionId !== null && isSending;
 }
