@@ -1,31 +1,28 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  ArrowUpRight,
-  Clock3,
-  Terminal,
-  Monitor,
-  Files,
-  LogOut,
-  FileText,
-  PanelLeftClose,
-  Square,
   Columns2,
+  Files,
+  History,
+  PanelLeftOpen,
+  PanelLeftClose,
   Rows2,
-  MessagesSquare,
   Search,
+  Settings,
+  Square,
 } from 'lucide-react';
-import { useLocalState } from './use-local-state';
-import { z } from 'zod';
 import { Desktop, useWindows } from './desktop';
 import {
-  type Problem,
   ANSWER,
   TASK,
+  STATEMENT,
   getFiles,
+  changeText,
   createChat,
   getContacts,
-  STATEMENT,
   updateChat,
+  type WorkFile,
+  type Problem,
+  type Chat,
   type Source,
   type Studio,
 } from './solver';
@@ -33,17 +30,33 @@ import { ContactDialog, PromptConversation } from './conversations';
 import { Divider, DropPreview, useFileDrag } from './panes';
 import { isStacked, oppositeEdge, type Edge } from './split';
 import { Editor, SidePanel, type Panel } from './files';
+import { ProjectFiles } from './file-tools';
+import { CodeWindow } from './code-window';
+import { AgentWindow, BrowserWindow, Repository } from './project-apps';
+import { KakaoTalk } from './kakao-talk';
 import styles from './studio.module.css';
 
-const DISPLAY_MODES = ['Studio', 'Desktop'] as const;
-const displaySchema = z.enum(DISPLAY_MODES).catch('Studio');
-
+function Person() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="6.45" r="4.55" />
+      <path d="M8 12.25c2.25 2.04 5.75 2.04 8 0 2.16 1.17 3.55 2.99 4.04 5.12l.47 2.06A2.1 2.1 0 0 1 18.46 22H5.54a2.1 2.1 0 0 1-2.05-2.57l.47-2.06C4.45 15.24 5.84 13.42 8 12.25Z" />
+    </svg>
+  );
+}
 const TOOLS = [
   { name: '탐색기', icon: Files },
   { name: '검색', icon: Search },
-  { name: '대화 기록', icon: MessagesSquare },
+  { name: '세션 기록', icon: History },
+  { name: '담당자 대화', icon: Person },
+  { name: '설정', icon: Settings },
 ] as const;
-
 const LAYOUTS = [
   { label: '대화만 보기', edge: null, icon: Square },
   { label: '좌우 분할', edge: 'right', icon: Columns2 },
@@ -51,458 +64,495 @@ const LAYOUTS = [
 ] as const;
 
 type PromptStudioProps = {
-  problem: Problem;
-  studio: Studio;
-  clock: string;
-  hasError: boolean;
-  onSave: (change: Studio) => void;
-  onSubmit: () => void;
-  onExit?: () => void;
+  readonly problem: Problem;
+  readonly studio: Studio;
+  readonly clock: string;
+  readonly hasError: boolean;
+  readonly onSave: (studio: Studio) => void;
+  readonly onSubmit: () => void;
+  readonly onExit?: () => void;
 };
-
 export function PromptStudio({
   problem,
   studio,
   clock,
   hasError,
-  onSave: save,
+  onSave,
   onSubmit,
   onExit,
 }: PromptStudioProps) {
-  const { value: display, setValue: setDisplay } = useLocalState(
-    'project-c:solver:display',
-    displaySchema,
-    'Studio',
-  );
-  const isDesktop = display === 'Desktop';
   const windows = useWindows();
-  const [finder, setFinder] = useState<Panel>('탐색기');
-  const [panel, setPanel] = useState<Panel | null>('탐색기');
-  const [edge, setEdge] = useState<Edge | null>('right');
-  const [ratio, setRatio] = useState(50);
-  const [isMobile, setIsMobile] = useState(false);
-  const placement = isMobile && edge && !isStacked(edge) ? 'bottom' : edge;
-  const [desktopContact, setDesktopContact] = useState<Source | null>(null);
-  const [contactView, setContactView] = useState<Source | null>(null);
-  const promptRef = useRef<HTMLTextAreaElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
-  const contacts = getContacts(problem);
-  const person = contacts.find(
-    (contact) => contact.person === contactView?.person,
+  const [contact, setContact] = useState<Source | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 520 ? null : '탐색기',
   );
-  const channel =
-    contacts.find((c) => c.person === desktopContact?.person) ?? contacts[0];
-  const threadCount = studio.threads.filter(
-    (thread) => thread.turns.length > 0,
-  ).length;
+  const [target, setTarget] = useState<number>();
+  const [tabs, setTabs] = useState<string[]>([ANSWER]);
+  const [selected, setSelected] = useState(ANSWER);
+  const contacts = getContacts(problem);
+  const person =
+    contacts.find((c) => c.person === contact?.person) ?? contacts[0];
   const files = getFiles(problem, studio);
+  function openCode(name: string) {
+    setTabs((previous) =>
+      previous.includes(name) ? previous : [...previous, name],
+    );
+    setSelected(name);
+    windows.open('vsc');
+  }
+  function createCodeFile(name: string) {
+    onSave({ ...studio, files: [...studio.files, { name, text: '' }] });
+    openCode(name);
+  }
+  function openContact(name: string, index = -1, session = studio.active) {
+    setTarget(session);
+    setContact({ person: name, index });
+    windows.open('slack');
+  }
+  function quote(source: Source) {
+    const active =
+      target !== undefined && studio.chats[target] ? target : studio.active;
+    setTarget(undefined);
+    onSave(updateChat({ ...studio, active }, { source }));
+    windows.open('orca');
+  }
+  function copyChat(chat: Chat) {
+    onSave({
+      ...studio,
+      active: studio.chats.length,
+      chats: [...studio.chats, chat],
+    });
+    windows.open('orca');
+  }
+  function editFile(change: WorkFile) {
+    onSave(changeText(studio, change));
+  }
+  const shared = {
+    files,
+    onOpen: openCode,
+    onCreate: createCodeFile,
+    editable: studio.files,
+  };
+  return (
+    <Desktop
+      windows={windows}
+      clock={clock}
+      title={problem.title}
+      onExit={onExit}
+      onProblem={() => openCode(STATEMENT)}
+      onSubmit={onSubmit}
+      hasError={hasError}
+      contents={{
+        files: (
+          <ProjectFiles
+            {...shared}
+            onEditor={() => openCode(selected || ANSWER)}
+          />
+        ),
+        vsc: (
+          <CodeWindow
+            {...shared}
+            active={windows.active === 'vsc'}
+            hasError={hasError}
+            tabs={tabs}
+            onEdit={editFile}
+            selected={selected}
+            onGit={() => windows.open('github')}
+            onCloseTab={(name) => {
+              const next = tabs.filter((tab) => tab !== name);
+              setTabs(next);
+              if (name === selected)
+                setSelected(
+                  next[Math.min(tabs.indexOf(name), next.length - 1)] ?? '',
+                );
+            }}
+          />
+        ),
+        orca: (
+          <Orca
+            {...{
+              problem,
+              studio,
+              hasError,
+              onSave,
+              files,
+              contacts,
+              panel,
+              setPanel,
+              openCode,
+              openContact,
+              editFile,
+            }}
+            active={windows.active === 'orca'}
+            onReset={windows.reset}
+          />
+        ),
+        slack: (
+          <div className={styles.studio}>
+            <ContactDialog
+              key={person.person + '-' + contact?.index}
+              contact={person}
+              origin={contact?.index ?? -1}
+              studio={studio}
+              onChange={onSave}
+              onArchive={() => {
+                setPanel('담당자 대화');
+                windows.open('orca');
+              }}
+              onQuote={quote}
+              messenger={{
+                contacts,
+                task: TASK,
+                openFile: openCode,
+                onSelect: (name) => openContact(name, -1, target),
+              }}
+            />
+          </div>
+        ),
+        browser: (
+          <BrowserWindow problem={problem} files={files} onOpen={openCode} />
+        ),
+        github: <Repository problem={problem} {...shared} />,
+        kakao: <KakaoTalk problem={problem} />,
+        codex: (
+          <AgentWindow
+            agent="codex"
+            problem={problem}
+            onOpen={openCode}
+            onCopy={copyChat}
+          />
+        ),
+        claude: (
+          <AgentWindow
+            agent="claude"
+            problem={problem}
+            onOpen={openCode}
+            onCopy={copyChat}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+type OrcaProps = Pick<
+  PromptStudioProps,
+  'problem' | 'studio' | 'hasError' | 'onSave'
+> & {
+  readonly active: boolean;
+  readonly files: WorkFile[];
+  readonly contacts: ReturnType<typeof getContacts>;
+  readonly panel: Panel | null;
+  readonly setPanel: (panel: Panel | null) => void;
+  readonly openCode: (name: string) => void;
+  readonly openContact: (
+    name: string,
+    index?: number,
+    session?: number,
+  ) => void;
+  readonly editFile: (change: WorkFile) => void;
+  readonly onReset: () => void;
+};
+
+function Orca({
+  problem,
+  studio,
+  hasError,
+  onSave,
+  active,
+  files,
+  contacts,
+  panel,
+  setPanel,
+  openCode,
+  openContact,
+  editFile,
+  onReset,
+}: OrcaProps) {
+  const [edge, setEdge] = useState<Edge | null>(null);
+  const [ratio, setRatio] = useState(50);
+  const [width, setWidth] = useState(800);
+  const [second, setSecond] = useState<number | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const secondRef = useRef<HTMLTextAreaElement>(null);
+  const previousPanelRef = useRef<Panel>('탐색기');
+  const small = width < 490;
+  const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
   const file =
-    files.find((entry) => entry.name === studio.opened.at(-1)) ?? files[0];
+    files.find((entry) => entry.name === studio.opened.at(-1)) ??
+    files.find((entry) => entry.name === ANSWER) ??
+    files[0];
+  const secondary = second === studio.active ? null : second;
+  const overlay = small || (!!placement && width < 720);
   const { drag, fileButton } = useFileDrag(
     surfaceRef,
-    isMobile,
-    (name, side) => {
-      setRatio(50);
-      openFile(name, studio, side);
+    small,
+    (name, side, index) => {
+      if (index !== undefined) {
+        if (index === studio.active) {
+          const other =
+            secondary ?? studio.chats.findIndex((_, i) => i !== index);
+          if (other < 0) return;
+          onSave({ ...studio, active: other });
+        }
+        setSecond(index);
+        changeLayout(side);
+      } else {
+        openFile(name, studio, side);
+        setRatio(50);
+      }
     },
   );
   useEffect(() => {
-    const mobile = window.matchMedia('(max-width: 720px)');
-    function updateScreen() {
-      setIsMobile(mobile.matches);
-      if (mobile.matches) {
-        setPanel(null);
-      }
-    }
-    updateScreen();
-    mobile.addEventListener('change', updateScreen);
-    return () => mobile.removeEventListener('change', updateScreen);
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(entry.contentRect.width),
+    );
+    observer.observe(wrap);
+    return () => observer.disconnect();
   }, []);
-  function closeMobilePanel() {
-    if (isMobile) {
-      setPanel(null);
-    }
-  }
-  function openFile(name: string, next = studio, side: Edge = edge ?? 'right') {
-    if (isDesktop) {
-      windows.open('document');
-    } else {
-      closeMobilePanel();
-    }
-    setEdge(side);
-    if (!edge) {
-      setRatio(50);
-    }
-    if (next !== studio || studio.opened.at(-1) !== name) {
-      save({ ...next, opened: [name] });
-    }
-  }
-  function focusPrompt() {
-    requestAnimationFrame(() =>
-      promptRef.current?.focus({ preventScroll: true }),
+  function toggle(next?: Panel) {
+    if (panel) previousPanelRef.current = panel;
+    setPanel(
+      next
+        ? panel === next
+          ? null
+          : next
+        : panel
+          ? null
+          : previousPanelRef.current,
     );
   }
   function changeLayout(side: Edge | null) {
     setRatio(50);
     setEdge(side);
-    closeMobilePanel();
+    if (side && width < 720) setPanel(null);
     if (!side) {
-      focusPrompt();
+      setSecond(null);
+      promptRef.current?.focus({ preventScroll: true });
     }
   }
-  function showChat(next: Studio) {
-    save(next);
-    if (isDesktop) {
-      windows.open('assistant');
-    } else {
-      if (panel && panel !== '탐색기') {
-        setPanel('탐색기');
-      }
-      closeMobilePanel();
-    }
-    focusPrompt();
+  function openFile(name: string, next = studio, side: Edge = edge ?? 'right') {
+    if (width < 720) setPanel(null);
+    setSecond(null);
+    setEdge(side);
+    if (!edge) setRatio(50);
+    onSave({ ...next, opened: [name] });
   }
-  function addChat() {
-    showChat({
+  function select(active: number) {
+    if (active === secondary) setSecond(studio.active);
+    onSave({ ...studio, active });
+    if (overlay) setPanel(null);
+    requestAnimationFrame(() =>
+      promptRef.current?.focus({ preventScroll: true }),
+    );
+  }
+  function add() {
+    onSave({
       ...studio,
-      active: studio.chats.length,
       chats: [...studio.chats, createChat()],
+      active: studio.chats.length,
     });
-  }
-  function changeFile(name: string, text: string) {
-    save({
-      ...studio,
-      files: studio.files.map((item) =>
-        item.name === name ? { name, text } : item,
-      ),
-    });
-  }
-  function openContact(person: string, index = -1) {
-    if (isDesktop) {
-      windows.open('slack');
-      setDesktopContact({ person, index });
-      return;
-    }
-    closeMobilePanel();
-    setContactView({ person, index });
-  }
-  function closeContact() {
-    setContactView(null);
-    focusPrompt();
-  }
-  function quote(source: Source) {
-    setContactView(null);
-    showChat(updateChat(studio, { source }));
+    if (overlay) setPanel(null);
+    requestAnimationFrame(() =>
+      promptRef.current?.focus({ preventScroll: true }),
+    );
   }
   useEffect(() => {
-    if (isDesktop) {
-      return;
-    }
-    function shortcut(event: KeyboardEvent) {
+    if (!active) return;
+    function keydown(event: KeyboardEvent) {
       if (
-        event.isComposing ||
         event.defaultPrevented ||
+        event.isComposing ||
         document.querySelector('dialog[open]')
-      ) {
+      )
         return;
-      }
-      if (event.metaKey || event.ctrlKey) {
-        const key = event.key.toLowerCase();
+      const key = event.key.toLowerCase();
+      if (event.ctrlKey || event.metaKey) {
         if (key === 'b') {
           event.preventDefault();
-          setPanel((current) => (current ? null : '탐색기'));
+          toggle();
         }
-        if (key === 'p' || (key === 'f' && event.shiftKey)) {
+        if (key === 'p' || (event.shiftKey && key === 'f')) {
           event.preventDefault();
           setPanel('검색');
         }
       }
-      if (event.key === 'Escape') {
-        if (panel) {
-          setPanel(panel === '탐색기' ? null : '탐색기');
-        } else if (edge) {
-          setEdge(null);
-          promptRef.current?.focus();
-        }
+      if (key === 'escape') {
+        if (overlay && panel) setPanel(null);
+        else if (placement) changeLayout(null);
+        else setPanel(null);
       }
     }
-    window.addEventListener('keydown', shortcut);
-    return () => window.removeEventListener('keydown', shortcut);
-  }, [panel, edge, isDesktop]);
-
-  function selectSession(active: number) {
-    showChat({ ...studio, active });
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [active, panel, placement, overlay]);
+  function flip() {
+    if (placement) setEdge(oppositeEdge(placement));
   }
-  function openFinder(next: Panel) {
-    setFinder(next);
-    windows.open('files');
+  function chatPane(index: number, isSecondary: boolean) {
+    function restore(next: Studio) {
+      return isSecondary ? { ...next, active: studio.active } : next;
+    }
+    return (
+      <PromptConversation
+        secondary={
+          isSecondary
+            ? {
+                onClose: () => changeLayout(null),
+                onFlip: flip,
+                drag: fileButton,
+              }
+            : undefined
+        }
+        onAdd={panel === '탐색기' ? undefined : add}
+        inputRef={isSecondary ? secondRef : promptRef}
+        problem={problem}
+        contacts={contacts}
+        files={files}
+        studio={isSecondary ? { ...studio, active: index } : studio}
+        isStatementOpen={
+          !!placement && secondary === null && file.name === STATEMENT
+        }
+        onChange={(next) => onSave(restore(next))}
+        openFile={(name, next) => openFile(name, next ? restore(next) : studio)}
+        openContact={(name, turn) => openContact(name, turn, index)}
+      />
+    );
   }
-  const currentPanel = isDesktop ? finder : panel;
-  const sidebar = currentPanel && (
-    <SidePanel
-      key={currentPanel}
-      panel={currentPanel}
-      fileButton={isDesktop ? undefined : fileButton}
-      onAdd={addChat}
-      onSelect={selectSession}
-      onPanel={isDesktop ? setFinder : setPanel}
-      onExit={onExit}
-      threadCount={threadCount}
-      files={files}
-      contacts={contacts}
-      selected={
-        (isDesktop ? windows.stack.includes('document') : edge)
-          ? file.name
-          : null
-      }
-      studio={studio}
-      agent={problem.agent}
-      answerName={ANSWER}
-      openContact={openContact}
-      openFile={openFile}
-    />
-  );
-  const conversation = (
-    <PromptConversation
-      onAdd={addChat}
-      onSelectSession={isDesktop ? selectSession : undefined}
-      isStatementOpen={!!placement && file.name === STATEMENT}
-      problem={problem}
-      studio={studio}
-      contacts={contacts}
-      files={files}
-      inputRef={promptRef}
-      onChange={save}
-      openFile={openFile}
-      openContact={openContact}
-    />
-  );
-  const editor = (
-    <Editor
-      fileButton={isDesktop ? undefined : fileButton}
-      onFlip={placement ? () => setEdge(oppositeEdge(placement)) : undefined}
-      key={file.name}
-      file={file}
-      hasError={hasError}
-      onEdit={(text) => changeFile(file.name, text)}
-      onAttach={(attachment) => showChat(updateChat(studio, { attachment }))}
-      onBack={() => changeLayout(null)}
-    />
-  );
   const surfaceStyle: CSSProperties & { '--split': string } = {
     '--split': ratio + '%',
   };
   return (
     <div
       className={styles.studio}
-      data-panel={isDesktop || !!panel}
-      data-desktop={isDesktop}
       data-dragging={!!drag}
+      style={{ colorScheme: theme }}
     >
-      <div
-        hidden={isDesktop || !!panel}
-        className={styles.rail}
-        role="group"
-        aria-label="작업 도구"
-      >
-        {TOOLS.map(({ name, icon: Icon }) => (
+      <div className={styles.layouts} role="group" aria-label="화면 배치">
+        {LAYOUTS.map(({ icon: Icon, edge: side, label }) => (
           <button
-            key={name}
-            title={name}
-            aria-label={name}
-            aria-controls="solver-sidebar"
-            aria-expanded={panel === name}
-            onClick={() => setPanel(name)}
+            key={label}
+            title={label}
+            aria-label={label}
+            hidden={small && side === 'right'}
+            aria-pressed={
+              side && placement
+                ? isStacked(side) === isStacked(placement)
+                : side === placement
+            }
+            onClick={() => changeLayout(side)}
           >
-            <Icon size={25} strokeWidth={1.65} />
-            {name === '대화 기록' && threadCount > 0 && (
-              <span aria-hidden="true">{threadCount}</span>
-            )}
+            <Icon size={15} />
           </button>
         ))}
-        <button
-          title="저장 후 나가기"
-          aria-label="저장 후 나가기"
-          hidden={!onExit}
-          onClick={onExit}
-        >
-          <LogOut size={20} />
-        </button>
       </div>
-      <div className={styles.toolbar}>
-        <div className={styles.titleGroup}>
-          {isDesktop ? (
-            <button
-              className={styles.icon}
-              title="저장 후 나가기"
-              aria-label="저장 후 나가기"
-              hidden={!onExit}
-              onClick={onExit}
-            >
-              <LogOut size={18} />
-            </button>
-          ) : (
-            panel && (
-              <button
-                className={styles.icon}
-                title="사이드바 접기 (Ctrl/⌘ B)"
-                aria-label="사이드바 접기"
-                onClick={() => setPanel(null)}
-              >
-                <PanelLeftClose size={18} />
-              </button>
-            )
-          )}
+      <div className={styles.desk} ref={wrapRef} data-overlay={overlay}>
+        <div className={styles.rail} role="group" aria-label="Orca 도구">
           <button
-            className={styles.problem}
-            title={problem.title + ' · 문제 설명 열기'}
-            onClick={() => openFile(STATEMENT)}
+            onClick={() => toggle()}
+            aria-controls="solver-sidebar"
+            aria-expanded={!!panel}
+            aria-label={panel ? '사이드 패널 접기' : '사이드 패널 열기'}
+            title="사이드 패널 전환 (⌘/Ctrl B)"
           >
-            <FileText size={15} />
-            <span>{problem.title}</span>
+            {panel ? <PanelLeftClose /> : <PanelLeftOpen />}
           </button>
+          {TOOLS.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              title={name}
+              aria-label={name}
+              aria-pressed={panel === name}
+              onClick={() => toggle(name)}
+            >
+              <Icon />
+            </button>
+          ))}
         </div>
-        <div className={styles.switcher} role="group" aria-label="풀이 화면">
-          {DISPLAY_MODES.map((mode) => {
-            const Icon = mode === 'Studio' ? Terminal : Monitor;
-            return (
-              <button
-                key={mode}
-                aria-pressed={display === mode}
-                onClick={() => setDisplay(mode)}
-              >
-                <Icon size={15} />
-                {mode}
-              </button>
-            );
-          })}
-        </div>
-        <div className={styles.submitGroup}>
-          <div
-            hidden={isDesktop}
-            className={styles.layouts}
-            role="group"
-            aria-label="화면 배치"
-          >
-            {LAYOUTS.map(({ label, edge: side, icon: Icon }) => (
-              <button
-                key={label}
-                aria-label={label}
-                title={label}
-                hidden={isMobile && side === 'right'}
-                aria-pressed={
-                  side && placement
-                    ? isStacked(side) === isStacked(placement)
-                    : side === placement
-                }
-                onClick={() => changeLayout(side)}
-              >
-                <Icon size={16} />
-              </button>
-            ))}
-          </div>
-          <span className={styles.clock} title="풀이 시간">
-            <Clock3 size={15} />
-            {clock}
-          </span>
-          <button className={styles.primary} onClick={onSubmit}>
-            제출 <ArrowUpRight size={15} />
-          </button>
-        </div>
-      </div>
-      <div className={styles.desk}>
-        {isDesktop ? (
-          <Desktop
-            windows={windows}
-            fileName={file.name}
-            agent={problem.agent}
-            answerName={ANSWER}
-            onAnswer={() => openFile(ANSWER)}
-            onFiles={() => openFinder('탐색기')}
-            contents={{
-              files: sidebar,
-              assistant: conversation,
-              document: editor,
-              slack: (
-                <ContactDialog
-                  key={channel.person + '-' + (desktopContact?.index ?? -1)}
-                  contact={channel}
-                  origin={desktopContact?.index ?? -1}
-                  studio={studio}
-                  onChange={save}
-                  onClose={() => windows.close('slack')}
-                  onArchive={() => openFinder('대화 기록')}
-                  onQuote={quote}
-                  messenger={{
-                    contacts,
-                    task: TASK,
-                    onSelect: openContact,
-                    openFile,
+        <aside
+          id="solver-sidebar"
+          hidden={!panel}
+          aria-label={panel ?? '사이드 패널'}
+          className={styles.side}
+        >
+          {panel && (
+            <SidePanel
+              key={panel}
+              {...{
+                panel,
+                studio,
+                files,
+                contacts,
+                fileButton,
+                onAdd: add,
+                onReset,
+                openFile,
+                openContact,
+                onSelect: select,
+              }}
+              selected={placement && secondary === null ? file.name : undefined}
+              onTheme={() => {
+                const dark = theme
+                  ? theme === 'dark'
+                  : window.matchMedia('(prefers-color-scheme:dark)').matches;
+                setTheme(dark ? 'light' : 'dark');
+              }}
+              onCreate={(name) =>
+                openFile(name, {
+                  ...studio,
+                  files: [...studio.files, { name, text: '' }],
+                })
+              }
+            />
+          )}
+        </aside>
+        {panel && overlay && (
+          <button
+            className={styles.scrim}
+            aria-label="패널 닫기"
+            onClick={() => setPanel(null)}
+          />
+        )}
+        <div
+          className={styles.surface}
+          ref={surfaceRef}
+          data-edge={placement ?? 'focus'}
+          style={surfaceStyle}
+        >
+          {chatPane(studio.active, false)}
+          {placement && (
+            <>
+              <Divider
+                surfaceRef={surfaceRef}
+                edge={placement}
+                ratio={ratio}
+                onChange={setRatio}
+              />
+              {secondary !== null ? (
+                chatPane(secondary, true)
+              ) : (
+                <Editor
+                  key={file.name}
+                  {...{ file, hasError, fileButton, onFlip: flip }}
+                  onEdit={(text) => editFile({ name: file.name, text })}
+                  onBack={() => changeLayout(null)}
+                  onOpenEditor={() => openCode(file.name)}
+                  onAttach={(attachment) => {
+                    onSave(updateChat(studio, { attachment }));
+                    promptRef.current?.focus();
                   }}
                 />
-              ),
-            }}
-          />
-        ) : (
-          <>
-            <aside
-              id="solver-sidebar"
-              className={styles.side}
-              inert={!panel}
-              aria-label={panel ?? '사이드 패널'}
-            >
-              {sidebar}
-            </aside>
-            {panel && (
-              <button
-                className={styles.scrim}
-                aria-label="사이드 패널 닫기"
-                onClick={() => setPanel(null)}
-              />
-            )}
-            <div
-              ref={surfaceRef}
-              className={styles.surface}
-              data-edge={placement ?? 'focus'}
-              style={surfaceStyle}
-            >
-              {conversation}
-              {placement && (
-                <>
-                  <Divider
-                    edge={placement}
-                    ratio={ratio}
-                    surfaceRef={surfaceRef}
-                    onChange={setRatio}
-                  />
-                  {editor}
-                </>
               )}
-              {drag && <DropPreview drag={drag} />}
-            </div>
-          </>
-        )}
-        {hasError && (
-          <div role="alert" className={styles.warning}>
-            저장 공간이 부족하거나 사용할 수 없어 변경 사항이 이 창에만
-            유지됩니다.
-          </div>
-        )}
+            </>
+          )}
+          {drag && <DropPreview drag={drag} />}
+        </div>
       </div>
-      {!isDesktop && person && contactView && (
-        <ContactDialog
-          contact={person}
-          origin={contactView.index}
-          studio={studio}
-          onChange={save}
-          onClose={closeContact}
-          onArchive={() => {
-            setContactView(null);
-            setPanel('대화 기록');
-          }}
-          onQuote={quote}
-        />
-      )}
     </div>
   );
 }
