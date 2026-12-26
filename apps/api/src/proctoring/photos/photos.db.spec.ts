@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -281,6 +282,22 @@ test('바꾼 휴대폰은 신분증을 올릴 수 없다', async () => {
   await addPhoto(phone, 'id-card');
 });
 
+test('신분증을 치우기 전이라 촬영 중이 아니면 두 사진이 있어도 기업 시험을 시작하지 않는다', async () => {
+  const computer = await createComputer(createExam());
+  const phone = await connectPhone(computer);
+  const beat = (isActive: boolean) =>
+    phone.send('POST', '/phone/heartbeat', { isActive });
+  await beat(true);
+  await addPhoto(computer, 'face');
+  await beat(false);
+  await addPhoto(phone, 'id-card');
+  expect((await computer.send('POST', '/start')).status).toBe(409);
+
+  await beat(true);
+
+  expect((await computer.send('POST', '/start')).status).toBe(200);
+});
+
 test('기업 시험은 얼굴 사진과 신분증이 모두 있어야 시작한다', async () => {
   const computer = await createComputer(createExam());
   const phone = await connectPhone(computer);
@@ -320,6 +337,38 @@ test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다'
   const late = await reconnected.send('POST', '/phone/photos', idCard);
   expect(late.status).toBe(409);
   expect(await findPhotos(computer)).toEqual([['face', faceId]]);
+});
+
+test('사진을 확인하는 중에 시작해도 순서가 정해져, 시작한 뒤에 사진이 바뀌지 않는다', async () => {
+  const computer = await createComputer();
+  const firstId = await addPhoto(computer, 'face');
+  const next = createPhoto('face');
+  await upload(await reserve(computer, next));
+  let confirming: Promise<Response> | undefined;
+  let starting: Promise<Response> | undefined;
+  let isStartedFirst = false;
+
+  // 사진의 행을 잠가, 확인이 상태를 본 다음 사진을 고치기 직전에 멈추게 한다.
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: proctoringPhotos.id })
+      .from(proctoringPhotos)
+      .where(eq(proctoringPhotos.id, next.id))
+      .for('update');
+    confirming = confirm(computer, next.id);
+    await setTimeout(300);
+    starting = computer.send('POST', '/start');
+    isStartedFirst = await Promise.race([
+      starting.then(() => true),
+      setTimeout(700, false),
+    ]);
+  });
+
+  expect((await starting)?.status).toBe(200);
+  expect((await confirming)?.status).toBe(isStartedFirst ? 409 : 204);
+  expect(await findPhotos(computer)).toEqual([
+    ['face', isStartedFirst ? firstId : next.id],
+  ]);
 });
 
 test('담당자는 초대로 마지막 응시의 사진을 보고, 다른 곳에서는 볼 수 없다', async () => {

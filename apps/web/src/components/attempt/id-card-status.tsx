@@ -50,10 +50,10 @@ export function IdCardStatus({
   return (
     <>
       <p className="mt-[5px] mb-3 leading-[1.7]">
-        휴대폰 화면에서 주민등록증이나 운전면허증을 찍어 주세요.{' '}
-        {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠하고, 운전면허증은{' '}
-        {HIDDEN_ON_DRIVER.join(', ')}도 칠합니다. 직접 확인하고 올린 가린 사진만
-        받습니다.
+        휴대폰 화면에 나온 대로 카메라를 켜고 주민등록증이나 운전면허증을 찍어
+        주세요. {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠하고,
+        운전면허증은 {HIDDEN_ON_DRIVER.join(', ')}도 칠합니다. 직접 확인하고
+        올린 가린 사진만 받습니다.
       </p>
       <p role="status" className="leading-[1.7] text-ink">
         신분증을 기다리고 있어요.

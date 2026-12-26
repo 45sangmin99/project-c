@@ -7,7 +7,7 @@ import type { PhoneState } from './phone-session';
  * - replaced: 다른 휴대폰을 연결했다. 그 전에 찍은 영상은 계속 보낸다
  * - revoked: 응시 준비를 취소했거나 감독이 지워졌다
  * - id-card: 신분증을 찍고 가린다. 시작한 뒤에 연결하면 나오지 않는다
- * - id-card-held: 신분증을 찍는 화면을 닫기 전에 시험이 시작되어 녹화를 미루고 있다
+ * - id-card-out: 신분증을 꺼낸 뒤 아직 치웠다고 하지 않았다. 시험이 시작되어도 녹화하지 않는다
  * - sending: 촬영을 마치고 남은 영상을 보내는 중
  */
 export type PhonePhase =
@@ -19,7 +19,7 @@ export type PhonePhase =
   | 'revoked'
   | 'camera'
   | 'id-card'
-  | 'id-card-held'
+  | 'id-card-out'
   | 'waiting'
   | 'recording'
   | 'sending'
@@ -34,6 +34,7 @@ export function getPhonePhase(
     | 'isCameraOpening'
     | 'idCard'
     | 'isIdCardOpen'
+    | 'isIdCardOut'
     | 'isFinished'
     | 'isResumed'
     | 'upload'
@@ -50,14 +51,17 @@ export function getPhonePhase(
     return hasSentAll(state) ? 'done' : 'sending';
   }
   if (session.startedAt !== null) {
-    if (state.isIdCardOpen) {
-      return 'id-card-held';
+    if (state.isIdCardOut) {
+      return 'id-card-out';
     }
     return stream ? 'recording' : 'camera';
   }
   // 앞뒤 카메라를 바꾸는 동안에도 고른 신분증과 찍은 사진을 잃지 않게 한다.
   if (state.isIdCardOpen && (stream || state.isCameraOpening)) {
     return 'id-card';
+  }
+  if (state.isIdCardOut && !state.isIdCardOpen && state.idCard !== 'unknown') {
+    return 'id-card-out';
   }
   if (!stream) {
     return 'camera';

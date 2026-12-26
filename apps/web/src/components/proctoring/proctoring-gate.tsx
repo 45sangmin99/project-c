@@ -7,8 +7,11 @@ import { PhoneAlert } from './phone-alert';
 import { finishProctoring, useProctoring } from './proctoring-session';
 
 interface ProctoringGateProps {
-  /** 감독을 켠 시험이면 준비 화면의 주소를 넣는다. 감독을 시작하지 않으면 풀 수 없다. */
-  readonly requiredFrom?: string;
+  /** 감독을 켠 시험이면 넣는다. 이 문제의 시험 감독을 시작하지 않으면 풀 수 없다. */
+  readonly requiredExam?: {
+    readonly problemId: string;
+    readonly prepareHref: string;
+  };
   /** 창에 꽉 차는 화면이면 켠다. 휴대폰 알림이 뜨면 그만큼 화면의 높이를 줄인다. */
   readonly isFullHeight?: boolean;
   readonly children: ReactNode;
@@ -16,21 +19,34 @@ interface ProctoringGateProps {
 
 /** 웹캠이나 화면 공유가 끊기면 다시 연결할 때까지 화면을 가린다. 휴대폰이 끊긴 것은 PhoneAlert가 알리기만 한다. */
 export function ProctoringGate({
-  requiredFrom,
+  requiredExam,
   isFullHeight = false,
   children,
 }: ProctoringGateProps) {
   const { active, isLoaded, streams, phone } = useProctoring();
 
-  if (requiredFrom !== undefined && !active) {
+  // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 얼굴 사진과 신분증 없이도 시작한다.
+  if (
+    requiredExam &&
+    !(active?.mode === 'exam' && active.problemId === requiredExam.problemId)
+  ) {
     return (
       isLoaded && (
         <Cover title="응시 준비를 먼저 마쳐 주세요">
           <p className="mt-2 mb-6 leading-[1.7]">
             이 시험은 화면, 웹캠, 휴대폰 카메라를 녹화합니다. 준비 화면에서
-            연결한 다음 시작할 수 있습니다.
+            연결하고 얼굴 사진과 신분증을 낸 다음 시작할 수 있습니다.
           </p>
-          <ButtonLink href={requiredFrom} variant="primary">
+          <ButtonLink
+            href={requiredExam.prepareHref}
+            variant="primary"
+            onClick={() => {
+              // 연습의 녹화가 시험의 감독과 섞이지 않게 먼저 끝낸다.
+              if (active?.mode === 'practice') {
+                finishProctoring().catch(reportError);
+              }
+            }}
+          >
             응시 준비로 가기
           </ButtonLink>
         </Cover>

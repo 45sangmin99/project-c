@@ -97,6 +97,7 @@ export function AttemptPreparation({
   const photos = useOwnPhotos(prepared?.id);
   const hasFace = photos.ids.face !== undefined;
   const hasIdCard = photos.ids['id-card'] !== undefined;
+  const isWaitingIdCard = !hasIdCard && !isIdCardSkipped && !isInProgress;
   const shouldPrepare =
     isLoaded &&
     isProctored &&
@@ -157,7 +158,7 @@ export function AttemptPreparation({
         setIsStarting(false);
         setStartError(
           error instanceof RequestError && error.status === 409
-            ? '휴대폰이 촬영하고 있지 않거나 얼굴 사진, 신분증이 없습니다. 휴대폰 화면을 켜고 위의 단계를 확인한 다음 다시 눌러 주세요.'
+            ? '휴대폰이 촬영하고 있지 않거나 얼굴 사진, 신분증이 없습니다. 휴대폰 화면에 나온 대로 한 다음 다시 눌러 주세요.'
             : '감독을 시작하지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
         );
         return;
@@ -225,7 +226,11 @@ export function AttemptPreparation({
           },
           {
             title: '휴대폰 연결',
-            isDone: phone === 'active' || isPhoneSkipped,
+            // 신분증을 찍는 동안에는 휴대폰이 촬영 중이 아니라고 알린다. 다음 단계의 안내를 보여 준다.
+            isDone:
+              phone === 'active' ||
+              isPhoneSkipped ||
+              (phone === 'camera-off' && isWaitingIdCard),
             content: (
               <PhoneStep
                 sessionId={prepared?.id ?? active?.id}
@@ -505,8 +510,9 @@ function PracticeProctoring({ isOn, onChange }: PracticeProctoringProps) {
         <p className="text-chat mt-1">
           전체 화면, 웹캠, 마이크와 휴대폰으로 찍은 옆모습을 녹화하고, 시작하기
           전에 얼굴과 가린 신분증을 찍습니다. 얼굴 사진, 휴대폰, 신분증은 건너뛸
-          수 있습니다. 영상과 사진은 나만 볼 수 있고, 연습을 마친 뒤 바로 지울
-          수 있습니다. 지우지 않으면 90일 뒤에 삭제합니다.
+          수 있습니다. 영상은 연습을 마친 뒤 나만 다시 볼 수 있습니다. 얼굴
+          사진과 신분증은 다시 보여 주지 않습니다. 영상과 사진은 연습을 마친 뒤
+          함께 지울 수 있고, 지우지 않으면 90일 뒤에 삭제합니다.
         </p>
       </div>
       <Button onClick={() => onChange(!isOn)}>

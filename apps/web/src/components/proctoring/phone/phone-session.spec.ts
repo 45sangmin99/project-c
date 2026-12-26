@@ -354,23 +354,77 @@ test('시작한 뒤에 연결하면 신분증을 묻지 않고 바로 녹화한�
   expect(ChannelRecorder).toHaveBeenCalledOnce();
 });
 
-test('신분증을 찍는 중에 시작하면, 치웠다고 누를 때까지 녹화하지 않는다', async () => {
+test('신분증을 올려도 치웠다고 누르기 전에는 촬영 중이라고 알리지 않고 녹화하지 않는다', async () => {
   hasIdCard = false;
   const phone = await openPage('#token');
   await phone.turnOnCamera();
   expect(lastBeat()).toEqual({ isActive: true });
 
+  phone.takeOutIdCard();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(lastBeat()).toEqual({ isActive: false });
+  phone.finishIdCard();
+  await vi.advanceTimersByTimeAsync(3000);
+  // 서버는 촬영 중인 휴대폰이 없으면 기업 시험을 시작하지 않는다.
+  expect(lastBeat()).toEqual({ isActive: false });
+
+  // 그래도 시작되었으면(연습) 녹화를 미룬다.
   session = { ...session, startedAt: session.serverTime };
   await vi.advanceTimersByTimeAsync(20_000);
   expect(ChannelRecorder).not.toHaveBeenCalled();
-  // 컴퓨터 화면에 휴대폰을 확인하라고 나오게 한다.
   expect(lastBeat()).toEqual({ isActive: false });
 
-  phone.closeIdCard();
+  phone.confirmIdCardPutAway();
   await vi.advanceTimersByTimeAsync(0);
   expect(ChannelRecorder).toHaveBeenCalledOnce();
   expect(lastBeat()).toEqual({ isActive: true });
   // 녹화를 시작한 뒤에는 다시 찍을 수 없다.
   phone.openIdCard();
   expect(phone.usePhone().isIdCardOpen).toBe(false);
+});
+
+test('신분증을 꺼낸 채로 새로고침해도 치웠다고 누를 때까지 녹화하지 않는다', async () => {
+  hasIdCard = false;
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  phone.takeOutIdCard();
+  session = { ...session, startedAt: session.serverTime };
+
+  const reopened = await openPage('');
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(connectPhoneCamera).toHaveBeenCalledTimes(2);
+  expect(ChannelRecorder).not.toHaveBeenCalled();
+
+  reopened.confirmIdCardPutAway();
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+  // 치웠다고 한 다음에는 새로고침해도 다시 묻지 않는다.
+  expect((await openPage('')).usePhone().isIdCardOut).toBe(false);
+});
+
+test('컴퓨터에서 신분증을 건너뛰고 시작하면, 꺼낸 적이 없는 휴대폰은 저절로 녹화한다', async () => {
+  hasIdCard = false;
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  expect(phone.usePhone().isIdCardOpen).toBe(true);
+
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(phone.usePhone().isIdCardOpen).toBe(false);
+  expect(ChannelRecorder).toHaveBeenCalledOnce();
+});
+
+test('사진 목록의 응답이 늦어도 상태를 계속 알린다', async () => {
+  vi.mocked(findPhotos).mockReturnValue(new Promise(() => undefined));
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  const count = vi.mocked(sendPhoneHeartbeat).mock.calls.length;
+
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(vi.mocked(sendPhoneHeartbeat).mock.calls.length).toBeGreaterThan(
+    count + 3,
+  );
+  // 답을 기다리는 동안 다시 묻지 않는다.
+  expect(findPhotos).toHaveBeenCalledOnce();
 });

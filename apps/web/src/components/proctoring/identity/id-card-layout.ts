@@ -101,16 +101,31 @@ export function findCardFrame(camera: Size): Rect {
   };
 }
 
-/** 가릴 자리를 이미지의 픽셀로 바꾼다. 가장자리의 픽셀까지 칠하도록 바깥쪽으로 맞춘다. */
-export function findMaskedPixels(kind: IdCardKind, image: Size): Rect[] {
+/** 한 번 넓힐 때 사방으로 늘리는 길이. 카드의 가로와 세로에 대한 비율이다. */
+const WIDEN_STEP = 0.03;
+/** 더 넓히면 얼굴까지 가려 비교할 수 없다. */
+export const MAX_WIDENING = 3;
+
+/**
+ * 가릴 자리를 이미지의 픽셀로 바꾼다. 가장자리의 픽셀까지 칠하도록 바깥쪽으로 맞춘다.
+ * widening은 응시자가 자리를 넓힌 횟수다.
+ */
+export function findMaskedPixels(
+  kind: IdCardKind,
+  image: Size,
+  widening = 0,
+): Rect[] {
+  const extra = widening * WIDEN_STEP;
   return ID_CARD_LAYOUTS[kind].masks.map(({ area }) => {
-    const x = Math.floor(area.x * image.width);
-    const y = Math.floor(area.y * image.height);
+    const right = Math.min(1, area.x + area.width + extra);
+    const bottom = Math.min(1, area.y + area.height + extra);
+    const x = Math.floor(Math.max(0, area.x - extra) * image.width);
+    const y = Math.floor(Math.max(0, area.y - extra) * image.height);
     return {
       x,
       y,
-      width: Math.ceil((area.x + area.width) * image.width) - x,
-      height: Math.ceil((area.y + area.height) * image.height) - y,
+      width: Math.ceil(right * image.width) - x,
+      height: Math.ceil(bottom * image.height) - y,
     };
   });
 }

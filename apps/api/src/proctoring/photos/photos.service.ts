@@ -54,17 +54,19 @@ export class PhotosService {
     sessionId: string,
     photo: ReservePhoto,
   ): Promise<string | null> {
-    await this.checkNotStarted(sessionId);
-    await this.db
-      .insert(proctoringPhotos)
-      .values({
-        id: photo.id,
-        sessionId,
-        kind: photo.kind,
-        mimeType: photo.mimeType,
-        byteSize: photo.byteSize,
-      })
-      .onConflictDoNothing();
+    await this.db.transaction(async (tx) => {
+      await lockUnstartedSession(tx, sessionId);
+      await tx
+        .insert(proctoringPhotos)
+        .values({
+          id: photo.id,
+          sessionId,
+          kind: photo.kind,
+          mimeType: photo.mimeType,
+          byteSize: photo.byteSize,
+        })
+        .onConflictDoNothing();
+    });
     // 다른 감독이나 다른 종류의 사진과 ID가 같으면 그 파일을 덮어쓰지 못하게 한다.
     const saved = await this.findPhoto(sessionId, photo.id, [photo.kind]);
     if (saved.uploadedAt !== null) {
@@ -79,7 +81,8 @@ export class PhotosService {
 
   /**
    * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다.
-   * 확인하는 사이에 시작하거나 휴대폰을 바꿀 수 있어, 상태와 권한을 수정 조건에 함께 넣는다.
+   * 확인하는 사이에 시작하거나 휴대폰을 바꿀 수 있다. 시작과 휴대폰 연결도 감독의 행을 고치므로,
+   * 그 행을 잠근 다음 상태와 권한을 다시 본다.
    */
   async confirmPhoto(
     sessionId: string,
@@ -98,22 +101,23 @@ export class PhotosService {
       if (byteSize !== photo.byteSize) {
         throw new ConflictException('저장소에 사진이 없습니다.');
       }
-      const confirmed = await this.db
-        .update(proctoringPhotos)
-        .set({ uploadedAt: sql`now()` })
-        .from(proctoringSessions)
-        .where(
-          and(
-            eq(proctoringPhotos.id, photoId),
-            eq(proctoringPhotos.sessionId, sessionId),
-            inArray(proctoringPhotos.kind, kinds),
-            eq(proctoringSessions.id, proctoringPhotos.sessionId),
-            isNull(proctoringSessions.startedAt),
-            isNotExpired,
-            this.isUploadedBy(device, hashAccessToken(accessToken)),
-          ),
-        )
-        .returning({ id: proctoringPhotos.id });
+      const confirmed = await this.db.transaction(async (tx) => {
+        await lockUnstartedSession(tx, sessionId);
+        return tx
+          .update(proctoringPhotos)
+          .set({ uploadedAt: sql`now()` })
+          .from(proctoringSessions)
+          .where(
+            and(
+              eq(proctoringPhotos.id, photoId),
+              eq(proctoringPhotos.sessionId, sessionId),
+              inArray(proctoringPhotos.kind, kinds),
+              eq(proctoringSessions.id, proctoringPhotos.sessionId),
+              isUploadedBy(tx, device, hashAccessToken(accessToken)),
+            ),
+          )
+          .returning({ id: proctoringPhotos.id });
+      });
       if (confirmed.length === 0) {
         throw new ConflictException('더 받을 수 없는 사진입니다.');
       }
@@ -153,37 +157,6 @@ export class PhotosService {
       throw new NotFoundException();
     }
     return this.storage.createDownloadUrl(getPhotoKey(sessionId, photoId));
-  }
-
-  private async checkNotStarted(sessionId: string): Promise<void> {
-    const [session] = await this.db
-      .select({ startedAt: proctoringSessions.startedAt })
-      .from(proctoringSessions)
-      .where(eq(proctoringSessions.id, sessionId));
-    if (!session) {
-      throw new NotFoundException();
-    }
-    if (session.startedAt !== null) {
-      throw new ConflictException('시작한 뒤에는 사진을 바꿀 수 없습니다.');
-    }
-  }
-
-  private isUploadedBy(device: Uploader['device'], tokenHash: string): SQL {
-    if (device === 'computer') {
-      return eq(proctoringSessions.accessTokenHash, tokenHash);
-    }
-    return exists(
-      this.db
-        .select({ id: proctoringPhones.id })
-        .from(proctoringPhones)
-        .where(
-          and(
-            eq(proctoringPhones.sessionId, proctoringSessions.id),
-            eq(proctoringPhones.accessTokenHash, tokenHash),
-            isNull(proctoringPhones.replacedAt),
-          ),
-        ),
-    );
   }
 
   /**
@@ -284,6 +257,48 @@ export class PhotosService {
     }
     return photo;
   }
+}
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** 트랜잭션이 끝날 때까지 감독을 시작하거나, 지우거나, 휴대폰을 바꾸지 못하게 한다. */
+async function lockUnstartedSession(
+  tx: Transaction,
+  sessionId: string,
+): Promise<void> {
+  const [session] = await tx
+    .select({ startedAt: proctoringSessions.startedAt })
+    .from(proctoringSessions)
+    .where(and(eq(proctoringSessions.id, sessionId), isNotExpired))
+    .for('update');
+  if (!session) {
+    throw new NotFoundException();
+  }
+  if (session.startedAt !== null) {
+    throw new ConflictException('시작한 뒤에는 사진을 바꿀 수 없습니다.');
+  }
+}
+
+function isUploadedBy(
+  tx: Transaction,
+  device: Uploader['device'],
+  tokenHash: string,
+): SQL {
+  if (device === 'computer') {
+    return eq(proctoringSessions.accessTokenHash, tokenHash);
+  }
+  return exists(
+    tx
+      .select({ id: proctoringPhones.id })
+      .from(proctoringPhones)
+      .where(
+        and(
+          eq(proctoringPhones.sessionId, proctoringSessions.id),
+          eq(proctoringPhones.accessTokenHash, tokenHash),
+          isNull(proctoringPhones.replacedAt),
+        ),
+      ),
+  );
 }
 
 /** 감독의 폴더 아래에 둬서 감독을 지울 때 함께 지워지게 한다. */

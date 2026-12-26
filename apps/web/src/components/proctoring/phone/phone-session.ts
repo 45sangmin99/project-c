@@ -37,6 +37,8 @@ const STARTED_BEAT_MS = 4000;
 const CAMERA_RECOVERY_MS = 1000;
 
 const LINK_KEY = 'project-c:proctoring:phone';
+/** 신분증을 꺼냈고 아직 치웠다고 하지 않았다는 표시. 사진은 저장하지 않는다. */
+const ID_CARD_OUT_KEY = 'project-c:proctoring:id-card-out';
 
 /** 새로고침하거나 브라우저를 다시 열어도 이어 갈 수 있게 남기는 정보. 권한은 쿠키에 있다. */
 const phoneLinkSchema = z.object({
@@ -66,8 +68,13 @@ export interface PhoneState {
   readonly facing: CameraFacing;
   /** 이 감독에 신분증을 올렸는지. 연결한 다음 서버에 물어본다. */
   readonly idCard: 'unknown' | 'missing' | 'uploaded';
-  /** 신분증을 찍는 화면을 열어 두었는지. 닫을 때까지는 시험이 시작되어도 녹화하지 않는다. */
+  /** 신분증을 고르고 찍는 화면을 열어 두었는지. 시험이 시작되면 저절로 닫힌다. */
   readonly isIdCardOpen: boolean;
+  /**
+   * 신분증을 카메라 앞에 꺼냈는지. 치웠다고 누를 때까지는 시험이 시작되어도 녹화하지 않는다.
+   * 새로고침해도 잊지 않는다.
+   */
+  readonly isIdCardOut: boolean;
   /** 마지막 소식이 서버에 닿았는지 */
   readonly isOnline: boolean;
   readonly isScreenKeptOn: boolean;
@@ -91,6 +98,7 @@ const INITIAL_STATE: PhoneState = {
   facing: 'environment',
   idCard: 'unknown',
   isIdCardOpen: false,
+  isIdCardOut: false,
   isOnline: true,
   isScreenKeptOn: true,
   isFinished: false,
@@ -105,6 +113,8 @@ let isOpened = false;
 let link: PhoneLink | null = null;
 /** 연결하지 못해 아직 쓰지 않은 토큰 */
 let unusedToken: string | null = null;
+/** 신분증을 올렸는지 묻고 있는 연결 */
+let checkingLink: PhoneLink | null = null;
 let clock: ClockMeasurement | null = null;
 let recorder: ChannelRecorder | null = null;
 /** 녹화를 끈 뒤에도 조각은 조금 늦게 나온다. */
@@ -153,6 +163,10 @@ export function openPhone(): void {
     updateState({ link: 'unsupported' });
     return;
   }
+  updateState({
+    isIdCardOut:
+      readStored('localStorage', ID_CARD_OUT_KEY, z.boolean()) === true,
+  });
   uploader
     .resume()
     .catch((error: unknown) => {
@@ -288,12 +302,10 @@ function beat(): void {
 async function sendBeat(sender: PhoneLink): Promise<void> {
   const hasEnded = state.session !== null && state.session.endedAt !== null;
   const isDone = hasEnded && hasSentAll(state);
-  // 시작했는데 신분증을 치우지 않아 녹화를 미루고 있으면 촬영하지 않는 것으로 알린다.
-  const hasStarted = state.session !== null && state.session.startedAt !== null;
-  const isHeld = state.isIdCardOpen && hasStarted;
+  // 신분증을 치우기 전에는 촬영하지 않는 것으로 알린다. 서버가 기업 시험을 시작하지 않는다.
   const isActive = hasEnded
     ? !isDone
-    : state.isCameraLive && !state.hasRecorderFailed && !isHeld;
+    : state.isCameraLive && !state.hasRecorderFailed && !state.isIdCardOut;
   let measured: ClockMeasurement;
   try {
     measured = await measureClock(() =>
@@ -319,7 +331,12 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   }
   clock = chooseClock(clock, measured);
   const isFirst = state.session === null;
-  updateState({ session: measured.session, isOnline: true });
+  updateState({
+    session: measured.session,
+    isOnline: true,
+    // 시작한 뒤에는 신분증을 받지 않는다.
+    isIdCardOpen: state.isIdCardOpen && measured.session.startedAt === null,
+  });
   if (isDone) {
     // 마지막 소식까지 보냈다. 더 할 일이 없다.
     link = null;
@@ -333,12 +350,19 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
     turnOnCamera().catch(reportError);
   }
   if (state.idCard === 'unknown' && measured.session.startedAt === null) {
-    await checkIdCard(sender);
+    checkIdCard(sender).catch(reportError);
   }
 }
 
-/** 시작하기 전에만 신분증을 찍는다. 이미 올렸으면 다시 연결해도 묻지 않는다. */
+/**
+ * 시작하기 전에만 신분증을 찍는다. 이미 올렸으면 다시 연결해도 묻지 않는다.
+ * 응답이 늦어도 휴대폰이 끊긴 것으로 보이지 않도록, 소식을 보내는 쪽은 기다리지 않는다.
+ */
 async function checkIdCard(sender: PhoneLink): Promise<void> {
+  if (checkingLink === sender) {
+    return;
+  }
+  checkingLink = sender;
   let hasIdCard: boolean;
   try {
     const { photos } = await findPhotos('phone', sender.sessionId);
@@ -346,6 +370,10 @@ async function checkIdCard(sender: PhoneLink): Promise<void> {
   } catch {
     // 아직 모르는 채로 두면 다음 소식을 보낸 뒤에 다시 묻는다.
     return;
+  } finally {
+    if (checkingLink === sender) {
+      checkingLink = null;
+    }
   }
   if (link === sender && state.session?.startedAt === null) {
     updateState({
@@ -363,16 +391,28 @@ export function openIdCard(): void {
   }
 }
 
-/** 신분증을 찍는 화면을 닫는다. 그사이에 시험이 시작되었으면 이때부터 녹화한다. */
-export function closeIdCard(): void {
-  updateState({ isIdCardOpen: false });
-  syncRecorder();
+/** 신분증 종류를 골라 카메라 앞에 꺼낸다. */
+export function takeOutIdCard(): void {
+  updateState({ isIdCardOut: true });
+  writeStored('localStorage', ID_CARD_OUT_KEY, true);
   beat();
 }
 
+/** 신분증을 찍는 화면을 닫는다. 꺼낸 적이 있으면 이어서 치웠는지 확인한다. */
+export function closeIdCard(): void {
+  updateState({ isIdCardOpen: false });
+}
+
 export function finishIdCard(): void {
-  updateState({ idCard: 'uploaded' });
-  closeIdCard();
+  updateState({ idCard: 'uploaded', isIdCardOpen: false });
+}
+
+/** 응시자가 신분증을 치웠다고 눌렀다. 이미 시험이 시작되었으면 이때부터 녹화한다. */
+export function confirmIdCardPutAway(): void {
+  updateState({ isIdCardOut: false });
+  removeStored('localStorage', ID_CARD_OUT_KEY);
+  syncRecorder();
+  beat();
 }
 
 /** 이미 켜는 중이면 다시 켜지 않는다. */
@@ -476,7 +516,7 @@ function scheduleCameraRecovery(): void {
 
 /** 감독과 카메라의 상태에 맞춰 녹화를 켜거나 끈다. 여러 번 불러도 된다. */
 function syncRecorder(): void {
-  const { session, stream, isCameraLive, hasRecorderFailed, isIdCardOpen } =
+  const { session, stream, isCameraLive, hasRecorderFailed, isIdCardOut } =
     state;
   if (session?.endedAt) {
     finish().catch(reportError);
@@ -486,7 +526,7 @@ function syncRecorder(): void {
     isCameraLive &&
     !hasRecorderFailed &&
     // 신분증이 아직 카메라 앞에 있을 수 있다.
-    !isIdCardOpen
+    !isIdCardOut
   ) {
     recorder ??= createRecorder(session.id, stream);
   } else {

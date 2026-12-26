@@ -10,12 +10,14 @@ import { type PhonePhase, getPhonePhase, hasSentAll } from './phone-phase';
 import { PhonePreview } from './phone-preview';
 import {
   closeIdCard,
+  confirmIdCardPutAway,
   finishIdCard,
   openIdCard,
   openPhone,
   type PhoneState,
   retryConnection,
   switchCamera,
+  takeOutIdCard,
   turnOnCamera,
   usePhone,
 } from './phone-session';
@@ -82,7 +84,7 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
       return '카메라를 켜 주세요';
     case 'id-card':
       return '신분증을 찍어 주세요';
-    case 'id-card-held':
+    case 'id-card-out':
       return '신분증을 치워 주세요';
     case 'waiting':
       return '시작을 기다리고 있습니다';
@@ -164,7 +166,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         <Message title={title}>
           시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다.{' '}
           {state.session?.startedAt
-            ? '시험이 진행 중이라 카메라를 켜면 바로 녹화합니다.'
+            ? '시험이 진행 중이라 카메라를 켜면 바로 녹화합니다. 신분증처럼 개인정보가 보이는 물건을 먼저 치우고 눌러 주세요.'
             : '컴퓨터에서 시작하기를 누르기 전에는 녹화하지 않습니다.'}
           <Action
             isDisabled={state.isCameraOpening}
@@ -186,33 +188,34 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isCameraLive={state.isCameraLive}
             cameraControls={<CameraControls state={state} />}
             leaveLabel={getIdCardLeaveLabel(state)}
+            onTakeOut={takeOutIdCard}
             onLeave={closeIdCard}
             onUploaded={finishIdCard}
           />
         )
       );
-    case 'id-card-held':
+    case 'id-card-out':
       return (
         <Message title={title}>
-          시험이 시작되었습니다. 신분증이 녹화되지 않도록 아직 녹화하지 않고
-          있습니다. 신분증을 치우고, 모니터, 상반신, 손이 모두 보이게 휴대폰을
-          옆에 세워 두고 눌러 주세요.
+          {state.session?.startedAt
+            ? '시험이 시작되었지만, 신분증이 녹화되지 않도록 아직 녹화하지 않고 있습니다.'
+            : '시작하면 카메라에 보이는 것을 그대로 녹화합니다.'}{' '}
+          신분증을 카메라에 보이지 않는 곳에 치운 다음 눌러 주세요.
           <Button
             variant="primary"
             size="large"
             className="mt-6 w-full"
-            onClick={closeIdCard}
+            onClick={confirmIdCardPutAway}
           >
-            신분증을 치웠습니다. 녹화 시작
+            신분증을 치웠습니다
           </Button>
         </Message>
       );
     case 'waiting':
       return (
         <Filming state={state} title={title}>
-          신분증은 카메라에 보이지 않게 치워 주세요. 휴대폰은 모니터, 상반신,
-          손이 모두 보이게 옆에 세워 두고 충전기를 연결해 주세요. 컴퓨터에서
-          시작하기를 누르면 녹화를 시작합니다.
+          모니터, 상반신, 손이 모두 보이게 옆에 세워 두고 충전기를 연결해
+          주세요. 컴퓨터에서 시작하기를 누르면 녹화를 시작합니다.
         </Filming>
       );
     case 'recording':

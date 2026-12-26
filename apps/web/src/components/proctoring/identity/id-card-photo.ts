@@ -44,11 +44,21 @@ export function takeMaskedPhoto(
     canvas.width,
     canvas.height,
   );
-  pen.fillStyle = MASK_COLOR;
-  for (const { x, y, width, height } of findMaskedPixels(kind, canvas)) {
-    pen.fillRect(x, y, width, height);
-  }
+  widenMasks(canvas, kind, 0);
   return canvas;
+}
+
+/** 정해진 자리를 widening만큼 넓혀 칠한다. 손가락으로 칠하기 어려울 때도 쓴다. */
+export function widenMasks(
+  canvas: HTMLCanvasElement,
+  kind: IdCardKind,
+  widening: number,
+): void {
+  const pen = getPen(canvas);
+  pen.fillStyle = MASK_COLOR;
+  for (const mask of findMaskedPixels(kind, canvas, widening)) {
+    pen.fillRect(mask.x, mask.y, mask.width, mask.height);
+  }
 }
 
 /** 두 점을 잇는 굵은 선으로 더 가린다. 두 점이 같으면 동그랗게 칠한다. */

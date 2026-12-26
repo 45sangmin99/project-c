@@ -4,7 +4,7 @@ import {
   findMaskedPixels,
   type IdCardKind,
 } from './id-card-layout';
-import { paintMask, takeMaskedPhoto } from './id-card-photo';
+import { paintMask, takeMaskedPhoto, widenMasks } from './id-card-photo';
 import { uploadPhoto } from './photo-api';
 import { discardCanvas, encodeJpeg } from './photo-canvas';
 
@@ -244,6 +244,28 @@ test('손가락으로 칠한 자리도 올라간 사진에서 가려진다', asy
   const row = (await readPixels(image)).slice(y * width, (y + 1) * width);
   expect(row.slice(10, 61).every((pixel) => pixel === MASKED)).toBe(true);
   expect(row[5]).not.toBe(MASKED);
+});
+
+test('자리를 넓히면 둘레가 더 가려진 사진이 올라간다', async () => {
+  const photo = takeMaskedPhoto(video, 'driver');
+  const [before] = findMaskedPixels('driver', photo);
+  const above = {
+    x: before.x,
+    y: before.y - 2,
+    width: before.width,
+    height: 2,
+  };
+  const count = () =>
+    canvases[0].countVisible(above.x, above.y, above.width, above.height);
+  expect(count()).toBe(above.width * above.height);
+
+  widenMasks(photo, 'driver', 1);
+
+  expect(count()).toBe(0);
+  await uploadIdCard(photo);
+  const [image] = requests.filter(({ method }) => method === 'PUT');
+  const pixels = await readPixels(image);
+  expect(pixels[above.y * photo.width + above.x]).toBe(MASKED);
 });
 
 test('버리면 메모리에 픽셀이 남지 않는다', async () => {

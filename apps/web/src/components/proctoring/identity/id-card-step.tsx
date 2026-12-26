@@ -25,6 +25,8 @@ interface IdCardStepProps {
   readonly cameraControls: ReactNode;
   /** 찍지 않고 넘어갈 수 있을 때만 넣는다. */
   readonly leaveLabel: string | null;
+  /** 카메라 앞에 신분증을 꺼내기 시작할 때 부른다. */
+  readonly onTakeOut: () => void;
   readonly onLeave: () => void;
   readonly onUploaded: () => void;
 }
@@ -39,6 +41,7 @@ export function IdCardStep({
   isCameraLive,
   cameraControls,
   leaveLabel,
+  onTakeOut,
   onLeave,
   onUploaded,
 }: IdCardStepProps) {
@@ -102,7 +105,7 @@ export function IdCardStep({
     return (
       <IdCardReview
         photo={photo}
-        hidden={ID_CARD_LAYOUTS[kind].hidden}
+        kind={kind}
         isUploading={isUploading}
         errorMessage={message}
         onRetake={() => {
@@ -172,7 +175,10 @@ export function IdCardStep({
             key={option}
             variant="primary"
             size="large"
-            onClick={() => setKind(option)}
+            onClick={() => {
+              setKind(option);
+              onTakeOut();
+            }}
           >
             {ID_CARD_LAYOUTS[option].name} 찍기
           </Button>

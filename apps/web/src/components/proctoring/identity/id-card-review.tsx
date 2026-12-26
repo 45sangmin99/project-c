@@ -2,12 +2,16 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '../../ui/button';
-import { paintMask, type Point } from './id-card-photo';
+import {
+  ID_CARD_LAYOUTS,
+  type IdCardKind,
+  MAX_WIDENING,
+} from './id-card-layout';
+import { paintMask, type Point, widenMasks } from './id-card-photo';
 
 interface IdCardReviewProps {
   readonly photo: HTMLCanvasElement;
-  /** 가려졌는지 확인할 정보 */
-  readonly hidden: readonly string[];
+  readonly kind: IdCardKind;
   readonly isUploading: boolean;
   readonly errorMessage: string | null;
   readonly onRetake: () => void;
@@ -17,23 +21,43 @@ interface IdCardReviewProps {
 /** 올라갈 사진을 그대로 보여 준다. 손가락으로 칠하면 사진의 픽셀이 바로 바뀐다. */
 export function IdCardReview({
   photo,
-  hidden,
+  kind,
   isUploading,
   errorMessage,
   onRetake,
   onConfirm,
 }: IdCardReviewProps) {
   const [isChecked, setIsChecked] = useState(false);
+  const [widening, setWidening] = useState(0);
   return (
     <>
       <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
       <p role="status" className="mt-2 leading-[1.7]">
         이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠하고, 두
-        손가락으로 벌려 크게 볼 수 있습니다.
+        손가락으로 벌려 크게 볼 수 있습니다.{' '}
+        <strong className="font-semibold text-ink">
+          카드가 틀에서 벗어났거나 기울었거나 거꾸로면 다시 찍어 주세요.
+        </strong>
       </p>
       <PaintablePhoto photo={photo} isDisabled={isUploading} />
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Button
+          disabled={isUploading || widening === MAX_WIDENING}
+          onClick={() => {
+            widenMasks(photo, kind, widening + 1);
+            setWidening(widening + 1);
+          }}
+        >
+          가린 자리 넓히기
+        </Button>
+        <span role="status" className="text-chat">
+          {widening === 0
+            ? '이름까지 가려질 수 있습니다.'
+            : `${widening}번 넓혔습니다. 되돌리려면 다시 찍어 주세요.`}
+        </span>
+      </div>
       <ul className="mt-4 grid gap-1 leading-[1.7]">
-        {hidden.map((item) => (
+        {ID_CARD_LAYOUTS[kind].hidden.map((item) => (
           <li key={item} className="flex gap-2.5">
             <span
               aria-hidden="true"

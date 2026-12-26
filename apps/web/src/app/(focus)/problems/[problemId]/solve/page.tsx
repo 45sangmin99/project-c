@@ -27,11 +27,14 @@ export default async function SolvePage({
       (attempt) =>
         attempt.problemId === problemId && attempt.state === 'paused',
     );
+  const prepareHref = isExam
+    ? findProctoredPrepareHref(problemId, token)
+    : undefined;
   return (
     <ProctoringGate
       isFullHeight
-      requiredFrom={
-        isExam ? findProctoredPrepareHref(problemId, token) : undefined
+      requiredExam={
+        prepareHref === undefined ? undefined : { problemId, prepareHref }
       }
     >
       <Workspace

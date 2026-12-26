@@ -88,7 +88,8 @@ export function PhoneStep({
       {status === 'camera-off' && !wantsNewCode ? (
         <>
           <p role="status" className="leading-[1.7] text-ink">
-            휴대폰을 연결했습니다. 휴대폰 화면에서 카메라를 켜 주세요.
+            휴대폰을 연결했습니다. 휴대폰 화면에 나온 대로 카메라를 켜고,
+            신분증을 찍었으면 치웠다고 눌러 주세요.
           </p>
           <Button
             size="small"
