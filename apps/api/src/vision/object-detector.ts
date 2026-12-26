@@ -1,4 +1,3 @@
-import type { Tokenizer } from '@huggingface/tokenizers';
 import {
   type Box,
   clampToRatio,
@@ -21,6 +20,10 @@ const MAX_OVERLAP = 0.5;
 const MEANS = [0.48145466, 0.4578275, 0.40821073];
 const DEVIATIONS = [0.26862954, 0.26130258, 0.27577711];
 const GRAY = 127.5;
+
+interface TextTokenizer {
+  encode(text: string): { ids: number[] };
+}
 
 /** 찾은 물건 하나. name은 부른 쪽이 준 이름이다. */
 export interface DetectedObject<Name extends string> extends ScoredBox {
@@ -73,7 +76,7 @@ export function createPrompts<Name extends string>(
 export function createObjectInputs(
   image: FittedImage,
   texts: readonly string[],
-  tokenizer: Tokenizer,
+  tokenizer: TextTokenizer,
 ): Tensors {
   return {
     ...createTextInputs(texts, tokenizer),
@@ -91,12 +94,14 @@ export function createObjectInputs(
 
 function createTextInputs(
   texts: readonly string[],
-  tokenizer: Tokenizer,
+  tokenizer: TextTokenizer,
 ): Tensors {
   const ids = new BigInt64Array(texts.length * MAX_TOKENS);
   const mask = new BigInt64Array(ids.length);
   texts.forEach((text, row) => {
-    const tokens = tokenizer.encode(text).ids.slice(0, MAX_TOKENS);
+    const tokens = tokenizer.encode(text).ids;
+    // 모델은 끝 토큰의 자리에서 뜻을 읽는다. 긴 문구를 잘라도 끝 토큰은 남긴다.
+    tokens.splice(MAX_TOKENS - 1, tokens.length - MAX_TOKENS);
     tokens.forEach((token, column) => {
       ids[row * MAX_TOKENS + column] = BigInt(token);
       mask[row * MAX_TOKENS + column] = 1n;
@@ -117,21 +122,32 @@ export function readObjects<Name extends string>(
   const found: { name: Name | null; score: number; box: Box }[] = [];
   const placeCount = logits.dims[1];
   for (let place = 0; place < placeCount; place++) {
-    prompts.forEach(({ name }, column) => {
-      const logit = Number(logits.data[place * prompts.length + column]);
-      const score = 1 / (1 + Math.exp(-logit));
-      if (score < MIN_SCORE) {
-        return;
-      }
-      const [centerX, centerY, width, height] = Array.from(
-        predictedBoxes.data.subarray(place * 4, place * 4 + 4),
-        Number,
-      );
-      const box = toImageBox({ centerX, centerY, width, height }, image);
-      found.push({ name, score, box });
-    });
+    const [centerX, centerY, width, height] = Array.from(
+      predictedBoxes.data.subarray(place * 4, place * 4 + 4),
+      Number,
+    );
+    const box = toImageBox({ centerX, centerY, width, height }, image);
+    // 사진이 없는 여백에서만 찾은 것은 버린다.
+    if (box.width === 0 || box.height === 0) {
+      continue;
+    }
+    const start = place * prompts.length;
+    const values = Array.from(
+      logits.data.subarray(start, start + prompts.length),
+      Number,
+    );
+    const best = Math.max(...values);
+    const score = 1 / (1 + Math.exp(-best));
+    if (score >= MIN_SCORE) {
+      found.push({ name: prompts[values.indexOf(best)].name, score, box });
+    }
   }
-  return removeOverlaps(found, MAX_OVERLAP).flatMap(({ name, score, box }) =>
+  // 책 위의 휴대폰처럼 이름이 다르면 겹쳐도 둘 다 남긴다.
+  return removeOverlaps(
+    found,
+    MAX_OVERLAP,
+    (kept, candidate) => kept.name === null || kept.name === candidate.name,
+  ).flatMap(({ name, score, box }) =>
     name === null ? [] : [{ name, score, box }],
   );
 }

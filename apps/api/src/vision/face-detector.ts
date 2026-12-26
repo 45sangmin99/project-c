@@ -31,6 +31,7 @@ export function createFaceInputs(image: FittedImage): Tensors {
   };
 }
 
+/** 상자의 단위는 640픽셀로 맞춘 입력의 픽셀이다. */
 export function readFaces(outputs: Tensors): ScoredBox[] {
   const found: ScoredBox[] = [];
   for (const stride of STRIDES) {

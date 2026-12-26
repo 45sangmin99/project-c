@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { FittedImage } from './image.js';
 import {
+  createObjectInputs,
   createPrompts,
   OBJECT_IMAGE_SIZE,
   type ObjectPrompt,
@@ -78,6 +79,63 @@ test('다른 물건과 더 비슷하면 찾은 것으로 보지 않는다', () =
   );
 
   expect(objects).toEqual([]);
+});
+
+test('이름이 다른 물건은 겹쳐도 둘 다 남긴다', () => {
+  const objects = readObjects(
+    createOutputs([
+      { scores: [0.8, 0.1, 0.1], box: LEFT },
+      { scores: [0.1, 0.6, 0.1], box: LEFT },
+      { scores: [0.5, 0.1, 0.1], box: LEFT },
+    ]),
+    IMAGE,
+    PROMPTS,
+  );
+
+  expect(objects.map(({ name }) => name)).toEqual(['phone', 'tablet']);
+});
+
+test('한 자리에서는 가장 잘 맞는 이름 하나만 쓴다', () => {
+  const objects = readObjects(
+    createOutputs([{ scores: [0.6, 0.5, 0.1], box: LEFT }]),
+    IMAGE,
+    PROMPTS,
+  );
+
+  expect(objects.map(({ name }) => name)).toEqual(['phone']);
+});
+
+test('여백에만 있는 것은 버린다', () => {
+  const portrait: FittedImage = {
+    pixels: new Uint8Array(),
+    width: OBJECT_IMAGE_SIZE / 2,
+    height: OBJECT_IMAGE_SIZE,
+  };
+  const inRight = createOutputs([
+    { scores: [0.9, 0.1, 0.1], box: [0.75, 0.5, 0.2, 0.2] },
+  ]);
+  const inBottom = createOutputs([
+    { scores: [0.9, 0.1, 0.1], box: [0.5, 0.75, 0.2, 0.2] },
+  ]);
+
+  expect(readObjects(inRight, portrait, PROMPTS)).toEqual([]);
+  expect(readObjects(inBottom, IMAGE, PROMPTS)).toEqual([]);
+});
+
+test('긴 문구를 잘라도 끝 토큰은 남긴다', () => {
+  const END = 49407;
+  const encode = (text: string) => ({
+    ids: [...Array.from(text, Number), END],
+  });
+  const image = { pixels: new Uint8Array(), width: 0, height: 0 };
+
+  const inputs = createObjectInputs(image, ['12', '1'.repeat(20)], { encode });
+
+  const ids = Array.from(inputs.input_ids.data, Number);
+  const mask = Array.from(inputs.attention_mask.data, Number);
+  expect(ids.slice(0, 16)).toEqual([1, 2, END, ...Array(13).fill(0)]);
+  expect(mask.slice(0, 16)).toEqual([1, 1, 1, ...Array(13).fill(0)]);
+  expect(ids.slice(16)).toEqual([...Array(15).fill(1), END]);
 });
 
 test('찾는 물건은 헷갈리는 물건에서 뺀다', () => {
