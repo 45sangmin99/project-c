@@ -1,0 +1,250 @@
+'use client';
+
+import {
+  deskItemSchema,
+  type PhotoCheck,
+  placementPartSchema,
+  type ProctoringPhoto,
+  type ProctoringPhotos,
+} from '@project-c/contracts';
+import { IconCheck, IconX } from '@tabler/icons-react';
+import { useState, type ReactNode } from 'react';
+import { Icon } from '../../ui/icon';
+import { createPhotoUrl } from '../identity/photo-api';
+import { useInvitePhotos } from '../identity/use-invite-photos';
+import { CHECKLIST_LABELS, OBJECT_NAMES } from './desk-labels';
+import { PhotoWithBoxes } from './photo-with-boxes';
+import { findPhoto, pickPlacementParts } from './preparation-progress';
+
+const MESSAGES = {
+  loading: '책상과 배치 사진을 불러오고 있습니다.',
+  missing: '감독 기록이 없어 책상과 배치 사진도 없습니다.',
+  failed:
+    '책상과 배치 사진을 불러오지 못했습니다. 잠시 뒤에 새로고침해 주세요.',
+} as const;
+
+interface DeskReviewProps {
+  readonly inviteToken: string;
+}
+
+/** 담당자가 지원자의 체크리스트, 주변 영상, 책상과 배치 사진을 눈으로 확인한다. */
+export function DeskReview({ inviteToken }: DeskReviewProps) {
+  const state = useInvitePhotos(inviteToken);
+  if (state.status !== 'ready') {
+    return (
+      <p role="status" className="text-chat mt-2">
+        {MESSAGES[state.status]}
+      </p>
+    );
+  }
+  return <DeskReviewContent found={state.found} />;
+}
+
+interface DeskReviewContentProps {
+  readonly found: ProctoringPhotos;
+}
+
+export function DeskReviewContent({ found }: DeskReviewContentProps) {
+  const desk = findPhoto(found, 'desk');
+  const placement = findPhoto(found, 'placement');
+  return (
+    <>
+      <p className="text-chat">
+        시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다.
+        없는 물건을 찾거나 있는 물건을 놓칠 수 있으니, 영상과 사진을 직접 보고
+        판단해 주세요.
+      </p>
+      <div className="mt-5 grid grid-cols-2 items-start gap-x-6 gap-y-8 max-md:grid-cols-1">
+        <Item title="치웠다고 확인한 물건">
+          <ul className="divide-y divide-line-row border-y border-line">
+            {deskItemSchema.options.map((item) => {
+              const isCleared = found.clearedItems.includes(item);
+              return (
+                <li
+                  key={item}
+                  className="flex items-center justify-between gap-3 py-2"
+                >
+                  <span className="text-ink">{CHECKLIST_LABELS[item]}</span>
+                  <span
+                    className={
+                      isCleared
+                        ? 'flex items-center gap-1.5 text-pass-ink'
+                        : 'flex items-center gap-1.5 text-caution-ink'
+                    }
+                  >
+                    <Icon icon={isCleared ? IconCheck : IconX} size={16} />
+                    {isCleared ? '확인함' : '확인하지 않음'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Item>
+        <Item title="책상과 주변 영상">
+          <SurroundingsVideo
+            sessionId={found.sessionId}
+            clip={findPhoto(found, 'surroundings')}
+          />
+        </Item>
+        <Item title="책상 사진">
+          <ReviewPhoto
+            sessionId={found.sessionId}
+            photo={desk}
+            objects={desk?.check?.objects ?? []}
+            label="지원자의 책상"
+          />
+          {desk?.check && <DeskFindings check={desk.check} />}
+        </Item>
+        <Item title="휴대폰 배치 사진">
+          <ReviewPhoto
+            sessionId={found.sessionId}
+            photo={placement}
+            objects={
+              placement?.check ? pickPlacementParts(placement.check) : []
+            }
+            label="지원자의 휴대폰 배치"
+          />
+          {placement?.check && <PlacementFindings check={placement.check} />}
+        </Item>
+      </div>
+    </>
+  );
+}
+
+interface ItemProps {
+  readonly title: string;
+  readonly children: ReactNode;
+}
+
+function Item({ title, children }: ItemProps) {
+  return (
+    <section>
+      <h3 className="label-field mb-2 text-ink">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+interface EmptyProps {
+  readonly children: string;
+}
+
+function Empty({ children }: EmptyProps) {
+  return (
+    <p className="text-chat grid aspect-video place-items-center rounded-control bg-soft px-4 text-center">
+      {children}
+    </p>
+  );
+}
+
+interface SurroundingsVideoProps {
+  readonly sessionId: string;
+  readonly clip: ProctoringPhoto | undefined;
+}
+
+function SurroundingsVideo({ sessionId, clip }: SurroundingsVideoProps) {
+  const [hasFailed, setHasFailed] = useState(false);
+  if (!clip) {
+    return <Empty>올린 영상이 없습니다.</Empty>;
+  }
+  if (hasFailed) {
+    return <Empty>영상을 불러오지 못했습니다. 새로고침해 주세요.</Empty>;
+  }
+  return (
+    <video
+      src={createPhotoUrl(sessionId, clip.id)}
+      controls
+      muted
+      playsInline
+      preload="metadata"
+      aria-label="지원자의 책상과 주변"
+      className="aspect-video w-full rounded-control bg-ink object-contain"
+      onError={() => setHasFailed(true)}
+    />
+  );
+}
+
+interface ReviewPhotoProps {
+  readonly sessionId: string;
+  readonly photo: ProctoringPhoto | undefined;
+  readonly objects: PhotoCheck['objects'];
+  readonly label: string;
+}
+
+function ReviewPhoto({ sessionId, photo, objects, label }: ReviewPhotoProps) {
+  const [hasFailed, setHasFailed] = useState(false);
+  if (!photo) {
+    return <Empty>올린 사진이 없습니다.</Empty>;
+  }
+  if (hasFailed) {
+    return <Empty>사진을 불러오지 못했습니다. 새로고침해 주세요.</Empty>;
+  }
+  return (
+    <PhotoWithBoxes
+      src={createPhotoUrl(sessionId, photo.id)}
+      label={label}
+      objects={objects}
+      onError={() => setHasFailed(true)}
+    />
+  );
+}
+
+interface FindingsProps {
+  readonly check: PhotoCheck;
+}
+
+function DeskFindings({ check }: FindingsProps) {
+  if (check.status !== 'done') {
+    return <Unchecked />;
+  }
+  if (check.objects.length === 0) {
+    return <p className="mt-3">자동 확인에서 찾은 물건이 없습니다.</p>;
+  }
+  return (
+    <ul className="mt-3 divide-y divide-line-row border-y border-line">
+      {check.objects.map(({ name, score, isDismissed }, index) => (
+        <li
+          // 같은 이름이 여러 개일 수 있고 순서는 바뀌지 않는다.
+          key={index}
+          className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+        >
+          <span className="text-ink">
+            {index + 1} {OBJECT_NAMES[name]}{' '}
+            <span className="text-caption text-muted tabular-nums">
+              점수 {score.toFixed(2)}
+            </span>
+          </span>
+          <span className="text-caution-ink">
+            {isDismissed
+              ? '지원자가 ‘없는 물건입니다’를 고름'
+              : '지원자가 답하지 않음'}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PlacementFindings({ check }: FindingsProps) {
+  if (check.status !== 'done') {
+    return <Unchecked />;
+  }
+  const missing = placementPartSchema.options.filter(
+    (part) => !check.objects.some(({ name }) => name === part),
+  );
+  return (
+    <p className="mt-3 leading-[1.7]">
+      {missing.length === 0
+        ? '자동 확인에서 모니터, 상반신, 손을 모두 찾았습니다.'
+        : `자동 확인에서 찾지 못한 것: ${missing.map((part) => OBJECT_NAMES[part]).join(', ')}. 지원자는 모두 보인다고 확인했습니다.`}
+    </p>
+  );
+}
+
+function Unchecked() {
+  return (
+    <p className="mt-3 leading-[1.7] text-caution-ink">
+      자동으로 확인하지 못했습니다. 사진을 직접 봐 주세요.
+    </p>
+  );
+}

@@ -36,8 +36,7 @@ export function PhoneStep({
   if (status === 'active') {
     return (
       <p className="text-chat mt-[3px]">
-        휴대폰을 연결했어요. 시작하기 전에 모니터, 상반신, 손이 모두 보이게 옆에
-        세워 주세요.
+        휴대폰을 연결했어요. 다음 할 일은 휴대폰 화면에도 나옵니다.
       </p>
     );
   }

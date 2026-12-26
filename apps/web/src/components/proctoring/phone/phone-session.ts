@@ -1,4 +1,8 @@
-import type { ProctoringSession } from '@project-c/contracts';
+import type {
+  PhoneSession,
+  ProctoringPhotos,
+  ProctoringSession,
+} from '@project-c/contracts';
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { ChannelRecorder } from '../channel-recorder';
@@ -15,6 +19,11 @@ import {
 } from '../proctoring-api';
 import { createStoredSegment } from '../recorded-segment';
 import { SegmentUploader, type UploadStatus } from '../segment-uploader';
+import {
+  getAcceptedId,
+  hasFinishedDesk,
+  hasFinishedPlacement,
+} from '../desk/preparation-progress';
 import { findPhotos } from '../identity/photo-api';
 import {
   chooseClock,
@@ -75,6 +84,14 @@ export interface PhoneState {
    * 새로고침해도 잊지 않는다.
    */
   readonly isIdCardOut: boolean;
+  /** 이 감독에 올린 사진과 체크리스트. 아직 모르면 null이다. */
+  readonly photos: ProctoringPhotos | null;
+  /** 책상을 정리하고 찍는 화면을 열어 두었는지 */
+  readonly isDeskOpen: boolean;
+  /** 휴대폰의 자리를 맞추는 화면을 열어 두었는지 */
+  readonly isPlacementOpen: boolean;
+  /** 컴퓨터에서 배치 사진을 찍으라고 눌렀지만 아직 찍지 않은 요청 */
+  readonly pendingShotId: string | null;
   /** 마지막 소식이 서버에 닿았는지 */
   readonly isOnline: boolean;
   readonly isScreenKeptOn: boolean;
@@ -99,6 +116,10 @@ const INITIAL_STATE: PhoneState = {
   idCard: 'unknown',
   isIdCardOpen: false,
   isIdCardOut: false,
+  photos: null,
+  isDeskOpen: false,
+  isPlacementOpen: false,
+  pendingShotId: null,
   isOnline: true,
   isScreenKeptOn: true,
   isFinished: false,
@@ -113,8 +134,10 @@ let isOpened = false;
 let link: PhoneLink | null = null;
 /** 연결하지 못해 아직 쓰지 않은 토큰 */
 let unusedToken: string | null = null;
-/** 신분증을 올렸는지 묻고 있는 연결 */
+/** 어디까지 준비했는지 묻고 있는 연결 */
 let checkingLink: PhoneLink | null = null;
+/** 마지막으로 받은 촬영 요청. 소식을 보낼 때마다 같은 요청이 여러 번 온다. */
+let lastShotId: string | null = null;
 let clock: ClockMeasurement | null = null;
 let recorder: ChannelRecorder | null = null;
 /** 녹화를 끈 뒤에도 조각은 조금 늦게 나온다. */
@@ -269,6 +292,10 @@ function leaveSession(): void {
     hasRecorderFailed: false,
     idCard: 'unknown',
     isIdCardOpen: false,
+    photos: null,
+    isDeskOpen: false,
+    isPlacementOpen: false,
+    pendingShotId: null,
   });
 }
 
@@ -306,7 +333,7 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   const isActive = hasEnded
     ? !isDone
     : state.isCameraLive && !state.hasRecorderFailed && !state.isIdCardOut;
-  let measured: ClockMeasurement;
+  let measured: ClockMeasurement<PhoneSession>;
   try {
     measured = await measureClock(() =>
       sendPhoneHeartbeat(sender.sessionId, { isActive }),
@@ -331,11 +358,14 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   }
   clock = chooseClock(clock, measured);
   const isFirst = state.session === null;
+  const isPreparing = measured.session.startedAt === null;
   updateState({
     session: measured.session,
     isOnline: true,
-    // 시작한 뒤에는 신분증을 받지 않는다.
-    isIdCardOpen: state.isIdCardOpen && measured.session.startedAt === null,
+    // 시작한 뒤에는 사진을 받지 않는다.
+    isIdCardOpen: state.isIdCardOpen && isPreparing,
+    isDeskOpen: state.isDeskOpen && isPreparing,
+    isPlacementOpen: state.isPlacementOpen && isPreparing,
   });
   if (isDone) {
     // 마지막 소식까지 보냈다. 더 할 일이 없다.
@@ -349,24 +379,47 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
     // 권한을 묻는 동안에도 소식은 계속 보내야 하므로 기다리지 않는다.
     turnOnCamera().catch(reportError);
   }
-  if (state.idCard === 'unknown' && measured.session.startedAt === null) {
-    checkIdCard(sender).catch(reportError);
+  if (isPreparing) {
+    receivePlacementShot(measured.session.placementShotId);
+    if (state.idCard === 'unknown') {
+      checkPreparation(sender).catch(reportError);
+    }
   }
 }
 
+/** 신분증이나 책상을 찍고 있을 때 온 요청은 무시한다. 엉뚱한 곳이 찍히지 않게 한다. */
+function receivePlacementShot(placementShotId: string | null): void {
+  if (
+    placementShotId !== null &&
+    placementShotId !== lastShotId &&
+    state.isCameraLive &&
+    state.idCard !== 'unknown' &&
+    !state.isIdCardOpen &&
+    !state.isIdCardOut &&
+    !state.isDeskOpen
+  ) {
+    lastShotId = placementShotId;
+    updateState({ pendingShotId: placementShotId, isPlacementOpen: true });
+  }
+}
+
+/** 배치 화면이 요청을 받아 찍기 시작했다. 화면을 다시 열어도 또 찍지 않는다. */
+export function takePendingShot(): void {
+  updateState({ pendingShotId: null });
+}
+
 /**
- * 시작하기 전에만 신분증을 찍는다. 이미 올렸으면 다시 연결해도 묻지 않는다.
+ * 시작하기 전에 어디까지 준비했는지 확인해 남은 것만 이어서 하게 한다.
  * 응답이 늦어도 휴대폰이 끊긴 것으로 보이지 않도록, 소식을 보내는 쪽은 기다리지 않는다.
  */
-async function checkIdCard(sender: PhoneLink): Promise<void> {
+async function checkPreparation(sender: PhoneLink): Promise<void> {
   if (checkingLink === sender) {
     return;
   }
   checkingLink = sender;
-  let hasIdCard: boolean;
+  let photos: ProctoringPhotos;
   try {
-    const { photos } = await findPhotos('phone', sender.sessionId);
-    hasIdCard = photos.some(({ kind }) => kind === 'id-card');
+    photos = await findPhotos('phone', sender.sessionId);
   } catch {
     // 아직 모르는 채로 두면 다음 소식을 보낸 뒤에 다시 묻는다.
     return;
@@ -376,18 +429,78 @@ async function checkIdCard(sender: PhoneLink): Promise<void> {
     }
   }
   if (link === sender && state.session?.startedAt === null) {
+    const hasIdCard = photos.photos.some(({ kind }) => kind === 'id-card');
     updateState({
+      photos,
       idCard: hasIdCard ? 'uploaded' : 'missing',
       isIdCardOpen: !hasIdCard,
+      isDeskOpen: !hasFinishedDesk(photos),
+      isPlacementOpen: !hasFinishedPlacement(photos),
     });
   }
+}
+
+/**
+ * 사진을 올리거나 확인한 다음과, 서버가 물건을 찾는 동안 부른다.
+ * 새로 확인을 마친 단계는 닫는다. 배치는 컴퓨터에서도 확인할 수 있다.
+ */
+export async function refreshPhotos(): Promise<void> {
+  const asked = link;
+  if (!asked) {
+    return;
+  }
+  const photos = await findPhotos('phone', asked.sessionId);
+  if (link !== asked || state.session?.startedAt !== null) {
+    return;
+  }
+  const isNewlyAccepted = (kind: 'desk' | 'placement') => {
+    const acceptedId = getAcceptedId(photos, kind);
+    return (
+      acceptedId !== null && acceptedId !== getAcceptedId(state.photos, kind)
+    );
+  };
+  updateState({
+    photos,
+    isDeskOpen:
+      state.isDeskOpen && !(isNewlyAccepted('desk') && hasFinishedDesk(photos)),
+    isPlacementOpen: state.isPlacementOpen && !isNewlyAccepted('placement'),
+  });
+}
+
+/** 책상을 다시 찍거나, 연습에서 건너뛴 책상을 찍는다. */
+export function openDesk(): void {
+  if (state.session?.startedAt === null) {
+    updateState({ isDeskOpen: true, ...reopenPlacement() });
+  }
+}
+
+export function closeDesk(): void {
+  updateState({ isDeskOpen: false });
+}
+
+export function openPlacement(): void {
+  if (state.session?.startedAt === null) {
+    updateState({ isPlacementOpen: true });
+  }
+}
+
+export function closePlacement(): void {
+  updateState({ isPlacementOpen: false });
+}
+
+/** 맞춰 둔 휴대폰을 다시 들었거나 카메라를 바꿨으면 이어서 배치를 다시 보여 준다. */
+function reopenPlacement(): Pick<PhoneState, 'isPlacementOpen'> {
+  return {
+    isPlacementOpen:
+      state.isPlacementOpen || hasFinishedPlacement(state.photos),
+  };
 }
 
 /** 올린 신분증을 다시 찍거나, 연습에서 건너뛴 신분증을 찍는다. */
 export function openIdCard(): void {
   // 누르는 사이에 시험이 시작되었으면 녹화를 멈추지 않는다.
   if (state.session?.startedAt === null) {
-    updateState({ isIdCardOpen: true });
+    updateState({ isIdCardOpen: true, ...reopenPlacement() });
   }
 }
 
@@ -448,6 +561,9 @@ export async function turnOnCamera(
 }
 
 export function switchCamera(): Promise<void> {
+  if (state.session?.startedAt === null) {
+    updateState(reopenPlacement());
+  }
   return turnOnCamera(state.facing === 'environment' ? 'user' : 'environment');
 }
 

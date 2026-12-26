@@ -18,6 +18,8 @@ const connected = {
   idCard: 'uploaded',
   isIdCardOpen: false,
   isIdCardOut: false,
+  isDeskOpen: false,
+  isPlacementOpen: false,
   isFinished: false,
   isResumed: true,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
@@ -55,6 +57,27 @@ test('시작하기 전에는 카메라를 켠 다음 신분증을 찍는다', ()
   expect(getPhonePhase({ ...missing, stream, isIdCardOpen: false })).toBe(
     'waiting',
   );
+});
+
+test('신분증을 치운 다음에 책상과 배치를 차례로 한다', () => {
+  const left = {
+    ...connected,
+    stream,
+    isDeskOpen: true,
+    isPlacementOpen: true,
+  } as const;
+  expect(getPhonePhase({ ...left, isIdCardOpen: true })).toBe('id-card');
+  // 신분증이 책상 영상에 찍히지 않게 한다.
+  expect(getPhonePhase({ ...left, isIdCardOut: true })).toBe('id-card-out');
+  expect(getPhonePhase(left)).toBe('desk');
+  expect(getPhonePhase({ ...left, stream: null })).toBe('camera');
+  // 앞뒤 카메라를 바꾸는 동안에도 찍은 것을 잃지 않는다.
+  expect(getPhonePhase({ ...left, stream: null, isCameraOpening: true })).toBe(
+    'desk',
+  );
+  expect(getPhonePhase({ ...left, isDeskOpen: false })).toBe('placement');
+  const started = { ...left, session: { ...session, startedAt } };
+  expect(getPhonePhase(started)).toBe('recording');
 });
 
 test('시작한 뒤에 연결하면 신분증을 묻지 않고, 꺼낸 채로 시작하면 치우게 한다', () => {

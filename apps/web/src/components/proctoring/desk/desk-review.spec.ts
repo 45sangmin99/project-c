@@ -1,0 +1,85 @@
+import type { ProctoringPhotos } from '@project-c/contracts';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+import { DeskReviewContent } from './desk-review';
+
+// 이 테스트는 @/로 시작하는 주소를 읽지 못한다.
+vi.mock('./photo-with-boxes', () => ({
+  PhotoWithBoxes: ({ src }: { src: string }) => createElement('img', { src }),
+}));
+vi.mock('../../ui/icon', () => ({ Icon: () => null }));
+
+const createdAt = '2026-12-26T09:00:00.000Z';
+const box = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
+const render = (found: ProctoringPhotos) =>
+  renderToStaticMarkup(createElement(DeskReviewContent, { found }));
+
+test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자의 답, 배치 사진을 보여 준다', () => {
+  const page = render({
+    sessionId: 's1',
+    clearedItems: ['phone'],
+    photos: [
+      {
+        id: 'clip',
+        kind: 'surroundings',
+        createdAt,
+        acceptedAt: null,
+        check: null,
+      },
+      {
+        id: 'desk',
+        kind: 'desk',
+        createdAt,
+        acceptedAt: createdAt,
+        check: {
+          status: 'done',
+          aheadCount: 0,
+          objects: [{ name: 'book', score: 0.53, box, isDismissed: true }],
+        },
+      },
+      {
+        id: 'side',
+        kind: 'placement',
+        createdAt,
+        acceptedAt: createdAt,
+        check: {
+          status: 'done',
+          aheadCount: 0,
+          objects: [{ name: 'monitor', score: 0.7, box, isDismissed: false }],
+        },
+      },
+    ],
+  });
+
+  expect(page.match(/확인함/g)).toHaveLength(1);
+  expect(page.match(/확인하지 않음/g)).toHaveLength(5);
+  for (const id of ['clip', 'desk', 'side']) {
+    expect(page).toContain(
+      `src="/api/proctoring/sessions/s1/photos/${id}/image"`,
+    );
+  }
+  expect(page).toContain('‘없는 물건입니다’를 고름');
+  expect(page).toContain('찾지 못한 것: 상반신, 손');
+  expect(page).toContain('자동 확인은 자주 틀립니다');
+});
+
+test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는다', () => {
+  const page = render({
+    sessionId: 's1',
+    clearedItems: [],
+    photos: [
+      {
+        id: 'desk',
+        kind: 'desk',
+        createdAt,
+        acceptedAt: createdAt,
+        check: { status: 'unavailable', aheadCount: 0, objects: [] },
+      },
+    ],
+  });
+
+  expect(page).toContain('자동으로 확인하지 못했습니다');
+  expect(page).toContain('올린 영상이 없습니다');
+  expect(page).toContain('올린 사진이 없습니다');
+});

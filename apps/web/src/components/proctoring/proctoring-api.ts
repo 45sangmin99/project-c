@@ -7,6 +7,8 @@ import {
   type PhoneHeartbeat,
   type PhonePairing,
   phonePairingSchema,
+  type PhoneSession,
+  phoneSessionSchema,
   type PhoneStatus,
   type ProctoringEvent,
   type ProctoringFlag,
@@ -148,7 +150,7 @@ export async function connectPhone(token: string): Promise<ProctoringSession> {
 export async function sendPhoneHeartbeat(
   sessionId: string,
   heartbeat: PhoneHeartbeat,
-): Promise<ProctoringSession> {
+): Promise<PhoneSession> {
   const response = await send(
     `/sessions/${sessionId}/phone/heartbeat`,
     'POST',
@@ -159,7 +161,7 @@ export async function sendPhoneHeartbeat(
       keepalive: true,
     },
   );
-  return proctoringSessionSchema.parse(await response.json());
+  return phoneSessionSchema.parse(await response.json());
 }
 
 /** 여러 번 불러도 한 번만 저장된다. */

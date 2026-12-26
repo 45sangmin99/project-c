@@ -15,6 +15,8 @@ const phone = {
   stream: {} as MediaStream,
   isCameraOpening: false,
   isIdCardOut: true,
+  isDeskOpen: true,
+  isPlacementOpen: true,
   isFinished: false,
   isResumed: true,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },

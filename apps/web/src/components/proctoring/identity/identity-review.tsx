@@ -1,12 +1,9 @@
 'use client';
 
 import type { PhotoKind, ProctoringPhotos } from '@project-c/contracts';
-import { useEffect, useState } from 'react';
-import { createPhotoUrl, findPhotosByInvite } from './photo-api';
-
-type ReviewState =
-  | { readonly status: 'loading' | 'missing' | 'failed' }
-  | { readonly status: 'ready'; readonly found: ProctoringPhotos };
+import { useState } from 'react';
+import { createPhotoUrl } from './photo-api';
+import { useInvitePhotos } from './use-invite-photos';
 
 const MESSAGES = {
   loading: '신분증과 얼굴 사진을 불러오고 있습니다.',
@@ -21,28 +18,7 @@ interface IdentityReviewProps {
 
 /** 담당자가 신분증의 사진과 시작 전 얼굴을 눈으로 비교한다. */
 export function IdentityReview({ inviteToken }: IdentityReviewProps) {
-  const [state, setState] = useState<ReviewState>({ status: 'loading' });
-
-  useEffect(() => {
-    let isCurrent = true;
-    findPhotosByInvite(inviteToken)
-      .then((found): ReviewState =>
-        found ? { status: 'ready', found } : { status: 'missing' },
-      )
-      .catch((error: unknown): ReviewState => {
-        reportError(error);
-        return { status: 'failed' };
-      })
-      .then((nextState) => {
-        if (isCurrent) {
-          setState(nextState);
-        }
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, [inviteToken]);
-
+  const state = useInvitePhotos(inviteToken);
   if (state.status !== 'ready') {
     return (
       <p role="status" className="text-chat mt-2">

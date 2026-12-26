@@ -38,7 +38,7 @@ const MIN_FILLED_MS = 1000;
  * 기기가 바쁘면 Chrome이 화면 없이 머리말만 있는 110바이트 안팎의 파일을 만들기도 한다.
  * 움직임이 없는 화면도 1KB는 넘으므로, 이보다 작으면 영상이 없는 것으로 본다.
  */
-const MIN_VIDEO_BYTES = 500;
+export const MIN_VIDEO_BYTES = 500;
 /** 화면 없는 조각이 이만큼 이어지면 다시 시작해도 소용없는 것으로 본다. */
 const MAX_BLANK_TAKES = 3;
 
@@ -153,7 +153,7 @@ export class ChannelRecorder {
 }
 
 /** iPhone의 Safari는 버전에 따라 WebM도 지원한다고 답하지만, 모든 버전에서 되는 MP4를 쓴다. */
-function findMimeType(): string | undefined {
+export function findMimeType(): string | undefined {
   const isChromium = 'userAgentData' in navigator;
   const types = isChromium
     ? [...WEBM_TYPES, ...MP4_TYPES]
