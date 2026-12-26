@@ -71,3 +71,18 @@ test('끝내지 않고 나갔으면 마지막 영상까지만 본다', () => {
 
   expect(gaps).toEqual([gap('screen', 20, 30)]);
 });
+
+test('휴대폰은 시작을 늦게 알므로 조금 늦은 것은 세지 않는다', () => {
+  const gaps = findRecordingGaps({
+    startedAt: at(0),
+    endedAt: at(60),
+    channels: ['screen', 'phone'],
+    segments: [
+      segment('screen', 3, 60),
+      segment('phone', 3, 20),
+      segment('phone', 30, 60),
+    ],
+  });
+
+  expect(gaps).toEqual([gap('screen', 0, 3), gap('phone', 20, 30)]);
+});

@@ -9,6 +9,10 @@ export type ProctoringMode = z.infer<typeof proctoringModeSchema>;
 export const recordingChannelSchema = z.enum(['camera', 'screen', 'phone']);
 export type RecordingChannel = z.infer<typeof recordingChannelSchema>;
 
+/** 컴퓨터에서 녹화하는 영상. 휴대폰은 다른 권한으로 올린다. */
+export const computerChannelSchema = recordingChannelSchema.exclude(['phone']);
+export type ComputerChannel = z.infer<typeof computerChannelSchema>;
+
 export const createProctoringSessionSchema = z
   .object({
     mode: proctoringModeSchema,
@@ -57,6 +61,13 @@ export const reserveSegmentSchema = recordingSegmentSchema.extend({
   byteSize: z.int().positive().max(MAX_SEGMENT_BYTES),
 });
 export type ReserveSegment = z.infer<typeof reserveSegmentSchema>;
+
+export const reserveComputerSegmentSchema = reserveSegmentSchema.extend({
+  channel: computerChannelSchema,
+});
+export type ReserveComputerSegment = z.infer<
+  typeof reserveComputerSegmentSchema
+>;
 
 export const segmentUploadSchema = z.object({
   /** 이미 받은 조각이면 null이다. */

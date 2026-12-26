@@ -1,12 +1,19 @@
 import { Module } from '@nestjs/common';
 import { ExpiredSessionCleaner } from './expired-session-cleaner.js';
+import { PhoneController } from './phone.controller.js';
+import { PhoneService } from './phone.service.js';
 import { ProctoringController } from './proctoring.controller.js';
 import { ProctoringService } from './proctoring.service.js';
 import { RecordingStorage } from './recording-storage.js';
 
 @Module({
-  controllers: [ProctoringController],
-  providers: [ProctoringService, RecordingStorage, ExpiredSessionCleaner],
-  exports: [ProctoringService, RecordingStorage],
+  controllers: [ProctoringController, PhoneController],
+  providers: [
+    ProctoringService,
+    PhoneService,
+    RecordingStorage,
+    ExpiredSessionCleaner,
+  ],
+  exports: [ProctoringService, PhoneService, RecordingStorage],
 })
 export class ProctoringModule {}

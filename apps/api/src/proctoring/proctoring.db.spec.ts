@@ -90,6 +90,15 @@ async function start(client: Client): Promise<string> {
   return startedAt;
 }
 
+/** 기업 시험은 휴대폰이 촬영하고 있어야 시작한다. 연결은 phone.db.spec.ts에서 확인한다. */
+async function pretendPhoneIsActive({ sessionId }: Client): Promise<void> {
+  await app
+    .get<Database>(DATABASE)
+    .update(proctoringSessions)
+    .set({ phoneSeenAt: sql`now()` })
+    .where(eq(proctoringSessions.id, sessionId));
+}
+
 async function reserve(client: Client, segment: object) {
   const response = await client.send('POST', '/segments', segment);
   expect(response.status).toBe(200);
@@ -166,8 +175,11 @@ test('시작하지 않으면 조각을 받지 않는다', async () => {
 test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', async () => {
   const inviteToken = `test-${randomUUID()}`;
   const input = { mode: 'exam', problemId: '1003', inviteToken } as const;
-  await start(await createClient(input));
+  const first = await createClient(input);
+  await pretendPhoneIsActive(first);
+  await start(first);
   const client = await createClient(input);
+  await pretendPhoneIsActive(client);
   const startedAt = await start(client);
   const segment = createSegment(startedAt);
   await upload(await reserve(client, segment), VIDEO);

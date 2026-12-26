@@ -4,6 +4,7 @@ import { parseCookie } from 'cookie';
 import type { CookieOptions, Request } from 'express';
 
 const COOKIE_PREFIX = 'proctoring_';
+const PHONE_COOKIE_PREFIX = 'proctoring_phone_';
 
 const loopback = new BlockList();
 loopback.addSubnet('127.0.0.0', 8);
@@ -28,6 +29,10 @@ export function getAccessCookieName(sessionId: string): string {
   return `${COOKIE_PREFIX}${sessionId}`;
 }
 
+export function getPhoneCookieName(sessionId: string): string {
+  return `${PHONE_COOKIE_PREFIX}${sessionId}`;
+}
+
 export function getAccessCookieOptions(expires: Date): CookieOptions {
   return {
     path: '/api/proctoring',
@@ -43,9 +48,18 @@ export function readAccessToken(
   request: Request,
   sessionId: string,
 ): string | undefined {
-  return parseCookie(request.headers.cookie ?? '')[
-    getAccessCookieName(sessionId)
-  ];
+  return readCookie(request, getAccessCookieName(sessionId));
+}
+
+export function readPhoneToken(
+  request: Request,
+  sessionId: string,
+): string | undefined {
+  return readCookie(request, getPhoneCookieName(sessionId));
+}
+
+function readCookie(request: Request, name: string): string | undefined {
+  return parseCookie(request.headers.cookie ?? '')[name];
 }
 
 /**

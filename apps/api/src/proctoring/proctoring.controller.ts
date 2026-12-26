@@ -26,14 +26,14 @@ import {
   proctoringRecordSchema,
   type ProctoringSession,
   proctoringSessionSchema,
-  type ReserveSegment,
-  reserveSegmentSchema,
+  type ReserveComputerSegment,
+  reserveComputerSegmentSchema,
   type SegmentUpload,
   segmentUploadSchema,
 } from '@project-c/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { ProctoringService, type SessionState } from './proctoring.service.js';
+import { COMPUTER_CHANNELS, ProctoringService } from './proctoring.service.js';
 import {
   getAccessCookieName,
   getAccessCookieOptions,
@@ -43,6 +43,7 @@ import {
   ReviewerGuard,
   SessionOwnerGuard,
 } from './session-guards.js';
+import { toSessionResponse } from './session-state.js';
 
 const idSchema = z.uuid();
 const inviteTokenSchema = z.string().max(200);
@@ -67,7 +68,7 @@ export class ProctoringController {
       accessToken,
       getAccessCookieOptions(expiresAt),
     );
-    return toResponse(session);
+    return toSessionResponse(session);
   }
 
   @Get('sessions/:sessionId')
@@ -77,7 +78,7 @@ export class ProctoringController {
   async find(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<ProctoringSession> {
-    return toResponse(await this.proctoring.findSession(sessionId));
+    return toSessionResponse(await this.proctoring.findSession(sessionId));
   }
 
   @Post('sessions/:sessionId/start')
@@ -88,7 +89,7 @@ export class ProctoringController {
   async start(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<ProctoringSession> {
-    return toResponse(await this.proctoring.startSession(sessionId));
+    return toSessionResponse(await this.proctoring.startSession(sessionId));
   }
 
   @Post('sessions/:sessionId/end')
@@ -111,7 +112,8 @@ export class ProctoringController {
   @ApiOkResponse({ standardSchema: segmentUploadSchema })
   async reserveSegment(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
-    @Body({ schema: reserveSegmentSchema }) segment: ReserveSegment,
+    @Body({ schema: reserveComputerSegmentSchema })
+    segment: ReserveComputerSegment,
   ): Promise<SegmentUpload> {
     return {
       uploadUrl: await this.proctoring.reserveSegment(sessionId, segment),
@@ -127,7 +129,11 @@ export class ProctoringController {
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Param('segmentId', { schema: idSchema }) segmentId: string,
   ): Promise<void> {
-    return this.proctoring.confirmSegment(sessionId, segmentId);
+    return this.proctoring.confirmSegment(
+      sessionId,
+      segmentId,
+      COMPUTER_CHANNELS,
+    );
   }
 
   @Get('sessions/:sessionId/segments/:segmentId/video')
@@ -171,14 +177,4 @@ export class ProctoringController {
   ): Promise<ProctoringRecord> {
     return this.proctoring.findRecordByInvite(inviteToken);
   }
-}
-
-function toResponse(session: SessionState): ProctoringSession {
-  return {
-    id: session.id,
-    mode: session.mode,
-    startedAt: session.startedAt?.toISOString() ?? null,
-    endedAt: session.endedAt?.toISOString() ?? null,
-    serverTime: new Date().toISOString(),
-  };
 }

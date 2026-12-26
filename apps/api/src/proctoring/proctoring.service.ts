@@ -5,12 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type {
-  CreateProctoringSession,
-  ProctoringMode,
-  ProctoringRecord,
-  RecordingChannel,
-  ReserveSegment,
+import {
+  type ComputerChannel,
+  type CreateProctoringSession,
+  type ProctoringRecord,
+  type RecordingChannel,
+  recordingChannelSchema,
+  type ReserveSegment,
 } from '@project-c/contracts';
 import {
   type Database,
@@ -26,10 +27,12 @@ import {
   isNotNull,
   isNull,
   lt,
+  or,
   type SQL,
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { isPhoneActive } from './phone.service.js';
 import { findRecordingGaps } from './recording-gaps.js';
 import { RecordingStorage } from './recording-storage.js';
 import {
@@ -37,33 +40,25 @@ import {
   hashAccessToken,
   isSameHash,
 } from './session-access.js';
+import { type SessionState, sessionColumns } from './session-state.js';
 
 /** 시험 테이블이 생기면 기업이 정한 기간을 쓴다. */
 const RETENTION_DAYS = 90;
 /** 제한 시간이 가장 긴 문제의 조각 수보다 넉넉하게 잡는다. */
 const MAX_SEGMENTS = 10_000;
 const CLEANUP_LIMIT = 100;
-const RECORDED_CHANNELS: readonly RecordingChannel[] = ['camera', 'screen'];
 
-export interface SessionState {
-  readonly id: string;
-  readonly mode: ProctoringMode;
-  readonly startedAt: Date | null;
-  readonly endedAt: Date | null;
-}
+export const COMPUTER_CHANNELS: readonly ComputerChannel[] = [
+  'camera',
+  'screen',
+];
+export const PHONE_CHANNELS: readonly RecordingChannel[] = ['phone'];
 
 export interface CreatedSession {
   readonly session: SessionState;
   readonly accessToken: string;
   readonly expiresAt: Date;
 }
-
-const sessionColumns = {
-  id: proctoringSessions.id,
-  mode: proctoringSessions.mode,
-  startedAt: proctoringSessions.startedAt,
-  endedAt: proctoringSessions.endedAt,
-};
 
 @Injectable()
 export class ProctoringService {
@@ -119,7 +114,10 @@ export class ProctoringService {
     return session;
   }
 
-  /** 다시 불러도 처음 시작한 시각이 바뀌지 않는다. */
+  /**
+   * 다시 불러도 처음 시작한 시각이 바뀌지 않는다.
+   * 기업 시험은 휴대폰이 촬영하고 있어야 시작한다. 연습은 휴대폰 없이도 시작한다.
+   */
   async startSession(sessionId: string): Promise<SessionState> {
     await this.db
       .update(proctoringSessions)
@@ -128,9 +126,14 @@ export class ProctoringService {
         and(
           eq(proctoringSessions.id, sessionId),
           isNull(proctoringSessions.startedAt),
+          or(eq(proctoringSessions.mode, 'practice'), isPhoneActive),
         ),
       );
-    return this.findSession(sessionId);
+    const session = await this.findSession(sessionId);
+    if (session.startedAt === null) {
+      throw new ConflictException('휴대폰을 연결해야 시작할 수 있습니다.');
+    }
+    return session;
   }
 
   /** 끊긴 동안 끝낸 응시는 나중에 알려 오므로 브라우저가 적은 시각을 쓴다. */
@@ -170,7 +173,10 @@ export class ProctoringService {
         durationMs: segment.durationMs,
       })
       .onConflictDoNothing();
-    const saved = await this.findSegment(sessionId, segment.id);
+    // 같은 ID의 다른 채널 조각이 있으면 그 파일을 덮어쓰지 못하게 한다.
+    const saved = await this.findSegment(sessionId, segment.id, [
+      segment.channel,
+    ]);
     if (saved.uploadedAt !== null) {
       return null;
     }
@@ -182,8 +188,12 @@ export class ProctoringService {
   }
 
   /** 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다. */
-  async confirmSegment(sessionId: string, segmentId: string): Promise<void> {
-    const segment = await this.findSegment(sessionId, segmentId);
+  async confirmSegment(
+    sessionId: string,
+    segmentId: string,
+    channels: readonly RecordingChannel[],
+  ): Promise<void> {
+    const segment = await this.findSegment(sessionId, segmentId, channels);
     if (segment.uploadedAt !== null) {
       return;
     }
@@ -269,7 +279,11 @@ export class ProctoringService {
     return deletedIds.length;
   }
 
-  private async findSegment(sessionId: string, segmentId: string) {
+  private async findSegment(
+    sessionId: string,
+    segmentId: string,
+    channels: readonly RecordingChannel[] = recordingChannelSchema.options,
+  ) {
     const [segment] = await this.db
       .select({
         mimeType: proctoringSegments.mimeType,
@@ -281,6 +295,7 @@ export class ProctoringService {
         and(
           eq(proctoringSegments.id, segmentId),
           eq(proctoringSegments.sessionId, sessionId),
+          inArray(proctoringSegments.channel, channels),
         ),
       );
     if (!segment) {
@@ -294,6 +309,7 @@ export class ProctoringService {
       .select({
         ...sessionColumns,
         expiresAt: proctoringSessions.expiresAt,
+        hasPhone: sql<boolean>`${proctoringSessions.phoneAccessHash} is not null`,
       })
       .from(proctoringSessions)
       .where(and(condition, isNotNull(proctoringSessions.startedAt)))
@@ -332,7 +348,9 @@ export class ProctoringService {
       gaps: findRecordingGaps({
         startedAt: session.startedAt,
         endedAt: session.endedAt,
-        channels: RECORDED_CHANNELS,
+        channels: session.hasPhone
+          ? recordingChannelSchema.options
+          : COMPUTER_CHANNELS,
         segments,
       }),
     };

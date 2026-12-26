@@ -15,6 +15,13 @@
       "when": 1798274855658,
       "tag": "0001_proctoring_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798275260919,
+      "tag": "0002_proctoring_phone_pairing",
+      "breakpoints": true
     }
   ]
 }

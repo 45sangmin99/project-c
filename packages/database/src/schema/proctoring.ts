@@ -25,9 +25,13 @@ export const proctoringSessions = pgTable(
     accessTokenHash: text('access_token_hash').notNull(),
     /** QR 코드에 넣은 일회용 토큰의 해시. 휴대폰이 연결하면 null로 바꾼다. */
     phonePairingHash: text('phone_pairing_hash').unique(),
+    /** 이 시각이 지나면 일회용 토큰을 쓸 수 없다. */
+    phonePairingExpiresAt: timestamp('phone_pairing_expires_at', {
+      withTimezone: true,
+    }),
     /** 연결한 휴대폰의 쿠키에 있는 토큰의 해시 */
     phoneAccessHash: text('phone_access_hash'),
-    /** 휴대폰이 살아 있다고 마지막으로 알린 시각 */
+    /** 휴대폰이 촬영하거나 영상을 보내고 있다고 마지막으로 알린 시각. 카메라가 꺼져 있으면 null이다. */
     phoneSeenAt: timestamp('phone_seen_at', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     endedAt: timestamp('ended_at', { withTimezone: true }),
@@ -41,6 +45,10 @@ export const proctoringSessions = pgTable(
     check(
       'proctoring_sessions_mode_check',
       sql`(${table.mode} = 'exam' and ${table.inviteToken} is not null) or (${table.mode} = 'practice' and ${table.inviteToken} is null)`,
+    ),
+    check(
+      'proctoring_sessions_phone_pairing_check',
+      sql`(${table.phonePairingHash} is null) = (${table.phonePairingExpiresAt} is null)`,
     ),
     index('proctoring_sessions_invite_token_index').on(table.inviteToken),
     index('proctoring_sessions_expires_at_index').on(table.expiresAt),
