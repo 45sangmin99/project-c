@@ -3,7 +3,7 @@
 import { IconRotate } from '@tabler/icons-react';
 import Link from 'next/link';
 import type { CatalogEntry } from '@/lib/practice-catalog';
-import { getPracticeState } from '../solver/practice-record';
+import { practiceStates } from '../solver/practice-record';
 import { useEffect, useState } from 'react';
 import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
 import { TextButton, TextLink } from '../ui/button';
@@ -80,11 +80,7 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
     function refresh() {
-      setStates(
-        Object.fromEntries(
-          problems.map(({ id }) => [id, getPracticeState(id)]),
-        ),
-      );
+      void practiceStates(problems.map(({ id }) => id)).then(setStates);
     }
     refresh();
     window.addEventListener('pageshow', refresh);

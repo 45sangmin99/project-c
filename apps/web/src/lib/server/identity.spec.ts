@@ -1,0 +1,218 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { currentUser } from './identity';
+import { getReturnPath } from './identity-config';
+import { callback, login, logout, status } from './identity-routes';
+import {
+  createDatabase,
+  issueIdentitySession,
+  revokeIdentitySession,
+} from '@project-c/database';
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => ({ value: 't'.repeat(43) }) }),
+}));
+vi.mock('@project-c/database', () => ({
+  createDatabase: vi.fn(() => ({})),
+  issueIdentitySession: vi.fn(async () => 's'.repeat(43)),
+  revokeIdentitySession: vi.fn(),
+  findIdentityUser: vi.fn(async () => null),
+}));
+
+const ORIGIN = 'https://example.org';
+beforeEach(() => {
+  vi.stubEnv('AUTH_ENABLED', 'true');
+  vi.stubEnv('AUTH_URL', ORIGIN);
+  vi.stubEnv('DATABASE_URL', 'postgresql://localhost/example');
+  vi.stubEnv('AUTH_GITHUB_ID', 'github-id');
+  vi.stubEnv('AUTH_GITHUB_SECRET', 'github-secret');
+  vi.stubEnv('AUTH_GOOGLE_ID', 'google-id');
+  vi.stubEnv('AUTH_GOOGLE_SECRET', 'google-secret');
+  vi.stubGlobal('fetch', vi.fn());
+});
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  globalThis.sphinxIdentityDb = undefined;
+});
+
+function post(origin: string) {
+  return new NextRequest(
+    ORIGIN + '/api/auth/login/github?returnTo=/connections',
+    { method: 'POST', headers: { origin } },
+  );
+}
+
+test('기본 비활성화와 미설정 상태에서 데이터베이스에 연결하지 않는다', async () => {
+  vi.stubEnv('AUTH_ENABLED', undefined);
+  expect(await currentUser()).toBeNull();
+  expect(await (await status()).json()).toEqual({ providers: [], user: null });
+  expect((await login(post(ORIGIN), 'github')).status).toBe(404);
+  vi.stubEnv('AUTH_ENABLED', 'true');
+  vi.stubEnv('AUTH_URL', 'http://example.org');
+  expect(await currentUser()).toBeNull();
+  expect(createDatabase).not.toHaveBeenCalled();
+});
+
+test('설정이 완성된 제공자만 반환하고 외부 출처 로그인·로그아웃을 차단한다', async () => {
+  vi.stubEnv('AUTH_GOOGLE_SECRET', '');
+  expect(await (await status()).json()).toEqual({
+    providers: ['github'],
+    user: null,
+  });
+  expect((await login(post(ORIGIN), 'google')).status).toBe(404);
+  expect((await login(post('https://outside.example'), 'github')).status).toBe(
+    403,
+  );
+  expect((await logout(post('https://outside.example'))).status).toBe(403);
+  expect(revokeIdentitySession).not.toHaveBeenCalled();
+  const done = await logout(post(ORIGIN));
+  expect(done.status).toBe(204);
+  expect(revokeIdentitySession).toHaveBeenCalledWith({}, 't'.repeat(43));
+  expect(done.cookies.get('__Host-sphinx-session')?.maxAge).toBe(0);
+});
+
+test('외부 사이트와 경로 정규화 우회를 로그인 후 이동 경로에서 제외한다', () => {
+  for (const path of [
+    '//outside.example',
+    'https://outside.example',
+    '/\\outside.example',
+    '/x/..//outside.example',
+  ]) {
+    expect(getReturnPath(ORIGIN, path)).toBe('/');
+  }
+});
+
+test('Google은 nonce와 PKCE를 쓰며 잘못된 state와 제공자 변경은 교환 전에 거절한다', async () => {
+  const start = await login(post(ORIGIN), 'google');
+  const url = new URL(start.headers.get('location')!);
+  expect(url.searchParams.get('nonce')).toBeTruthy();
+  expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+  const flow = start.cookies.get('__Host-sphinx-oauth')!;
+  expect(flow).toMatchObject({
+    secure: true,
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+  });
+  for (const provider of ['google', 'github'] as const) {
+    const failure = await callback(
+      new NextRequest(ORIGIN + '/?state=wrong&code=test', {
+        headers: { cookie: flow.name + '=' + flow.value },
+      }),
+      provider,
+    );
+    expect(failure.headers.get('location')).toBe(ORIGIN + '/login?error=oauth');
+    expect(failure.cookies.get(flow.name)?.maxAge).toBe(0);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect(issueIdentitySession).not.toHaveBeenCalled();
+});
+
+test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다', async () => {
+  const start = await login(post(ORIGIN), 'github');
+  const url = new URL(start.headers.get('location')!);
+  expect(url.searchParams.get('redirect_uri')).toBe(
+    ORIGIN + '/api/auth/callback/github',
+  );
+  expect(url.searchParams.get('code_challenge')).toBeTruthy();
+  const flow = start.cookies.get('__Host-sphinx-oauth')!;
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({
+        access_token: 'provider-token',
+        token_type: 'bearer',
+        scope: '',
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        id: 123,
+        login: 'tester',
+        name: null,
+        email: 'test@example.com',
+      }),
+    );
+  const finish = await callback(
+    new NextRequest(
+      ORIGIN + '/?code=test&state=' + url.searchParams.get('state'),
+      { headers: { cookie: flow.name + '=' + flow.value } },
+    ),
+    'github',
+  );
+  expect(finish.headers.get('location')).toBe(ORIGIN + '/connections');
+  expect(issueIdentitySession).toHaveBeenCalledWith(
+    {},
+    {
+      profile: { provider: 'github', subject: '123', name: 'tester' },
+      previousToken: 't'.repeat(43),
+      expiresAt: expect.any(Date),
+    },
+  );
+  expect(finish.cookies.get('__Host-sphinx-session')).toMatchObject({
+    value: 's'.repeat(43),
+    httpOnly: true,
+    secure: true,
+    maxAge: 14400,
+  });
+  expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
+
+test('Google 공개 키로 서명을 검증하고 이름과 sub만 저장한다', async () => {
+  const start = await login(post(ORIGIN), 'google');
+  const url = new URL(start.headers.get('location')!);
+  const flow = start.cookies.get('__Host-sphinx-oauth')!;
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+  });
+  const key = {
+    ...publicKey.export({ format: 'jwk' }),
+    kid: 'test',
+    alg: 'RS256',
+    use: 'sig',
+  };
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: 'https://accounts.google.com',
+    aud: 'google-id',
+    sub: 'google-123',
+    iat: now,
+    exp: now + 60,
+    nonce: url.searchParams.get('nonce'),
+    name: '테스터',
+    email: 'test@example.com',
+  };
+  const input = [{ alg: 'RS256', kid: 'test' }, claims]
+    .map((x) => Buffer.from(JSON.stringify(x)).toString('base64url'))
+    .join('.');
+  const signature = sign('sha256', Buffer.from(input), privateKey).toString(
+    'base64url',
+  );
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({
+        access_token: 'provider-token',
+        token_type: 'Bearer',
+        id_token: input + '.' + signature,
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ keys: [key] }));
+  const finish = await callback(
+    new NextRequest(
+      ORIGIN + '/?code=test&state=' + url.searchParams.get('state'),
+      { headers: { cookie: flow.name + '=' + flow.value } },
+    ),
+    'google',
+  );
+  expect(finish.headers.get('location')).toBe(ORIGIN + '/connections');
+  expect(issueIdentitySession).toHaveBeenCalledWith(
+    {},
+    expect.objectContaining({
+      profile: { provider: 'google', subject: 'google-123', name: '테스터' },
+    }),
+  );
+  expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
