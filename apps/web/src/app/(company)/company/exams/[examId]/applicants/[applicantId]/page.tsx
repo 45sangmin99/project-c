@@ -154,8 +154,10 @@ function Result({ exam, result }: ResultProps) {
             <dl className="mt-3 divide-y divide-line-row border-y border-line">
               <Fact name="도구와 모델">{result.tool}</Fact>
               <Fact name="응시">
-                {formatMonthDay(result.finishedOn)}, {exam.timeLimitMinutes}분
-                중 {result.usedMinutes}분 사용
+                {formatMonthDay(result.finishedOn)},{' '}
+                {exam.timeLimitMinutes !== null &&
+                  `${exam.timeLimitMinutes}분 중 `}
+                {result.usedMinutes}분 사용
               </Fact>
               <Fact name="기록 불일치">
                 <Mismatches applicant={result} baseHref="" />

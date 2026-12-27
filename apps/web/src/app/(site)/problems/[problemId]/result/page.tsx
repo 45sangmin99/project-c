@@ -10,7 +10,7 @@ import { notFound } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
-import type { ProblemDetails } from '@/components/problems/problem';
+import type { SampleProblem } from '@/components/problems/problem';
 import type { ActivityRecord } from '@/components/report/evidence-timeline';
 import { ResultRadar } from '@/components/report/result-radar';
 import { SubmissionReview } from '@/components/report/submission-review';
@@ -21,7 +21,7 @@ import { formatDuration } from '@/lib/format-duration';
 export const metadata: Metadata = { title: '평가 리포트' };
 
 // 이전 응시 기록이 없는 문제도 같은 레이아웃으로 보여 주기 위한 예시다.
-function preview(problem: ProblemDetails) {
+function preview(problem: SampleProblem) {
   const report = sampleReports.find(
     (item) => item.problemTitle === problem.title,
   );

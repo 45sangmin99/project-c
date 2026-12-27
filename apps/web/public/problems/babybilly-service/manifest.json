@@ -1,0 +1,58 @@
+{
+  "title": "여러 서버에서 동시에 요청을 받는 육아 앱의 새 기능",
+  "client": "빌리지베이비",
+  "job": "백엔드",
+  "request": "임신·육아 정보, 커뮤니티, 쇼핑, 대량 푸시를 제공하는 베이비빌리에 기능 하나를 기획하세요. API와 데이터베이스를 구현하고 발생할 수 있는 병목을 해결하세요.",
+  "sourceUrl": "https://github.com/villagebaby-team/babybilly-backend-assignment-template/blob/c15f20e8ef75b2459bd3dd0b37979298716fc0f6/README.md",
+  "sections": [
+    {
+      "title": "기술 환경",
+      "items": [
+        "Node.js와 TypeScript를 사용하세요. NestJS를 권장합니다. MySQL 8.0, Redis 7, RabbitMQ 3을 제공된 docker-compose.yml로 실행하세요.",
+        "AWS EKS에서 여러 Pod가 동시에 요청을 처리하고 서비스들이 이벤트로 연결되는 환경을 가정하세요. 실제 EKS 배포는 필요 없습니다.",
+        "[로컬 인프라 구성](https://github.com/villagebaby-team/babybilly-backend-assignment-template/blob/c15f20e8ef75b2459bd3dd0b37979298716fc0f6/docker-compose.yml)"
+      ]
+    },
+    {
+      "title": "다룰 병목",
+      "items": [
+        "대량 요청의 동시성 제어, 데이터 정합성, 비동기 큐 처리, 외부 장애 대응 중 하나 이상을 선택하세요. 해당 병목을 해결할 구조와 방어 로직을 구현하세요."
+      ]
+    },
+    {
+      "title": "작업 기록과 제출",
+      "items": [
+        "제공된 템플릿으로 비공개 GitHub 저장소를 만드세요. 포크하지 마세요. 첫 커밋을 푸시한 후 기능 단위로 작업하며 의사결정이 드러나게 일관된 메시지로 커밋하세요.",
+        "README.md에 기획 의도, ERD, 기술적 선택과 포기한 대안, 로컬 실행과 테스트 방법을 적으세요.",
+        "AI_REPORT.md에 사용 도구와 핵심 프롬프트, 관련 커밋 해시 7자리, 해당하는 대화 공유 링크, AI 출력에서 한계를 찾아 수정한 사례와 검증 과정을 기록하세요. AI 활용을 권장하며 도구는 자유입니다.",
+        "[AI 활용 리포트 양식](https://github.com/villagebaby-team/babybilly-backend-assignment-template/blob/c15f20e8ef75b2459bd3dd0b37979298716fc0f6/AI_REPORT.md)",
+        "코드와 문서를 푸시하고 면접관을 협업자로 초대한 뒤 저장소 주소를 전달하세요."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "도메인 이해와 문제 정의, 병목 대응 전략과 선택에 따른 득실, 구조와 테스트 가능성, AI를 활용하고 보완하는 능력, 커밋과 리포트의 투명성을 평가합니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "베이비빌리",
+    "BabyBilly",
+    "AI 리포트",
+    "임신 육아",
+    "Redis",
+    "동시성",
+    "NestJS",
+    "기능 기획"
+  ],
+  "submissionLinks": [
+    {
+      "label": "GitHub 저장소 주소"
+    }
+  ],
+  "supplementalMarkdown": [
+    "AI_REPORT.md"
+  ],
+  "originalMarkdown": true
+}

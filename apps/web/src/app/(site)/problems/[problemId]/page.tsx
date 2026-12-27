@@ -1,3 +1,4 @@
+import { PracticeDetail } from '@/components/problems/practice-detail';
 import {
   IconFileCode,
   IconFileText,
@@ -7,8 +8,7 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getProblem } from '@/lib/practice-catalog';
-import { PracticeDetail } from '@/components/problems/practice-detail';
+import { getProblem, getProblemWithStatement } from '@/lib/practice-catalog';
 import { AttemptConditions } from '@/components/problems/attempt-conditions';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { TimePlan } from '@/components/problems/time-plan';
@@ -57,7 +57,7 @@ export async function generateMetadata({
 
 export default async function ProblemPage({ params }: ProblemPageProps) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId);
+  const problem = await getProblemWithStatement(problemId);
   if (!problem) {
     notFound();
   }

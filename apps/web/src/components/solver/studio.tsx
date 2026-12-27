@@ -68,7 +68,7 @@ type PromptStudioProps = {
   readonly remote?: RemoteControls;
   readonly problem: Problem;
   readonly studio: Studio;
-  readonly clock: string;
+  readonly clock: string | null;
   readonly hasError: boolean;
   readonly onSave: (studio: Studio) => void;
   readonly onSubmit: () => void;
@@ -94,18 +94,17 @@ export function PromptStudio({
     )
       remote.stop();
   }, [remote, remoteApp, windows.stack, windows.minimized]);
-  const answer = getAnswerFile(problem);
+  const answer = getAnswerFile(problem, studio.files);
   const [contact, setContact] = useState<Source | null>(null);
   const [panel, setPanel] = useState<Panel | null>(() =>
     typeof window !== 'undefined' && window.innerWidth < 520 ? null : '탐색기',
   );
   const [target, setTarget] = useState<number>();
-  const [tabs, setTabs] = useState<string[]>(
-    problem.practice ? [STATEMENT, answer] : [answer],
-  );
-  const [selected, setSelected] = useState(
-    problem.practice ? STATEMENT : answer,
-  );
+  const [tabs, setTabs] = useState<string[]>(() => [
+    ...(problem.practice ? [STATEMENT] : []),
+    ...(answer ? [answer] : []),
+  ]);
+  const [selected, setSelected] = useState(tabs[0] ?? STATEMENT);
   const contacts = getContacts(problem);
   const person =
     contacts.find((c) => c.person === contact?.person) ?? contacts[0];
@@ -163,7 +162,7 @@ export function PromptStudio({
         files: (
           <ProjectFiles
             {...shared}
-            onEditor={() => openCode(selected || answer)}
+            onEditor={() => openCode(selected || answer || STATEMENT)}
           />
         ),
         vsc: (
@@ -220,7 +219,7 @@ export function PromptStudio({
               messenger={{
                 contacts,
                 task: problem.practice
-                  ? '공개된 문제 설명과 점검 항목을 참고하세요.'
+                  ? '공개된 문제 설명을 참고하세요.'
                   : TASK,
                 openFile: openCode,
                 onSelect: (name) => openContact(name, -1, target),
@@ -228,9 +227,7 @@ export function PromptStudio({
             />
           </div>
         ),
-        browser: (
-          <BrowserWindow problem={problem} files={files} onOpen={openCode} />
-        ),
+        browser: <BrowserWindow problem={problem} {...shared} />,
         github: <Repository problem={problem} {...shared} />,
         kakao: <KakaoTalk problem={problem} />,
         codex: remote ? (
@@ -238,6 +235,7 @@ export function PromptStudio({
         ) : (
           <AgentWindow
             agent="codex"
+            answer={answer}
             problem={problem}
             onOpen={openCode}
             onCopy={copyChat}
@@ -248,6 +246,7 @@ export function PromptStudio({
         ) : (
           <AgentWindow
             agent="claude"
+            answer={answer}
             problem={problem}
             onOpen={openCode}
             onCopy={copyChat}
@@ -306,7 +305,9 @@ function Orca({
   const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
   const file =
     files.find((entry) => entry.name === studio.opened.at(-1)) ??
-    files.find((entry) => entry.name === getAnswerFile(problem)) ??
+    files.find(
+      (entry) => entry.name === getAnswerFile(problem, studio.files),
+    ) ??
     files[0];
   const secondary = second === studio.active ? null : second;
   const overlay = small || (!!placement && width < 720);
@@ -506,6 +507,7 @@ function Orca({
           {panel && (
             <SidePanel
               key={panel}
+              hasSampleAnswer={!problem.practice}
               {...{
                 panel,
                 studio,
@@ -561,6 +563,7 @@ function Orca({
               ) : (
                 <Editor
                   key={file.name}
+                  hasSampleAnswer={!problem.practice}
                   canEdit={studio.files.includes(file)}
                   {...{ file, hasError, fileButton, onFlip: flip }}
                   onEdit={(text) => editFile({ name: file.name, text })}

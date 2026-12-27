@@ -50,6 +50,9 @@
   min-width: 0;
   gap: 7px;
 }
+.system button + .submit {
+  margin-left: auto;
+}
 .system .submit {
   flex-shrink: 0;
   padding: 4px 10px;

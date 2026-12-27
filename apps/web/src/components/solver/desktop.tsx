@@ -88,7 +88,7 @@ type DesktopProps = {
   readonly windows: ReturnType<typeof useWindows>;
   readonly contents: Record<AppId, ReactNode>;
   readonly title: string;
-  readonly clock: string;
+  readonly clock: string | null;
   readonly onExit?: () => void;
   readonly onSubmit: () => void;
   readonly onProblem: () => void;
@@ -239,10 +239,12 @@ export function Desktop({
           <FileText size={15} />
           <span>{title}</span>
         </button>
-        <time title="남은 시간">
-          <Clock3 size={14} />
-          {clock}
-        </time>
+        {clock !== null && (
+          <time title="남은 시간">
+            <Clock3 size={14} />
+            {clock}
+          </time>
+        )}
         <button onClick={onSubmit} className={styles.submit}>
           제출하기
         </button>

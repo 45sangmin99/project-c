@@ -21,8 +21,11 @@ import {
   Play,
   X,
 } from 'lucide-react';
+import { OriginalStatement } from '../problems/original-statement';
+import { PracticeItem } from '../problems/practice-item';
 import {
   ANSWER,
+  STATEMENT,
   getFeedback,
   getTitle,
   type Contact,
@@ -51,6 +54,7 @@ function FileIcon({
   );
 }
 type SidePanelProps = {
+  readonly hasSampleAnswer: boolean;
   readonly panel: Panel;
   readonly studio: Studio;
   readonly files: WorkFile[];
@@ -66,6 +70,7 @@ type SidePanelProps = {
   readonly fileButton: FileButton;
 };
 export function SidePanel({
+  hasSampleAnswer,
   panel,
   studio,
   files,
@@ -131,7 +136,7 @@ export function SidePanel({
         <FileIcon name={name} canEdit={studio.files.includes(file)} />
         <span>{name.split('/').at(-1)}</span>
         {!studio.files.includes(file) && <Lock size={11} />}
-        {name === ANSWER && <b>제출</b>}
+        {hasSampleAnswer && name === ANSWER && <b>제출</b>}
       </button>
     );
   }
@@ -306,10 +311,20 @@ export function SidePanel({
 }
 
 export function DocumentPreview({ file }: { file: WorkFile }) {
+  if (file.original) {
+    return <OriginalStatement text={file.text} />;
+  }
   if (!file.name.toLowerCase().endsWith('.md')) {
     return <pre>{file.text}</pre>;
   }
   return file.text.split('\n').map((line, index) => {
+    if (file.name === STATEMENT && line.startsWith('- [')) {
+      return (
+        <p key={index}>
+          • <PracticeItem text={line.slice(2)} />
+        </p>
+      );
+    }
     if (line.startsWith('# ')) {
       return <h2 key={index}>{line.slice(2)}</h2>;
     }
@@ -328,6 +343,7 @@ export function DocumentPreview({ file }: { file: WorkFile }) {
 }
 
 type EditorProps = {
+  readonly hasSampleAnswer: boolean;
   readonly canEdit: boolean;
   fileButton?: FileButton;
   onFlip?: () => void;
@@ -339,6 +355,7 @@ type EditorProps = {
   onAttach: (attachment: WorkFile) => void;
 };
 export function Editor({
+  hasSampleAnswer,
   canEdit,
   fileButton,
   onFlip,
@@ -353,7 +370,7 @@ export function Editor({
   const [isChecking, setIsChecking] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);
-  const isAnswer = file.name === ANSWER;
+  const isAnswer = hasSampleAnswer && file.name === ANSWER;
   useEffect(() => {
     editorRef.current?.focus({ preventScroll: true });
   }, [preview]);

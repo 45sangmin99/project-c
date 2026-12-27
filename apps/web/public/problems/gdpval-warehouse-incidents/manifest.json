@@ -1,0 +1,40 @@
+{
+  "title": "창고 사고 기록으로 반복되는 손실 원인 찾기",
+  "client": "OpenAI GDPval",
+  "job": "재고 분석",
+  "request": "대형 창고 재고관리팀에서 한 해 동안의 재고 관련 사고를 검토하고 공급사 관리팀과 창고 관리팀에 필요한 조치를 제안하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=212",
+  "sections": [
+    {
+      "title": "기록 유형",
+      "items": [
+        "RMA는 입고 시 오배송, 파손, 품질 문제 등이 확인되어 공급사에 반품 승인을 요청한 건입니다.",
+        "작업 지시서는 창고에서 출고할 때 포장 손상, 부품 결함, 자재 파손 등이 발견되어 엔지니어링 팀이 창고관리시스템으로 접수한 건입니다."
+      ]
+    },
+    {
+      "title": "PowerPoint 보고서",
+      "items": [
+        "공급사별 사고 건수와 전체 건수 중 각 공급사가 차지하는 비율을 구하고 두 지표를 각각 시각화하세요.",
+        "사고 해결에 든 총비용과 전체 사고의 평균 해결 시간을 제시하세요. 작업 지시서와 RMA의 처리 기간 통계도 유형별로 나누세요.",
+        "마지막 요약 슬라이드에는 사고 설명에서 공통되거나 반복되는 내용을 토대로 주요 발견과 경영진에 대한 권고를 정리하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[재고 사고 내역 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/767092c37fd1c2f618371d1fc4f4d620/Inventory%20Incident%20Report%20FINAL.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "사고",
+    "반품",
+    "재고",
+    "데이터",
+    "시각화",
+    "창고",
+    "처리 시간"
+  ],
+  "acceptFiles": true
+}

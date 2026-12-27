@@ -1,5 +1,5 @@
 import type {
-  ProblemDetails,
+  SampleProblem,
   ProblemMaterial,
   ProblemRecommendation,
   ProblemSummary,
@@ -142,7 +142,7 @@ const SAMPLE_MATERIALS: Readonly<Record<string, readonly ProblemMaterial[]>> = {
   ],
 };
 
-export function findSampleProblem(id: string): ProblemDetails | undefined {
+export function findSampleProblem(id: string): SampleProblem | undefined {
   const problem = sampleProblems.find((candidate) => candidate.id === id);
   return (
     problem && {

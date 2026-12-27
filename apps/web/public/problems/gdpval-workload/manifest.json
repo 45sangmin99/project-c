@@ -1,0 +1,42 @@
+{
+  "title": "23명의 업무 배분과 프로젝트 시간 초과 분석",
+  "client": "OpenAI GDPval",
+  "job": "프로젝트 관리",
+  "request": "직원 23명이 여러 프로젝트에 나누어 투입됩니다. 대표가 요청한 2025년 3월 업무 배분 추적표를 Excel로 작성하고, 세 가지 질문에 대한 짧은 답변을 함께 준비하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=157",
+  "sections": [
+    {
+      "title": "근무 시간과 명부",
+      "items": [
+        "직원 명부와 3월 근무 시간 기록, 프로젝트별 배정 시간을 이용하세요. 주당 기준은 정규 근무자 40시간, 시간제 근무자 20시간입니다.",
+        "개인별 과소·과다 투입 여부를 최종 판단할 때는 일반적으로 관리와 간접 업무에 쓰는 약 15%를 제외하세요.",
+        "Stakeholder Registry라는 별도 탭에 23명의 이름, 역할, 부서와 전체 가용 시간을 기준으로 한 월 예상 근무 시간을 표시하세요."
+      ]
+    },
+    {
+      "title": "분석 질문",
+      "items": [
+        "부서 5개 중 업무가 과도하거나 부족한 곳이 있나요? 부서별 이용률은 100%에서 위아래로 5%포인트 이내가 이상적입니다.",
+        "업무가 부족하거나 소진될 위험이 있는 직원이 있나요? 개인별 배정률 60% 미만은 과소 투입, 90% 초과는 과다 투입과 소진 위험으로 봅니다.",
+        "3월에 배정된 총시간을 넘긴 프로젝트가 있나요?"
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[직원 명부 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/f27321058df020d263e13f2df3405742/WDTStakeholderRegistry.xlsx)",
+        "[3월 근무 시간 내역 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2d3c529d2f8ece6a2d0834de35ebfc69/WDTTimekeepingExport_1.xlsx)",
+        "[3월 프로젝트별 배정 시간 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/d1035b4983f75c6e25420e720565a1f9/MarchBudget.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "번아웃",
+    "업무 배분",
+    "가용 시간",
+    "인력",
+    "엑셀",
+    "프로젝트"
+  ],
+  "acceptFiles": true
+}

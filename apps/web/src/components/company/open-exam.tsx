@@ -70,7 +70,9 @@ export function OpenExam({ exam, today, onCopyLink }: OpenExamProps) {
           <div className="mt-[3px]">
             <MetaLine>
               <span>{exam.problemTitle}</span>
-              <span>{exam.timeLimitMinutes}분</span>
+              {exam.timeLimitMinutes !== null && (
+                <span>{exam.timeLimitMinutes}분</span>
+              )}
               <span>{formatPeriod(startsOn, endsOn)}</span>
             </MetaLine>
           </div>
@@ -373,7 +375,7 @@ function TrackDays({ period }: TrackDaysProps) {
 interface FinishedMarkProps {
   readonly period: Period;
   readonly finishedOn: string;
-  readonly timeLimitMinutes: number;
+  readonly timeLimitMinutes: number | null;
   readonly usedMinutes: number | null;
 }
 
@@ -411,7 +413,8 @@ function FinishedMark({
         </strong>
         {usedMinutes !== null && (
           <span className="max-md:hidden">
-            {timeLimitMinutes}분 중 {usedMinutes}분 사용
+            {timeLimitMinutes !== null && `${timeLimitMinutes}분 중 `}
+            {usedMinutes}분 사용
           </span>
         )}
       </span>

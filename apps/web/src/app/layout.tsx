@@ -11,7 +11,7 @@ const pretendard = localFont({
 
 export const metadata: Metadata = {
   title: { default: 'Sphinx', template: '%s · Sphinx' },
-  description: '요구사항을 알아내는 것부터 평가하는 AI 코딩 연습장',
+  description: '요구사항 파악부터 결과 검증까지 연습하는 AI 실무 문제집',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

@@ -15,7 +15,7 @@ import { formatMonthDay } from './exam-dates';
 
 interface UnscoredRecordsProps {
   readonly examId: string;
-  readonly timeLimitMinutes: number;
+  readonly timeLimitMinutes: number | null;
   readonly pair: ApplicantPair;
 }
 
@@ -39,7 +39,7 @@ export function UnscoredRecords({
           name="응시"
           pair={pair}
           render={({ finishedOn, usedMinutes }) =>
-            `${formatMonthDay(finishedOn)}, ${timeLimitMinutes}분 중 ${usedMinutes}분 사용`
+            `${formatMonthDay(finishedOn)}, ${timeLimitMinutes === null ? '' : timeLimitMinutes + '분 중 '}${usedMinutes}분 사용`
           }
         />
         <FactRow

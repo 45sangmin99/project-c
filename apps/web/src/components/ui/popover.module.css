@@ -17,6 +17,11 @@
   box-shadow: var(--shadow-menu);
 }
 
+.filter + .menu {
+  max-height: min(45dvh, 400px);
+  overflow-y: auto;
+}
+
 .start {
   inset-inline-start: 0;
 }
