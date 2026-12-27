@@ -1,6 +1,11 @@
 'use client';
 
-import { IconCheck, IconChevronDown, IconLogout } from '@tabler/icons-react';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconLogout,
+  IconPlugConnected,
+} from '@tabler/icons-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { joinClassNames } from '@/lib/class-names';
@@ -16,6 +21,7 @@ interface ProfileMenuProps {
   readonly name: string;
   /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
   readonly note: string;
+  readonly showConnections?: boolean;
   readonly onSignOut: () => void;
 }
 
@@ -23,10 +29,21 @@ export function ProfileMenu({
   area = 'personal',
   name,
   note,
+  showConnections = false,
   onSignOut,
 }: ProfileMenuProps) {
   const pathname = usePathname();
-  const { profileLinks } = AREA_VIEWS[area];
+  const profileLinks = showConnections
+    ? [
+        {
+          href: '/connections',
+          label: 'AI 도구 연결',
+          icon: IconPlugConnected,
+          sections: ['/connections'],
+        },
+        ...AREA_VIEWS[area].profileLinks,
+      ]
+    : AREA_VIEWS[area].profileLinks;
   const current = profileLinks.find(
     ({ sections }) => sections && isSectionActive(pathname, sections),
   );

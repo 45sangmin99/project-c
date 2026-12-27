@@ -216,8 +216,8 @@ export default async function ResultPage({
         />
         <div className="mt-5">
           <Note>
-            입력한 답변은 이 탭에서만 볼 수 있습니다. 점수, 피드백과 풀이 기록은
-            예시이며 실제 채점은 하지 않습니다.
+            점수, 피드백, 통계와 대화·명령 기록은 예시입니다. 제출한 답변은
+            실제로 채점하지 않습니다.
           </Note>
         </div>
       </div>

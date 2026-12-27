@@ -12,7 +12,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
-import { getPracticeState } from '../solver/practice-record';
+import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink, MetaLine } from '../ui/layout';
@@ -25,7 +25,11 @@ export interface PracticeDetailProps {
 export function PracticeDetail({ id, practice }: PracticeDetailProps) {
   const [language, setLanguage] = useState(practice.languages?.[0]);
   const [state, setState] = useState<AttemptState | null>(null);
-  useEffect(() => setState(getPracticeState(id)), [id]);
+  useEffect(() => {
+    void practiceStates([id]).then((states) =>
+      setState(states[id] ?? 'not-started'),
+    );
+  }, [id]);
   const href = '/problems/' + id;
   const archiveUrl = practice.sourceUrl?.replace(
     /\/blob\/([a-f0-9]{40})\/.+$/,
@@ -131,12 +135,12 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
             )}
           </div>
           <p className="text-chat mt-5 border-t border-line pt-4">
-            가상 데스크톱에서 파일을 작성하고 제출합니다. 풀이와 제출 기록은 이
-            브라우저에 저장됩니다.
+            가상 데스크톱에서 파일을 작성하고 제출합니다. 로그인하면 풀이와 제출
+            기록이 계정에 저장됩니다. 데모에서는 이 브라우저에만 저장됩니다.
           </p>
           <p className="text-caption mt-2 text-muted">
-            AI 대화는 모의 기능입니다. 코드 실행과 자동 채점은 지원하지
-            않습니다.
+            개인 환경이 연결되지 않은 경우 AI 대화는 모의 기능입니다. 자동
+            채점은 지원하지 않습니다.
           </p>
         </aside>
         <article className="grid min-w-0 gap-8 lg:col-start-1">

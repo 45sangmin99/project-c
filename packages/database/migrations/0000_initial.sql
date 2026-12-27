@@ -1,3 +1,29 @@
+CREATE TABLE "attempt_snapshots" (
+	"user_id" uuid NOT NULL,
+	"key" text NOT NULL,
+	"state" text,
+	"value" jsonb NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "attempt_snapshots_user_id_key_pk" PRIMARY KEY("user_id","key"),
+	CONSTRAINT "attempt_snapshots_state_check" CHECK ("attempt_snapshots"."state" in ('paused','in-progress','submitted','completed')),
+	CONSTRAINT "attempt_snapshots_value_check" CHECK (jsonb_typeof("attempt_snapshots"."value") = 'object')
+);
+--> statement-breakpoint
+CREATE TABLE "identity_sessions" (
+	"token_hash" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "identity_users" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"provider" text NOT NULL,
+	"subject" text NOT NULL,
+	"name" text NOT NULL,
+	CONSTRAINT "identity_users_provider_subject_unique" UNIQUE("provider","subject"),
+	CONSTRAINT "identity_users_provider_check" CHECK ("identity_users"."provider" in ('google', 'github'))
+);
+--> statement-breakpoint
 CREATE TABLE "proctoring_events" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"session_id" uuid NOT NULL,
@@ -49,7 +75,7 @@ CREATE TABLE "proctoring_segments" (
 );
 --> statement-breakpoint
 CREATE TABLE "proctoring_sessions" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"mode" text NOT NULL,
 	"problem_id" text NOT NULL,
 	"invite_token" text,
@@ -84,11 +110,15 @@ CREATE TABLE "proctoring_verdicts" (
 	CONSTRAINT "proctoring_verdicts_verdict_check" CHECK ("proctoring_verdicts"."verdict" in ('ok', 'suspicious'))
 );
 --> statement-breakpoint
+ALTER TABLE "attempt_snapshots" ADD CONSTRAINT "attempt_snapshots_user_id_identity_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."identity_users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "identity_sessions" ADD CONSTRAINT "identity_sessions_user_id_identity_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."identity_users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "proctoring_events" ADD CONSTRAINT "proctoring_events_session_id_proctoring_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."proctoring_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "proctoring_phones" ADD CONSTRAINT "proctoring_phones_session_id_proctoring_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."proctoring_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "proctoring_photos" ADD CONSTRAINT "proctoring_photos_session_id_proctoring_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."proctoring_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "proctoring_segments" ADD CONSTRAINT "proctoring_segments_session_id_proctoring_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."proctoring_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "proctoring_verdicts" ADD CONSTRAINT "proctoring_verdicts_session_id_proctoring_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."proctoring_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "identity_sessions_user_idx" ON "identity_sessions" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "identity_sessions_expiry_idx" ON "identity_sessions" USING btree ("expires_at");--> statement-breakpoint
 CREATE INDEX "proctoring_events_session_id_started_at_index" ON "proctoring_events" USING btree ("session_id","started_at");--> statement-breakpoint
 CREATE INDEX "proctoring_phones_session_id_index" ON "proctoring_phones" USING btree ("session_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "proctoring_phones_current_unique" ON "proctoring_phones" USING btree ("session_id") WHERE "proctoring_phones"."replaced_at" is null;--> statement-breakpoint

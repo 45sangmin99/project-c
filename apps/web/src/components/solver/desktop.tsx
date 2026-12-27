@@ -286,7 +286,7 @@ export function Desktop({
       </div>
       {hasError && (
         <div className={styles.error} role="alert">
-          브라우저에 저장할 수 없어 변경 사항이 이 창에만 유지됩니다.
+          저장하지 못한 변경 사항이 있어요. 연결과 저장 공간을 확인하세요.
         </div>
       )}
     </div>

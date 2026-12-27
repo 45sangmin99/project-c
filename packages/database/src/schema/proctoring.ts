@@ -18,9 +18,8 @@ import {
 export const proctoringSessions = pgTable(
   'proctoring_sessions',
   {
-    id: uuid()
-      .primaryKey()
-      .default(sql`uuidv7()`),
+    // 운영 DB로 정한 PostgreSQL 17에는 uuidv7()이 없다.
+    id: uuid().primaryKey().defaultRandom(),
     mode: text({ enum: ['practice', 'exam'] }).notNull(),
     problemId: text('problem_id').notNull(),
     /** 연습이면 null이다. */

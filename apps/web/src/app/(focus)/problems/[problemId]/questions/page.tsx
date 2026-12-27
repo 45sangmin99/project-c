@@ -21,7 +21,9 @@ export default async function QuestionsPage({
   return (
     <ProctoringGate>
       <AnswerSession
+        key={problem.id}
         problemId={problem.id}
+        isSample={!problem.practice}
         problemTitle={problem.title}
         questions={problem.practice?.questions ?? getSampleQuestions(problemId)}
         secondsLeft={SAMPLE_SECONDS_LEFT}

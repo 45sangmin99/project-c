@@ -1,9 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import type { SiteArea } from '../site-area';
 import { ButtonLink } from '../ui/button';
+import { Toast, type ToastMessage } from '../ui/toast';
 import styles from './account.module.css';
 import { AlertsMenu, type UserAlert } from './alerts-menu';
 import { ProfileMenu } from './profile-menu';
@@ -21,26 +23,91 @@ interface HeaderAccountProps {
   readonly alerts: readonly UserAlert[];
 }
 
+const statusSchema = z.object({
+  providers: z.array(z.enum(['google', 'github'])),
+  user: z.object({ name: z.string() }).nullable(),
+});
+
 export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   const router = useRouter();
   const [hasUnread, setHasUnread] = useState(alerts.length > 0);
+  const [status, setStatus] = useState<
+    z.infer<typeof statusSchema> | null | 'unavailable'
+  >(null);
+  const [error, setError] = useState<ToastMessage | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const response = await fetch('/api/auth/status', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error('계정 확인 실패');
+        }
+        setStatus(statusSchema.parse(await response.json()));
+      } catch {
+        if (!controller.signal.aborted) {
+          setStatus('unavailable');
+        }
+      }
+    }
+    function checkStatus() {
+      void refresh();
+    }
+    checkStatus();
+    window.addEventListener('focus', checkStatus);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', checkStatus);
+    };
+  }, []);
+  async function signOut() {
+    try {
+      const result = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!result.ok) {
+        throw new Error('로그아웃 실패');
+      }
+      window.location.replace('/login');
+    } catch {
+      setError({
+        tone: 'info',
+        text: '로그아웃하지 못했습니다. 다시 시도해 주세요.',
+      });
+    }
+  }
 
-  if (!account) {
+  if (!status) {
+    return null;
+  }
+  if (status === 'unavailable') {
+    return <ButtonLink href="/login">로그인</ButtonLink>;
+  }
+  const demo = status.providers.length === 0;
+  const viewer = demo
+    ? account
+    : status.user && { name: status.user.name, note: 'Sphinx 계정' };
+  if (!viewer) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
   return (
     <div className={styles.accounts}>
-      <AlertsMenu
-        alerts={alerts}
-        hasUnread={hasUnread}
-        onReadAll={() => setHasUnread(false)}
-      />
+      {demo && (
+        <AlertsMenu
+          alerts={alerts}
+          hasUnread={hasUnread}
+          onReadAll={() => setHasUnread(false)}
+        />
+      )}
       <ProfileMenu
         area={area}
-        name={account.name}
-        note={account.note}
-        onSignOut={() => router.push('/login')}
+        name={viewer.name}
+        note={viewer.note}
+        showConnections={!demo}
+        onSignOut={demo ? () => router.push('/login') : signOut}
       />
+      <Toast message={error} onHide={() => setError(null)} />
     </div>
   );
 }
