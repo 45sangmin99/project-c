@@ -19,7 +19,7 @@ if set(os.listdir('/sys/class/net')) != {'lo'} or any('API_KEY' in k or 'TOKEN' 
     sys.exit('Expected no external network or credentials')
 
 def read_map(path):
-    return {k: int(v) for k, v in (cg / path).read_text().splitlines() if k.isidentifier()}
+    return {k: int(v) for k, v in (line.split() for line in (cg / path).read_text().splitlines())}
 
 def memory(kind):
     return round(int((cg / ('memory.' + kind)).read_text()) / 1048576, 2)
