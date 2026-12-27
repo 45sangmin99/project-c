@@ -1,0 +1,32 @@
+[
+  {
+    "path": "samples/input-1.txt",
+    "editable": false,
+    "text": "1,6\nMusinsa,3\nS,160,170,85,95,70,80\nM,165,175,90,100,75,85\nL,170,180,95,105,80,90\nMusinsa,160,94,80\nMusinsa,175,95,85\nNike,170,96,80\nMusinsa,182,106,91\nMusinsa,155,80,61\nMusinsa,180,95,70\n"
+  },
+  {
+    "path": "samples/output-1.txt",
+    "editable": false,
+    "text": "Musinsa,S\nMusinsa,M\nNike,UNKNOWN\nMusinsa,UP\nMusinsa,DOWN\nMusinsa,MISMATCH\n"
+  },
+  {
+    "path": "samples/input-2.txt",
+    "editable": false,
+    "text": "2,5\nNike,2\nM,170,180,95,105,80,90\nL,180,190,105,115,90,100\nAdidas,2\nS,160,170,85,95,70,80\nM,170,180,95,105,80,90\nNike,175,100,85\nAdidas,165,90,75\nPuma,170,95,80\nReebok,175,100,85\nAsics,180,105,90\n"
+  },
+  {
+    "path": "samples/output-2.txt",
+    "editable": false,
+    "text": "Nike,M\nAdidas,S\nPuma,UNKNOWN\nReebok,UNKNOWN\nAsics,UNKNOWN\n"
+  },
+  {
+    "path": "samples/input-3.txt",
+    "editable": false,
+    "text": "1,1\nA,1\nA,100,200,50,150,50,150\nA,100,50,50\n"
+  },
+  {
+    "path": "samples/output-3.txt",
+    "editable": false,
+    "text": "A,A\n"
+  }
+]

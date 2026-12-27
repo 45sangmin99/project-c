@@ -216,8 +216,16 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
       <div className="container">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div>
-            <BackLink href="/author">내 문제</BackLink>
-            <h1 className="title-studio mt-1.5">문제 출제</h1>
+            <BackLink href="/author">내 문제 목록</BackLink>
+            <h1 className="sphinx-title mt-3">
+              <span className="home-highlight">
+                {isReadOnly
+                  ? '문제 확인'
+                  : problem
+                    ? '문제 수정'
+                    : '새 문제 만들기'}
+              </span>
+            </h1>
           </div>
           {!isReadOnly && (
             <div className="flex items-center gap-[15px]">
@@ -249,7 +257,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
       </div>
 
       {/* 넓은 화면에서는 보이는 것과 숨기는 것이 한 열씩 차지하고, 좁은 화면에서는 차례로 쌓인다. */}
-      <div className="mt-[30px] grid grid-flow-col grid-cols-2 grid-rows-[repeat(3,auto)] border-b border-ink max-lg:grid-flow-row max-lg:grid-cols-1 max-lg:grid-rows-none">
+      <div className="mt-8 grid grid-flow-col grid-cols-2 grid-rows-[repeat(3,auto)] border-b border-divider max-lg:grid-flow-row max-lg:grid-cols-1 max-lg:grid-rows-none">
         <PaneHeading
           side="shown"
           icon={IconEye}
@@ -410,8 +418,8 @@ function PaneHeading({ side, icon, title, description }: PaneHeadingProps) {
   return (
     <div
       className={joinClassNames(
-        'border-y border-ink',
-        isHidden ? 'bg-ink text-on-fill' : 'text-ink',
+        'border-y border-divider',
+        isHidden ? 'bg-ink text-on-fill' : 'bg-(--sand) text-ink',
       )}
     >
       <div className={PANE_CLASSES[side]}>
@@ -437,7 +445,7 @@ function Pane({ side, hasDivider = false, children }: PaneProps) {
   return (
     <div
       className={joinClassNames(
-        side === 'hidden' && 'bg-track',
+        side === 'hidden' && 'bg-soft',
         hasDivider && 'border-t',
         hasDivider && (side === 'hidden' ? 'border-divider' : 'border-line'),
       )}

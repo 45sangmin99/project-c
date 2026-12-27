@@ -1,32 +1,3 @@
-/* 홈에서만 공통 헤더와 푸터에도 같은 종이색을 적용한다. */
-body:has(.assessment-home) {
-  --ink: #2b231e;
-  --body: #514840;
-  --muted: #706156;
-  --brand-ink: var(--ink);
-  --nav-ink: var(--body);
-  --surface: #fffbf3;
-  --soft: #f8f1e8;
-  --line: #ece1d5;
-  --divider: #e3d6c8;
-  --control-border: #d8cabc;
-  --peach: #ffd8bf;
-  --butter: #ffeca8;
-  --ginger: #f3ac72;
-  --gold: #f7d47c;
-  --survey-active: #dc753c;
-  --cocoa: #b99a81;
-  --blush: #f69986;
-  --blue: #a04f2f;
-  --blue-hover: #864428;
-  --blue-bg: #ffeddd;
-  --blue-bg-hover: #ffe3ce;
-  --alert-dot: #e5825d;
-  --focus: #ae573a;
-  --selection: var(--butter);
-  --selection-ink: var(--ink);
-}
-
 .assessment-home {
   caret-color: var(--blue);
   scrollbar-color: var(--control-border-hover) var(--surface);
@@ -51,24 +22,6 @@ body:has(.assessment-home) {
 
 #practice-title .home-ai {
   margin-right: 0.075em;
-}
-
-.home-highlight {
-  position: relative;
-  isolation: isolate;
-}
-
-.home-highlight::before {
-  position: absolute;
-  z-index: -1;
-  right: -0.04em;
-  bottom: 0.08em;
-  left: 0;
-  height: 0.23em;
-  border-radius: 55% 8% 40% 12%;
-  background: var(--butter);
-  content: '';
-  transform: rotate(-1.2deg);
 }
 
 .home-company-window {

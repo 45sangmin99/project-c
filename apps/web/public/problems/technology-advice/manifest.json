@@ -1,0 +1,75 @@
+{
+  "title": "위성 임무 관제 API 완성하기",
+  "client": "TechnologyAdvice",
+  "job": "백엔드",
+  "difficulty": "어려움",
+  "timeLimitMinutes": 60,
+  "timeNote": "원문에서 안내한 권장 시간은 문제를 읽는 시간까지 약 60분입니다.",
+  "request": "기존 Laravel API를 확장해 위성의 발사, 상태 변경, 퇴역에 따라 임무 상태와 경고를 갱신하세요.",
+  "sourceUrl": "https://github.com/TechnologyAdvice/traction-engineering-hiring-assessment-2026-public/blob/f47272e938b49a797259ec6a292d1ddf73de8f9c/README.md",
+  "sections": [
+    {
+      "title": "기존 프로젝트 살펴보기",
+      "items": [
+        "공개 저장소의 라우트, 컨트롤러, 상태 판정 로직과 테스트를 먼저 읽으세요. 이미 동작하는 부분을 확인한 뒤 아래 8개 API가 명세대로 동작하도록 수정하세요. commit.txt는 변경하거나 삭제하지 마세요.",
+        "원본 실행 환경은 Linux, PHP 8.3 이상, Composer, SQLite입니다. 저장소 루트에서 composer install → cp .env.example .env → php artisan key:generate → touch database/database.sqlite → php artisan migrate --seed 순서로 준비하세요.",
+        "php artisan serve로 실행한 뒤 http://localhost:8000/api/ 아래의 경로를 확인하세요. 테스트 명령은 php artisan test입니다."
+      ]
+    },
+    {
+      "title": "임무 생성과 조회",
+      "items": [
+        "GET /api/missions는 200과 함께 missions 배열을 반환합니다. 각 항목에는 id, name, satellite_count가 들어갑니다.",
+        "POST /api/missions는 name을 받아 임무를 만들고 201과 함께 id, name을 반환합니다. 이름이 누락되거나 유효하지 않으면 400 또는 422를 반환하세요.",
+        "GET /api/missions/{id}는 200과 함께 id, name, satellite_count, status, warnings, checked_at을 반환합니다. checked_at은 상태를 계산한 시각입니다."
+      ]
+    },
+    {
+      "title": "임무 상태와 경고",
+      "items": [
+        "위성이 없으면 inactive입니다. 한 대라도 offline이면 critical입니다. 그 외에 degraded가 2대를 초과하면 unstable이고, 나머지는 active입니다.",
+        "전체 위성이 2대 미만이면 low_satellite_count를, degraded인 위성이 1대를 초과하면 multiple_degraded_satellites를 warnings 배열에 넣으세요. 경고가 없으면 빈 배열을 반환합니다. 경고 자체는 status를 바꾸지 않습니다."
+      ]
+    },
+    {
+      "title": "위성 발사, 상태 보고와 퇴역",
+      "items": [
+        "위성의 기본 응답 필드는 id, mission_id, health_status입니다. health_status에는 healthy, degraded, offline만 허용합니다.",
+        "GET /api/missions/{id}/satellites는 해당 임무 소속 위성들의 기본 필드를 satellites 배열로 묶어 200으로 반환합니다.",
+        "POST /api/missions/{id}/satellites는 위성을 추가하고 201과 함께 기본 필드를 반환합니다. 요청에서 health_status를 생략하면 healthy를 적용하세요.",
+        "GET /api/satellites/{id}는 기본 필드에 소속 임무의 id와 name을 담은 mission 객체를 더해 200으로 반환합니다.",
+        "PATCH /api/satellites/{id}는 health_status를 변경하고, 위성 단건 조회와 같은 구조로 변경 결과를 200으로 반환합니다.",
+        "DELETE /api/satellites/{id}는 위성을 삭제하거나 논리 삭제하고 200과 함께 decommissioned가 true인 객체를 반환합니다. 다음 임무 조회부터 수량, 상태, 경고에 퇴역을 반영하세요."
+      ]
+    },
+    {
+      "title": "오류 응답과 제출물",
+      "items": [
+        "응답은 모두 application/json입니다. 오류 메시지는 error 필드에 담으세요. 존재하지 않는 임무나 위성은 404와 함께 각각 ‘Mission not found’, ‘Satellite not found’를 반환합니다. 잘못된 위성 상태는 400과 함께 ‘Invalid health status.’를 반환하세요.",
+        "모든 경로와 응답 구조, 상태 우선순위, 경고 조건을 검증하는 테스트를 작성하세요. NOTES.md에 질문, 접근 방식, 설계 결정과 그 대가, 시간이 더 있다면 개선할 점을 적으세요.",
+        "AI 도구 사용을 권장합니다. 사용했다면 어떻게 활용했는지 NOTES.md에 공개하고 제출한 코드를 한 줄씩 설명할 수 있어야 합니다.",
+        "선택 과제로 장애 발생 알림이나 오래된 임무와 완료된 임무의 보관 기능을 구현할 수 있습니다. 설계만 해도 되며, 시도한 내용과 범위는 NOTES.md에 남기세요.",
+        "원 전형에서는 커밋 이력을 보존한 비공개 GitHub 저장소에 평가자를 초대하고 채용 담당자에게 링크를 공유합니다. Sphinx에서는 작성한 파일을 연습용으로 제출합니다."
+      ]
+    }
+  ],
+  "criteria": [
+    "기존 프로젝트 구조를 살리면서 읽고 수정하기 쉬운 코드로 8개 API를 완성했나요?",
+    "위성 수와 상태 조합이 달라질 때 임무 상태와 경고를 독립적으로 계산하나요?",
+    "성공과 실패 응답의 구조, 경계값, 위성 퇴역 후 재조회를 테스트했나요?",
+    "NOTES.md로 설계 판단과 AI 활용 과정을 설명할 수 있나요?"
+  ],
+  "starters": [
+    "NOTES.md",
+    "app/Http/Controllers/SatelliteController.php",
+    "tests/Feature/SatelliteApiTest.php"
+  ],
+  "questions": [
+    "기존 구현에서 유지한 부분과 수정한 부분을 어떤 기준으로 나눴나요?",
+    "degraded인 위성이 2대일 때와 3대일 때의 상태와 경고를 어떻게 검증했나요?",
+    "offline과 degraded가 동시에 나타날 때 어떤 규칙이 먼저 적용되나요?",
+    "퇴역한 위성이 임무 집계에 남지 않는다는 것을 어떻게 확인했나요?",
+    "한 시간 안에 처리하기 어려워 미룬 작업과 그 이유는 무엇인가요?"
+  ],
+  "files": "files.json"
+}

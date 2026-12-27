@@ -1,3 +1,4 @@
+import { PracticeResult } from '@/components/problems/practice-result';
 import {
   IconBulb,
   IconClock,
@@ -6,7 +7,8 @@ import {
 } from '@tabler/icons-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { findSampleProblem, getSampleQuestions } from '@/app/sample-problems';
+import { getProblem } from '@/lib/practice-catalog';
+import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { PracticeRecording } from '@/components/proctoring/practice-recording';
@@ -18,7 +20,7 @@ import { BackLink, MetaLine, Note } from '@/components/ui/layout';
 import { formatDuration } from '@/lib/format-duration';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
-export const metadata: Metadata = { title: '평가 리포트 · AI 백준' };
+export const metadata: Metadata = { title: '평가 리포트' };
 
 // 이전 응시 기록이 없는 문제도 같은 레이아웃으로 보여 주기 위한 예시다.
 function preview(problem: ProblemDetails) {
@@ -89,9 +91,12 @@ export default async function ResultPage({
   params,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  if (problem.practice) {
+    return <PracticeResult id={problem.id} practice={problem.practice} />;
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);

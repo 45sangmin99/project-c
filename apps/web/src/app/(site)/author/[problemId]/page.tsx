@@ -10,7 +10,7 @@ export async function generateMetadata({
 }: EditProblemPageProps): Promise<Metadata> {
   const { problemId } = await params;
   const problem = findSampleMyProblem(problemId);
-  return problem ? { title: `${problem.content.title} · AI 백준` } : {};
+  return problem ? { title: problem.content.title } : {};
 }
 
 export default async function EditProblemPage({
@@ -22,7 +22,7 @@ export default async function EditProblemPage({
     notFound();
   }
   return (
-    <main className="pt-[30px] pb-18">
+    <main className="sphinx-page pt-9 pb-16 max-md:pt-6">
       <ProblemEditor key={problem.id} problem={problem} />
     </main>
   );

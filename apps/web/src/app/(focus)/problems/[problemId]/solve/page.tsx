@@ -2,23 +2,23 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { sampleAttempts } from '@/app/sample-attempts';
 import { findSampleInvite } from '@/app/sample-invites';
-import { findSampleProblem } from '@/app/sample-problems';
+import { getProblem } from '@/lib/practice-catalog';
 import { TOOL_NAMES } from '@/components/attempt/tool-picker';
 import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
 import { Workspace } from '@/components/solver/workspace';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
-export const metadata: Metadata = { title: '문제 풀이 · AI 백준' };
+export const metadata: Metadata = { title: '문제 풀이' };
 
 export default async function SolvePage({
   params,
   searchParams,
 }: PageProps<'/problems/[problemId]/solve'>) {
   const { problemId } = await params;
-  const problem = findSampleProblem(problemId);
+  const problem = await getProblem(problemId, true);
   if (!problem) notFound();
 
-  const { tool, mode, invite: token } = await searchParams;
+  const { tool, mode, language, invite: token } = await searchParams;
   const agent = TOOL_NAMES[tool === 'claude-code' ? 'claude-code' : 'codex'];
   const isExam = mode === 'exam';
   const paused =
@@ -40,6 +40,7 @@ export default async function SolvePage({
       <Workspace
         key={`${problemId}-${isExam}`}
         problem={{ ...problem, agent }}
+        language={typeof language === 'string' ? language : undefined}
         isExam={isExam}
         seconds={
           (problem.timeLimitMinutes - (paused ? paused.usedMinutes : 0)) * 60

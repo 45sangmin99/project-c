@@ -2,6 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import {
+  readPracticeRecord,
+  savePracticeRecord,
+} from '../solver/practice-record';
 import { saveAnswers } from '../report/submitted-answers';
 import { MetaLine } from '../ui/layout';
 import { PostQuestions } from './post-questions';
@@ -27,8 +31,19 @@ export function AnswerSession({
   const [answers, setAnswers] = useState<readonly string[]>(() =>
     questions.map(() => ''),
   );
+  const [hasError, setHasError] = useState(false);
   function submit() {
-    saveAnswers(problemId, answers);
+    const record = readPracticeRecord(problemId);
+    if (record) {
+      if (
+        !savePracticeRecord(problemId, { ...record, answers: [...answers] })
+      ) {
+        setHasError(true);
+        return;
+      }
+    } else {
+      saveAnswers(problemId, answers);
+    }
     router.replace(`/problems/${encodeURIComponent(problemId)}/result`);
   }
 
@@ -49,6 +64,12 @@ export function AnswerSession({
         />
       </header>
       <main className="px-10 pt-12 pb-14 max-lg:px-(--page-margin) max-lg:pt-[30px] max-lg:pb-10">
+        {hasError && (
+          <p role="alert">
+            답변을 저장하지 못했습니다. 브라우저 저장 공간을 확인하고 다시
+            제출하세요.
+          </p>
+        )}
         <PostQuestions
           questions={questions}
           answers={answers}

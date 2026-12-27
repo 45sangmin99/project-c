@@ -19,12 +19,12 @@ export function EditorSummary({
   return (
     <div className="mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
       <div className="max-w-[760px]">
-        <p className="title-page text-ink">{progress.title}</p>
-        <p className="text-post mt-1.5 leading-[1.7]">{progress.text}</p>
+        <p className="title-studio text-ink">{progress.title}</p>
+        <p className="text-reading mt-1.5 text-muted">{progress.text}</p>
         {missingFields.length > 0 && (
           <ul
             aria-label="빠진 항목"
-            className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5"
+            className="mt-3 flex flex-wrap gap-x-4 gap-y-2"
           >
             {missingFields.map(({ fieldId, label }) => (
               <li key={fieldId}>

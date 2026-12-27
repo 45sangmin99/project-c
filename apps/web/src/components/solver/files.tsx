@@ -23,10 +23,8 @@ import {
 } from 'lucide-react';
 import {
   ANSWER,
-  CRITERIA,
   getFeedback,
   getTitle,
-  STATEMENT,
   type Contact,
   type Studio,
   type WorkFile,
@@ -38,16 +36,19 @@ import styles from './studio.module.css';
 
 export type Panel = '탐색기' | '검색' | '세션 기록' | '담당자 대화' | '설정';
 
-function FileIcon({ name }: { readonly name: string }) {
-  if (!isMaterial(name)) return <FilePenLine size={14} />;
+function FileIcon({
+  name,
+  canEdit,
+}: {
+  readonly name: string;
+  readonly canEdit: boolean;
+}) {
+  if (canEdit) return <FilePenLine size={14} />;
   return name.endsWith('.csv') ? (
     <FileSpreadsheet size={14} />
   ) : (
     <FileText size={14} />
   );
-}
-function isMaterial(name: string) {
-  return name === STATEMENT || name === CRITERIA || name.includes('/');
 }
 type SidePanelProps = {
   readonly panel: Panel;
@@ -127,9 +128,9 @@ export function SidePanel({
         title={name + ' · 끌어서 분할'}
         {...fileButton(name, () => openFile(name))}
       >
-        <FileIcon name={name} />
+        <FileIcon name={name} canEdit={studio.files.includes(file)} />
         <span>{name.split('/').at(-1)}</span>
-        {isMaterial(name) && <Lock size={11} />}
+        {!studio.files.includes(file) && <Lock size={11} />}
         {name === ANSWER && <b>제출</b>}
       </button>
     );
@@ -279,7 +280,7 @@ export function SidePanel({
         {folder(
           '문제 자료',
           files
-            .filter((f) => f.name === STATEMENT || f.name === CRITERIA)
+            .filter((f) => !studio.files.includes(f) && !f.name.includes('/'))
             .map(fileRow),
         )}
         {folders
@@ -298,7 +299,7 @@ export function SidePanel({
             onCreate={onCreate}
           />
         )}
-        {studio.files.map(fileRow)}
+        {studio.files.filter((file) => !file.name.includes('/')).map(fileRow)}
       </div>
     </>
   );
@@ -327,6 +328,7 @@ export function DocumentPreview({ file }: { file: WorkFile }) {
 }
 
 type EditorProps = {
+  readonly canEdit: boolean;
   fileButton?: FileButton;
   onFlip?: () => void;
   file: WorkFile;
@@ -337,6 +339,7 @@ type EditorProps = {
   onAttach: (attachment: WorkFile) => void;
 };
 export function Editor({
+  canEdit,
   fileButton,
   onFlip,
   file,
@@ -346,7 +349,7 @@ export function Editor({
   onEdit,
   onAttach,
 }: EditorProps) {
-  const [preview, setPreview] = useState(isMaterial(file.name));
+  const [preview, setPreview] = useState(!canEdit);
   const [isChecking, setIsChecking] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);
@@ -371,16 +374,16 @@ export function Editor({
             title={file.name + ' · 드래그로 이동, 클릭으로 두 창 위치 바꾸기'}
             {...fileButton(file.name, onFlip)}
           >
-            <FileIcon name={file.name} />
+            <FileIcon name={file.name} canEdit={canEdit} />
             <span>{file.name}</span>
           </button>
         ) : (
           <span className={styles.fileTitle}>
-            <FileIcon name={file.name} />
+            <FileIcon name={file.name} canEdit={canEdit} />
             <span>{file.name}</span>
           </span>
         )}
-        {isMaterial(file.name) && <Lock size={13} />}
+        {!canEdit && <Lock size={13} />}
         {isAnswer && (
           <button
             title={'제출 전 모의 점검'}
@@ -402,7 +405,7 @@ export function Editor({
         >
           <Paperclip size={16} />
         </button>
-        {!isMaterial(file.name) && (
+        {canEdit && (
           <div className={styles.modes}>
             <button
               title="편집"
@@ -464,7 +467,7 @@ export function Editor({
             value={file.text}
             spellCheck={false}
             aria-label={isAnswer ? '답안' : file.name + ' 편집기'}
-            maxLength={20000}
+            maxLength={200000}
             placeholder={
               isAnswer
                 ? '답안을 작성하세요.'
@@ -508,7 +511,7 @@ export function Editor({
         </div>
       )}
       <div className={styles.status}>
-        {isMaterial(file.name) ? (
+        {!canEdit ? (
           '읽기 전용'
         ) : (
           <>

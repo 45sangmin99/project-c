@@ -23,8 +23,8 @@ import {
 } from './windows';
 import styles from './desktop.module.css';
 
-export function useWindows() {
-  const [stack, setStack] = useState<AppId[]>([]);
+export function useWindows(initial?: AppId) {
+  const [stack, setStack] = useState<AppId[]>(initial ? [initial] : []);
   const [minimized, setMinimized] = useState<AppId[]>([]);
   const [positions, setPositions] = useState<Partial<Record<AppId, Bounds>>>(
     {},
@@ -211,7 +211,7 @@ export function Desktop({
                 </button>
               )}
             </div>
-            {app !== 'kakao' && app !== 'vsc' && (
+            {app !== 'kakao' && app !== 'vsc' && app !== 'files' && (
               <span>
                 <AppIcon app={app} size={17} />
                 {label}
@@ -243,6 +243,9 @@ export function Desktop({
           <Clock3 size={14} />
           {clock}
         </time>
+        <button onClick={onSubmit} className={styles.submit}>
+          제출하기
+        </button>
         <button
           aria-label={hidden ? '창 복원' : '바탕화면 보기'}
           title={hidden ? '창 복원' : '바탕화면 보기'}

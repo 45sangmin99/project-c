@@ -65,7 +65,52 @@ export const ANSWER = 'solution.md';
 export const TASK =
   '고객에게 필요한 조건을 확인하고, 받은 자료로 해결책을 만든 뒤 테스트해 주세요.';
 
+export function getTask(
+  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+): string {
+  if (!problem.practice) {
+    return TASK;
+  }
+  return problem.practice.sections
+    .map((section) =>
+      [`## ${section.title}`, ...section.items.map((line) => '- ' + line)].join(
+        '\n',
+      ),
+    )
+    .join('\n\n');
+}
+
+export function getAnswerFile(problem: ProblemDetails): string {
+  return problem.practice?.starters[0] ?? ANSWER;
+}
+
 export function getFiles(problem: ProblemDetails, studio: Studio): WorkFile[] {
+  if (problem.practice) {
+    const { criteria, sourceUrl } = problem.practice;
+    return [
+      {
+        name: STATEMENT,
+        text: [
+          `# ${problem.title}`,
+          problem.client + ' · ' + problem.request,
+          getTask(problem),
+          sourceUrl,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      },
+      {
+        name: CRITERIA,
+        text: ['# 제출 전 확인', ...criteria.map((line) => '- ' + line)].join(
+          '\n\n',
+        ),
+      },
+      ...problem.materials
+        .filter((file) => !file.editable)
+        .map((file) => ({ name: file.path, text: file.text ?? '' })),
+      ...studio.files,
+    ];
+  }
   return [
     {
       name: STATEMENT,
@@ -80,18 +125,68 @@ export function getFiles(problem: ProblemDetails, studio: Studio): WorkFile[] {
   ];
 }
 
+/** 한 항목에 여러 제출 방법이 있으면 그중 하나만 충족해도 된다. */
+export function getMissingFiles(
+  problem: ProblemDetails,
+  files: readonly WorkFile[],
+): string[] {
+  const written = files.filter((file) => file.text.trim());
+  if (!problem.practice) {
+    return written.some((file) => file.name === ANSWER) ? [] : [ANSWER];
+  }
+  if (problem.practice.deliverables) {
+    return problem.practice.deliverables
+      .filter(
+        (rule) =>
+          !written.some(
+            (file) =>
+              !rule.exclude?.includes(file.name) &&
+              rule.paths.some((path) =>
+                path.endsWith('/')
+                  ? file.name.startsWith(path)
+                  : file.name === path,
+              ),
+          ),
+      )
+      .map((rule) => rule.label);
+  }
+  const hasChanges = written.some(
+    (file) =>
+      !problem.materials.some(
+        (material) =>
+          material.path === file.name && material.text === file.text,
+      ),
+  );
+  return hasChanges ? [] : ['작성한 파일'];
+}
+
 export function createChat(): Chat {
   return { draft: '', source: null, attachment: null, turns: [] };
 }
-export function createStudio(): Studio {
+export function createStudio(
+  problem?: ProblemDetails,
+  language?: string,
+): Studio {
+  const languages = problem?.practice?.languages;
+  const template =
+    languages?.find((option) => option.name === language) ?? languages?.[0];
   return {
     chats: [createChat()],
     active: 0,
     threads: [],
-    files: [
-      { name: ANSWER, text: '' },
-      { name: 'notes.md', text: '' },
-    ],
+    files: problem?.practice
+      ? [
+          ...[...problem.practice.starters, ...(template?.files ?? [])].map(
+            (name) => ({ name, text: '' }),
+          ),
+          ...problem.materials
+            .filter((file) => file.editable)
+            .map((file) => ({ name: file.path, text: file.text ?? '' })),
+        ]
+      : [
+          { name: ANSWER, text: '' },
+          { name: 'notes.md', text: '' },
+        ],
     opened: [],
   };
 }
@@ -149,7 +244,12 @@ export function getSource(
 }
 export function fileNameForCreation(input: string): string {
   const name = input.trim().normalize('NFC');
-  return name && !name.includes('.') ? name + '.md' : name;
+  const leaf = name.split('/').at(-1);
+  return leaf &&
+    !leaf.includes('.') &&
+    !['Dockerfile', 'Makefile', 'Procfile'].includes(leaf)
+    ? name + '.md'
+    : name;
 }
 
 export function changeText(studio: Studio, change: WorkFile): Studio {
@@ -180,11 +280,64 @@ export function getFileError(name: string, files: WorkFile[]): string {
   return '';
 }
 
+/** 새 프로젝트 파일은 기존 파일을 폴더로 쓰거나 폴더를 덮을 수 없다. */
+export function getPathError(path: string, files: WorkFile[]): string {
+  if (
+    path.length > 200 ||
+    path
+      .split('/')
+      .some((part) => part !== part.trim() || getFileError(part, []) !== '')
+  ) {
+    return '폴더와 파일 이름을 확인해 주세요.';
+  }
+  const key = path.normalize('NFC').toLowerCase();
+  for (const file of files) {
+    const existing = file.name.normalize('NFC').toLowerCase();
+    if (
+      key === existing ||
+      key.startsWith(existing + '/') ||
+      existing.startsWith(key + '/')
+    ) {
+      return '이미 사용 중인 경로입니다.';
+    }
+  }
+  return '';
+}
+
 function describeCriteria(): string {
   return SKILLS.map((skill) => `${skill} · 100점 만점`).join('\n');
 }
 
-export function getContacts(problem: ProblemSummary): Contact[] {
+export function getContacts(
+  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+): Contact[] {
+  if (problem.practice) {
+    return [
+      {
+        channel: '업무',
+        person: problem.practice.sourceUrl ? '과제 안내' : '김운영',
+        role: problem.client,
+        suggestion: '과제의 목표는 무엇인가요?',
+        detail: problem.request,
+      },
+      {
+        channel: '기획',
+        person: '문제 자료',
+        role: '공개된 요구사항',
+        suggestion: '어떤 파일을 제출해야 하나요?',
+        detail: problem.practice.sections
+          .flatMap((section) => section.items)
+          .join('\n'),
+      },
+      {
+        channel: '평가',
+        person: '제출 전 확인',
+        role: '연습용 점검 항목',
+        suggestion: '어떤 부분을 확인하나요?',
+        detail: problem.practice.criteria.join('\n'),
+      },
+    ];
+  }
   return [
     {
       channel: '업무',
@@ -233,7 +386,16 @@ export function getFeedback(answer: string): string {
   );
 }
 
-function suggestNextStep(problem: ProblemSummary, question: string): string {
+function suggestNextStep(
+  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+  question: string,
+): string {
+  if (problem.practice) {
+    const { criteria } = problem.practice;
+    return /테스트|검증|평가|채점/.test(question)
+      ? criteria.join('\n')
+      : getContactReply(getContacts(problem)[1], question);
+  }
   if (/배점|평가|채점|점수/.test(question)) return describeCriteria();
   if (/요구|제출|형식/.test(question)) return TASK;
   return `“${problem.request}”라는 요청에서 시작해 볼까요? ${problem.client}에 기대하는 결과와 예외 사례를 물어보세요.`;

@@ -5,8 +5,8 @@
   width: var(--size);
   height: var(--size);
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--soft);
+  border-radius: var(--avatar-radius, var(--radius-control));
+  background: var(--avatar-bg, var(--soft));
   color: var(--body);
   font-size: calc(var(--size) * 0.42);
   font-weight: 680;
