@@ -41,7 +41,7 @@ export function SubmitDialog({
       </p>
       {hasError && (
         <p role="alert" className="text-red-hover">
-          브라우저에 제출 기록을 저장하지 못했습니다. 저장 공간을 확인하고 다시
+          제출 기록을 저장하지 못했습니다. 연결과 저장 공간을 확인하고 다시
           제출하세요.
         </p>
       )}

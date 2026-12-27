@@ -14,7 +14,16 @@ import type { PracticeDetailProps } from './practice-detail';
 export function PracticeResult({ id, practice }: PracticeDetailProps) {
   const [record, setRecord] = useState<PracticeRecord | null>(null);
   const [hasError, setHasError] = useState(false);
-  useEffect(() => setRecord(readPracticeRecord(id)), [id]);
+  const [savedOnServer, setSavedOnServer] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    void readPracticeRecord(id)
+      .then(({ record, owner }) => {
+        setRecord(record);
+        setSavedOnServer(!!owner);
+      })
+      .catch(() => setUnavailable(true));
+  }, [id]);
   const files = record?.studio.files.filter((file) => file.text.trim()) ?? [];
   async function download() {
     try {
@@ -51,8 +60,9 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
               초 사용
             </p>
             <Note>
-              이 브라우저에 저장한 최근 제출입니다. 외부로 전송하거나 자동
-              채점하지 않습니다.
+              {savedOnServer
+                ? '내 계정에 저장한 최근 제출입니다.'
+                : '이 브라우저에 저장한 최근 제출입니다. 외부로 전송하거나 자동 채점하지 않습니다.'}
             </Note>
             <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="title-section">제출 파일 {files.length}개</h2>
@@ -100,7 +110,11 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
             )}
           </>
         ) : (
-          <p>이 브라우저에 저장된 제출 기록이 없습니다.</p>
+          <p>
+            {unavailable
+              ? '제출 기록을 불러오지 못했습니다.'
+              : '저장된 제출 기록이 없습니다.'}
+          </p>
         )}
         <div className="mt-8">
           <ButtonLink href={`/problems/${id}`} variant="primary">

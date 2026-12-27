@@ -10,6 +10,7 @@ import {
   Settings,
   Square,
 } from 'lucide-react';
+import { RemoteWindow, type RemoteControls } from './remote-window';
 import { Desktop, useWindows } from './desktop';
 import {
   getAnswerFile,
@@ -64,6 +65,7 @@ const LAYOUTS = [
 ] as const;
 
 type PromptStudioProps = {
+  readonly remote?: RemoteControls;
   readonly problem: Problem;
   readonly studio: Studio;
   readonly clock: string;
@@ -73,6 +75,7 @@ type PromptStudioProps = {
   readonly onExit?: () => void;
 };
 export function PromptStudio({
+  remote,
   problem,
   studio,
   clock,
@@ -82,6 +85,15 @@ export function PromptStudio({
   onExit,
 }: PromptStudioProps) {
   const windows = useWindows(problem.practice ? 'vsc' : undefined);
+  const remoteApp = remote?.session?.provider === 'claude' ? 'claude' : 'codex';
+  useEffect(() => {
+    if (
+      remote?.session &&
+      !windows.stack.includes(remoteApp) &&
+      !windows.minimized.includes(remoteApp)
+    )
+      remote.stop();
+  }, [remote, remoteApp, windows.stack, windows.minimized]);
   const answer = getAnswerFile(problem);
   const [contact, setContact] = useState<Source | null>(null);
   const [panel, setPanel] = useState<Panel | null>(() =>
@@ -221,7 +233,9 @@ export function PromptStudio({
         ),
         github: <Repository problem={problem} {...shared} />,
         kakao: <KakaoTalk problem={problem} />,
-        codex: (
+        codex: remote ? (
+          <RemoteWindow app="codex" remote={remote} />
+        ) : (
           <AgentWindow
             agent="codex"
             problem={problem}
@@ -229,7 +243,9 @@ export function PromptStudio({
             onCopy={copyChat}
           />
         ),
-        claude: (
+        claude: remote ? (
+          <RemoteWindow app="claude" remote={remote} />
+        ) : (
           <AgentWindow
             agent="claude"
             problem={problem}
