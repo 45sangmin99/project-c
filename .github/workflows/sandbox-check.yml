@@ -9,6 +9,57 @@ concurrency:
   group: sandbox-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  footprint:
+    name: Codex footprint (offline, no credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build disposable CLI image with only two public data sets
+        run: |
+          mkdir "$RUNNER_TEMP/footprint"
+          cp infra/sandbox/web/footprint.py "$RUNNER_TEMP/footprint/"
+          for problem in tracksuit technology-advice; do
+            cp "apps/web/public/problems/$problem/files.json" "$RUNNER_TEMP/footprint/$problem.json"
+          done
+          docker build -t sphinx-footprint -f- "$RUNNER_TEMP/footprint" <<'DOCKERFILE'
+          FROM node:24-bookworm-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 \
+            && rm -rf /var/lib/apt/lists/* \
+            && npm install -g @openai/codex@0.180.0 typescript@5.9.3
+          COPY *.json footprint.py /opt/
+          WORKDIR /workspace
+          USER node
+          RUN codex --version && tsc --version
+          DOCKERFILE
+      - name: Measure CLI, tool calls and compilation under CPU and memory limits
+        run: |
+          set -euo pipefail
+          run_sample() {
+            local cores=$1 ram=$2 phase=$3
+            timeout 95 docker run --rm --init --user 1000:1000 --network none --read-only \
+              --cap-drop=ALL --security-opt no-new-privileges --pids-limit 256 \
+              --cpus="$cores" --memory="${ram}m" --memory-swap="${ram}m" \
+              --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777,size=128m \
+              --tmpfs /workspace:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=64m \
+              --tmpfs /home/node:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700,size=64m \
+              -e SPHINX_CI_FIXTURE=1 -e HOME=/home/node sphinx-footprint python3 /opt/footprint.py "$phase"
+          }
+          docker image inspect sphinx-footprint --format 'uncompressed image bytes {{.Size}}'
+          run_sample 0.25 512 idle
+          run_sample 0.25 512 files
+          run_sample 0.25 1024 compile
+          for pair in 0.25:512 0.25:1024 0.5:1024 0.25:256 0.25:128; do
+            for phase in files compile; do
+              for trial in 1 2 3; do
+                echo "Trial $pair $phase $trial"
+                run_sample "${pair%:*}" "${pair#*:}" "$phase" || echo "LIMIT_OR_ERROR $pair $phase $trial"
+              done
+            done
+          done
+          for trial in 1 2 3; do run_sample 0.25 512 repeat; done
   workspace:
     runs-on: ubuntu-latest
     timeout-minutes: 16
