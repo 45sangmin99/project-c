@@ -1,0 +1,145 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Private Sphinx relay EC2 fleet only. Requires a tested launch template and two instance target groups.
+Parameters:
+  GroupName:
+    Type: String
+    AllowedPattern: '[A-Za-z0-9_.-]{1,255}'
+  PrivateSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+  LaunchTemplateId:
+    Type: String
+    AllowedPattern: 'lt-[a-f0-9]+'
+  LaunchVersion:
+    Type: Number
+    MinValue: 1
+  BrowserTargets:
+    Type: String
+    Description: Instance target group for HTTPS on 8444 behind the exam ALB.
+  WorkspaceTargets:
+    Type: String
+    Description: Instance target group for the private TCP listener on 8443.
+  Maximum:
+    Type: Number
+    MinValue: 2
+  Standby:
+    Type: Number
+    MinValue: 1
+    Default: 1
+  WarmMinimum:
+    Type: Number
+    MinValue: 2
+    Description: Capacity determined by a rehearsal, including spare capacity.
+  ConnectionsPerNode:
+    Type: Number
+    MinValue: 1
+    MaxValue: 256
+    Description: Tested average browser, agent and inbound peer connections combined.
+  WarmAt:
+    Type: String
+    Description: UTC instant before admission, YYYY-MM-DDThh:mm:ssZ.
+  ReleaseAt:
+    Type: String
+    Description: UTC instant after submissions and workspace cleanup.
+Resources:
+  Fleet:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    UpdatePolicy:
+      AutoScalingScheduledAction:
+        IgnoreUnmodifiedGroupSizeProperties: true
+    Properties:
+      AutoScalingGroupName: !Ref GroupName
+      VPCZoneIdentifier: !Ref PrivateSubnets
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplateId
+        Version: !Ref LaunchVersion
+      DefaultInstanceWarmup: 180
+      HealthCheckType: EC2
+      MetricsCollection:
+        - Granularity: 1Minute
+          Metrics: [GroupInServiceInstances]
+      MinSize: !Ref Standby
+      MaxSize: !Ref Maximum
+      TargetGroupARNs: [!Ref BrowserTargets, !Ref WorkspaceTargets]
+  BeforeAdmission:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: !Ref Fleet
+      StartTime: !Ref WarmAt
+      MinSize: !Ref WarmMinimum
+  AfterCleanup:
+    Type: AWS::AutoScaling::ScheduledAction
+    Properties:
+      AutoScalingGroupName: !Ref Fleet
+      StartTime: !Ref ReleaseAt
+      MinSize: !Ref Standby
+  ConnectionTarget:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref Fleet
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        DisableScaleIn: true
+        TargetValue: !Ref ConnectionsPerNode
+        CustomizedMetricSpecification:
+          Namespace: Sphinx/Relay
+          MetricName: ActiveConnections
+          Statistic: Average
+          Unit: Count
+          Dimensions:
+            - Name: AutoScalingGroupName
+              Value: !Ref Fleet
+  RemoveIdle:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref Fleet
+      PolicyType: SimpleScaling
+      AdjustmentType: ChangeInCapacity
+      ScalingAdjustment: -1
+      Cooldown: '180'
+  NoConnections:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Shrink only after 10 idle minutes with fleet telemetry. Scheduled minimum still applies.
+      ComparisonOperator: LessThanThreshold
+      Threshold: 1
+      EvaluationPeriods: 10
+      DatapointsToAlarm: 10
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref RemoveIdle]
+      Metrics:
+        - Id: idlecheck
+          Expression: 'IF((nodes > 0) AND (samples >= nodes), busiest, 1)'
+          ReturnData: true
+        - Id: busiest
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Maximum
+            Metric:
+              Namespace: Sphinx/Relay
+              MetricName: ActiveConnections
+              Dimensions:
+                - Name: AutoScalingGroupName
+                  Value: !Ref Fleet
+        - Id: samples
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: SampleCount
+            Metric:
+              Namespace: Sphinx/Relay
+              MetricName: ActiveConnections
+              Dimensions:
+                - Name: AutoScalingGroupName
+                  Value: !Ref Fleet
+        - Id: nodes
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Maximum
+            Metric:
+              Namespace: AWS/AutoScaling
+              MetricName: GroupInServiceInstances
+              Dimensions:
+                - Name: AutoScalingGroupName
+                  Value: !Ref Fleet

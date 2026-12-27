@@ -6,3 +6,9 @@
 !protocol.mjs
 !ticket.mjs
 !runner.mjs
+!reverse-agent.mjs
+!relay-main.mjs
+!relay-metrics.mjs
+!relay.mjs
+!relay-registry.mjs
+!relay-wire.mjs

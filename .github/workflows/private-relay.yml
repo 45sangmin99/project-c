@@ -1,0 +1,54 @@
+name: Private relay integration
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - infra/desktop-agent/**
+      - apps/web/src/lib/server/desktop.ts
+      - apps/web/src/app/api/desktop/**
+      - .github/workflows/private-relay.yml
+permissions:
+  contents: read
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 2s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: infra/desktop-agent
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --no-fund --no-audit
+      - name: Exercise browser, peer and gateway channels against disposable Redis
+        env:
+          SPHINX_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
+        run: npm test
+      - name: Hold 1,000 isolated sessions using simulated workspaces on loopback
+        env:
+          SPHINX_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}
+        run: |
+          ulimit -Sn 16384
+          node relay-load.mjs
+      - name: Verify isolated runtime images on the Linux runner
+        run: |
+          for target in relay gateway runner; do
+            docker build --target "$target" --tag "sphinx-$target:check" .
+          done
+          docker run --rm --network none --entrypoint node sphinx-relay:check -e "Promise.all([import('redis'), import('./relay-main.mjs'), import('./relay.mjs')])"
+          docker run --rm --network none --entrypoint node sphinx-gateway:check -e "Promise.all([import('./gateway.mjs'), import('./reverse-agent.mjs')])"
+          docker run --rm --network none --entrypoint node sphinx-runner:check -e "require('node-pty'); import('./runner.mjs')"

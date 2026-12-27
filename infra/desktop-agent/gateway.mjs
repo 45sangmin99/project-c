@@ -1,4 +1,6 @@
-import { lstatSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import { isAbsolute } from 'node:path';
 import { createServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
@@ -230,5 +232,39 @@ if (import.meta.main) {
     providers,
     files: createFilesHandler(config),
   });
-  server.listen(8787, '0.0.0.0');
+  const origin = process.env.SPHINX_RELAY_AGENT_ORIGIN;
+  const caFile = process.env.SPHINX_RELAY_AGENT_CA_FILE;
+  if (origin === undefined && caFile === undefined) {
+    server.listen(8787, '0.0.0.0');
+  } else {
+    // Never fall back to a TCP listener when reverse mode is misconfigured.
+    const { keepConnected } = await import('./reverse-agent.mjs');
+    const dir = mkdtempSync('/tmp/sphinx-gateway-');
+    const socketPath = dir + '/gateway.sock';
+    process.on('exit', () => rmSync(dir, { force: true, recursive: true }));
+    let stop;
+    let closing = false;
+    function shutdown() {
+      if (closing) return;
+      closing = true;
+      stop?.();
+      server.close();
+      server.closeAllConnections();
+    }
+    try {
+      if (!origin || (caFile !== undefined && !isAbsolute(caFile))) {
+        throw new Error('Invalid relay configuration');
+      }
+      const ca = caFile === undefined ? undefined : readFileSync(caFile);
+      server.listen(socketPath);
+      await once(server, 'listening');
+      stop = keepConnected({ ...config, socketPath, origin, ca });
+      process.once('SIGTERM', shutdown);
+      process.once('SIGINT', shutdown);
+    } catch {
+      shutdown();
+      console.error('Reverse gateway startup failed');
+      process.exitCode = 1;
+    }
+  }
 }
