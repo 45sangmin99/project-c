@@ -23,6 +23,7 @@ vi.mock('@project-c/database', () => ({
 
 const ORIGIN = 'https://example.org';
 beforeEach(() => {
+  vi.stubEnv('SPHINX_SQLITE_PATH', undefined);
   vi.stubEnv('AUTH_ENABLED', 'true');
   vi.stubEnv('AUTH_URL', ORIGIN);
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/example');

@@ -1,17 +1,21 @@
 import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
+import type { SqliteDatabase } from './sqlite.js';
 import { attemptSnapshots } from './schema/index.js';
 
-type AttemptSnapshot = Pick<
+export type AttemptSnapshot = Pick<
   typeof attemptSnapshots.$inferSelect,
   'userId' | 'key' | 'value' | 'state'
 >;
-type PracticeState = NonNullable<AttemptSnapshot['state']>;
+export type PracticeState = NonNullable<AttemptSnapshot['state']>;
 
 export async function saveAttempt(
-  db: Database,
+  db: Database | SqliteDatabase,
   { userId, key, value, state }: AttemptSnapshot,
 ): Promise<void> {
+  if ('sqlite' in db) {
+    return db.save({ userId, key, value, state });
+  }
   await db
     .insert(attemptSnapshots)
     .values({ userId, key, value, state })
@@ -22,9 +26,12 @@ export async function saveAttempt(
 }
 
 export async function loadAttempt(
-  db: Database,
+  db: Database | SqliteDatabase,
   { userId, key }: Pick<AttemptSnapshot, 'userId' | 'key'>,
 ): Promise<Record<string, unknown> | null> {
+  if ('sqlite' in db) {
+    return db.load({ userId, key });
+  }
   const [row] = await db
     .select({ value: attemptSnapshots.value })
     .from(attemptSnapshots)
@@ -36,20 +43,23 @@ export async function loadAttempt(
 }
 
 export async function listPracticeStates(
-  db: Database,
+  db: Database | SqliteDatabase,
   userId: string,
 ): Promise<Record<string, PracticeState>> {
   // 본문을 읽지 않는다. 이전 제출 후 다시 풀기 시작했으면 현재 초안이 우선한다.
-  const rows = await db
-    .select({ key: attemptSnapshots.key, state: attemptSnapshots.state })
-    .from(attemptSnapshots)
-    .where(
-      and(
-        eq(attemptSnapshots.userId, userId),
-        isNotNull(attemptSnapshots.state),
-      ),
-    )
-    .orderBy(asc(attemptSnapshots.key));
+  const rows =
+    'sqlite' in db
+      ? db.states(userId)
+      : await db
+          .select({ key: attemptSnapshots.key, state: attemptSnapshots.state })
+          .from(attemptSnapshots)
+          .where(
+            and(
+              eq(attemptSnapshots.userId, userId),
+              isNotNull(attemptSnapshots.state),
+            ),
+          )
+          .orderBy(asc(attemptSnapshots.key));
   const states = new Map<string, PracticeState>();
   for (const { key, state } of rows) {
     const id = key.slice(key.lastIndexOf(':') + 1);
@@ -65,7 +75,7 @@ export async function listPracticeStates(
 
 // 먼저 답한 탭 또는 새 풀이가 있으면 기존 제출을 그대로 보존한다.
 export async function completeAttempt(
-  db: Database,
+  db: Database | SqliteDatabase,
   {
     userId,
     key,
@@ -78,6 +88,9 @@ export async function completeAttempt(
     expectedSubmittedAt: number;
   },
 ): Promise<boolean> {
+  if ('sqlite' in db) {
+    return db.complete({ userId, key, answers, expectedSubmittedAt });
+  }
   const updated = await db
     .update(attemptSnapshots)
     .set({

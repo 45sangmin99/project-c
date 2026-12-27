@@ -1,29 +1,18 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import {
-  createDatabase,
   findIdentityUser,
   issueIdentitySession,
   revokeIdentitySession,
-  type Database,
   type IdentityProfile,
   type IdentityUser,
 } from '@project-c/database';
 import { getIdentityConfig, type IdentityConfig } from './identity-config';
 
-export const SESSION_SECONDS = 60 * 60 * 4;
+import { getDatabase } from './identity-storage';
+export { getDatabase };
 
-// 별도 API가 배포되기 전까지 로그인과 내 풀이 저장용 서버 어댑터만 DB에 연결한다.
-declare global {
-  var sphinxIdentityDb: Database | undefined;
-}
-export function getDatabase(config: IdentityConfig): Database {
-  globalThis.sphinxIdentityDb ??= createDatabase(config.dbUrl, {
-    max: 5,
-    connectionTimeoutMillis: 5000,
-  });
-  return globalThis.sphinxIdentityDb;
-}
+export const SESSION_SECONDS = 60 * 60 * 4;
 
 async function readSessionToken(config: IdentityConfig) {
   const value = (await cookies()).get(config.sessionCookie)?.value;

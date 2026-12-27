@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, gt, lte, or, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
+import type { SqliteDatabase } from './sqlite.js';
 import { identitySessions, identityUsers } from './schema/index.js';
 
 export type IdentityProfile = Pick<
@@ -17,7 +18,7 @@ function hashToken(token: string) {
 }
 
 export async function issueIdentitySession(
-  db: Database,
+  db: Database | SqliteDatabase,
   {
     profile,
     previousToken,
@@ -29,6 +30,15 @@ export async function issueIdentitySession(
   },
 ): Promise<string> {
   const token = randomBytes(32).toString('base64url');
+  if ('sqlite' in db) {
+    db.issue({
+      profile,
+      tokenHash: hashToken(token),
+      previousHash: previousToken ? hashToken(previousToken) : null,
+      expiresAt,
+    });
+    return token;
+  }
   await db.transaction(async (tx) => {
     const [user] = await tx
       .insert(identityUsers)
@@ -61,9 +71,12 @@ export async function issueIdentitySession(
 }
 
 export async function findIdentityUser(
-  db: Database,
+  db: Database | SqliteDatabase,
   token: string,
 ): Promise<IdentityUser | null> {
+  if ('sqlite' in db) {
+    return db.findUser(hashToken(token));
+  }
   const [user] = await db
     .select({ id: identityUsers.id, name: identityUsers.name })
     .from(identitySessions)
@@ -79,9 +92,12 @@ export async function findIdentityUser(
 }
 
 export async function revokeIdentitySession(
-  db: Database,
+  db: Database | SqliteDatabase,
   token: string,
 ): Promise<void> {
+  if ('sqlite' in db) {
+    return db.revoke(hashToken(token));
+  }
   await db
     .delete(identitySessions)
     .where(eq(identitySessions.tokenHash, hashToken(token)));
