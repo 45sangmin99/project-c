@@ -1,6 +1,6 @@
 # Sphinx 로그인과 개인 풀이 저장
 
-**기본값은 데모 모드다.** 기존 [GitHub Actions 배포](../deploy/README.md)는 Next.js standalone 웹만 교체한다. [현재 실행 명령](../deploy/release.py)은 인증 환경 변수와 DB 인증서를 컨테이너에 전달하지 않는다. 저장소에 코드를 반영해도 소셜 로그인이 자동으로 켜지지 않는다.
+**기본값은 데모 모드다.** PlayGround에서는 SQLite를 사용하고, 정식 환경에서는 PostgreSQL로 전환할 수 있다. [배포 서비스](../deploy/README.md)가 갱신된 서버에서만 전용 SQLite 볼륨이 연결된다. 인증 제공자는 별도 설정이 필요하다. 로그인하지 않은 데모의 연습 기록은 브라우저에 남는다.
 
 ## 서버 설정
 
@@ -10,7 +10,8 @@
 | --- | --- |
 | `AUTH_ENABLED` | 정확히 `true`일 때만 활성화 |
 | `AUTH_URL` | 브라우저에서 보는 HTTPS 원점. 경로 없이 지정한다. 로컬 루프백에서만 HTTP 허용 |
-| `DATABASE_URL` | 웹 전용 PostgreSQL 연결 URL. 운영 TLS 설정은 아래 참고 |
+| `SPHINX_SQLITE_PATH` | PlayGround 전용 SQLite 파일 절대 경로. 배포 시 전용 영구 볼륨의 `/var/lib/sphinx/sphinx.sqlite`를 지정한다. |
+| `DATABASE_URL` | SQLite 경로를 설정하지 않았을 때 사용하는 웹 전용 PostgreSQL 연결 URL. 운영 TLS 설정은 아래 참고 |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google 웹 애플리케이션의 클라이언트 설정 |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | GitHub OAuth App의 클라이언트 설정 |
 
@@ -22,6 +23,12 @@
 - 제공자와 고유 사용자 번호의 조합으로 계정을 찾는다. 이메일로 계정을 합치지 않는다. 제공자 토큰은 로그인 처리 후 저장하지 않는다. AI 도구의 개인 로그인과 Sphinx 로그인은 독립적이다.
 - 웹 세션은 4시간 후 만료한다. HTTPS에서는 `Secure`, `HttpOnly`, `SameSite=Lax` 쿠키에 임의 세션 값을 보관하고 DB에는 해시만 저장한다. `POST /api/auth/logout`은 세션을 폐기하고 쿠키를 지운다.
 - `/api/attempt`는 로그인한 소유자의 초안과 제출물만 읽고 쓴다. 값은 최대 2 MiB다. 파일과 대화 내용은 저장 대상이므로 개인 키나 토큰을 붙여 넣지 않는다. 계정 파일 일부를 차단해도 자유 입력 내용 전체에서 비밀을 찾아내지는 못한다.
+
+## PlayGround 저장소와 전환
+
+Node 24 내장 SQLite를 단일 웹 서버에서 사용한다. 웹 서버의 DB 연결은 OAuth 설정 없이도 `GET /api/storage/health`로 검사할 수 있다. 준비되면 200과 `ok`, 경로 미설정 시 404, 열기나 스키마 검증 실패 시 503이다. 이 경로에서 데이터베이스 내용과 서버 경로를 반환하지 않는다. 배포 전 시험용 DB와 실행 중인 웹의 영구 DB는 분리한다. Docker 볼륨은 컨테이너 교체에 대비한 저장 공간이다. 호스트 분실에 대비해 별도 백업과 복구 검증이 필요하다.
+
+서버를 여러 대로 늘리기 전 PostgreSQL에 스키마를 준비한다. 쓰기를 멈추고 SQLite의 일관된 백업을 만든 뒤 별도 테스트 DB에 사용자와 풀이를 옮겨 사용자 UUID와 제출 시각, 답안 수, 계정 간 격리를 대조한다. 세션은 이관하지 않고 재로그인한다. 검증 후 SQLite 마운트와 경로 설정을 제거하고 사설망의 PostgreSQL URL을 주입한다. 자동 변환은 제공하지 않는다. 환경 변수를 바꾸는 것만으로 기존 데이터가 이동하지 않는다.
 
 ## PostgreSQL 준비
 

@@ -9,6 +9,9 @@ COPY --chown=node:node public/ ./public/
 ARG REVISION
 RUN test -f server.js && test -n "$REVISION" && printf '%s\n' "$REVISION" > public/version.txt && printf 'ok\n' > public/health.txt
 LABEL org.opencontainers.image.revision=$REVISION
+# A fresh named volume inherits the non-root directory ownership.
+RUN install -d -o 1000 -g 1000 -m 0700 /var/lib/sphinx && node -e "require('node:sqlite')"
+LABEL sphinx.sqlite="1"
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

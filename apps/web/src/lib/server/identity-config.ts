@@ -1,4 +1,5 @@
 import 'server-only';
+import { isAbsolute } from 'node:path';
 import type { IdentityProfile } from '@project-c/database';
 import { z } from 'zod';
 
@@ -11,7 +12,8 @@ export type OAuthClient = {
 };
 export type IdentityConfig = {
   origin: string;
-  dbUrl: string;
+  storage:
+    { kind: 'sqlite'; path: string } | { kind: 'postgres'; dbUrl: string };
   clients: OAuthClient[];
   sessionCookie: string;
   flowCookie: string;
@@ -26,8 +28,18 @@ export type IdentityConfig = {
 const configSchema = z.object({
   AUTH_ENABLED: z.literal('true'),
   AUTH_URL: z.url(),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
+const pgUrlSchema = z.url({ protocol: /^postgres(ql)?$/ });
+function getStorageConfig(): IdentityConfig['storage'] | null {
+  const path = process.env.SPHINX_SQLITE_PATH;
+  if (path !== undefined) {
+    return isAbsolute(path) && !path.includes('\0')
+      ? { kind: 'sqlite', path }
+      : null;
+  }
+  const result = pgUrlSchema.safeParse(process.env.DATABASE_URL);
+  return result.success ? { kind: 'postgres', dbUrl: result.data } : null;
+}
 const clientSchema = z.object({
   id: z.string().trim().min(1),
   secret: z.string().trim().min(1),
@@ -36,6 +48,10 @@ const clientSchema = z.object({
 export function getIdentityConfig(): IdentityConfig | null {
   const parsed = configSchema.safeParse(process.env);
   if (!parsed.success) {
+    return null;
+  }
+  const storage = getStorageConfig();
+  if (!storage) {
     return null;
   }
   const url = new URL(parsed.data.AUTH_URL);
@@ -76,7 +92,7 @@ export function getIdentityConfig(): IdentityConfig | null {
   return {
     clients,
     origin: url.origin,
-    dbUrl: parsed.data.DATABASE_URL,
+    storage,
     sessionCookie: prefix + 'session',
     flowCookie: prefix + 'oauth',
     cookieOptions: { secure, httpOnly: true, sameSite: 'lax', path: '/' },
