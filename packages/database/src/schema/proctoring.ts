@@ -131,10 +131,8 @@ export const proctoringSegments = pgTable(
     durationMs: integer('duration_ms').notNull(),
     /** 저장소에 파일이 있는 것을 서버가 확인한 시각 */
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
-    /** 웹캠 영상에서 1초마다 센 얼굴 수. 아직 세지 않았으면 null이다. */
-    faceCounts: integer('face_counts').array(),
-    /** 얼굴을 세다가 실패한 횟수. 계속 실패하는 조각을 끝없이 다시 하지 않는다. */
-    analysisFailures: integer('analysis_failures').notNull().default(0),
+    /** 응시자의 컴퓨터가 웹캠에서 1초마다 센 얼굴 수. 세지 못한 때는 null이고, 하나도 세지 못했으면 배열 대신 null이다. */
+    faceCounts: integer('face_counts').array().$type<(number | null)[]>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -148,12 +146,6 @@ export const proctoringSegments = pgTable(
       table.sessionId,
       table.startedAt,
     ),
-    // 얼굴을 셀 조각을 올라온 순서대로 꺼내는 대기열
-    index('proctoring_segments_analysis_queue_index')
-      .on(table.uploadedAt)
-      .where(
-        sql`${table.channel} = 'camera' and ${table.uploadedAt} is not null and ${table.faceCounts} is null`,
-      ),
   ],
 );
 
@@ -239,7 +231,14 @@ export const proctoringPhotos = pgTable(
       .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
     /** id-card는 휴대폰에서 가린 이미지만 받는다. */
     kind: text({
-      enum: ['face', 'id-card', 'surroundings', 'desk', 'placement'],
+      enum: [
+        'face',
+        'face-turned',
+        'id-card',
+        'surroundings',
+        'desk',
+        'placement',
+      ],
     }).notNull(),
     mimeType: text('mime_type').notNull(),
     byteSize: integer('byte_size').notNull(),
@@ -263,7 +262,7 @@ export const proctoringPhotos = pgTable(
   (table) => [
     check(
       'proctoring_photos_kind_check',
-      sql`${table.kind} in ('face', 'id-card', 'surroundings', 'desk', 'placement')`,
+      sql`${table.kind} in ('face', 'face-turned', 'id-card', 'surroundings', 'desk', 'placement')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
   ],

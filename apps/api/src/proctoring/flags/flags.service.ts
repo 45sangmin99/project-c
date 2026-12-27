@@ -66,11 +66,6 @@ export class FlagsService {
       });
   }
 
-  async findFaceFlags(sessionId: string): Promise<ProctoringFlag[]> {
-    const flags = await this.proctoring.findFaceFlags(sessionId);
-    return flags.map((flag) => ({ ...flag, verdict: null }));
-  }
-
   /**
    * 늦게 온 영상으로 장면이 바뀌었으면 404로 알려 다시 읽게 한다.
    * 영상을 폐기했으면 보고 판단할 수 없으므로 410으로 거절한다.

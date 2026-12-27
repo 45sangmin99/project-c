@@ -15,8 +15,6 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
-  type FaceFlags,
-  faceFlagsSchema,
   type FalsePositiveRates,
   falsePositiveRatesSchema,
   type ProctoringEvent,
@@ -46,16 +44,6 @@ export class FlagsController {
     @Body({ schema: proctoringEventSchema }) event: ProctoringEvent,
   ): Promise<void> {
     return this.flags.saveEvent(sessionId, event);
-  }
-
-  @Get('sessions/:sessionId/face-flags')
-  @UseGuards(SessionOwnerGuard)
-  @ApiOperation({ summary: '응시자에게 알릴, 웹캠에서 찾은 장면' })
-  @ApiOkResponse({ standardSchema: faceFlagsSchema })
-  async findFaceFlags(
-    @Param('sessionId', { schema: idSchema }) sessionId: string,
-  ): Promise<FaceFlags> {
-    return { flags: await this.flags.findFaceFlags(sessionId) };
   }
 
   @Put('sessions/:sessionId/flags/:flagKey/verdict')

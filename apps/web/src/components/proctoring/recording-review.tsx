@@ -3,7 +3,6 @@
 import type { ProctoringRecord } from '@project-c/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { DiscardedRecording } from './discarded-recording';
-import { hasPendingFaces } from './flags/pending-faces';
 import { findRecord, type RecordSource } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RecordingPlayer } from './recording-player';
@@ -68,8 +67,7 @@ export function RecordingReview({ source }: RecordingReviewProps) {
     if (!record) {
       return;
     }
-    const now = Date.now();
-    if (!canRecordGrow(record, now) && !hasPendingFaces(record, now)) {
+    if (!canRecordGrow(record, Date.now())) {
       return;
     }
     let isCurrent = true;

@@ -1,7 +1,6 @@
 import {
   type CreateProctoringSession,
   type EndProctoringSession,
-  faceFlagsSchema,
   type FlagVerdict,
   phoneConnectionSchema,
   type PhoneHeartbeat,
@@ -11,7 +10,6 @@ import {
   phoneSessionSchema,
   type PhoneStatus,
   type ProctoringEvent,
-  type ProctoringFlag,
   type ProctoringRecord,
   proctoringRecordSchema,
   type ProctoringSession,
@@ -113,14 +111,6 @@ export async function sendEvent(
   await send(`/sessions/${sessionId}/events`, 'POST', event, {
     keepalive: true,
   });
-}
-
-/** 응시 중에 서버가 웹캠 영상에서 찾은 장면 */
-export async function findFaceFlags(
-  sessionId: string,
-): Promise<ProctoringFlag[]> {
-  const response = await send(`/sessions/${sessionId}/face-flags`);
-  return faceFlagsSchema.parse(await response.json()).flags;
 }
 
 /** 담당자가 부른다. 장면이 바뀌어 없어졌으면 404로, 영상을 폐기했으면 410으로 실패한다. */

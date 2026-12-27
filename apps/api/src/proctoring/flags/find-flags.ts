@@ -1,4 +1,6 @@
 import {
+  MAX_MULTIPLE_FACES_MS,
+  MAX_NO_FACE_MS,
   MAX_WINDOW_LEFT_MS,
   type ProctoringEventType,
   type ProctoringFlag,
@@ -20,8 +22,8 @@ export interface FlagThresholds {
 
 export const DEFAULT_THRESHOLDS: FlagThresholds = {
   windowLeftMs: MAX_WINDOW_LEFT_MS,
-  noFaceMs: 10_000,
-  multipleFacesMs: 3000,
+  noFaceMs: MAX_NO_FACE_MS,
+  multipleFacesMs: MAX_MULTIPLE_FACES_MS,
 };
 
 export interface BrowserEvent {
@@ -70,9 +72,9 @@ export function findFlags(
   );
 }
 
-export function findFaceFlags(
-  facts: Pick<FlagFacts, keyof SessionPeriod | 'cameraSegments'>,
-  { noFaceMs, multipleFacesMs } = DEFAULT_THRESHOLDS,
+function findFaceFlags(
+  facts: FlagFacts,
+  { noFaceMs, multipleFacesMs }: FlagThresholds,
 ): UnjudgedFlag[] {
   const spans = createFaceSpans(facts.cameraSegments, getPeriod(facts));
   return [

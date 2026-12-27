@@ -452,7 +452,7 @@ export function AttemptPreparation({
                   {isProctored && (
                     <li className="flex gap-[11px]">
                       <Icon icon={IconId} className="mt-0.5" />
-                      시작하기 전에 찍은 얼굴 사진과 신분증 사진. 신분증은{' '}
+                      시작하기 전에 찍은 얼굴 사진 두 장과 신분증 사진. 신분증은{' '}
                       {HIDDEN_ON_ALL.join(', ')}을 휴대폰에서 검게 칠한 다음에
                       올립니다. 운전면허증은 {HIDDEN_ON_DRIVER.join(', ')}도
                       칠합니다. 가리기 전의 사진은 휴대폰 밖으로 나가지

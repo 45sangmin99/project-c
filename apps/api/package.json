@@ -8,9 +8,8 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude '**/*.db.spec.ts' --exclude '**/*.vision.spec.ts'",
-    "test:db": "vitest run db.spec",
-    "test:vision": "vitest run vision.spec"
+    "test": "vitest run --exclude '**/*.db.spec.ts'",
+    "test:db": "vitest run db.spec"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
@@ -24,10 +23,8 @@
     "@scalar/nestjs-api-reference": "^1.2.51",
     "cookie": "^2.0.2",
     "drizzle-orm": "^0.45.4",
-    "onnxruntime-node": "^1.31.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "sharp": "^0.35.6"
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.1.0",

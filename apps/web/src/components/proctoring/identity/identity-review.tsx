@@ -51,6 +51,13 @@ export function IdentityReview({ inviteToken }: IdentityReviewProps) {
       <div className="mt-4 grid grid-cols-2 items-start gap-6 max-md:grid-cols-1">
         <Photo found={state.found} kind="id-card" name="신분증" />
         <Photo found={state.found} kind="face" name="시작 전 얼굴 사진" />
+        {state.found.photos.some(({ kind }) => kind === 'face-turned') && (
+          <Photo
+            found={state.found}
+            kind="face-turned"
+            name="고개를 돌린 얼굴 사진"
+          />
+        )}
       </div>
     </>
   );

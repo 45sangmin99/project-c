@@ -7,7 +7,7 @@ import {
   deskItemSchema,
   type PhotoKind,
   phonePairingSchema,
-  phoneFacePhotoSchema,
+  phoneFacePhotosSchema,
   photoUploadSchema,
   type ProctoringPhoto,
   proctoringPhotosSchema,
@@ -124,7 +124,7 @@ function createPhoto(kind: PhotoKind, results: object = {}) {
     kind,
     mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
     byteSize: IMAGE.length,
-    ...(kind !== 'face' && {
+    ...(!kind.startsWith('face') && {
       foundObjects: kind === 'desk' || kind === 'placement' ? [] : null,
       faceMatch: null,
     }),
@@ -334,17 +334,25 @@ test('배치에서 찾은 것은 답하지 않아도 컴퓨터에서 확인하�
 test('휴대폰은 얼굴 사진을 받아 신분증과 비교하고, 결과를 신분증과 함께 남긴다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
-  const readFace = async () => {
-    const response = await phone.send('GET', '/phone/face-photo');
-    return phoneFacePhotoSchema.parse(await response.json()).photo;
+  const readFaces = async () => {
+    const response = await phone.send('GET', '/phone/face-photos');
+    return phoneFacePhotosSchema.parse(await response.json()).found;
   };
-  expect(await readFace()).toBeNull();
+  const turnedId = await addPhoto(computer, 'face-turned');
+  // 정면 사진이 없으면 아직 다 찍지 않은 것이다.
+  expect(await readFaces()).toBeNull();
   const faceId = await addPhoto(computer, 'face');
 
-  const face = await readFace();
-  expect(face?.id).toBe(faceId);
-  const file = await fetch(face?.url ?? '');
-  expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
+  const faces = await readFaces();
+  expect(faces?.id).toBe(faceId);
+  expect(faces?.urls.map((url) => new URL(url).pathname)).toEqual([
+    expect.stringContaining(faceId),
+    expect.stringContaining(turnedId),
+  ]);
+  for (const url of faces?.urls ?? []) {
+    const file = await fetch(url);
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
+  }
 
   const faceMatch = { facePhotoId: faceId, similarity: 0.52 };
   const id = await addPhoto(phone, 'id-card', { faceMatch });
@@ -397,7 +405,7 @@ test('다른 감독이거나 쿠키가 없으면 사진을 올리거나 볼 수 
     request('GET', `${path}/phone/photos`),
     request('POST', `${path}/phone/photos`, { body: createPhoto('id-card') }),
     request('POST', `${path}/phone/photos/${faceId}/confirm`),
-    request('GET', `${path}/phone/face-photo`),
+    request('GET', `${path}/phone/face-photos`),
   ];
   for (const response of await Promise.all(anonymous)) {
     expect(response.status).toBe(404);

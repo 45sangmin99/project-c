@@ -63,9 +63,28 @@ export const reserveSegmentSchema = recordingSegmentSchema.extend({
 });
 export type ReserveSegment = z.infer<typeof reserveSegmentSchema>;
 
-export const reserveComputerSegmentSchema = reserveSegmentSchema.extend({
-  channel: computerChannelSchema,
-});
+/** 웹캠에서 이 간격으로 얼굴을 센다. */
+export const FACE_SAMPLE_MS = 1000;
+
+/** 조각의 처음부터 FACE_SAMPLE_MS마다 센 얼굴 수. 세지 못한 때는 null이다. */
+export const faceCountsSchema = z
+  .array(z.int().nonnegative().max(1000).nullable())
+  .max(MAX_SEGMENT_MS / FACE_SAMPLE_MS);
+export type FaceCounts = z.infer<typeof faceCountsSchema>;
+
+export const reserveComputerSegmentSchema = reserveSegmentSchema
+  .extend({
+    channel: computerChannelSchema,
+    /**
+     * 응시자의 컴퓨터가 웹캠에서 센 얼굴 수. 하나도 세지 못했거나 화면 영상이면 null이다. 이 값이 없던 때에 열어 둔
+     * 화면이 보낸 영상도 받는다.
+     */
+    faceCounts: faceCountsSchema.nullable().default(null),
+  })
+  .refine(
+    ({ channel, faceCounts }) => faceCounts === null || channel === 'camera',
+    { message: '얼굴은 웹캠 영상에서만 센다' },
+  );
 export type ReserveComputerSegment = z.infer<
   typeof reserveComputerSegmentSchema
 >;
@@ -109,17 +128,10 @@ export const proctoringFlagSchema = z.object({
 });
 export type ProctoringFlag = z.infer<typeof proctoringFlagSchema>;
 
-/** 웹캠 영상은 있지만 얼굴 수를 모르는 구간. 얼굴이 없는 것과 다르다. */
+/** 웹캠 영상은 있지만 응시자의 컴퓨터가 얼굴을 세지 못한 구간. 얼굴이 없는 것과 다르다. */
 export const uncheckedFacesSchema = z.object({
   startedAt: dateTimeSchema,
   endedAt: dateTimeSchema,
-  /**
-   * - waiting: 올라온 지 얼마 되지 않아 차례를 기다린다.
-   * - delayed: 한참 지났는데도 세지 못했다. 서버가 세지 못하는 상태일 수 있다.
-   * - failed: 영상을 읽지 못해 그만뒀다.
-   * - discarded: 세기 전에 영상을 폐기했다.
-   */
-  status: z.enum(['waiting', 'delayed', 'failed', 'discarded']),
 });
 export type UncheckedFaces = z.infer<typeof uncheckedFacesSchema>;
 

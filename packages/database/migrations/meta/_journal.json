@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1798273586440,
+      "when": 1798354644362,
       "tag": "0000_proctoring",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1798274855658,
-      "tag": "0001_proctoring_stages",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1798277034624,
-      "tag": "0002_proctoring_phones",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1798284247566,
-      "tag": "0003_proctoring_desk",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1798287498811,
-      "tag": "0004_proctoring_retention",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1798296358159,
-      "tag": "0005_proctoring_phone_vision",
       "breakpoints": true
     }
   ]

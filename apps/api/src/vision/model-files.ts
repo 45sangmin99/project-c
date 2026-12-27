@@ -14,10 +14,11 @@ export interface RemoteFile {
 }
 
 /** 파일이 없거나 내용이 다르면 받는다. 해시가 맞지 않는 파일은 남기지 않는다. */
-export async function ensureFile(
-  { url, sha256, path }: RemoteFile,
-  signal?: AbortSignal,
-): Promise<void> {
+export async function ensureFile({
+  url,
+  sha256,
+  path,
+}: RemoteFile): Promise<void> {
   if ((await isFile(path)) && (await hashFile(path)) === sha256) {
     return;
   }
@@ -25,9 +26,8 @@ export async function ensureFile(
   // 여러 프로세스가 함께 받아도 섞이지 않게 따로 받고, 다 받은 뒤 이름을 바꾼다.
   const partialPath = `${path}.${randomUUID()}.partial`;
   try {
-    const timeout = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
     const response = await fetch(url, {
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
     });
     if (!response.ok || !response.body) {
       throw new Error(`${url} 응답 ${response.status}`);

@@ -1,3 +1,4 @@
+import type { FaceCounts } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import {
   type CameraSegment,
@@ -44,33 +45,26 @@ const left = (start: number, end: number | null): BrowserEvent => ({
 
 const segment = (
   start: number,
-  faceCounts: readonly number[] | null,
-  { duration = 10, failures = 0, uploaded = 690 } = {},
+  faceCounts: Readonly<FaceCounts> | null,
+  { duration = 10 } = {},
 ): CameraSegment => ({
   startedAt: at(start),
   durationMs: Math.round(duration * 1000),
-  uploadedAt: at(uploaded),
   faceCounts,
-  analysisFailures: failures,
 });
 
 const repeat = (count: number, length: number): number[] =>
   Array.from({ length }, () => count);
 
-function findUnchecked(
-  cameraSegments: readonly CameraSegment[],
-  areFilesClosed = false,
-) {
-  const facts = createFacts({});
-  const period = getPeriod(facts);
+function findUnchecked(cameraSegments: readonly CameraSegment[]) {
+  const period = getPeriod(createFacts({}));
   return findUncheckedFaces(
     cameraSegments,
     createFaceSpans(cameraSegments, period),
-    { ...period, now: facts.now, areFilesClosed },
-  ).map(({ startedAt, endedAt, status }) => [
+    period,
+  ).map(({ startedAt, endedAt }) => [
     (Date.parse(startedAt) - START) / 1000,
     (Date.parse(endedAt) - START) / 1000,
-    status,
   ]);
 }
 
@@ -206,42 +200,25 @@ test('시험 밖의 시간은 세지 않는다', () => {
   ).toEqual([]);
 });
 
-test('분석하지 못한 조각은 얼굴 없음이 아니라 확인하지 못한 구간이다', () => {
+test('얼굴을 세지 못한 때는 얼굴 없음이 아니라 확인하지 못한 구간이다', () => {
   const cameraSegments = [
     segment(0, repeat(1, 10)),
-    segment(10, null, { failures: 3 }),
-    segment(20, null, { failures: 3 }),
-    segment(30, null, { failures: 1 }),
+    segment(10, null),
+    segment(20, [null, null, null, null, 1, 1, 1, null, 1, 1]),
+    segment(30, [...repeat(0, 5), null, null, null, null, null]),
     segment(40, repeat(0, 9)),
   ];
   expect(find({ cameraSegments })).toEqual([]);
   expect(findUnchecked(cameraSegments)).toEqual([
-    [10, 30, 'failed'],
-    [30, 40, 'waiting'],
-  ]);
-});
-
-test('올라온 지 2분이 넘도록 세지 못했으면 차례를 기다리는 것과 구별한다', () => {
-  // 지금은 700초다.
-  expect(
-    findUnchecked([
-      segment(0, null, { uploaded: 579 }),
-      segment(10, null, { uploaded: 580 }),
-      segment(20, null, { uploaded: 580, failures: 3 }),
-    ]),
-  ).toEqual([
-    [0, 10, 'delayed'],
-    [10, 20, 'waiting'],
-    [20, 30, 'failed'],
+    [10, 24],
+    [35, 40],
   ]);
 });
 
 test('조각의 뒷부분만 세지 못했거나 다른 조각과 겹치면 모르는 구간만 알린다', () => {
-  expect(findUnchecked([segment(0, repeat(1, 4))])).toEqual([
-    [4, 10, 'failed'],
-  ]);
+  expect(findUnchecked([segment(0, repeat(1, 4))])).toEqual([[4, 10]]);
   expect(findUnchecked([segment(0, null), segment(4, repeat(1, 10))])).toEqual([
-    [0, 4, 'waiting'],
+    [0, 4],
   ]);
   // 조각 끝의 1초도 안 되는 시간은 알리지 않는다.
   expect(
@@ -273,18 +250,5 @@ test('장면의 이름은 종류와 시작 시각으로 만들고 겹치지 않�
     'recording-gap:screen:2026-12-26T09:00:00.000Z',
     'recording-gap:phone:2026-12-26T09:00:00.000Z',
     'window-left:2026-12-26T09:00:10.000Z',
-  ]);
-});
-
-test('영상을 폐기했으면 세지 못한 조각을 실패와 구별하고, 다 센 조각은 그대로 둔다', () => {
-  const segments = [
-    segment(0, repeat(1, 10)),
-    segment(10, null, { uploaded: 699 }),
-    segment(20, null, { uploaded: 30 }),
-    segment(30, null, { failures: 3 }),
-  ];
-  expect(findUnchecked(segments, true)).toEqual([
-    [10, 30, 'discarded'],
-    [30, 40, 'failed'],
   ]);
 });

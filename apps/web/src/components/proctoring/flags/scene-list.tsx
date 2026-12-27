@@ -3,7 +3,6 @@ import {
   IconAlertTriangle,
   IconAppWindow,
   IconCheck,
-  IconClock,
   IconDevicesPlus,
   IconPlayerPlayFilled,
   IconUserOff,
@@ -18,9 +17,8 @@ import { formatPosition, type Playback, type PlaybackScene } from '../playback';
 import { RequestError, setFlagVerdict } from '../proctoring-api';
 import {
   describeScene,
-  DISCARDED_FAILURE_TEXT,
+  describeUncheckedFaces,
   SCENE_NAMES,
-  UNCHECKED_TEXTS,
 } from './scene-text';
 
 const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
@@ -62,6 +60,9 @@ export function SceneList({
           ? '기준에 걸린 장면이 없습니다.'
           : `자동으로 찾은 장면 ${scenes.length}개입니다. 부정행위라는 뜻은 아닙니다.`}
         {onPlay && scenes.length > 0 && ' 누르면 5초 전부터 재생합니다.'}
+        {canJudge &&
+          onPlay &&
+          ' 얼굴 수는 지원자의 컴퓨터가 세어 보낸 값이라 틀리거나 바뀌었을 수 있으니, 의심스러우면 영상을 직접 봐 주세요.'}
         {canJudge && scenes.length > 0 && ` ${judgedCount}개를 판단했습니다.`}
         {canJudge &&
           !onPlay &&
@@ -103,21 +104,15 @@ export function SceneList({
         <>
           <h3 className="title-sub mt-7">얼굴을 확인하지 못한 구간</h3>
           <p className="text-chat mt-1">
-            {onPlay
-              ? '영상은 있지만 얼굴 수를 아직 모릅니다.'
-              : '영상을 녹화했지만 얼굴 수를 모릅니다.'}{' '}
-            얼굴이 없었다는 뜻은 아닙니다.
+            영상을 녹화했지만 얼굴 수를 모릅니다. 얼굴이 없었다는 뜻은 아닙니다.
           </p>
           <ul className="mt-2 divide-y divide-line-row border-y border-line">
             {uncheckedFaces.map((range) => (
               <li key={range.startMs} className="py-1.5">
                 <SceneRow
-                  icon={
-                    range.status === 'waiting' ? IconClock : IconAlertTriangle
-                  }
-                  {...(!onPlay && range.status === 'failed'
-                    ? DISCARDED_FAILURE_TEXT
-                    : UNCHECKED_TEXTS[range.status])}
+                  icon={IconAlertTriangle}
+                  name="확인하지 못함"
+                  description={describeUncheckedFaces(onPlay !== undefined)}
                   scene={range}
                   onPlay={onPlay}
                 />

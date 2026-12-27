@@ -1,4 +1,4 @@
-import type { RecordingChannel } from '@project-c/contracts';
+import type { FaceCounts, RecordingChannel } from '@project-c/contracts';
 import type { RecordedVideo } from './channel-recorder';
 import type { StoredSegment } from './upload-store';
 
@@ -7,6 +7,7 @@ export function createStoredSegment(
   sessionId: string,
   channel: RecordingChannel,
   { video, startedAt, durationMs }: RecordedVideo,
+  faceCounts: FaceCounts | null = null,
 ): StoredSegment {
   const id = crypto.randomUUID();
   return {
@@ -19,6 +20,7 @@ export function createStoredSegment(
       durationMs,
       mimeType: video.type.startsWith('video/mp4') ? 'video/mp4' : 'video/webm',
       byteSize: video.size,
+      faceCounts,
     },
     video,
   };

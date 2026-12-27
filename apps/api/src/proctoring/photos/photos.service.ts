@@ -9,7 +9,7 @@ import {
   type DeskItem,
   faceMatchSchema,
   foundObjectSchema,
-  type PhoneFacePhoto,
+  type PhoneFacePhotos,
   phonePhotoKindSchema,
   type PhotoCheck,
   type PhotoKind,
@@ -282,20 +282,18 @@ export class PhotosService {
   }
 
   /** 휴대폰이 신분증과 비교할 얼굴 사진. 휴대폰에는 이 사진만 보여 준다. */
-  async findFacePhoto(sessionId: string): Promise<PhoneFacePhoto> {
+  async findFacePhotos(sessionId: string): Promise<PhoneFacePhotos> {
     await assertFilesOpen(this.db, sessionId);
     const { photos } = await this.findPhotos(sessionId);
     const face = photos.find(({ kind }) => kind === 'face');
-    return {
-      photo: face
-        ? {
-            id: face.id,
-            url: await this.storage.createDownloadUrl(
-              getPhotoKey(sessionId, face.id),
-            ),
-          }
-        : null,
-    };
+    if (!face) {
+      return { found: null };
+    }
+    const turned = photos.find(({ kind }) => kind === 'face-turned');
+    const urls = [face, ...(turned ? [turned] : [])].map(({ id }) =>
+      this.storage.createDownloadUrl(getPhotoKey(sessionId, id)),
+    );
+    return { found: { id: face.id, urls: await Promise.all(urls) } };
   }
 
   async createImageUrl(sessionId: string, photoId: string): Promise<string> {

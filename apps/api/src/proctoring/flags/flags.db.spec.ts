@@ -4,7 +4,6 @@ import { Test } from '@nestjs/testing';
 import {
   type FalsePositiveRate,
   falsePositiveRatesSchema,
-  faceFlagsSchema,
   type ProctoringRecord,
   proctoringRecordSchema,
 } from '@project-c/contracts';
@@ -214,9 +213,10 @@ test('얼굴 수로 장면을 만들고, 세지 못한 구간은 따로 알린�
   await addCamera(attempt.id, 10, {
     faceCounts: [0, 0, 0, 0, 0, 2, 2, 2, 2, 1],
   });
-  await addCamera(attempt.id, 20, { analysisFailures: 3 });
-  await addCamera(attempt.id, 30, { uploadedAt: new Date() });
-  await addCamera(attempt.id, 40);
+  await addCamera(attempt.id, 20, {
+    faceCounts: [1, 1, 1, 1, null, null, null, null, null, null],
+  });
+  await addCamera(attempt.id, 30);
 
   const record = await readForReviewer(attempt);
   expect(summarize(record)).toEqual([
@@ -224,28 +224,8 @@ test('얼굴 수로 장면을 만들고, 세지 못한 구간은 따로 알린�
     ['multiple-faces', 15, 19],
   ]);
   expect(record.uncheckedFaces).toEqual([
-    {
-      startedAt: at(20).toISOString(),
-      endedAt: at(30).toISOString(),
-      status: 'failed',
-    },
-    {
-      startedAt: at(30).toISOString(),
-      endedAt: at(40).toISOString(),
-      status: 'waiting',
-    },
-    {
-      startedAt: at(40).toISOString(),
-      endedAt: at(50).toISOString(),
-      status: 'delayed',
-    },
+    { startedAt: at(24).toISOString(), endedAt: at(40).toISOString() },
   ]);
-
-  // 응시자는 얼굴 장면만 따로 받는다.
-  const response = await attempt.send('GET', '/face-flags');
-  expect(summarize(faceFlagsSchema.parse(await response.json()))).toEqual(
-    summarize(record),
-  );
 });
 
 test('담당자의 판단이 남고 바꿀 수 있으며, 응시자에게는 보이지 않는다', async () => {
@@ -400,8 +380,7 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
   await addCamera(attempt.id, 0, { faceCounts: Array(10).fill(2) });
   await addCamera(attempt.id, 20, { faceCounts: Array(10).fill(0) });
   await addCamera(attempt.id, 30, { faceCounts: Array(10).fill(0) });
-  await addCamera(attempt.id, 40, { analysisFailures: 3 });
-  await addCamera(attempt.id, 50);
+  await addCamera(attempt.id, 40);
   const windowLeft = `window-left:${at(5).toISOString()}`;
   const noFace = `no-face:${at(20).toISOString()}`;
   await judge(attempt.id, windowLeft, 'suspicious');
@@ -423,15 +402,8 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
   expect(after.gaps).toEqual(before.gaps);
   expect(after.segments).toEqual(before.segments);
   expect(await readRates()).toEqual(ratesBefore);
-  // 세지 못한 구간은 그대로고, 기다리던 구간만 폐기해서 확인하지 못한 것으로 바뀐다.
-  expect(before.uncheckedFaces.map(({ status }) => status)).toEqual([
-    'failed',
-    'delayed',
-  ]);
-  expect(after.uncheckedFaces.map(({ status }) => status)).toEqual([
-    'failed',
-    'discarded',
-  ]);
+  expect(before.uncheckedFaces).toHaveLength(1);
+  expect(after.uncheckedFaces).toEqual(before.uncheckedFaces);
 
   expect((await judge(attempt.id, noFace, 'suspicious')).status).toBe(410);
   expect((await readForReviewer(attempt)).flags).toEqual(before.flags);

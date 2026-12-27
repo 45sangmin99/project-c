@@ -9,10 +9,13 @@ const PART_IDS: Readonly<Record<DetectedPart, readonly number[]>> = {
 };
 
 /**
- * 이 점수부터 찾은 것으로 본다. 조정용 사진 29장에서 모니터나 노트북이 뚜렷한 8장은 0.61 이상, 없는 16장은 0.36
- * 이하였고, 사람이 있는 8장은 0.73 이상, 없는 18장은 0.50 이하였다.
+ * 이 점수부터 찾은 것으로 본다. 모델 파일을 바꾸면 다시 정한다. 조정용 사진 22장에서 모니터나 노트북을 찾은 6장은
+ * 0.59 이상, 나머지는 0.30 이하였다. 나머지에는 옆이나 비스듬히 본 모니터 2장이 있어 이런 각도에서는 놓칠 수 있다.
  */
-export const MIN_PLACEMENT_SCORE = 0.55;
+const MIN_SCORES: Readonly<Record<DetectedPart, number>> = {
+  monitor: 0.45,
+  person: 0.55,
+};
 const MAX_OVERLAP = 0.5;
 
 /** 휴대폰을 옆에 세우고 찍은 사진에서 모니터와 상반신을 찾아 점수가 높은 것부터 돌려준다. */
@@ -25,7 +28,7 @@ export function findPlacementParts(
       removeOverlaps(
         detections.filter(
           ({ classId, score }) =>
-            PART_IDS[name].includes(classId) && score >= MIN_PLACEMENT_SCORE,
+            PART_IDS[name].includes(classId) && score >= MIN_SCORES[name],
         ),
         MAX_OVERLAP,
       ).map(({ score, box }) => ({ name, score, box: clipToImage(box) })),

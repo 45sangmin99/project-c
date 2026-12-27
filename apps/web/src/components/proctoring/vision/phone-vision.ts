@@ -1,5 +1,9 @@
-import type { FaceMatch, FoundObject, PhoneModel } from '@project-c/contracts';
-import { findFacePhoto } from '../identity/photo-api';
+import type {
+  BrowserModel,
+  FaceMatch,
+  FoundObject,
+} from '@project-c/contracts';
+import { findFacePhotos } from '../identity/photo-api';
 import { findDeskObjects } from './desk-objects';
 import { findPlacementParts } from './placement-parts';
 import type {
@@ -14,7 +18,7 @@ import type {
 
 export type VisionTask = 'faces' | 'objects';
 
-const MODELS: Readonly<Record<VisionTask, readonly PhoneModel[]>> = {
+const MODELS: Readonly<Record<VisionTask, readonly BrowserModel[]>> = {
   faces: ['faceDetector', 'faceRecognizer'],
   objects: ['objectDetector'],
 };
@@ -68,17 +72,22 @@ export async function compareWithFacePhoto(
   const idCardImage = createImageBitmap(idCard);
   return await tryWithin(async (current) => {
     const portrait = await idCardImage;
-    const face = await findFacePhoto(sessionId);
-    if (!face) {
+    const found = await findFacePhotos(sessionId);
+    if (!found) {
       portrait.close();
       return null;
     }
-    const images = [portrait, await createImageBitmap(face.image)] as const;
-    const result = await current.run({ type: 'compare', images }, images);
+    const faces = await Promise.all(
+      found.images.map((image) => createImageBitmap(image)),
+    );
+    const result = await current.run(
+      { type: 'compare', idCard: portrait, faces },
+      [portrait, ...faces],
+    );
     if (result.type !== 'compare') {
       throw new Error(`다른 일의 결과를 받았습니다: ${result.type}`);
     }
-    return { facePhotoId: face.id, similarity: result.similarity };
+    return { facePhotoId: found.id, similarity: result.similarity };
   }, 'faces');
 }
 

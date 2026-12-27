@@ -2,7 +2,6 @@ import type {
   ProctoringFlag,
   ProctoringRecord,
   RecordingChannel,
-  UncheckedFaces,
 } from '@project-c/contracts';
 
 /** 녹화를 시작한 때부터 잰 구간 */
@@ -26,10 +25,6 @@ export interface PlaybackScene
   readonly verdict: ProctoringFlag['verdict'];
 }
 
-export interface UncheckedRange extends PlaybackRange {
-  readonly status: UncheckedFaces['status'];
-}
-
 export interface Playback {
   readonly durationMs: number;
   readonly segments: Readonly<
@@ -40,7 +35,7 @@ export interface Playback {
   /** 시작한 순서 */
   readonly scenes: readonly PlaybackScene[];
   /** 웹캠의 얼굴 수를 모르는 구간 */
-  readonly uncheckedFaces: readonly UncheckedRange[];
+  readonly uncheckedFaces: readonly PlaybackRange[];
 }
 
 export function createPlayback(record: ProctoringRecord): Playback {
@@ -89,10 +84,7 @@ export function createPlayback(record: ProctoringRecord): Playback {
       verdict: flag.verdict,
       ...toRange(flag),
     })),
-    uncheckedFaces: record.uncheckedFaces.map((range) => ({
-      status: range.status,
-      ...toRange(range),
-    })),
+    uncheckedFaces: record.uncheckedFaces.map(toRange),
   };
 }
 

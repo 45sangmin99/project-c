@@ -8,14 +8,16 @@ import {
 
 // OpenCV YuNet. 입력과 결과의 뜻은 OpenCV의 face_detect.cpp를 따른다.
 // https://github.com/opencv/opencv/blob/4.x/modules/objdetect/src/face_detect.cpp
-// 서버도 웹캠 영상의 얼굴 수를 셀 때 같은 모델을 쓴다(apps/api/src/vision/face-detector.ts).
+// 휴대폰은 신분증과 비교할 얼굴을 찾고, 컴퓨터는 웹캠에 나온 얼굴을 센다.
 
 /** 사진의 비율을 유지해 이 크기의 정사각형 왼쪽 위에 맞추고, 남는 곳은 검게 둔다. */
 export const FACE_IMAGE_SIZE = 640;
 export const FACE_INPUT = 'input';
 const STRIDES = [8, 16, 32];
-/** 신분증의 사진은 작고 흐려서 서버의 기준(0.7)보다 조금 낮게 본다. */
-const MIN_SCORE = 0.6;
+/** 웹캠에 나온 사람을 셀 때의 기준 */
+const MIN_COUNTED_SCORE = 0.7;
+/** 신분증의 사진은 작고 흐려서 조금 낮게 본다. */
+const MIN_COMPARED_SCORE = 0.6;
 const MAX_OVERLAP = 0.3;
 
 export interface Point {
@@ -39,13 +41,18 @@ export function createFaceInput(image: PixelImage): TensorData {
 
 /** 얼굴이 여럿이면 가장 큰 것. 운전면허증에는 작은 사진이 하나 더 있다. */
 export function findLargestFace(outputs: Tensors): Face | undefined {
-  const [largest] = readFaces(outputs).sort(
+  const [largest] = readFaces(outputs, MIN_COMPARED_SCORE).sort(
     (a, b) => b.box.width * b.box.height - a.box.width * a.box.height,
   );
   return largest;
 }
 
-function readFaces(outputs: Tensors): Face[] {
+/** 포스터나 화면 속 얼굴도 센다. */
+export function countFaces(outputs: Tensors): number {
+  return readFaces(outputs, MIN_COUNTED_SCORE).length;
+}
+
+function readFaces(outputs: Tensors, minScore: number): Face[] {
   const found: Face[] = [];
   for (const stride of STRIDES) {
     const columns = FACE_IMAGE_SIZE / stride;
@@ -57,7 +64,7 @@ function readFaces(outputs: Tensors): Face[] {
       const score = Math.sqrt(
         clampToRatio(classScores[i]) * clampToRatio(faceScores[i]),
       );
-      if (score < MIN_SCORE) {
+      if (score < minScore) {
         continue;
       }
       const column = i % columns;

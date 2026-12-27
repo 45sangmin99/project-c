@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { CachedLoader } from './cached-loader.js';
 import { ensureFile, type RemoteFile } from './model-files.js';
-import { phoneModelFiles } from './models.js';
+import { browserModelFiles } from './models.js';
 
-/** 휴대폰의 브라우저가 돌릴 모델 파일. 응시자의 휴대폰이 외부에서 받지 않도록 이 서버가 받아 두었다가 내려준다. */
+/** 응시자의 휴대폰과 컴퓨터가 돌릴 모델 파일. 외부에서 받지 않도록 이 서버가 받아 두었다가 내려준다. 이 서버는 모델을 돌리지 않는다. */
 @Injectable()
-export class PhoneModelsService {
+export class BrowserModelsService {
   private readonly paths = new Map(
-    Object.values(phoneModelFiles).map((file) => [
+    Object.values(browserModelFiles).map((file) => [
       file.sha256,
       new CachedLoader(() => downloadFile(file)),
     ]),

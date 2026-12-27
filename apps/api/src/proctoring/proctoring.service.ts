@@ -9,6 +9,7 @@ import {
 import {
   type ComputerChannel,
   type CreateProctoringSession,
+  type FaceCounts,
   FILE_RETENTION_DAYS,
   type ProctoringRecord,
   RECORD_RETENTION_DAYS,
@@ -50,7 +51,6 @@ import {
 import { createFaceSpans, findUncheckedFaces } from './flags/face-spans.js';
 import {
   type BrowserEvent,
-  findFaceFlags,
   findFlags,
   getPeriod,
   type UnjudgedFlag,
@@ -116,9 +116,7 @@ interface SessionSegment {
   readonly channel: RecordingChannel;
   readonly startedAt: Date;
   readonly durationMs: number;
-  readonly uploadedAt: Date | null;
-  readonly faceCounts: number[] | null;
-  readonly analysisFailures: number;
+  readonly faceCounts: FaceCounts | null;
 }
 
 /** 의심 장면을 계산하는 데 쓰는, 판단하지 않은 사실 */
@@ -337,12 +335,13 @@ export class ProctoringService {
   }
 
   /**
-   * 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다.
+   * 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다. faceCounts는 응시자의 컴퓨터가 웹캠에서 센 것이다.
    * 주소를 주는 사이에 폐기할 수 있다. 그 주소로 올라온 파일은 정리 작업이 한 번 더 지운다.
    */
   async reserveSegment(
     sessionId: string,
     segment: ReserveSegment,
+    faceCounts: FaceCounts | null = null,
   ): Promise<string | null> {
     const { startedAt, endedAt } = await this.findSession(sessionId);
     if (startedAt === null) {
@@ -363,6 +362,7 @@ export class ProctoringService {
           byteSize: segment.byteSize,
           startedAt: new Date(segment.startedAt),
           durationMs: segment.durationMs,
+          faceCounts,
         })
         .onConflictDoNothing();
     });
@@ -503,39 +503,6 @@ export class ProctoringService {
         findSessionFlags(session, getFacts(factsById, session.id)),
       ]),
     );
-  }
-
-  /** 응시 중에 자주 부르므로 웹캠 조각만 읽는다. */
-  async findFaceFlags(sessionId: string): Promise<readonly UnjudgedFlag[]> {
-    const { startedAt, endedAt } = await this.findSession(sessionId);
-    if (startedAt === null) {
-      return [];
-    }
-    const cameraSegments = await this.db
-      .select({
-        startedAt: proctoringSegments.startedAt,
-        durationMs: proctoringSegments.durationMs,
-        uploadedAt: proctoringSegments.uploadedAt,
-        faceCounts: proctoringSegments.faceCounts,
-        analysisFailures: proctoringSegments.analysisFailures,
-      })
-      .from(proctoringSegments)
-      .where(
-        and(
-          eq(proctoringSegments.sessionId, sessionId),
-          eq(proctoringSegments.channel, 'camera'),
-          isNotNull(proctoringSegments.uploadedAt),
-          isNotNull(proctoringSegments.faceCounts),
-        ),
-      )
-      .orderBy(asc(proctoringSegments.startedAt))
-      .limit(MAX_SEGMENTS);
-    return findFaceFlags({
-      startedAt,
-      endedAt,
-      now: new Date(),
-      cameraSegments,
-    });
   }
 
   /**
@@ -692,8 +659,7 @@ export class ProctoringService {
       }),
     ]);
     const facts = getFacts(factsById, id);
-    const now = new Date();
-    const period = getPeriod({ startedAt, endedAt, now });
+    const period = getPeriod({ startedAt, endedAt, now: new Date() });
     const cameraSegments = pickCamera(facts);
     const endMs = endedAt?.getTime() ?? Infinity;
     return {
@@ -718,7 +684,7 @@ export class ProctoringService {
         uncheckedFaces: findUncheckedFaces(
           cameraSegments,
           createFaceSpans(cameraSegments, period),
-          { ...period, now, areFilesClosed: session.areFilesClosed },
+          period,
         ),
       },
       flags: findSessionFlags({ id, startedAt, endedAt }, facts),
@@ -762,9 +728,7 @@ export class ProctoringService {
           channel: proctoringSegments.channel,
           startedAt: proctoringSegments.startedAt,
           durationMs: proctoringSegments.durationMs,
-          uploadedAt: proctoringSegments.uploadedAt,
           faceCounts: proctoringSegments.faceCounts,
-          analysisFailures: proctoringSegments.analysisFailures,
         })
         .from(proctoringSegments)
         .innerJoin(

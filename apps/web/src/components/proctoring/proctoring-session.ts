@@ -8,7 +8,13 @@ import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { ChannelRecorder } from './channel-recorder';
 import { EventTracker } from './flags/event-tracker';
-import { createEventNotice, NOTICE_MS, type Notice } from './flags/notice';
+import { FaceWatcher } from './flags/face-watcher';
+import {
+  createEventNotice,
+  createFaceNotice,
+  NOTICE_MS,
+  type Notice,
+} from './flags/notice';
 import {
   connectCamera,
   connectScreen,
@@ -30,6 +36,7 @@ import { SegmentUploader, type UploadStatus } from './segment-uploader';
 import { createSerialQueue } from './serial-queue';
 import { measureClock } from './server-clock';
 import { readStored, removeStored, writeStored } from './stored-json';
+import { FaceCounter, type FaceSample } from './vision/face-counter';
 
 // 화면을 옮겨도 카메라와 화면 공유가 이어지도록 React 밖에 둔다. 새로고침하면 연결은 끊기고
 // 진행 중인 감독의 정보만 남아, 다시 연결하면 같은 감독으로 이어진다.
@@ -112,6 +119,9 @@ const uploader = new SegmentUploader(
 );
 /** 녹화하는 동안에만 있다. */
 let eventTracker: EventTracker | null = null;
+/** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */
+let faceCounter: FaceCounter | null = null;
+let faceWatcher = new FaceWatcher();
 const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** 감독을 만들고 지우는 요청이 뒤섞이면 둘을 만들 수 있어 차례로 보낸다. */
 const runInOrder = createSerialQueue();
@@ -179,6 +189,10 @@ export async function connectChannel(
     // 응시자가 공유를 멈추거나 장치가 빠졌을 때다. 우리가 멈추면 이 이벤트가 오지 않는다.
     track.addEventListener('ended', () => disconnect(channel, stream));
   }
+  if (channel === 'camera') {
+    faceWatcher = new FaceWatcher();
+    faceCounter = new FaceCounter(stream.getVideoTracks()[0], watchFaces);
+  }
   updateState({ streams: { ...state.streams, [channel]: stream } });
   recordConnectedChannels();
   return null;
@@ -189,6 +203,10 @@ function disconnect(channel: ComputerChannel, stream: MediaStream): void {
     return;
   }
   stopRecorder(channel).catch(reportError);
+  if (channel === 'camera') {
+    faceCounter?.close();
+    faceCounter = null;
+  }
   stopStream(stream);
   updateState({ streams: { ...state.streams, [channel]: null } });
 }
@@ -483,13 +501,21 @@ function createEventTracker(active: ActiveSession): EventTracker {
   });
 }
 
+function watchFaces(sample: FaceSample): void {
+  // 준비하는 동안에는 자리를 비워도 된다.
+  const type = state.active && faceWatcher.track(sample);
+  if (type) {
+    showNotice(createFaceNotice(type));
+  }
+}
+
 function finishEvents(endedAt: string): void {
   eventTracker?.finish(endedAt);
   eventTracker = null;
 }
 
 /** 같은 알림이 떠 있으면 새로 바꾸고 시간을 다시 잰다. */
-export function showNotice(notice: Notice, durationMs = NOTICE_MS): void {
+function showNotice(notice: Notice): void {
   clearTimeout(noticeTimers.get(notice.id));
   noticeTimers.set(
     notice.id,
@@ -498,16 +524,11 @@ export function showNotice(notice: Notice, durationMs = NOTICE_MS): void {
       updateState({
         notices: state.notices.filter(({ id }) => id !== notice.id),
       });
-    }, durationMs),
+    }, NOTICE_MS),
   );
   updateState({
     notices: [...state.notices.filter(({ id }) => id !== notice.id), notice],
   });
-}
-
-/** 응시를 녹화하는 동안 서버에 맞춘 지금 시각. 녹화하지 않으면 null이다. */
-export function getAttemptNow(): number | null {
-  return state.active && getServerNow(state.active);
 }
 
 function recordConnectedChannels(): void {
@@ -533,12 +554,20 @@ function createRecorder(
   channel: ComputerChannel,
   stream: MediaStream,
 ): ChannelRecorder {
+  // 마지막 조각은 카메라를 끈 다음에 온다. 그때도 이 카메라에서 센 수를 읽는다.
+  const counter = channel === 'camera' ? faceCounter : null;
   return new ChannelRecorder({
     stream,
     videoBitsPerSecond: VIDEO_BITS_PER_SECOND[channel],
     getNow: () => getServerNow(active),
-    onRecorded: (recorded) =>
-      uploader.addSegment(createStoredSegment(active.id, channel, recorded)),
+    onRecorded: (recorded) => {
+      const startedAt = recorded.startedAt.getTime() - active.clockOffsetMs;
+      const faceCounts =
+        counter?.getCounts(startedAt, recorded.durationMs) ?? null;
+      uploader.addSegment(
+        createStoredSegment(active.id, channel, recorded, faceCounts),
+      );
+    },
     // 연결이 끊긴 것과 같게 다뤄 응시자가 다시 연결하게 한다.
     onFailed: () => disconnect(channel, stream),
   });

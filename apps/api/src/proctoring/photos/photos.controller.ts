@@ -21,8 +21,8 @@ import {
   acceptPhotoSchema,
   type DeskChecklist,
   deskChecklistSchema,
-  type PhoneFacePhoto,
-  phoneFacePhotoSchema,
+  type PhoneFacePhotos,
+  phoneFacePhotosSchema,
   type PhotoUpload,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -145,14 +145,14 @@ export class PhotosController {
     };
   }
 
-  @Get('sessions/:sessionId/phone/face-photo')
+  @Get('sessions/:sessionId/phone/face-photos')
   @UseGuards(ConnectedPhoneGuard)
   @ApiOperation({ summary: '휴대폰이 신분증과 비교할 얼굴 사진' })
-  @ApiOkResponse({ standardSchema: phoneFacePhotoSchema })
-  findFaceForPhone(
+  @ApiOkResponse({ standardSchema: phoneFacePhotosSchema })
+  findFacesForPhone(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
-  ): Promise<PhoneFacePhoto> {
-    return this.photos.findFacePhoto(sessionId);
+  ): Promise<PhoneFacePhotos> {
+    return this.photos.findFacePhotos(sessionId);
   }
 
   @Post('sessions/:sessionId/phone/photos/:photoId/confirm')

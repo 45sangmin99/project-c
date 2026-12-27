@@ -1,14 +1,12 @@
 import { z } from 'zod';
-import {
-  flagVerdictSchema,
-  proctoringFlagSchema,
-  proctoringFlagTypeSchema,
-} from './proctoring.js';
+import { flagVerdictSchema, proctoringFlagTypeSchema } from './proctoring.js';
 
 const dateTimeSchema = z.iso.datetime();
 
 /** 이보다 길어야 의심 장면이다. 응시자 화면의 알림과 서버의 계산이 함께 쓴다. */
 export const MAX_WINDOW_LEFT_MS = 3000;
+export const MAX_NO_FACE_MS = 10_000;
+export const MAX_MULTIPLE_FACES_MS = 3000;
 
 export const proctoringEventTypeSchema = z.enum([
   'window-left',
@@ -34,12 +32,6 @@ export type ProctoringEvent = z.infer<typeof proctoringEventSchema>;
 
 export const setFlagVerdictSchema = z.object({ verdict: flagVerdictSchema });
 export type SetFlagVerdict = z.infer<typeof setFlagVerdictSchema>;
-
-/** 응시 중에 웹캠에서 찾아 응시자에게 알릴 장면 */
-export const faceFlagsSchema = z.object({
-  flags: z.array(proctoringFlagSchema),
-});
-export type FaceFlags = z.infer<typeof faceFlagsSchema>;
 
 /** 담당자가 판단한 장면 가운데 “문제 없음”의 비율 */
 export const falsePositiveRateSchema = z.object({

@@ -79,7 +79,6 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
       {
         startedAt: '2026-12-26T09:00:05.000Z',
         endedAt: '2026-12-26T09:00:15.000Z',
-        status: 'waiting',
       },
     ],
   });
@@ -96,9 +95,7 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
   expect(playback.scenes).toMatchObject([
     { type: 'window-left', verdict: 'ok', startMs: 12_000, endMs: 15_000 },
   ]);
-  expect(playback.uncheckedFaces).toEqual([
-    { startMs: 5000, endMs: 15_000, status: 'waiting' },
-  ]);
+  expect(playback.uncheckedFaces).toEqual([{ startMs: 5000, endMs: 15_000 }]);
 });
 
 test('위치를 시계처럼 적는다', () => {

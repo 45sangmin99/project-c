@@ -46,10 +46,7 @@ const record: ProctoringRecord = {
     createFlag(30, 'suspicious'),
     createFlag(50, null),
   ],
-  uncheckedFaces: [
-    { startedAt: at(60), endedAt: at(70), status: 'discarded' },
-    { startedAt: at(80), endedAt: at(90), status: 'failed' },
-  ],
+  uncheckedFaces: [{ startedAt: at(60), endedAt: at(70) }],
 };
 
 const render = (canJudge: boolean) =>
@@ -71,7 +68,7 @@ test('폐기한 때와 이유, 장면의 시각과 판단을 보여 주고 재�
   expect(page).not.toContain('<button');
   expect(page).not.toContain('재생');
 
-  expect(page).toContain('폐기해서 확인하지 못함');
+  expect(page).toContain('확인하지 못함');
   expect(page).not.toContain('직접 봐 주세요');
 });
 
@@ -126,24 +123,4 @@ test('끝내지 않고 나간 응시와, 함께 폐기할 앞선 응시를 알�
   expect(summarize({ earlierAttemptCount: 2 })).toContain(
     '먼저 시작한 응시 2개의 영상과 사진도',
   );
-});
-
-test('얼굴을 아직 세지 않은 구간의 수와, 그 장면을 찾지 못하는 것을 알린다', () => {
-  const summarize = (status: 'waiting' | 'delayed' | 'failed') =>
-    renderToStaticMarkup(
-      createElement(DiscardSummary, {
-        record: {
-          ...record,
-          uncheckedFaces: [
-            { startedAt: at(0), endedAt: at(10), status },
-            { startedAt: at(40), endedAt: at(50), status },
-          ],
-        },
-      }),
-    );
-
-  expect(summarize('waiting')).toContain('확인하지 못한 구간이 2개 있습니다');
-  expect(summarize('delayed')).toContain('확인하지 못한 구간이 2개 있습니다');
-  // 세다가 그만둔 구간은 기다려도 찾지 못한다.
-  expect(summarize('failed')).not.toContain('확인하지 못한 구간이');
 });

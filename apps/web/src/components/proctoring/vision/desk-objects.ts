@@ -22,8 +22,8 @@ const CHECKLIST_IDS: ReadonlySet<number> = new Set([
   19, 43, 62, 126, 208, 244, 282,
 ]);
 
-/** 이 점수부터 물건이 있는 것으로 본다. */
-export const MIN_OBJECT_SCORE = 0.35;
+/** 이 점수부터 물건이 있는 것으로 본다. 모델 파일을 바꾸면 점수의 뜻도 달라지므로 다시 정한다. */
+export const MIN_OBJECT_SCORE = 0.3;
 const MIN_DESK_SCORE = 0.3;
 const MIN_SCREEN_SCORE = 0.5;
 

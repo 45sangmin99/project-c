@@ -13,17 +13,17 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ModelUnavailableError } from './errors.js';
-import { PhoneModelsService } from './phone-models.service.js';
+import { BrowserModelsService } from './browser-models.service.js';
 
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 
 @ApiTags('시험 감독 모델')
 @Controller('proctoring/models')
-export class PhoneModelsController {
-  constructor(private readonly models: PhoneModelsService) {}
+export class BrowserModelsController {
+  constructor(private readonly models: BrowserModelsService) {}
 
   @Get(':sha256')
-  @ApiOperation({ summary: '휴대폰의 브라우저에서 돌릴 모델 파일' })
+  @ApiOperation({ summary: '응시자의 브라우저에서 돌릴 모델 파일' })
   async download(
     @Param('sha256', { schema: sha256Schema }) sha256: string,
     @Res({ passthrough: true }) response: Response,

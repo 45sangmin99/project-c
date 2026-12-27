@@ -6,7 +6,6 @@ import { joinClassNames } from '@/lib/class-names';
 import { decideOnPath, pickWatchedId } from './attempt-path';
 import { NoticeList } from './flags/notice-list';
 import { useEventTracking } from './flags/use-event-tracking';
-import { useFaceNotices } from './flags/use-face-notices';
 import { PHONE_PATH } from './phone/phone-path';
 import {
   finishProctoring,
@@ -57,7 +56,6 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
   );
 
   useEventTracking(active !== null, streams);
-  useFaceNotices(active?.id);
 
   useEffect(() => {
     if (!isUnsafeToClose) {

@@ -2,7 +2,7 @@ import {
   type DeskItem,
   type FaceMatch,
   type FoundObject,
-  phoneFacePhotoSchema,
+  phoneFacePhotosSchema,
   type PhotoKind,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -131,27 +131,34 @@ export async function uploadPhoto({
   return photo.id;
 }
 
-interface FacePhotoFile {
+interface FacePhotoFiles {
+  /** 정면 얼굴 사진의 ID */
   readonly id: string;
-  readonly image: Blob;
+  readonly images: readonly Blob[];
 }
 
-/** 휴대폰에서 부른다. 컴퓨터에서 찍은 얼굴 사진을 받는다. 아직 찍지 않았으면 null이다. */
-export async function findFacePhoto(
+/** 휴대폰에서 부른다. 컴퓨터에서 찍은 얼굴 사진을 모두 받는다. 아직 찍지 않았으면 null이다. */
+export async function findFacePhotos(
   sessionId: string,
-): Promise<FacePhotoFile | null> {
-  const found = await send(`/sessions/${sessionId}/phone/face-photo`);
-  const { photo } = phoneFacePhotoSchema.parse(await found.json());
-  if (!photo) {
-    return null;
-  }
-  const response = await fetch(photo.url, {
+): Promise<FacePhotoFiles | null> {
+  const response = await send(`/sessions/${sessionId}/phone/face-photos`);
+  const { found } = phoneFacePhotosSchema.parse(await response.json());
+  return (
+    found && {
+      id: found.id,
+      images: await Promise.all(found.urls.map(downloadPhoto)),
+    }
+  );
+}
+
+async function downloadPhoto(url: string): Promise<Blob> {
+  const response = await fetch(url, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`얼굴 사진을 받지 못했습니다: ${response.status}`);
   }
-  return { id: photo.id, image: await response.blob() };
+  return await response.blob();
 }
 
 /** 녹화한 영상의 형식에는 코덱이 함께 적혀 있다. 예: video/webm;codecs=vp9 */

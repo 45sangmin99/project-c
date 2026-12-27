@@ -13,6 +13,7 @@ import {
 } from './proctoring-api';
 import { connectCamera, connectScreen, stopStream } from './media-connection';
 import { saveEnding, saveEvent, saveSegment } from './upload-store';
+import type { FaceSample } from './vision/face-counter';
 
 vi.mock('react', () => ({
   useSyncExternalStore: (_: unknown, getState: () => unknown) => getState(),
@@ -55,6 +56,27 @@ vi.mock('./channel-recorder', () => ({
       this.isStopped = true;
       this.record();
     };
+  },
+}));
+const counters = vi.hoisted(
+  (): {
+    isClosed: boolean;
+    readonly sample: (sample: FaceSample) => void;
+  }[] => [],
+);
+vi.mock('./vision/face-counter', () => ({
+  FaceCounter: class {
+    isClosed = false;
+    constructor(
+      _: unknown,
+      readonly sample: (sample: FaceSample) => void,
+    ) {
+      counters.push(this);
+    }
+    getCounts = () => [1];
+    close(): void {
+      this.isClosed = true;
+    }
   },
 }));
 vi.mock('./upload-store', () => ({
@@ -118,6 +140,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.mocked(createSession).mockReset();
   recorders.length = 0;
+  counters.length = 0;
 });
 
 test('동시에 여러 번 준비해도 감독을 하나만 만든다', async () => {
@@ -201,7 +224,10 @@ test('이 컴퓨터의 네트워크가 끊긴 것을 휴대폰이 끊긴 것으�
 test('준비 화면을 나가면 감독을 취소하고, 뒤늦게 켜진 카메라도 끈다', async () => {
   const proctoring = await reload();
   await proctoring.prepareProctoring(practice);
-  const stream = { getTracks: () => [] } as unknown as MediaStream;
+  const stream = {
+    getTracks: () => [],
+    getVideoTracks: () => [{}],
+  } as unknown as MediaStream;
   let allow = (): void => undefined;
   vi.mocked(connectCamera).mockReturnValueOnce(
     new Promise((resolve) => {
@@ -274,7 +300,10 @@ type Proctoring = Awaited<ReturnType<typeof reload>>;
 async function connectAll(proctoring: Proctoring): Promise<() => void> {
   const track = Object.assign(new EventTarget(), { kind: 'video' });
   const screen = { getTracks: () => [track] } as unknown as MediaStream;
-  const camera = { getTracks: () => [] } as unknown as MediaStream;
+  const camera = {
+    getTracks: () => [],
+    getVideoTracks: () => [{}],
+  } as unknown as MediaStream;
   vi.mocked(connectScreen).mockResolvedValueOnce({
     success: true,
     stream: screen,
@@ -453,4 +482,51 @@ test('연습 기록을 지우지 못하면 남기고, 다시 눌렀을 때 이�
   vi.mocked(deleteSession).mockRejectedValueOnce(new RequestError(404));
   await proctoring.deleteLastPractice(FIRST_ID);
   expect(proctoring.useProctoring().lastPracticeId).toBeNull();
+});
+
+test('웹캠이 연결된 동안 센 얼굴 수를 웹캠 조각에만 넣고, 끝내면 그만 센다', async () => {
+  const proctoring = await startRecording();
+  recorders.forEach(({ record }) => record());
+  const read = () =>
+    vi
+      .mocked(saveSegment)
+      .mock.calls.map(([{ segment }]) => [segment.channel, segment.faceCounts]);
+  expect(read()).toEqual([
+    ['screen', null],
+    ['camera', [1]],
+  ]);
+
+  await proctoring.finishProctoring();
+
+  // 카메라를 끄며 넘긴 마지막 조각에도 들어 있다.
+  expect(read().slice(2)).toEqual([
+    ['screen', null],
+    ['camera', [1]],
+  ]);
+  expect(counters).toHaveLength(1);
+  expect(counters[0].isClosed).toBe(true);
+});
+
+test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준비할 때는 알리지 않는다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  await connectAll(proctoring);
+  const leave = () => {
+    for (let second = 0; second <= 10; second++) {
+      counters[0].sample({ takenAt: Date.now(), count: 0 });
+      vi.advanceTimersByTime(1000);
+    }
+  };
+  const readNotices = () =>
+    proctoring.useProctoring().notices.map(({ id }) => id);
+  leave();
+  expect(readNotices()).toEqual([]);
+
+  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
+  await proctoring.startProctoring(practice);
+  leave();
+  expect(readNotices()).toEqual(['no-face']);
+  vi.advanceTimersByTime(10_000);
+  expect(readNotices()).toEqual([]);
 });

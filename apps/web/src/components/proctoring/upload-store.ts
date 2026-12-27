@@ -1,5 +1,6 @@
 import {
   endProctoringSessionSchema,
+  faceCountsSchema,
   proctoringEventSchema,
   reserveSegmentSchema,
 } from '@project-c/contracts';
@@ -15,7 +16,10 @@ const EVENTS = 'events';
 const storedSegmentSchema = z.object({
   id: z.uuid(),
   sessionId: z.uuid(),
-  segment: reserveSegmentSchema,
+  segment: reserveSegmentSchema.extend({
+    /** 웹캠에서 센 얼굴 수. 세지 못했거나 다른 영상이면 null이다. 이 값 없이 저장한 조각도 보낸다. */
+    faceCounts: faceCountsSchema.nullable().default(null),
+  }),
   video: z.instanceof(Blob),
 });
 export type StoredSegment = z.infer<typeof storedSegmentSchema>;

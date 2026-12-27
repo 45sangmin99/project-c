@@ -11,11 +11,12 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 const MAX_FOUND_COUNT = 300;
 
 /**
- * 시작하기 전에 찍은 것. id-card는 휴대폰에서 가린 이미지만 보낸다.
+ * 시작하기 전에 찍은 것. face는 정면, face-turned는 고개를 조금 돌린 얼굴이다. id-card는 휴대폰에서 가린 이미지만 보낸다.
  * surroundings는 책상과 주변을 둘러보며 찍은 짧은 영상이고, 나머지는 사진이다.
  */
 export const photoKindSchema = z.enum([
   'face',
+  'face-turned',
   'id-card',
   'surroundings',
   'desk',
@@ -24,7 +25,10 @@ export const photoKindSchema = z.enum([
 export type PhotoKind = z.infer<typeof photoKindSchema>;
 
 /** 컴퓨터가 올릴 수 있는 사진. 종류를 늘리려면 여기나 휴대폰의 목록에 더한다. */
-export const computerPhotoKindSchema = photoKindSchema.extract(['face']);
+export const computerPhotoKindSchema = photoKindSchema.extract([
+  'face',
+  'face-turned',
+]);
 /** 연결한 휴대폰이 올릴 수 있는 사진 */
 export const phonePhotoKindSchema = photoKindSchema.extract([
   'id-card',
@@ -49,9 +53,12 @@ export type ReserveComputerPhoto = z.infer<typeof reserveComputerPhotoSchema>;
 
 /** 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교한 결과. 같은 사람인지는 담당자가 판단한다. */
 export const faceMatchSchema = z.object({
-  /** 비교한 얼굴 사진. 그 뒤에 얼굴 사진을 다시 찍었으면 이 결과를 쓰지 않는다. */
+  /** 비교한 정면 얼굴 사진. 그 뒤에 얼굴 사진을 다시 찍었으면 이 결과를 쓰지 않는다. */
   facePhotoId: z.uuid(),
-  /** 두 얼굴의 코사인 유사도. 한쪽에서라도 얼굴을 찾지 못했으면 null이다. */
+  /**
+   * 신분증의 얼굴과 얼굴 사진마다 잰 코사인 유사도의 평균. 얼굴을 찾지 못한 얼굴 사진은 빼고, 남은 것이 없거나
+   * 신분증에서 얼굴을 찾지 못했으면 null이다.
+   */
   similarity: z.number().min(-1).max(1).nullable(),
 });
 export type FaceMatch = z.infer<typeof faceMatchSchema>;
@@ -81,10 +88,17 @@ export const reservePhonePhotoSchema = reservePhotoSchema
 export type ReservePhonePhoto = z.infer<typeof reservePhonePhotoSchema>;
 
 /** 휴대폰이 신분증과 비교할 얼굴 사진. 아직 올리지 않았으면 null이다. */
-export const phoneFacePhotoSchema = z.object({
-  photo: z.object({ id: z.uuid(), url: z.url() }).nullable(),
+export const phoneFacePhotosSchema = z.object({
+  found: z
+    .object({
+      /** 정면 얼굴 사진의 ID */
+      id: z.uuid(),
+      /** 정면 사진, 고개를 조금 돌린 사진 순서. 정면 사진만 있을 수 있다. */
+      urls: z.array(z.url()).min(1).max(2),
+    })
+    .nullable(),
 });
-export type PhoneFacePhoto = z.infer<typeof phoneFacePhotoSchema>;
+export type PhoneFacePhotos = z.infer<typeof phoneFacePhotosSchema>;
 
 export const photoUploadSchema = z.object({
   /** 이미 받은 사진이면 null이다. */

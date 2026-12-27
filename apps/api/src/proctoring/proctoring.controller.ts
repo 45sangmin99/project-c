@@ -121,7 +121,11 @@ export class ProctoringController {
     segment: ReserveComputerSegment,
   ): Promise<SegmentUpload> {
     return {
-      uploadUrl: await this.proctoring.reserveSegment(sessionId, segment),
+      uploadUrl: await this.proctoring.reserveSegment(
+        sessionId,
+        segment,
+        segment.faceCounts,
+      ),
     };
   }
 

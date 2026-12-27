@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { FACE_IMAGE_SIZE, findLargestFace } from './face-detector';
+import { countFaces, FACE_IMAGE_SIZE, findLargestFace } from './face-detector';
 import {
   alignFace,
   createRecognizerInput,
@@ -55,6 +55,20 @@ test('운전면허증의 작은 사진 대신 가장 큰 얼굴과 눈, 코, 입
     { x: 96, y: 160 },
     { x: 128, y: 160 },
   ]);
+});
+
+test('웹캠에 나온 얼굴을 모두 세되, 점수가 낮은 것은 세지 않는다', () => {
+  const outputs = createOutputs();
+  expect(countFaces(outputs)).toBe(0);
+  addFace(outputs, { column: 15, row: 10, size: 40 });
+  addFace(outputs, { column: 3, row: 4, size: 160 });
+  expect(countFaces(outputs)).toBe(2);
+
+  // 신분증에서는 찾는 점수(0.65)지만, 웹캠에서는 사람으로 세지 않는다.
+  outputs.cls_32.data.fill(0);
+  outputs.cls_32.data[4 * (FACE_IMAGE_SIZE / 32) + 3] = 0.47;
+  expect(findLargestFace(outputs)?.score).toBeCloseTo(0.65, 2);
+  expect(countFaces(outputs)).toBe(0);
 });
 
 test('돌아가고 크기가 다른 얼굴도 정해진 자리에 맞춘다', () => {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { VisionReply, VisionRequest } from './vision-messages';
 
-vi.mock('../identity/photo-api', () => ({ findFacePhoto: vi.fn() }));
+vi.mock('../identity/photo-api', () => ({ findFacePhotos: vi.fn() }));
 
 const image = { close: vi.fn() };
 let workers: FakeWorker[];
@@ -11,6 +11,8 @@ let reply: (request: VisionRequest) => VisionReply | null;
 class FakeWorker extends EventTarget {
   isTerminated = false;
   readonly jobs: string[] = [];
+  /** 비교하라고 받은 얼굴 사진의 수 */
+  faceCount = 0;
 
   constructor() {
     super();
@@ -19,6 +21,9 @@ class FakeWorker extends EventTarget {
 
   postMessage(request: VisionRequest): void {
     this.jobs.push(request.job.type);
+    if (request.job.type === 'compare') {
+      this.faceCount = request.job.faces.length;
+    }
     const data = reply(request);
     if (data) {
       queueMicrotask(() =>
@@ -39,10 +44,10 @@ const cup = {
 };
 
 async function load() {
-  const { findFacePhoto } = await import('../identity/photo-api');
+  const { findFacePhotos } = await import('../identity/photo-api');
   return {
     ...(await import('./phone-vision')),
-    findFacePhoto: vi.mocked(findFacePhoto),
+    findFacePhotos: vi.mocked(findFacePhotos),
   };
 }
 
@@ -131,19 +136,23 @@ test('네트워크가 느려 30초 안에 모델을 받지 못하면 넘어가�
   expect(workers).toHaveLength(1);
 });
 
-test('비교한 얼굴 사진의 ID를 함께 남기고, 얼굴 사진이 없으면 비교하지 않는다', async () => {
-  const { compareWithFacePhoto, findFacePhoto } = await load();
+test('얼굴 사진을 모두 비교해 정면 사진의 ID와 함께 남기고, 얼굴 사진이 없으면 비교하지 않는다', async () => {
+  const { compareWithFacePhoto, findFacePhotos } = await load();
   const canvas = {} as HTMLCanvasElement;
-  findFacePhoto.mockResolvedValueOnce({ id: 'face-1', image: new Blob() });
+  findFacePhotos.mockResolvedValueOnce({
+    id: 'face-1',
+    images: [new Blob(), new Blob()],
+  });
   expect(await compareWithFacePhoto('session', canvas)).toEqual({
     facePhotoId: 'face-1',
     similarity: 0.6,
   });
+  expect(workers[0].faceCount).toBe(2);
 
-  findFacePhoto.mockResolvedValueOnce(null);
+  findFacePhotos.mockResolvedValueOnce(null);
   expect(await compareWithFacePhoto('session', canvas)).toBeNull();
   // 얼굴 사진을 받지 못한 것은 모델의 문제가 아니므로 켜 둔 모델을 계속 쓴다.
-  findFacePhoto.mockRejectedValueOnce(new Error('네트워크'));
+  findFacePhotos.mockRejectedValueOnce(new Error('네트워크'));
   expect(await compareWithFacePhoto('session', canvas)).toBeNull();
   expect(workers).toHaveLength(1);
   expect(workers[0].isTerminated).toBe(false);

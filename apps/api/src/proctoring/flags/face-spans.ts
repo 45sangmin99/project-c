@@ -1,13 +1,11 @@
-import type { UncheckedFaces } from '@project-c/contracts';
+import {
+  FACE_SAMPLE_MS,
+  type FaceCounts,
+  type UncheckedFaces,
+} from '@project-c/contracts';
 
-/** 얼굴은 1초에 한 번 센다. */
-export const SAMPLE_MS = 1000;
-/** 이만큼 실패한 조각은 더 세지 않는다. */
-export const MAX_ANALYSIS_FAILURES = 3;
 /** 조각을 바꾸는 사이처럼 짧게 모르는 구간은 앞뒤를 이어서 본다. 녹화가 끊긴 것으로 보는 길이와 같다. */
 const MAX_BRIDGE_MS = 2000;
-/** 보통은 올라오고 몇 초 안에 센다. 이보다 오래 걸리면 차례를 기다리는 것과 구별해 알린다. */
-const MAX_WAIT_MS = 2 * 60 * 1000;
 
 export interface TimeRange {
   readonly startMs: number;
@@ -22,11 +20,8 @@ export interface FaceSpan extends TimeRange {
 export interface CameraSegment {
   readonly startedAt: Date;
   readonly durationMs: number;
-  /** 서버가 파일을 확인한 시각 */
-  readonly uploadedAt: Date | null;
-  /** 1초마다 센 얼굴 수. 아직 세지 않았으면 null이다. */
-  readonly faceCounts: readonly number[] | null;
-  readonly analysisFailures: number;
+  /** 하나도 세지 못했으면 null이다. */
+  readonly faceCounts: Readonly<FaceCounts> | null;
 }
 
 /**
@@ -41,12 +36,12 @@ export function createFaceSpans(
   for (const segment of sortByStart(segments)) {
     const { startMs: segmentStart, endMs: segmentEnd } = getRange(segment);
     for (const [index, count] of (segment.faceCounts ?? []).entries()) {
-      const startMs = segmentStart + index * SAMPLE_MS;
+      const startMs = segmentStart + index * FACE_SAMPLE_MS;
       const range = clip(
-        { startMs, endMs: Math.min(startMs + SAMPLE_MS, segmentEnd) },
+        { startMs, endMs: Math.min(startMs + FACE_SAMPLE_MS, segmentEnd) },
         period,
       );
-      if (range) {
+      if (range && count !== null) {
         cover(spans, { ...range, count });
       }
     }
@@ -115,26 +110,19 @@ export function findFaceRanges(
   return ranges;
 }
 
-interface UncheckedPeriod extends TimeRange {
-  readonly now: Date;
-  /** 영상을 폐기해 더 셀 수 없는지 */
-  readonly areFilesClosed: boolean;
-}
-
 /** 웹캠 영상은 있지만 얼굴 수를 모르는 구간을 찾는다. */
 export function findUncheckedFaces(
   segments: readonly CameraSegment[],
   spans: readonly FaceSpan[],
-  period: UncheckedPeriod,
+  period: TimeRange,
 ): UncheckedFaces[] {
-  const unchecked: (TimeRange & Pick<UncheckedFaces, 'status'>)[] = [];
+  const unchecked: TimeRange[] = [];
   for (const segment of sortByStart(segments)) {
     const range = clip(getRange(segment), period);
-    const status = getUncheckedStatus(segment, period);
     for (const piece of range ? subtract(range, spans) : []) {
       const last = unchecked.at(-1);
       if (
-        last?.status === status &&
+        last &&
         piece.startMs - last.endMs <= MAX_BRIDGE_MS &&
         !hasSpanBetween(spans, last.endMs, piece.startMs)
       ) {
@@ -143,33 +131,16 @@ export function findUncheckedFaces(
           endMs: Math.max(last.endMs, piece.endMs),
         };
       } else {
-        unchecked.push({ ...piece, status });
+        unchecked.push(piece);
       }
     }
   }
   return unchecked
     .filter(({ startMs, endMs }) => endMs - startMs > MAX_BRIDGE_MS)
-    .map(({ startMs, endMs, status }) => ({
+    .map(({ startMs, endMs }) => ({
       startedAt: new Date(startMs).toISOString(),
       endedAt: new Date(endMs).toISOString(),
-      status,
     }));
-}
-
-function getUncheckedStatus(
-  { faceCounts, analysisFailures, uploadedAt }: CameraSegment,
-  { now, areFilesClosed }: UncheckedPeriod,
-): UncheckedFaces['status'] {
-  // 앞부분만 센 조각은 나머지에 화면이 없는 것이라 다시 세지 않는다.
-  if (faceCounts !== null || analysisFailures >= MAX_ANALYSIS_FAILURES) {
-    return 'failed';
-  }
-  if (areFilesClosed) {
-    return 'discarded';
-  }
-  return uploadedAt !== null && +now - +uploadedAt > MAX_WAIT_MS
-    ? 'delayed'
-    : 'waiting';
 }
 
 function subtract(range: TimeRange, spans: readonly FaceSpan[]): TimeRange[] {

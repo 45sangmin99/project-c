@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { type FaceCountReply, FaceCounter } from './face-counter';
+
+const START = Date.parse('2026-12-27T09:00:00.000Z');
+const track = {} as MediaStreamTrack;
+let workers: FakeWorker[];
+
+class FakeWorker extends EventTarget {
+  isTerminated = false;
+
+  constructor() {
+    super();
+    workers.push(this);
+  }
+
+  postMessage = vi.fn();
+
+  terminate(): void {
+    this.isTerminated = true;
+  }
+
+  reply(data: FaceCountReply): void {
+    this.dispatchEvent(new MessageEvent('message', { data }));
+  }
+
+  /** START에서 seconds초 뒤에 센 것을 보낸다. */
+  count(seconds: number, count: number): void {
+    const takenAt = START + seconds * 1000;
+    this.reply({ success: true, sample: { takenAt, count } });
+  }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  workers = [];
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.stubGlobal(
+    'MediaStreamTrackProcessor',
+    class {
+      readable = {};
+    },
+  );
+  vi.stubGlobal('reportError', vi.fn());
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test('조각의 1초마다 가장 가까운 때에 센 수를 넣고, 세지 못한 때는 비워 둔다', () => {
+  const counter = new FaceCounter(track, vi.fn());
+  expect(counter.getCounts(START, 3000)).toBeNull();
+
+  const [worker] = workers;
+  [0.2, 1.25, 2.2].forEach((second, index) => worker.count(second, index));
+  worker.count(6.4, 1);
+
+  expect(counter.getCounts(START, 7050)).toEqual([
+    0,
+    1,
+    2,
+    null,
+    null,
+    1,
+    1,
+    1,
+  ]);
+  // 카메라를 끈 다음에 온 마지막 조각에도 넣는다.
+  counter.close();
+  expect(worker.isTerminated).toBe(true);
+  expect(counter.getCounts(START + 1000, 2000)).toEqual([1, 2]);
+});
+
+test('셀 때마다 알리고, 가장 긴 조각에도 쓸 수 있게 두었다가 버린다', () => {
+  const onSample = vi.fn();
+  const counter = new FaceCounter(track, onSample);
+  workers[0].count(0.5, 1);
+  expect(onSample).toHaveBeenCalledWith({ takenAt: START + 500, count: 1 });
+
+  workers[0].count(300, 1);
+  expect(counter.getCounts(START, 1000)).toEqual([1]);
+  workers[0].count(700, 1);
+  expect(counter.getCounts(START, 1000)).toBeNull();
+});
+
+test('모델을 받지 못하거나 Worker가 멈추면 10초 뒤에 다시 켜고, 카메라를 껐으면 켜지 않는다', () => {
+  const counter = new FaceCounter(track, vi.fn());
+  workers[0].count(0.5, 1);
+  workers[0].reply({ success: false, message: '503' });
+  expect(workers[0].isTerminated).toBe(true);
+  vi.advanceTimersByTime(9999);
+  expect(workers).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(workers).toHaveLength(2);
+  // 멈추기 전에 센 것은 남는다.
+  expect(counter.getCounts(START, 1000)).toEqual([1]);
+
+  workers[1].dispatchEvent(new Event('error'));
+  counter.close();
+  vi.advanceTimersByTime(60_000);
+  expect(workers).toHaveLength(2);
+});
+
+test('이 기능이 없는 브라우저에서도 녹화를 막지 않는다', () => {
+  vi.stubGlobal('MediaStreamTrackProcessor', undefined);
+  const counter = new FaceCounter(track, vi.fn());
+
+  expect(counter.getCounts(START, 1000)).toBeNull();
+  expect(reportError).toHaveBeenCalledOnce();
+  counter.close();
+});

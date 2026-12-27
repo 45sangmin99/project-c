@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { PHONE_MODELS } from '@project-c/contracts';
+import { BROWSER_MODELS } from '@project-c/contracts';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { configureApp } from '../configure-app.js';
 
@@ -20,17 +20,16 @@ const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
   Logger.overrideLogger(false);
-  folder = await mkdtemp(join(tmpdir(), 'phone-models-'));
+  folder = await mkdtemp(join(tmpdir(), 'browser-models-'));
   const file = (name: string, sha256: string) => ({
     url: `https://models.test/${name}`,
     sha256,
     path: join(folder, name),
   });
   vi.doMock('./models.js', () => ({
-    faceModel: file('face', SHA256),
-    phoneModelFiles: {
+    browserModelFiles: {
       faceDetector: file('good', SHA256),
-      faceRecognizer: file('changed', PHONE_MODELS.faceRecognizer),
+      faceRecognizer: file('changed', BROWSER_MODELS.faceRecognizer),
     },
   }));
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
@@ -69,7 +68,7 @@ test('모르는 모델은 404, 내용이 달라 준비하지 못한 모델은 50
   expect((await fetch(`${baseUrl}/${'0'.repeat(64)}`)).status).toBe(404);
   expect((await fetch(`${baseUrl}/..%2F..%2Fpackage.json`)).status).toBe(400);
 
-  const response = await fetch(`${baseUrl}/${PHONE_MODELS.faceRecognizer}`);
+  const response = await fetch(`${baseUrl}/${BROWSER_MODELS.faceRecognizer}`);
 
   expect(response.status).toBe(503);
   expect(response.headers.get('cache-control') ?? '').not.toContain(
