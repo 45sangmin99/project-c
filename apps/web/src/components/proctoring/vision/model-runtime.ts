@@ -122,9 +122,12 @@ export async function describePhoto(
   return await describeFace(source, await runFaceDetector(source));
 }
 
-/** 검은 정사각형 캔버스 */
-export function createPen(size: number): OffscreenCanvasRenderingContext2D {
-  const pen = new OffscreenCanvas(size, size).getContext('2d', {
+/** 검은 캔버스. 높이를 넣지 않으면 정사각형이다. */
+export function createPen(
+  width: number,
+  height = width,
+): OffscreenCanvasRenderingContext2D {
+  const pen = new OffscreenCanvas(width, height).getContext('2d', {
     alpha: false,
     willReadFrequently: true,
   });

@@ -36,7 +36,7 @@ export const HIDDEN_ON_ALL = [
 export const HIDDEN_ON_DRIVER = ['면허번호', '암호일련번호'];
 
 /** 두 신분증 모두 가로 86mm, 세로 54mm다. */
-const CARD_RATIO = 86 / 54;
+export const CARD_RATIO = 86 / 54;
 /** 화면에서 틀이 차지하는 비율. 나머지는 카드를 맞출 때 쓰는 여백이다. */
 const FRAME_SCALE = 0.92;
 
@@ -99,6 +99,39 @@ export function findCardFrame(camera: Size): Rect {
     y: (camera.height - height) / 2,
     width,
     height,
+  };
+}
+
+/**
+ * 자동으로 읽을 때 틀의 사방에 두는 여백. 카드 너비에 대한 비율이다. 카드의 네 변을 찾으려면 변의 바깥쪽도
+ * 보여야 하고, 카드가 틀에서 이만큼까지 벗어날 수 있다.
+ */
+export const READING_MARGIN = 0.12;
+
+/** 카메라 화면의 한가운데에서, 자동으로 읽을 자리와 그 안에 그릴 카드의 틀 */
+export function findReadingArea(camera: Size): {
+  readonly area: Rect;
+  readonly frame: Rect;
+} {
+  const cardWidth = Math.min(
+    camera.width / (1 + 2 * READING_MARGIN),
+    camera.height / (1 / CARD_RATIO + 2 * READING_MARGIN),
+  );
+  const margin = cardWidth * READING_MARGIN;
+  const frame = {
+    x: (camera.width - cardWidth) / 2,
+    y: (camera.height - cardWidth / CARD_RATIO) / 2,
+    width: cardWidth,
+    height: cardWidth / CARD_RATIO,
+  };
+  return {
+    frame,
+    area: {
+      x: frame.x - margin,
+      y: frame.y - margin,
+      width: frame.width + 2 * margin,
+      height: frame.height + 2 * margin,
+    },
   };
 }
 

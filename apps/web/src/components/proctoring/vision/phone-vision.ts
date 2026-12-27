@@ -4,7 +4,9 @@ import type {
   FoundObject,
 } from '@project-c/contracts';
 import { findFacePhoto } from '../identity/photo-api';
+import type { CardOutline } from './card-outline';
 import { findDeskObjects } from './desk-objects';
+import type { CardReading } from './id-card-reader';
 import { findPlacementParts } from './placement-parts';
 import type {
   VisionJob,
@@ -35,6 +37,9 @@ interface Engine {
   close(): void;
 }
 
+/** 단계를 넘어가 모델을 껐다. 신분증을 비추는 동안에는 늘 읽고 있으므로 흔한 일이고 문제가 아니다. */
+class EngineClosedError extends Error {}
+
 let engine: Engine | null = null;
 
 /** 응시자가 사진을 찍기 전에 모델을 받아 둔다. 쓰지 않는 단계에서는 null을 넣어 메모리를 돌려준다. */
@@ -61,6 +66,22 @@ export async function findObjects(
       ? findDeskObjects(result.detections)
       : findPlacementParts(result.detections);
   }, 'objects');
+}
+
+/** 카메라 장면에서 신분증을 찾아 가린다. area는 Worker로 옮기므로 다시 쓸 수 없다. */
+export async function readCard(
+  area: ImageBitmap,
+  previous: CardOutline | null,
+): Promise<CardReading | null> {
+  return await tryWithin(async (current) => {
+    const result = await current.run({ type: 'read-card', area, previous }, [
+      area,
+    ]);
+    if (result.type !== 'read-card') {
+      throw new Error(`다른 일의 결과를 받았습니다: ${result.type}`);
+    }
+    return result.reading;
+  }, 'faces');
 }
 
 /** 가린 신분증의 얼굴과, 컴퓨터에서 찍은 얼굴 사진을 비교한다. 얼굴 사진이 없으면 비교하지 않는다. */
@@ -100,16 +121,18 @@ async function tryWithin<T>(
       check(current),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
+          reject(new Error('사진을 제때 확인하지 못했습니다.'));
           // 모델을 켰는데도 끝나지 않으면 멈춘 것이다. 아직 받는 중이면 받던 것을 버리지 않는다.
           if (engine === current && current.isReady()) {
             closeEngine();
           }
-          reject(new Error('사진을 제때 확인하지 못했습니다.'));
         }, TIMEOUT_MS);
       }),
     ]);
   } catch (error) {
-    reportError(error);
+    if (!(error instanceof EngineClosedError)) {
+      reportError(error);
+    }
     return null;
   } finally {
     clearTimeout(timer);
@@ -151,8 +174,8 @@ function createEngine(task: VisionTask): Engine {
   let lastId = 0;
   let isReady = false;
 
-  function rejectAll(message: string): void {
-    waiters.forEach(({ reject }) => reject(new Error(message)));
+  function rejectAll(error: Error): void {
+    waiters.forEach(({ reject }) => reject(error));
     waiters.clear();
   }
 
@@ -169,7 +192,7 @@ function createEngine(task: VisionTask): Engine {
     }
   });
   worker.addEventListener('error', ({ message }) => {
-    rejectAll(`모델을 돌리지 못했습니다. ${message}`);
+    rejectAll(new Error(`모델을 돌리지 못했습니다. ${message}`));
     discard();
   });
   const created: Engine = {
@@ -184,7 +207,7 @@ function createEngine(task: VisionTask): Engine {
       }),
     close() {
       worker.terminate();
-      rejectAll('사진 확인을 그만두었습니다.');
+      rejectAll(new EngineClosedError('사진 확인을 그만두었습니다.'));
     },
   };
 

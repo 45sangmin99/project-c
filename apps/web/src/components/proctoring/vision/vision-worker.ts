@@ -1,4 +1,5 @@
 import { getSimilarity } from './face-recognizer';
+import { readIdCard } from './id-card-reader';
 import {
   createPen,
   describePhoto,
@@ -40,7 +41,16 @@ async function respond({ id, job }: VisionRequest): Promise<void> {
   } catch (error) {
     reply = { id, success: false, message: String(error) };
   }
-  self.postMessage(reply);
+  self.postMessage(reply, { transfer: listImages(reply) });
+}
+
+/** 복사하지 않고 화면으로 옮길 사진 */
+function listImages(reply: VisionReply): ImageBitmap[] {
+  return reply.success &&
+    reply.result.type === 'read-card' &&
+    reply.result.reading.status === 'read'
+    ? [reply.result.reading.image]
+    : [];
 }
 
 async function run(job: VisionJob): Promise<VisionResult> {
@@ -53,6 +63,15 @@ async function run(job: VisionJob): Promise<VisionResult> {
         return { type: 'detect', detections: await detect(job.image) };
       } finally {
         job.image.close();
+      }
+    case 'read-card':
+      try {
+        return {
+          type: 'read-card',
+          reading: await readIdCard(job.area, job.previous),
+        };
+      } finally {
+        job.area.close();
       }
     case 'compare':
       try {

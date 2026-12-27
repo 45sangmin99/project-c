@@ -8,6 +8,7 @@ import { describeNextStep } from '../../attempt/desk-guide';
 import {
   hasFinishedDesk,
   hasFinishedPlacement,
+  hasFoundAllParts,
   pickPlacementParts,
   shouldRetakePlacement,
 } from './preparation-progress';
@@ -55,6 +56,23 @@ test('책상을 치웠다고 확인하고 사진의 결과까지 확인해야 �
   expect(hasFinishedPlacement(createFound([createPhoto('placement')]))).toBe(
     false,
   );
+});
+
+test('모니터와 상반신을 모두 찾았을 때만 배치를 묻지 않고 넘어간다', () => {
+  const createObject = (name: 'monitor' | 'person') => ({
+    name,
+    score: 0.9,
+    box,
+    isDismissed: false,
+  });
+  const both = [createObject('monitor'), createObject('person')];
+
+  expect(hasFoundAllParts(createCheck({ objects: both }))).toBe(true);
+  expect(hasFoundAllParts(createCheck({ objects: [both[0]] }))).toBe(false);
+  // 휴대폰이 확인하지 못했으면 응시자가 직접 본다.
+  expect(
+    hasFoundAllParts(createCheck({ status: 'unavailable', objects: [] })),
+  ).toBe(false);
 });
 
 test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', () => {

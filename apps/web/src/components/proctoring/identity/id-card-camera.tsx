@@ -2,15 +2,15 @@
 
 import {
   useEffect,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react';
-import { Button } from '../../ui/button';
 import { raiseResolution } from './camera-resolution';
 import {
   findCardFrame,
+  findReadingArea,
   type IdCardLayout,
   type Rect,
   type Size,
@@ -21,25 +21,23 @@ const MARGIN_SCALE = 0.04;
 
 interface IdCardCameraProps {
   readonly stream: MediaStream | null;
-  readonly layout: IdCardLayout;
-  readonly isReady: boolean;
+  readonly videoRef: RefObject<HTMLVideoElement | null>;
+  /** 가릴 자리를 보여 줄 신분증. 자동으로 읽을 때는 종류를 아직 모르므로 null이다. */
+  readonly layout: IdCardLayout | null;
   /** 찍는 방법. 휴대폰을 눕히면 카메라 화면의 옆에 놓는다. */
   readonly guide: ReactNode;
-  /** 찍기 버튼 아래에 놓을 버튼 */
-  readonly controls: ReactNode;
-  readonly onShoot: (video: HTMLVideoElement) => void;
+  /** 카메라 화면 아래에 놓을 버튼 */
+  readonly children: ReactNode;
 }
 
-/** 카메라 화면에서 카드의 틀 부근만 크게 보여 준다. 틀 안에 보이는 것이 그대로 찍힌다. */
+/** 카메라 화면에서 카드의 틀 부근만 크게 보여 준다. */
 export function IdCardCamera({
   stream,
+  videoRef,
   layout,
-  isReady,
   guide,
-  controls,
-  onShoot,
+  children,
 }: IdCardCameraProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState<Size | null>(null);
 
   useEffect(() => {
@@ -47,7 +45,7 @@ export function IdCardCamera({
       videoRef.current.srcObject = stream;
     }
     return stream ? raiseResolution(stream) : undefined;
-  }, [stream]);
+  }, [stream, videoRef]);
 
   // 해상도를 높이거나 휴대폰을 돌리면 크기가 바뀐다.
   useEffect(() => {
@@ -66,15 +64,17 @@ export function IdCardCamera({
       video.removeEventListener('resize', readSize);
       video.removeEventListener('loadedmetadata', readSize);
     };
-  }, []);
+  }, [videoRef]);
 
-  const view = camera && findView(camera);
+  const place =
+    camera && (layout ? findManualPlace(camera) : findAutoPlace(camera));
+  const view = place?.view;
   return (
     // 눕힌 휴대폰은 높이가 낮으므로, 틀 전체와 찍기 버튼을 좌우로 나눠 한 화면에 넣는다.
     <div className="landscape-phone:grid landscape-phone:grid-cols-[auto_minmax(0,1fr)] landscape-phone:grid-rows-[auto_1fr] landscape-phone:gap-x-5">
       <div className="landscape-phone:col-start-2">{guide}</div>
       <div
-        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1 landscape-phone:m-0 landscape-phone:w-[min(60vw,calc((100dvh-24px)*1.5))] landscape-phone:self-start"
+        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1 landscape-phone:m-0 landscape-phone:w-[min(60vw,calc((100dvh-24px)*1.42))] landscape-phone:self-start"
         style={view ? { aspectRatio: view.width / view.height } : undefined}
       >
         <video
@@ -90,59 +90,67 @@ export function IdCardCamera({
               : { visibility: 'hidden' }
           }
         />
-        {camera && view && (
+        {place && view && (
           <div
             aria-hidden="true"
             className="absolute rounded-panel outline-2 outline-on-fill"
-            style={toPercent(findCardFrame(camera), view)}
+            style={toPercent(place.frame, view)}
           >
-            <span
-              className="absolute border border-dashed border-on-fill"
-              style={toPercent(layout.portrait, { width: 1, height: 1 })}
-            />
-            {layout.masks.map(({ label, area }) => (
-              <span
-                key={label}
-                className="text-micro absolute grid place-items-center overflow-hidden bg-ink/65 text-center text-on-fill"
-                style={toPercent(area, { width: 1, height: 1 })}
-              >
-                {label}
-              </span>
-            ))}
+            {layout && <MaskGuide layout={layout} />}
           </div>
         )}
       </div>
-      <div className="landscape-phone:col-start-2">
-        <Button
-          variant="primary"
-          size="large"
-          className="mt-4 w-full landscape-phone:mt-3"
-          disabled={!camera || !stream || !isReady}
-          onClick={() => {
-            if (videoRef.current) {
-              onShoot(videoRef.current);
-            }
-          }}
-        >
-          찍기
-        </Button>
-        <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
-      </div>
+      <div className="landscape-phone:col-start-2">{children}</div>
     </div>
   );
 }
 
-/** 카메라 화면에서 보여 줄 자리 */
-function findView(camera: Size): Rect {
+/** 직접 맞춰 찍을 때 사진과 가릴 자리를 틀 안에 그린다. */
+function MaskGuide({ layout }: { readonly layout: IdCardLayout }) {
+  const card = { width: 1, height: 1 };
+  return (
+    <>
+      <span
+        className="absolute border border-dashed border-on-fill"
+        style={toPercent(layout.portrait, card)}
+      />
+      {layout.masks.map(({ label, area }) => (
+        <span
+          key={label}
+          className="text-micro absolute grid place-items-center overflow-hidden bg-ink/65 text-center text-on-fill"
+          style={toPercent(area, card)}
+        >
+          {label}
+        </span>
+      ))}
+    </>
+  );
+}
+
+interface CameraPlace {
+  /** 카메라 화면에서 보여 줄 자리 */
+  readonly view: Rect;
+  readonly frame: Rect;
+}
+
+function findAutoPlace(camera: Size): CameraPlace {
+  const { area, frame } = findReadingArea(camera);
+  return { view: area, frame };
+}
+
+function findManualPlace(camera: Size): CameraPlace {
   const frame = findCardFrame(camera);
   const margin = frame.width * MARGIN_SCALE;
   const x = Math.max(0, frame.x - margin);
   const y = Math.max(0, frame.y - margin);
   return {
-    x,
-    y,
-    width: camera.width - 2 * x,
-    height: camera.height - 2 * y,
+    frame,
+    view: {
+      x,
+      y,
+      width: camera.width - 2 * x,
+      height: camera.height - 2 * y,
+    },
   };
 }
 

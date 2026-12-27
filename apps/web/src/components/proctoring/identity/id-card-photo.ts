@@ -1,9 +1,10 @@
 import {
   findCardFrame,
   findMaskedPixels,
+  findReadingArea,
   type IdCardKind,
 } from './id-card-layout';
-import { createPhotoCanvas, getPen } from './photo-canvas';
+import { createPhotoCanvas, discardCanvas, getPen } from './photo-canvas';
 
 const MASK_COLOR = '#000';
 const MAX_WIDTH = 1600;
@@ -45,6 +46,44 @@ export function takeMaskedPhoto(
     canvas.height,
   );
   widenMasks(canvas, kind, 0);
+  return canvas;
+}
+
+/** 자동으로 읽을 장면을 카메라 화면에서 자른다. 카드를 찾는 Worker에만 넘기고 화면에는 남기지 않는다. */
+export async function takeReadingArea(
+  video: HTMLVideoElement,
+): Promise<ImageBitmap> {
+  const { area } = findReadingArea({
+    width: video.videoWidth,
+    height: video.videoHeight,
+  });
+  const canvas = createPhotoCanvas(
+    Math.round(area.width),
+    Math.round(area.height),
+  );
+  getPen(canvas).drawImage(
+    video,
+    area.x,
+    area.y,
+    area.width,
+    area.height,
+    0,
+    0,
+    canvas.width,
+    canvas.height,
+  );
+  try {
+    return await createImageBitmap(canvas);
+  } finally {
+    discardCanvas(canvas);
+  }
+}
+
+/** Worker가 가린 사진을 응시자가 더 칠할 수 있는 캔버스로 옮긴다. */
+export function toPhotoCanvas(image: ImageBitmap): HTMLCanvasElement {
+  const canvas = createPhotoCanvas(image.width, image.height);
+  getPen(canvas).drawImage(image, 0, 0);
+  image.close();
   return canvas;
 }
 

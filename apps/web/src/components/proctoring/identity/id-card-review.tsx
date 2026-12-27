@@ -23,7 +23,7 @@ interface IdCardReviewProps {
   /** 얼굴 사진과 비교한 결과 */
   readonly matchMessage: string;
   readonly errorMessage: string | null;
-  readonly leaveButton: ReactNode;
+  readonly extraButtons: ReactNode;
   readonly onRetake: () => void;
   readonly onConfirm: () => void;
 }
@@ -35,11 +35,10 @@ export function IdCardReview({
   isUploading,
   matchMessage,
   errorMessage,
-  leaveButton,
+  extraButtons,
   onRetake,
   onConfirm,
 }: IdCardReviewProps) {
-  const [isChecked, setIsChecked] = useState(false);
   const [widening, setWidening] = useState(0);
   return (
     <CaptureLayout
@@ -47,10 +46,11 @@ export function IdCardReview({
         <>
           <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
           <p role="status" className="mt-2 leading-[1.7]">
-            이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠해
-            주세요.{' '}
+            {ID_CARD_LAYOUTS[kind].name}의 정보를 가렸습니다. 이 모습 그대로
+            올라갑니다.{' '}
             <strong className="font-semibold text-ink">
-              카드가 틀에서 벗어났거나 기울었거나 거꾸로면 다시 찍어 주세요.
+              덜 가려진 곳은 손가락으로 문질러 칠하고, 신분증 종류가 다르거나
+              기울었으면 다시 찍어 주세요.
             </strong>
           </p>
         </>
@@ -73,7 +73,8 @@ export function IdCardReview({
             : `${widening}번 넓혔습니다. 되돌리려면 다시 찍어 주세요.`}
         </span>
       </div>
-      <ul className="mt-4 grid gap-1 leading-[1.7]">
+      <p className="mt-4 font-semibold text-ink">가려져야 하는 정보</p>
+      <ul className="mt-1.5 grid gap-1 leading-[1.7]">
         {ID_CARD_LAYOUTS[kind].hidden.map((item) => (
           <li key={item} className="flex gap-2.5">
             <span
@@ -84,18 +85,6 @@ export function IdCardReview({
           </li>
         ))}
       </ul>
-      <label className="mt-4 flex cursor-pointer items-start gap-[13px] rounded-control border border-control-border-hover px-[18px] py-[15px] has-checked:border-blue has-checked:bg-blue-selected">
-        <input
-          type="checkbox"
-          className="mt-0.5! size-5!"
-          checked={isChecked}
-          disabled={isUploading}
-          onChange={(event) => setIsChecked(event.target.checked)}
-        />
-        <strong className="font-semibold text-ink">
-          가려야 할 정보가 모두 가려졌습니다
-        </strong>
-      </label>
       <p role="status" className="mt-4 leading-[1.7]">
         {matchMessage}
       </p>
@@ -109,13 +98,13 @@ export function IdCardReview({
         <Button
           variant="primary"
           size="large"
-          disabled={!isChecked || isUploading}
+          disabled={isUploading}
           onClick={onConfirm}
         >
-          {isUploading ? '올리는 중' : '가린 사진 올리기'}
+          {isUploading ? '올리는 중' : '모두 가려졌습니다. 올리기'}
         </Button>
       </div>
-      <div className="mt-2.5 grid empty:hidden">{leaveButton}</div>
+      <div className="mt-2.5 grid gap-2.5 empty:hidden">{extraButtons}</div>
     </CaptureLayout>
   );
 }

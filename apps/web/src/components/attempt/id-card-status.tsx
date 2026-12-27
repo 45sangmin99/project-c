@@ -40,8 +40,8 @@ export function IdCardStatus({
   return (
     <>
       <p className="mt-2 mb-6 leading-[1.7]">
-        휴대폰에서 카메라를 켜고 주민등록증이나 운전면허증을 찍어 주세요. 주소
-        같은 정보는 휴대폰에서 검게 칠한 다음에 올립니다.
+        휴대폰에서 카메라를 켜고 주민등록증이나 운전면허증을 비춰 주세요. 저절로
+        찍고, 주소 같은 정보는 휴대폰에서 검게 칠한 다음에 올립니다.
       </p>
       <p role="status" className="leading-[1.7] font-semibold text-ink">
         휴대폰에서 신분증을 올리면 다음으로 넘어갑니다.

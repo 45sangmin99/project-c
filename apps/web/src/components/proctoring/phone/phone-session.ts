@@ -504,7 +504,7 @@ export function openIdCard(): void {
   }
 }
 
-/** 신분증 종류를 골라 카메라 앞에 꺼낸다. */
+/** 신분증을 카메라 앞에 꺼낸다. */
 export function takeOutIdCard(): void {
   updateState({ isIdCardOut: true });
   writeStored('localStorage', ID_CARD_OUT_KEY, true);

@@ -14,7 +14,10 @@ import { CaptureLayout } from '../phone/capture-layout';
 import { findObjects } from '../vision/phone-vision';
 import { PlacementPhoto, PlacementSummary } from './placement-result';
 import { REMOTE_SHOT_SECONDS } from './placement-shot';
-import { shouldRetakePlacement } from './preparation-progress';
+import {
+  hasFoundAllParts,
+  shouldRetakePlacement,
+} from './preparation-progress';
 import { StepCamera, useRaisedResolution } from './step-camera';
 import { takePhoto } from './take-photo';
 import { useCountdown } from './use-countdown';
@@ -46,7 +49,10 @@ interface PlacementStepProps {
   readonly onChanged: () => Promise<void>;
 }
 
-/** 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. */
+/**
+ * 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신을 모두
+ * 찾으면 묻지 않고 넘어간다. 손은 자동으로 찾지 못하므로 이때는 확인하지 않는다.
+ */
 export function PlacementStep({
   sessionId,
   stream,
@@ -83,15 +89,27 @@ export function PlacementStep({
         image,
         foundObjects,
       });
-      setTaken({ id, image, check: toCheck(foundObjects) });
+      const check = toCheck(foundObjects);
+      if (hasFoundAllParts(check)) {
+        try {
+          await acceptPhoto('phone', sessionId, id);
+          await onChanged();
+          return;
+        } catch (error) {
+          // 넘어가지 못했으면 결과 화면에서 직접 누르게 한다.
+          reportError(error);
+        }
+      }
+      setTaken({ id, image, check });
     } catch (error) {
       reportError(error);
       setMessage(
         '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 찍어 주세요.',
       );
+    } finally {
+      setIsBusy(false);
     }
-    setIsBusy(false);
-  }, [sessionId]);
+  }, [sessionId, onChanged]);
   const { leftSeconds, start, cancel } = useCountdown(shoot);
 
   // 이 화면은 요청을 받고 열릴 수도 있으므로 처음 열 때의 요청도 찍는다.

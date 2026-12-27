@@ -8,7 +8,7 @@ vi.mock('../../ui/button', () => ({
     createElement('button', { disabled }, children),
 }));
 
-test('확인하기 전에는 올릴 수 없고 다시 찍을 수는 있다', () => {
+test('무엇이 가려져야 하는지 보여 주고, 확인했다고 눌러야 올린다', () => {
   const page = renderToStaticMarkup(
     createElement(IdCardReview, {
       photo: {} as HTMLCanvasElement,
@@ -16,18 +16,18 @@ test('확인하기 전에는 올릴 수 없고 다시 찍을 수는 있다', () 
       isUploading: false,
       matchMessage: '비교한 결과',
       errorMessage: null,
-      leaveButton: null,
+      extraButtons: null,
       onRetake: () => undefined,
       onConfirm: () => undefined,
     }),
   );
 
-  expect(page).toContain('가려야 할 정보가 모두 가려졌습니다');
-  expect(page).toContain('<button disabled="">가린 사진 올리기</button>');
+  expect(page).toContain('운전면허증의 정보를 가렸습니다');
+  expect(page).toContain('<button>모두 가려졌습니다. 올리기</button>');
   expect(page).toContain('<button>다시 찍기</button>');
   expect(page).toContain('비교한 결과');
   // 손가락으로 칠하지 못해도 더 가릴 수 있다.
   expect(page).toContain('<button>가린 자리 넓히기</button>');
-  expect(page).toContain('거꾸로면 다시 찍어 주세요');
+  expect(page).toContain('종류가 다르거나');
   expect(page).toContain('암호일련번호');
 });

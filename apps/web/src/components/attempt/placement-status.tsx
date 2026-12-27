@@ -131,7 +131,7 @@ export function PlacementStatus({
       <>
         <div className="mt-[3px] flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-chat">
-            배치 사진을 확인했어요. 휴대폰을 이 자리에 그대로 두세요.
+            배치 사진을 올렸어요. 손까지 보이는 자리면 휴대폰을 그대로 두세요.
           </p>
           {shootButton('배치 다시 찍기', false)}
         </div>
