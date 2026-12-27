@@ -44,7 +44,9 @@ export function AnswerSession({
     } else {
       saveAnswers(problemId, answers);
     }
-    router.replace(`/problems/${encodeURIComponent(problemId)}/result`);
+    router.replace(
+      `/problems/${encodeURIComponent(problemId)}/result${record?.sandboxVersion ? '?workspace=1' : ''}`,
+    );
   }
 
   return (

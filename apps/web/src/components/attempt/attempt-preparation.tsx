@@ -14,6 +14,7 @@ import type { ProblemDetails } from '../problems/problem';
 import { Button, ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
+import { sessionKey } from '../solver/sandbox';
 import { ConsentPanel } from './consent-panel';
 import { TOOL_NAMES, ToolPicker, type AgentTool } from './tool-picker';
 import { ToolSignIn } from './tool-sign-in';
@@ -45,9 +46,11 @@ export function AttemptPreparation({
   const problemHref = `/problems/${problem.id}`;
   const paths = problem.materials.map(({ path }) => path).join(', ');
 
-  // 작업 공간 API가 생기면 준비 상태를 서버에서 받는다.
+  const [remote, setRemote] = useState<boolean | null>(null);
+  useEffect(() => setRemote(Boolean(sessionKey())), []);
+  // 데모에서만 준비 과정을 시연한다.
   useEffect(() => {
-    if (!hasConsented) {
+    if (!hasConsented || remote !== false) {
       return;
     }
     const timer = setTimeout(
@@ -55,12 +58,33 @@ export function AttemptPreparation({
       SAMPLE_WORKSPACE_DELAY_MS,
     );
     return () => clearTimeout(timer);
-  }, [hasConsented]);
+  }, [hasConsented, remote]);
 
   function selectTool(nextTool: AgentTool): void {
     setTool(nextTool);
     setIsSignedIn(false);
   }
+
+  if (remote === null) return null;
+  if (remote)
+    return (
+      <main className="container max-w-2xl py-12">
+        <BackLink href={problemHref}>{problem.title}</BackLink>
+        <h1 className="title-page my-6">개인 작업 공간에서 응시하기</h1>
+        <p className="mb-5">
+          VS Code가 준비되면 {problem.timeLimitMinutes}분의 풀이 시간이
+          시작됩니다. Codex는 작업 공간의 터미널에서 로그인하세요.
+        </p>
+        <ButtonLink
+          variant="primary"
+          href={
+            problemHref + '/solve?tool=codex' + (invite ? '&mode=exam' : '')
+          }
+        >
+          응시 시작
+        </ButtonLink>
+      </main>
+    );
 
   const doneFlags = [hasConsented, tool !== null, isWorkspaceReady, isSignedIn];
   const isReady = doneFlags.every(Boolean);

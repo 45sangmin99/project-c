@@ -9,9 +9,16 @@ import {
 import { Button, ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink, Note } from '../ui/layout';
-import type { PracticeDetailProps } from './practice-detail';
+interface PracticeResultProps {
+  readonly id: string;
+  readonly practice: {
+    readonly title: string;
+    readonly client: string;
+    readonly questions: readonly string[];
+  };
+}
 
-export function PracticeResult({ id, practice }: PracticeDetailProps) {
+export function PracticeResult({ id, practice }: PracticeResultProps) {
   const [record, setRecord] = useState<PracticeRecord | null>(null);
   const [hasError, setHasError] = useState(false);
   useEffect(() => setRecord(readPracticeRecord(id)), [id]);
@@ -51,8 +58,9 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
               초 사용
             </p>
             <Note>
-              이 브라우저에 저장한 최근 제출입니다. 외부로 전송하거나 자동
-              채점하지 않습니다.
+              {record.sandboxVersion
+                ? '서버에 저장을 확인한 제출입니다. 파일은 이 브라우저에도 남습니다. 자동 채점은 하지 않습니다.'
+                : '이 브라우저에 저장한 최근 제출입니다. 외부로 전송하거나 자동 채점하지 않습니다.'}
             </Note>
             <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="title-section">제출 파일 {files.length}개</h2>
