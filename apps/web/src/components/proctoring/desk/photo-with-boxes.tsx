@@ -25,7 +25,7 @@ export function PhotoWithBoxes({
         <img
           src={src}
           alt={label}
-          className="block max-h-[60dvh] max-w-full"
+          className="block max-h-[60dvh] max-w-full landscape-phone:max-h-[calc(100dvh-24px)]"
           onError={onError}
         />
         {/* 이름은 사진 아래의 목록에도 있다. */}

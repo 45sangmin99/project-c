@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { uploadPhoto } from '../identity/photo-api';
+import { CaptureLayout } from '../phone/capture-layout';
 import { recordClip } from './record-clip';
 import { StepCamera } from './step-camera';
 import { useObjectUrl } from './use-object-url';
@@ -85,22 +86,29 @@ export function SurroundingsClip({
 
   if (clip && clipUrl !== null) {
     return (
-      <>
-        <h1 className="title-page">찍은 영상을 확인해 주세요</h1>
-        <p className="mt-2 leading-[1.7]">
-          책상과 주변이 모두 보이고, 신분증이나 보이면 안 되는 개인정보가 없으면
-          올려 주세요. 담당자가 이 영상을 봅니다.
-        </p>
-        <video
-          src={clipUrl}
-          autoPlay
-          loop
-          muted
-          playsInline
-          controls
-          aria-label="방금 찍은 책상과 주변"
-          className="mt-4 max-h-[52dvh] w-full rounded-control bg-ink object-contain"
-        />
+      <CaptureLayout
+        guide={
+          <>
+            <h1 className="title-page">찍은 영상을 확인해 주세요</h1>
+            <p className="mt-2 leading-[1.7]">
+              책상과 주변이 모두 보이고, 신분증이나 보이면 안 되는 개인정보가
+              없으면 올려 주세요. 담당자가 이 영상을 봅니다.
+            </p>
+          </>
+        }
+        media={
+          <video
+            src={clipUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            controls
+            aria-label="방금 찍은 책상과 주변"
+            className="max-h-[52dvh] w-full rounded-control bg-ink object-contain landscape-phone:max-h-[calc(100dvh-24px)]"
+          />
+        }
+      >
         <p role="alert" className="text-chat mt-3 text-red empty:hidden">
           {message}
         </p>
@@ -126,31 +134,41 @@ export function SurroundingsClip({
             {isUploading ? '올리는 중' : '이 영상 올리기'}
           </Button>
         </div>
-      </>
+      </CaptureLayout>
     );
   }
   const isRecording = leftSeconds !== null;
   return (
-    <>
-      <h1 className="title-page">책상과 주변을 찍어 주세요</h1>
-      <p className="mt-2 leading-[1.7]">
-        <strong className="font-semibold text-ink">
-          먼저 신분증을 카메라에 보이지 않는 곳에 치워 주세요.
-        </strong>{' '}
-        버튼을 누르고 {CLIP_SECONDS}초 동안 책상 위, 책상 아래, 모니터 옆, 의자
-        주변을 천천히 비춰 주세요. 소리는 녹음하지 않습니다.
-      </p>
-      <StepCamera stream={stream} videoRef={videoRef}>
-        {isRecording && (
-          <p
-            role="timer"
-            className="title-page absolute top-3 left-3 flex items-center gap-2 rounded-control bg-ink px-3 py-1.5 text-on-fill tabular-nums"
-          >
-            <span aria-hidden="true" className="size-3 rounded-round bg-red" />
-            {leftSeconds}
+    <CaptureLayout
+      guide={
+        <>
+          <h1 className="title-page">책상과 주변을 찍어 주세요</h1>
+          <p className="mt-2 leading-[1.7]">
+            <strong className="font-semibold text-ink">
+              먼저 신분증을 카메라에 보이지 않는 곳에 치워 주세요.
+            </strong>{' '}
+            버튼을 누르고 {CLIP_SECONDS}초 동안 책상 위, 책상 아래, 모니터 옆,
+            의자 주변을 천천히 비춰 주세요. 소리는 녹음하지 않습니다.
           </p>
-        )}
-      </StepCamera>
+        </>
+      }
+      media={
+        <StepCamera stream={stream} videoRef={videoRef}>
+          {isRecording && (
+            <p
+              role="timer"
+              className="title-page absolute top-3 left-3 flex items-center gap-2 rounded-control bg-ink px-3 py-1.5 text-on-fill tabular-nums"
+            >
+              <span
+                aria-hidden="true"
+                className="size-3 rounded-round bg-red"
+              />
+              {leftSeconds}
+            </p>
+          )}
+        </StepCamera>
+      }
+    >
       <p role="alert" className="text-chat mt-3 text-red empty:hidden">
         {message}
       </p>
@@ -170,6 +188,6 @@ export function SurroundingsClip({
       {!isRecording && (
         <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
       )}
-    </>
+    </CaptureLayout>
   );
 }

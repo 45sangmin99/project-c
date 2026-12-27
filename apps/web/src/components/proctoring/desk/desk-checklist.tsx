@@ -38,7 +38,10 @@ export function DeskChecklist({ sessionId, onSaved }: DeskChecklistProps) {
         책상 위와 손이 닿는 곳에서 아래 물건을 치우고 하나씩 확인해 주세요.
         처음부터 없었으면 바로 확인하면 됩니다.
       </p>
-      <fieldset className="mt-5 grid gap-2.5 border-0 p-0" disabled={isSaving}>
+      <fieldset
+        className="mt-5 grid gap-2.5 border-0 p-0 landscape-phone:grid-cols-2"
+        disabled={isSaving}
+      >
         <legend className="sr-only">치운 물건</legend>
         {deskItemSchema.options.map((item) => (
           <label

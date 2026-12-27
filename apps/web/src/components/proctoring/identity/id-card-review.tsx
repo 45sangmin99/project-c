@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Button } from '../../ui/button';
+import { CaptureLayout } from '../phone/capture-layout';
 import {
   ID_CARD_LAYOUTS,
   type IdCardKind,
@@ -41,16 +42,21 @@ export function IdCardReview({
   const [isChecked, setIsChecked] = useState(false);
   const [widening, setWidening] = useState(0);
   return (
-    <>
-      <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
-      <p role="status" className="mt-2 leading-[1.7]">
-        이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠하고, 두
-        손가락으로 벌려 크게 볼 수 있습니다.{' '}
-        <strong className="font-semibold text-ink">
-          카드가 틀에서 벗어났거나 기울었거나 거꾸로면 다시 찍어 주세요.
-        </strong>
-      </p>
-      <PaintablePhoto photo={photo} isDisabled={isUploading} />
+    <CaptureLayout
+      guide={
+        <>
+          <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
+          <p role="status" className="mt-2 leading-[1.7]">
+            이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠하고,
+            두 손가락으로 벌려 크게 볼 수 있습니다.{' '}
+            <strong className="font-semibold text-ink">
+              카드가 틀에서 벗어났거나 기울었거나 거꾸로면 다시 찍어 주세요.
+            </strong>
+          </p>
+        </>
+      }
+      media={<PaintablePhoto photo={photo} isDisabled={isUploading} />}
+    >
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button
           disabled={isUploading || widening === MAX_WIDENING}
@@ -110,7 +116,7 @@ export function IdCardReview({
         </Button>
       </div>
       <div className="mt-2.5 grid empty:hidden">{leaveButton}</div>
-    </>
+    </CaptureLayout>
   );
 }
 
@@ -152,7 +158,7 @@ function PaintablePhoto({ photo, isDisabled }: PaintablePhotoProps) {
       ref={frameRef}
       role="img"
       aria-label="가린 신분증 사진"
-      className="-mx-[18px] mt-4 touch-pinch-zoom select-none"
+      className="-mx-[18px] touch-pinch-zoom select-none landscape-phone:mx-0"
       onPointerDown={(event) => {
         // 두 번째 손가락은 크게 보려는 것이므로 칠하지 않는다.
         lastPointRef.current =

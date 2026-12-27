@@ -14,6 +14,7 @@ import {
 } from '../desk/preparation-progress';
 import { IdCardStep } from '../identity/id-card-step';
 import { prepareVision } from '../vision/phone-vision';
+import { CaptureLayout } from './capture-layout';
 import { PHONE_LABELS } from './phone-labels';
 import {
   type PhonePhase,
@@ -42,14 +43,23 @@ import {
   usePhone,
 } from './phone-session';
 
+/** 카메라 화면이나 찍은 사진이 나오는 단계 */
+const CAMERA_PHASES: readonly PhonePhase[] = [
+  'id-card',
+  'desk',
+  'placement',
+  'waiting',
+  'recording',
+];
+
 /** QR 코드로 여는 화면. 시험이 끝날 때까지 켜 두고 옆모습을 찍는다. */
 export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
   const title = getTitle(phase, state);
   const visionTask = getVisionTask(phase, state);
-  /** 휴대폰을 눕혀 찍는 단계에서는 카메라 화면을 크게 보여 준다. */
-  const hasWideCamera = phase === 'id-card' || phase === 'placement';
+  /** 휴대폰을 눕히면 카메라 화면을 크게 보여 준다. */
+  const hasWideCamera = CAMERA_PHASES.includes(phase);
   const isUnsafeToClose =
     phase === 'recording' ||
     phase === 'sending' ||
@@ -76,8 +86,7 @@ export function PhoneScreen() {
       <header
         className={joinClassNames(
           'border-b border-line bg-surface',
-          hasWideCamera &&
-            '[@media(orientation:landscape)_and_(max-height:500px)]:hidden',
+          hasWideCamera && 'landscape-phone:hidden',
         )}
       >
         <div className="container flex min-h-14 items-center">
@@ -91,7 +100,7 @@ export function PhoneScreen() {
         className={joinClassNames(
           'mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10',
           hasWideCamera &&
-            '[@media(orientation:landscape)_and_(max-height:500px)]:max-w-none [@media(orientation:landscape)_and_(max-height:500px)]:pt-3 [@media(orientation:landscape)_and_(max-height:500px)]:pb-3',
+            'landscape-phone:max-w-none landscape-phone:pt-3 landscape-phone:pb-3',
         )}
       >
         {/* 단계가 바뀌면 화면 읽기 프로그램이 새 제목을 읽는다. */}
@@ -439,14 +448,17 @@ function Filming({
     upload,
   } = state;
   return (
-    <>
-      <h1 className="title-page flex items-center gap-2.5">
-        {isRecording && (
-          <span aria-hidden="true" className="size-3 rounded-round bg-red" />
-        )}
-        {title}
-      </h1>
-      <div className="mt-4">{stream && <PhonePreview stream={stream} />}</div>
+    <CaptureLayout
+      guide={
+        <h1 className="title-page flex items-center gap-2.5">
+          {isRecording && (
+            <span aria-hidden="true" className="size-3 rounded-round bg-red" />
+          )}
+          {title}
+        </h1>
+      }
+      media={stream && <PhonePreview stream={stream} />}
+    >
       <div role="alert" className="text-chat mt-3 grid gap-1.5 text-red">
         {!isCameraLive && (
           <p>카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.</p>
@@ -491,7 +503,7 @@ function Filming({
           </span>
         )}
       </div>
-    </>
+    </CaptureLayout>
   );
 }
 

@@ -23,7 +23,7 @@ export function PhonePreview({ stream }: PhonePreviewProps) {
       muted
       playsInline
       aria-label="휴대폰 카메라"
-      className="h-[46dvh] w-full rounded-control bg-ink object-contain"
+      className="h-[46dvh] w-full rounded-control bg-ink object-contain landscape-phone:h-[calc(100dvh-24px)]"
     />
   );
 }

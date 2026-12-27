@@ -14,36 +14,56 @@ interface PlacementResultProps {
 
 /** 휴대폰과 컴퓨터가 같은 결과를 보여 준다. 찾지 못했어도 응시자가 보고 넘어갈 수 있다. */
 export function PlacementResult({ photoUrl, check }: PlacementResultProps) {
-  const parts = pickPlacementParts(check);
   return (
     <>
-      <PhotoWithBoxes src={photoUrl} label="배치 사진" objects={parts} />
-      <div role="status" className="mt-3">
-        {check.status === 'done' ? (
-          <>
-            <p className="leading-[1.7]">{describeParts(check)}</p>
-            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-              {placementPartSchema.options.map((part) => (
-                <li key={part}>
-                  <span className="font-semibold text-ink">
-                    {OBJECT_NAMES[part]}
-                  </span>{' '}
-                  <PartStatus
-                    part={part}
-                    isFound={parts.some(({ name }) => name === part)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="leading-[1.7]">
-            자동으로 확인하지 못했습니다. 모니터, 상반신, 손이 모두 보이는지
-            사진을 직접 보고 넘어가 주세요.
-          </p>
-        )}
-      </div>
+      <PlacementPhoto photoUrl={photoUrl} check={check} />
+      <PlacementSummary check={check} />
     </>
+  );
+}
+
+/** 배치 사진과 자동으로 찾은 자리 */
+export function PlacementPhoto({ photoUrl, check }: PlacementResultProps) {
+  return (
+    <PhotoWithBoxes
+      src={photoUrl}
+      label="배치 사진"
+      objects={pickPlacementParts(check)}
+    />
+  );
+}
+
+/** 자동으로 찾은 것과 직접 확인할 것 */
+export function PlacementSummary({
+  check,
+}: Pick<PlacementResultProps, 'check'>) {
+  const parts = pickPlacementParts(check);
+  return (
+    <div role="status" className="mt-3">
+      {check.status === 'done' ? (
+        <>
+          <p className="leading-[1.7]">{describeParts(check)}</p>
+          <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+            {placementPartSchema.options.map((part) => (
+              <li key={part}>
+                <span className="font-semibold text-ink">
+                  {OBJECT_NAMES[part]}
+                </span>{' '}
+                <PartStatus
+                  part={part}
+                  isFound={parts.some(({ name }) => name === part)}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="leading-[1.7]">
+          자동으로 확인하지 못했습니다. 모니터, 상반신, 손이 모두 보이는지
+          사진을 직접 보고 넘어가 주세요.
+        </p>
+      )}
+    </div>
   );
 }
 

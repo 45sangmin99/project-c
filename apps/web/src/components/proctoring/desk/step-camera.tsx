@@ -19,7 +19,7 @@ export function StepCamera({ stream, videoRef, children }: StepCameraProps) {
   }, [stream, videoRef]);
 
   return (
-    <div className="mt-4 grid min-h-[30dvh] place-items-center overflow-hidden rounded-control bg-ink [@media(orientation:landscape)_and_(max-height:500px)]:mt-0">
+    <div className="grid min-h-[30dvh] place-items-center overflow-hidden rounded-control bg-ink">
       <div className="relative">
         <video
           ref={videoRef}
@@ -27,7 +27,7 @@ export function StepCamera({ stream, videoRef, children }: StepCameraProps) {
           muted
           playsInline
           aria-label="휴대폰 카메라"
-          className="block max-h-[52dvh] max-w-full [@media(orientation:landscape)_and_(max-height:500px)]:max-h-[calc(100dvh-24px)]"
+          className="block max-h-[52dvh] max-w-full landscape-phone:max-h-[calc(100dvh-24px)]"
         />
         {children}
       </div>

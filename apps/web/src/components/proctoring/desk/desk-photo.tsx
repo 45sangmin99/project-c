@@ -4,6 +4,7 @@ import type { FoundObject } from '@project-c/contracts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { uploadPhoto } from '../identity/photo-api';
+import { CaptureLayout } from '../phone/capture-layout';
 import { findObjects } from '../vision/phone-vision';
 import { StepCamera } from './step-camera';
 import { takePhoto } from './take-photo';
@@ -75,18 +76,25 @@ export function DeskPhoto({
 
   if (image && url !== null) {
     return (
-      <>
-        <h1 className="title-page">이 사진을 올릴까요?</h1>
-        <p className="mt-2 leading-[1.7]">
-          책상 전체가 또렷하게 나오고, 신분증이나 보이면 안 되는 개인정보가
-          없으면 올려 주세요. 올리기 전에 이 휴대폰이 치워야 할 물건이 있는지
-          찾아 봅니다. 사진은 담당자도 봅니다.
-        </p>
-        <img
-          src={url}
-          alt="방금 찍은 책상"
-          className="mt-4 max-h-[52dvh] w-full rounded-control bg-ink object-contain"
-        />
+      <CaptureLayout
+        guide={
+          <>
+            <h1 className="title-page">이 사진을 올릴까요?</h1>
+            <p className="mt-2 leading-[1.7]">
+              책상 전체가 또렷하게 나오고, 신분증이나 보이면 안 되는 개인정보가
+              없으면 올려 주세요. 올리기 전에 이 휴대폰이 치워야 할 물건이
+              있는지 찾아 봅니다. 사진은 담당자도 봅니다.
+            </p>
+          </>
+        }
+        media={
+          <img
+            src={url}
+            alt="방금 찍은 책상"
+            className="max-h-[52dvh] w-full rounded-control bg-ink object-contain landscape-phone:max-h-[calc(100dvh-24px)]"
+          />
+        }
+      >
         <p role="alert" className="text-chat mt-3 text-red empty:hidden">
           {message}
         </p>
@@ -120,17 +128,22 @@ export function DeskPhoto({
                 : '이 사진 올리기'}
           </Button>
         </div>
-      </>
+      </CaptureLayout>
     );
   }
   return (
-    <>
-      <h1 className="title-page">책상 사진을 찍어 주세요</h1>
-      <p className="mt-2 leading-[1.7]">
-        조금 물러나 책상 전체가 한 장에 나오게 찍어 주세요. 신분증은 보이지 않는
-        곳에 두세요.
-      </p>
-      <StepCamera stream={stream} videoRef={videoRef} />
+    <CaptureLayout
+      guide={
+        <>
+          <h1 className="title-page">책상 사진을 찍어 주세요</h1>
+          <p className="mt-2 leading-[1.7]">
+            조금 물러나 책상 전체가 한 장에 나오게 찍어 주세요. 신분증은 보이지
+            않는 곳에 두세요.
+          </p>
+        </>
+      }
+      media={<StepCamera stream={stream} videoRef={videoRef} />}
+    >
       <p role="alert" className="text-chat mt-3 text-red empty:hidden">
         {message}
       </p>
@@ -148,6 +161,6 @@ export function DeskPhoto({
         책상 찍기
       </Button>
       <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
-    </>
+    </CaptureLayout>
   );
 }

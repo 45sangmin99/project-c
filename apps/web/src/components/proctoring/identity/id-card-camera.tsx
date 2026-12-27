@@ -71,12 +71,10 @@ export function IdCardCamera({
   const view = camera && findView(camera);
   return (
     // 눕힌 휴대폰은 높이가 낮으므로, 틀 전체와 찍기 버튼을 좌우로 나눠 한 화면에 넣는다.
-    <div className="[@media(orientation:landscape)_and_(max-height:500px)]:grid [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-[auto_minmax(0,1fr)] [@media(orientation:landscape)_and_(max-height:500px)]:grid-rows-[auto_1fr] [@media(orientation:landscape)_and_(max-height:500px)]:gap-x-5">
-      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
-        {guide}
-      </div>
+    <div className="landscape-phone:grid landscape-phone:grid-cols-[auto_minmax(0,1fr)] landscape-phone:grid-rows-[auto_1fr] landscape-phone:gap-x-5">
+      <div className="landscape-phone:col-start-2">{guide}</div>
       <div
-        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink [@media(orientation:landscape)_and_(max-height:500px)]:col-start-1 [@media(orientation:landscape)_and_(max-height:500px)]:row-span-2 [@media(orientation:landscape)_and_(max-height:500px)]:row-start-1 [@media(orientation:landscape)_and_(max-height:500px)]:m-0 [@media(orientation:landscape)_and_(max-height:500px)]:w-[min(60vw,calc((100dvh-24px)*1.5))] [@media(orientation:landscape)_and_(max-height:500px)]:self-start"
+        className="relative -mx-[18px] mt-4 aspect-[86/54] overflow-hidden bg-ink landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1 landscape-phone:m-0 landscape-phone:w-[min(60vw,calc((100dvh-24px)*1.5))] landscape-phone:self-start"
         style={view ? { aspectRatio: view.width / view.height } : undefined}
       >
         <video
@@ -114,11 +112,11 @@ export function IdCardCamera({
           </div>
         )}
       </div>
-      <div className="[@media(orientation:landscape)_and_(max-height:500px)]:col-start-2">
+      <div className="landscape-phone:col-start-2">
         <Button
           variant="primary"
           size="large"
-          className="mt-4 w-full [@media(orientation:landscape)_and_(max-height:500px)]:mt-3"
+          className="mt-4 w-full landscape-phone:mt-3"
           disabled={!camera || !stream || !isReady}
           onClick={() => {
             if (videoRef.current) {

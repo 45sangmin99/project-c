@@ -4,6 +4,7 @@ import type { FoundObject } from '@project-c/contracts';
 import { useState } from 'react';
 import { Button } from '../../ui/button';
 import { acceptPhoto } from '../identity/photo-api';
+import { CaptureLayout } from '../phone/capture-layout';
 import { OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
 
@@ -50,12 +51,21 @@ export function DeskResult({
   }
 
   return (
-    <>
-      <div role="status">
-        <h1 className="title-page">{title}</h1>
-        <p className="mt-2 mb-4 leading-[1.7]">{text}</p>
-      </div>
-      <PhotoWithBoxes src={photoUrl} label="올린 책상 사진" objects={objects} />
+    <CaptureLayout
+      guide={
+        <div role="status">
+          <h1 className="title-page">{title}</h1>
+          <p className="mt-2 leading-[1.7]">{text}</p>
+        </div>
+      }
+      media={
+        <PhotoWithBoxes
+          src={photoUrl}
+          label="올린 책상 사진"
+          objects={objects}
+        />
+      }
+    >
       {objects.length > 0 && (
         <ul className="mt-4 divide-y divide-line-row border-y border-line">
           {objects.map(({ name, isDismissed }, index) => (
@@ -110,7 +120,7 @@ export function DeskResult({
           다음으로
         </Button>
       </div>
-    </>
+    </CaptureLayout>
   );
 }
 

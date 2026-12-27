@@ -84,3 +84,6 @@
 
   --default-transition-duration: 0.14s;
 }
+
+/* 가로로 눕힌 휴대폰. 높이가 낮아 카메라 화면과 버튼을 좌우로 나눈다. */
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 500px));
