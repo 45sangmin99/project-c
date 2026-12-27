@@ -3,7 +3,7 @@ import type {
   FaceMatch,
   FoundObject,
 } from '@project-c/contracts';
-import { findFacePhotos } from '../identity/photo-api';
+import { findFacePhoto } from '../identity/photo-api';
 import { findDeskObjects } from './desk-objects';
 import { findPlacementParts } from './placement-parts';
 import type {
@@ -72,17 +72,15 @@ export async function compareWithFacePhoto(
   const idCardImage = createImageBitmap(idCard);
   return await tryWithin(async (current) => {
     const portrait = await idCardImage;
-    const found = await findFacePhotos(sessionId);
+    const found = await findFacePhoto(sessionId);
     if (!found) {
       portrait.close();
       return null;
     }
-    const faces = await Promise.all(
-      found.images.map((image) => createImageBitmap(image)),
-    );
+    const face = await createImageBitmap(found.image);
     const result = await current.run(
-      { type: 'compare', idCard: portrait, faces },
-      [portrait, ...faces],
+      { type: 'compare', idCard: portrait, face },
+      [portrait, face],
     );
     if (result.type !== 'compare') {
       throw new Error(`다른 일의 결과를 받았습니다: ${result.type}`);

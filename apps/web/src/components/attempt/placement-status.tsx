@@ -24,7 +24,6 @@ interface PlacementStatusProps {
   readonly sessionId: string | undefined;
   readonly found: ProctoringPhotos | null;
   readonly onChanged: () => Promise<unknown>;
-  readonly hasPhone: boolean;
   readonly canSkip: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
@@ -35,7 +34,6 @@ export function PlacementStatus({
   sessionId,
   found,
   onChanged,
-  hasPhone,
   canSkip,
   isSkipped,
   onSkipChange,
@@ -94,13 +92,6 @@ export function PlacementStatus({
     }, '확인하지 못했습니다. 다시 눌러 주세요.').catch(reportError);
   }
 
-  if (!hasPhone) {
-    return (
-      <p className="text-chat mt-[3px]">
-        휴대폰을 쓰지 않으므로 함께 건너뜁니다.
-      </p>
-    );
-  }
   if (isSkipped) {
     return (
       <div className="mt-[3px] flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -117,6 +108,7 @@ export function PlacementStatus({
   const shootButton = (label: string, isPrimary: boolean) => (
     <Button
       variant={isPrimary ? 'primary' : 'secondary'}
+      size="large"
       disabled={isBusy || isWaitingShot}
       onClick={() => shoot(sessionId)}
     >
@@ -151,10 +143,10 @@ export function PlacementStatus({
     const shouldRetake = shouldRetakePlacement(photo.check);
     return (
       <>
-        <p className="mt-[5px] mb-3 leading-[1.7]">
+        <p className="mt-2 mb-4 leading-[1.7]">
           모니터, 상반신, 손이 모두 보이는지 확인해 주세요.
         </p>
-        <div className="max-w-[480px]">
+        <div className="max-w-[640px]">
           <PlacementResult
             photoUrl={createPhotoUrl(sessionId, photo.id)}
             check={photo.check}
@@ -163,6 +155,7 @@ export function PlacementStatus({
         <div className="mt-4 flex flex-wrap gap-2.5">
           <Button
             variant={shouldRetake ? 'secondary' : 'primary'}
+            size="large"
             disabled={isBusy}
             onClick={() => accept(sessionId, photo.id)}
           >
@@ -176,21 +169,19 @@ export function PlacementStatus({
   }
   return (
     <>
-      <p className="mt-[5px] mb-5 leading-[1.7]">
-        휴대폰을 옆에 세워 모니터, 상반신, 손이 함께 나오게 해 주세요. 세로로
-        세우거나 가로로 눕혀도 됩니다. 충전기도 연결해 주세요. 자리에 앉아
-        버튼을 누르면 휴대폰이 사진을 찍고, 결과가 여기에 나옵니다.
+      <p className="mt-2 mb-6 leading-[1.7]">
+        모니터, 상반신, 손이 함께 나오게 세우고 충전기를 연결해 주세요. 자리에
+        앉아 버튼을 누르면 휴대폰이 사진을 찍습니다.
       </p>
       {shootButton('배치 사진 찍기', true)}
       {notice}
       {canSkip && (
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button onClick={() => onSkipChange(true)}>
             배치 확인 없이 연습하기
           </Button>
           <p className="text-chat">
-            휴대폰에서 건너뛰었으면 여기에서도 눌러 주세요. 기업 시험에서는
-            건너뛸 수 없습니다.
+            휴대폰에서 건너뛰었으면 여기에서도 눌러 주세요.
           </p>
         </div>
       )}

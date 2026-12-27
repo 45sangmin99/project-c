@@ -4,10 +4,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
   type CreateProctoringSession,
-  deskItemSchema,
   type PhotoKind,
   phonePairingSchema,
-  phoneFacePhotosSchema,
+  phoneFacePhotoSchema,
   photoUploadSchema,
   type ProctoringPhoto,
   proctoringPhotosSchema,
@@ -122,9 +121,9 @@ function createPhoto(kind: PhotoKind, results: object = {}) {
   return {
     id: randomUUID(),
     kind,
-    mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
+    mimeType: 'image/jpeg',
     byteSize: IMAGE.length,
-    ...(!kind.startsWith('face') && {
+    ...(kind !== 'face' && {
       foundObjects: kind === 'desk' || kind === 'placement' ? [] : null,
       faceMatch: null,
     }),
@@ -188,15 +187,12 @@ function accept(
   });
 }
 
-const saveChecklist = (
-  phone: Device,
-  clearedItems: readonly string[] = deskItemSchema.options,
-) => phone.send('PUT', '/phone/desk-checklist', { clearedItems });
+const confirmDeskCleared = (phone: Device) =>
+  phone.send('POST', '/phone/desk-cleared');
 
-/** 체크리스트, 주변 영상, 책상과 배치 사진까지 마친다. */
+/** 책상을 치웠다고 확인하고 책상과 배치 사진까지 마친다. */
 async function finishDesk(phone: Device): Promise<void> {
-  expect((await saveChecklist(phone)).status).toBe(204);
-  await addPhoto(phone, 'surroundings');
+  expect((await confirmDeskCleared(phone)).status).toBe(204);
   await addAcceptedPhoto(phone, 'desk');
   await addAcceptedPhoto(phone, 'placement');
 }
@@ -334,25 +330,17 @@ test('배치에서 찾은 것은 답하지 않아도 컴퓨터에서 확인하�
 test('휴대폰은 얼굴 사진을 받아 신분증과 비교하고, 결과를 신분증과 함께 남긴다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
-  const readFaces = async () => {
-    const response = await phone.send('GET', '/phone/face-photos');
-    return phoneFacePhotosSchema.parse(await response.json()).found;
+  const readFace = async () => {
+    const response = await phone.send('GET', '/phone/face-photo');
+    return phoneFacePhotoSchema.parse(await response.json()).photo;
   };
-  const turnedId = await addPhoto(computer, 'face-turned');
-  // 정면 사진이 없으면 아직 다 찍지 않은 것이다.
-  expect(await readFaces()).toBeNull();
+  expect(await readFace()).toBeNull();
   const faceId = await addPhoto(computer, 'face');
 
-  const faces = await readFaces();
-  expect(faces?.id).toBe(faceId);
-  expect(faces?.urls.map((url) => new URL(url).pathname)).toEqual([
-    expect.stringContaining(faceId),
-    expect.stringContaining(turnedId),
-  ]);
-  for (const url of faces?.urls ?? []) {
-    const file = await fetch(url);
-    expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
-  }
+  const face = await readFace();
+  expect(face?.id).toBe(faceId);
+  const file = await fetch(face?.url ?? '');
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(IMAGE);
 
   const faceMatch = { facePhotoId: faceId, similarity: 0.52 };
   const id = await addPhoto(phone, 'id-card', { faceMatch });
@@ -405,7 +393,7 @@ test('다른 감독이거나 쿠키가 없으면 사진을 올리거나 볼 수 
     request('GET', `${path}/phone/photos`),
     request('POST', `${path}/phone/photos`, { body: createPhoto('id-card') }),
     request('POST', `${path}/phone/photos/${faceId}/confirm`),
-    request('GET', `${path}/phone/face-photos`),
+    request('GET', `${path}/phone/face-photo`),
   ];
   for (const response of await Promise.all(anonymous)) {
     expect(response.status).toBe(404);
@@ -471,7 +459,7 @@ test('신분증을 치우기 전이라 촬영 중이 아니면 준비를 모두 
   expect((await computer.send('POST', '/start')).status).toBe(200);
 });
 
-test('기업 시험은 얼굴 사진, 신분증, 체크리스트, 주변 영상, 책상과 배치 확인이 모두 있어야 시작한다', async () => {
+test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 책상과 배치 확인이 모두 있어야 시작한다', async () => {
   const computer = await createComputer(createExam());
   const phone = await connectPhone(computer);
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
@@ -485,13 +473,10 @@ test('기업 시험은 얼굴 사진, 신분증, 체크리스트, 주변 영상,
 
   await addPhoto(phone, 'id-card');
   expect(await start()).toBe(409);
-  await addPhoto(phone, 'surroundings');
   await addAcceptedPhoto(phone, 'desk');
   await addAcceptedPhoto(phone, 'placement');
-  // 하나라도 확인하지 않았으면 체크리스트를 마친 것이 아니다.
-  await saveChecklist(phone, deskItemSchema.options.slice(1));
   expect(await start()).toBe(409);
-  await saveChecklist(phone);
+  await confirmDeskCleared(phone);
 
   // 다시 찍은 사진은 확인하고 넘어가야 한다.
   const deskId = await addPhoto(phone, 'desk');
@@ -517,7 +502,7 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   // 이전 자리에서 찍은 사진은 보이지 않고, 컴퓨터에서도 확인할 수 없다. 책상 사진은 그대로 쓴다.
   const kinds = (await findPhotos(computer)).map(([kind]) => kind);
   expect(kinds).not.toContain('placement');
-  expect(kinds).toEqual(expect.arrayContaining(['surroundings', 'desk']));
+  expect(kinds).toContain('desk');
   expect((await accept(computer, previousId)).status).toBe(404);
   expect((await accept(phone, previousId)).status).toBe(404);
   expect((await computer.send('POST', '/start')).status).toBe(409);
@@ -532,35 +517,27 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   expect(placement?.acceptedAt).not.toBeNull();
 });
 
-test('책상과 주변은 영상으로, 나머지는 사진으로만 받는다', async () => {
+test('사진만 받는다', async () => {
   const phone = await connectPhone(await createComputer());
-  const swap = async (kind: PhotoKind, mimeType: string) => {
-    const body = { ...createPhoto(kind), mimeType };
-    return (await phone.send('POST', '/phone/photos', body)).status;
-  };
-  expect(await swap('surroundings', 'image/jpeg')).toBe(400);
-  expect(await swap('desk', 'video/webm')).toBe(400);
-  expect(await swap('surroundings', 'video/mp4')).toBe(200);
+  const video = { ...createPhoto('desk'), mimeType: 'video/webm' };
+
+  expect((await phone.send('POST', '/phone/photos', video)).status).toBe(400);
 });
 
-test('시작한 뒤에는 체크리스트와 확인도 바꿀 수 없고, 컴퓨터는 책상을 대신 확인할 수 없다', async () => {
+test('시작한 뒤에는 확인도 바꿀 수 없고, 컴퓨터는 책상을 대신 확인할 수 없다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
-  await saveChecklist(phone, ['tablet', 'phone', 'phone']);
   const deskId = await addPhoto(phone, 'desk');
   expect((await accept(computer, deskId)).status).toBe(404);
-  const asPhone = await computer.send('PUT', '/phone/desk-checklist', {
-    clearedItems: [],
-  });
-  expect(asPhone.status).toBe(404);
+  expect((await confirmDeskCleared(computer)).status).toBe(404);
 
   expect((await computer.send('POST', '/start')).status).toBe(200);
 
-  expect((await saveChecklist(phone)).status).toBe(409);
+  expect((await confirmDeskCleared(phone)).status).toBe(409);
   expect((await accept(phone, deskId)).status).toBe(409);
   const response = await computer.send('GET', '/photos');
-  const { clearedItems } = proctoringPhotosSchema.parse(await response.json());
-  expect(clearedItems).toEqual(['phone', 'tablet']);
+  const found = proctoringPhotosSchema.parse(await response.json());
+  expect(found.deskClearedAt).toBeNull();
 });
 
 test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다', async () => {
@@ -719,9 +696,9 @@ test('담당자는 초대로 마지막 응시의 사진을 보고, 로그인하�
     ]),
   );
   expect(found.photos.map(({ kind }) => kind)).toEqual(
-    expect.arrayContaining(['surroundings', 'desk', 'placement']),
+    expect.arrayContaining(['desk', 'placement']),
   );
-  expect(found.clearedItems).toEqual(deskItemSchema.options);
+  expect(found.deskClearedAt).not.toBeNull();
   const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
   const viewed = await request('GET', image, { headers: reviewer });
   expect(viewed.status).toBe(302);

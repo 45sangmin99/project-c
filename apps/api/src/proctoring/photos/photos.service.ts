@@ -6,10 +6,9 @@ import {
 } from '@nestjs/common';
 import {
   computerPhotoKindSchema,
-  type DeskItem,
   faceMatchSchema,
   foundObjectSchema,
-  type PhoneFacePhotos,
+  type PhoneFacePhoto,
   phonePhotoKindSchema,
   type PhotoCheck,
   type PhotoKind,
@@ -50,11 +49,7 @@ import {
   toFilesResponse,
 } from '../session-files.js';
 import { isNotExpired, type Transaction } from '../session-state.js';
-import {
-  CHECKED_KINDS,
-  hasUnansweredObjects,
-  pickDeskItems,
-} from './photo-check.js';
+import { CHECKED_KINDS, hasUnansweredObjects } from './photo-check.js';
 import { getPhotoKey } from './photo-key.js';
 
 const KINDS_BY_DEVICE: Readonly<
@@ -71,7 +66,7 @@ const ACCEPTED_KINDS: Readonly<
 
 const foundObjectsSchema = z.array(foundObjectSchema);
 
-/** 시작하기 전에 찍은 사진과 영상. 같은 종류를 다시 찍으면 마지막 것만 남긴다. */
+/** 시작하기 전에 찍은 사진. 같은 종류를 다시 찍으면 마지막 것만 남긴다. */
 @Injectable()
 export class PhotosService {
   constructor(
@@ -176,10 +171,9 @@ export class PhotosService {
     await this.deleteReplacedPhotos(sessionId, photo.kind);
   }
 
-  /** 책상을 정리하며 하나씩 확인한 물건을 적는다. 다시 보내면 바꾼다. */
-  async saveChecklist(
+  /** 책상을 모두 치웠다고 확인한 시각을 적는다. */
+  async confirmDeskCleared(
     sessionId: string,
-    clearedItems: readonly DeskItem[],
     accessToken: string | undefined,
   ): Promise<void> {
     if (accessToken === undefined) {
@@ -189,7 +183,7 @@ export class PhotosService {
       await lockUnstartedSession(tx, sessionId);
       const saved = await tx
         .update(proctoringSessions)
-        .set({ clearedItems: pickDeskItems(clearedItems) })
+        .set({ deskClearedAt: sql`now()` })
         .where(
           and(
             eq(proctoringSessions.id, sessionId),
@@ -282,18 +276,17 @@ export class PhotosService {
   }
 
   /** 휴대폰이 신분증과 비교할 얼굴 사진. 휴대폰에는 이 사진만 보여 준다. */
-  async findFacePhotos(sessionId: string): Promise<PhoneFacePhotos> {
+  async findFacePhoto(sessionId: string): Promise<PhoneFacePhoto> {
     await assertFilesOpen(this.db, sessionId);
     const { photos } = await this.findPhotos(sessionId);
     const face = photos.find(({ kind }) => kind === 'face');
     if (!face) {
-      return { found: null };
+      return { photo: null };
     }
-    const turned = photos.find(({ kind }) => kind === 'face-turned');
-    const urls = [face, ...(turned ? [turned] : [])].map(({ id }) =>
-      this.storage.createDownloadUrl(getPhotoKey(sessionId, id)),
+    const url = await this.storage.createDownloadUrl(
+      getPhotoKey(sessionId, face.id),
     );
-    return { found: { id: face.id, urls: await Promise.all(urls) } };
+    return { photo: { id: face.id, url } };
   }
 
   async createImageUrl(sessionId: string, photoId: string): Promise<string> {
@@ -348,7 +341,7 @@ export class PhotosService {
     session:
       | (Parameters<typeof toFilesResponse>[0] & {
           readonly id: string;
-          readonly clearedItems: readonly string[];
+          readonly deskClearedAt: Date | null;
         })
       | undefined,
   ): Promise<ProctoringPhotos> {
@@ -359,7 +352,7 @@ export class PhotosService {
     return {
       sessionId: session.id,
       files: toFilesResponse(session),
-      clearedItems: pickDeskItems(session.clearedItems),
+      deskClearedAt: session.deskClearedAt?.toISOString() ?? null,
       photos: photos.map((photo) => ({
         id: photo.id,
         kind: photo.kind,
@@ -400,7 +393,7 @@ export class PhotosService {
 
 const reviewColumns = {
   id: proctoringSessions.id,
-  clearedItems: proctoringSessions.clearedItems,
+  deskClearedAt: proctoringSessions.deskClearedAt,
   ...filesColumns,
 };
 

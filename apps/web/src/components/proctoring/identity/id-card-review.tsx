@@ -47,8 +47,8 @@ export function IdCardReview({
         <>
           <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
           <p role="status" className="mt-2 leading-[1.7]">
-            이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠하고,
-            두 손가락으로 벌려 크게 볼 수 있습니다.{' '}
+            이 모습 그대로 올라갑니다. 덜 가려진 곳은 손가락으로 문질러 칠해
+            주세요.{' '}
             <strong className="font-semibold text-ink">
               카드가 틀에서 벗어났거나 기울었거나 거꾸로면 다시 찍어 주세요.
             </strong>

@@ -67,8 +67,12 @@ test('신분증을 치운 다음에 책상과 배치를 차례로 한다', () =>
     isPlacementOpen: true,
   } as const;
   expect(getPhonePhase({ ...left, isIdCardOpen: true })).toBe('id-card');
-  // 신분증이 책상 영상에 찍히지 않게 한다.
-  expect(getPhonePhase({ ...left, isIdCardOut: true })).toBe('id-card-out');
+  // 꺼낸 신분증은 책상 화면에서 다른 물건과 함께 치웠는지 묻는다.
+  expect(getPhonePhase({ ...left, isIdCardOut: true })).toBe('desk');
+  // 책상을 건너뛰어도 신분증은 치워야 배치로 넘어간다.
+  expect(getPhonePhase({ ...left, isDeskOpen: false, isIdCardOut: true })).toBe(
+    'id-card-out',
+  );
   expect(getPhonePhase(left)).toBe('desk');
   expect(getPhonePhase({ ...left, stream: null })).toBe('camera');
   // 앞뒤 카메라를 바꾸는 동안에도 찍은 것을 잃지 않는다.

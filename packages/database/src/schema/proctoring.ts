@@ -33,11 +33,8 @@ export const proctoringSessions = pgTable(
     phonePairingExpiresAt: timestamp('phone_pairing_expires_at', {
       withTimezone: true,
     }),
-    /** 책상을 정리하며 치웠다고 확인한 물건 */
-    clearedItems: text('cleared_items')
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
+    /** 응시자가 책상을 모두 치웠다고 확인한 시각 */
+    deskClearedAt: timestamp('desk_cleared_at', { withTimezone: true }),
     /** 컴퓨터에서 배치 사진을 찍으라고 마지막으로 누른 요청. 휴대폰이 소식을 보낼 때 알린다. */
     placementShotId: uuid('placement_shot_id'),
     placementShotAt: timestamp('placement_shot_at', { withTimezone: true }),
@@ -223,7 +220,7 @@ interface FaceMatch {
   readonly similarity: number | null;
 }
 
-/** 시작하기 전에 찍은 사진과 짧은 영상. 파일은 저장소에 있다. 파일을 폐기해도 확인한 결과를 볼 수 있도록 행은 남긴다. */
+/** 시작하기 전에 찍은 사진. 파일은 저장소에 있다. 파일을 폐기해도 확인한 결과를 볼 수 있도록 행은 남긴다. */
 export const proctoringPhotos = pgTable(
   'proctoring_photos',
   {
@@ -234,14 +231,7 @@ export const proctoringPhotos = pgTable(
       .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
     /** id-card는 휴대폰에서 가린 이미지만 받는다. */
     kind: text({
-      enum: [
-        'face',
-        'face-turned',
-        'id-card',
-        'surroundings',
-        'desk',
-        'placement',
-      ],
+      enum: ['face', 'id-card', 'desk', 'placement'],
     }).notNull(),
     mimeType: text('mime_type').notNull(),
     byteSize: integer('byte_size').notNull(),
@@ -265,7 +255,7 @@ export const proctoringPhotos = pgTable(
   (table) => [
     check(
       'proctoring_photos_kind_check',
-      sql`${table.kind} in ('face', 'face-turned', 'id-card', 'surroundings', 'desk', 'placement')`,
+      sql`${table.kind} in ('face', 'id-card', 'desk', 'placement')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
   ],

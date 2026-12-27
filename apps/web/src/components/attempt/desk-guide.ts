@@ -1,16 +1,14 @@
 import type { ProctoringPhotos } from '@project-c/contracts';
 import {
   findPhoto,
-  hasFinishedChecklist,
+  hasClearedDesk,
 } from '../proctoring/desk/preparation-progress';
+import { PHONE_LABELS } from '../proctoring/phone/phone-labels';
 
-/** 책상을 정리하는 동안 휴대폰에서 다음에 할 일 */
+/** 책상을 치우고 찍는 동안 휴대폰에서 다음에 할 일 */
 export function describeNextStep(found: ProctoringPhotos | null): string {
-  if (!hasFinishedChecklist(found)) {
-    return '휴대폰에서 치운 물건을 하나씩 확인해 주세요.';
-  }
-  if (!findPhoto(found, 'surroundings')) {
-    return '휴대폰으로 책상과 주변을 찍어 주세요.';
+  if (!hasClearedDesk(found)) {
+    return `책상을 치운 다음 휴대폰에서 ‘${PHONE_LABELS.confirmDeskCleared}’를 눌러 주세요.`;
   }
   const check = findPhoto(found, 'desk')?.check;
   if (!check) {

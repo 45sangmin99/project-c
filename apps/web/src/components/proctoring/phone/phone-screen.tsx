@@ -134,7 +134,7 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
     case 'id-card-out':
       return '신분증을 치워 주세요';
     case 'desk':
-      return '책상을 정리해 주세요';
+      return '책상을 치워 주세요';
     case 'placement':
       return '휴대폰을 옆에 세워 주세요';
     case 'waiting':
@@ -277,6 +277,8 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
               '올린 책상 사진 그대로 쓰기',
               PHONE_LABELS.leaveDesk,
             )}
+            isIdCardOut={state.isIdCardOut}
+            onIdCardPutAway={confirmIdCardPutAway}
             onLeave={closeDesk}
             onChanged={refreshPhotos}
           />

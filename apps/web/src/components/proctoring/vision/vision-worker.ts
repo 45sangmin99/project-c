@@ -1,7 +1,7 @@
-import { getAverageSimilarity } from './face-recognizer';
+import { getSimilarity } from './face-recognizer';
 import {
   createPen,
-  describeFaces,
+  describePhoto,
   infer,
   loadModel,
   readPixels,
@@ -58,7 +58,8 @@ async function run(job: VisionJob): Promise<VisionResult> {
       try {
         return { type: 'compare', similarity: await compare(job) };
       } finally {
-        [job.idCard, ...job.faces].forEach((image) => image.close());
+        job.idCard.close();
+        job.face.close();
       }
     default:
       throw new Error(`처리하지 않은 일: ${job satisfies never}`);
@@ -76,9 +77,8 @@ async function detect(image: ImageBitmap): Promise<Detection[]> {
   return readDetections(outputs, MIN_DETECTION_SCORE);
 }
 
-async function compare({ idCard, faces }: CompareJob): Promise<number | null> {
-  const [idFeatures] = await describeFaces([idCard]);
-  return idFeatures === undefined
-    ? null
-    : getAverageSimilarity(idFeatures, await describeFaces(faces));
+async function compare({ idCard, face }: CompareJob): Promise<number | null> {
+  const idFeatures = await describePhoto(idCard);
+  const faceFeatures = await describePhoto(face);
+  return idFeatures && faceFeatures && getSimilarity(idFeatures, faceFeatures);
 }

@@ -1,9 +1,7 @@
 import {
-  computerPhotoKindSchema,
-  type DeskItem,
   type FaceMatch,
   type FoundObject,
-  phoneFacePhotosSchema,
+  phoneFacePhotoSchema,
   type PhotoKind,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -19,7 +17,7 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 
 async function send(
   path: string,
-  method: 'GET' | 'POST' | 'PUT' = 'GET',
+  method: 'GET' | 'POST' = 'GET',
   body?: unknown,
 ): Promise<Response> {
   const response = await fetch(`${BASE_URL}${path}`, {
@@ -85,7 +83,7 @@ interface PhotoToUpload {
   readonly device: PhotoDevice;
   readonly sessionId: string;
   readonly kind: PhotoKind;
-  /** JPEG 사진. surroundings만 영상이다. */
+  /** JPEG 사진 */
   readonly image: Blob;
   /** 휴대폰이 desk나 placement에서 찾은 것. 확인하지 못했으면 null이다. */
   readonly foundObjects?: readonly FoundObject[] | null;
@@ -106,7 +104,7 @@ export async function uploadPhoto({
   const photo: ReservePhoto = {
     id: crypto.randomUUID(),
     kind,
-    mimeType: getMimeType(image),
+    mimeType: 'image/jpeg',
     byteSize: image.size,
   };
   const reserved = await send(
@@ -132,34 +130,27 @@ export async function uploadPhoto({
   return photo.id;
 }
 
-interface FacePhotoFiles {
-  /** 정면 얼굴 사진의 ID */
+interface FacePhotoFile {
   readonly id: string;
-  readonly images: readonly Blob[];
+  readonly image: Blob;
 }
 
-/** 휴대폰에서 부른다. 컴퓨터에서 찍은 얼굴 사진을 모두 받는다. 아직 찍지 않았으면 null이다. */
-export async function findFacePhotos(
+/** 휴대폰에서 부른다. 컴퓨터에서 찍은 얼굴 사진을 받는다. 아직 찍지 않았으면 null이다. */
+export async function findFacePhoto(
   sessionId: string,
-): Promise<FacePhotoFiles | null> {
-  const response = await send(`/sessions/${sessionId}/phone/face-photos`);
-  const { found } = phoneFacePhotosSchema.parse(await response.json());
-  return (
-    found && {
-      id: found.id,
-      images: await Promise.all(found.urls.map(downloadPhoto)),
-    }
-  );
+): Promise<FacePhotoFile | null> {
+  const response = await send(`/sessions/${sessionId}/phone/face-photo`);
+  const { photo } = phoneFacePhotoSchema.parse(await response.json());
+  return photo && { id: photo.id, image: await downloadPhoto(photo.url) };
 }
 
-/** 컴퓨터에서 부른다. 시작하기 전에 이 컴퓨터에서 찍은 얼굴 사진을 받는다. 찍지 않았으면 비어 있다. */
-export async function findOwnFacePhotos(sessionId: string): Promise<Blob[]> {
+/** 컴퓨터에서 부른다. 시작하기 전에 이 컴퓨터에서 찍은 얼굴 사진을 받는다. 찍지 않았으면 null이다. */
+export async function findOwnFacePhoto(
+  sessionId: string,
+): Promise<Blob | null> {
   const { photos } = await findPhotos('computer', sessionId);
-  return await Promise.all(
-    photos
-      .filter(({ kind }) => computerPhotoKindSchema.safeParse(kind).success)
-      .map(({ id }) => downloadPhoto(createPhotoUrl(sessionId, id))),
-  );
+  const face = photos.find(({ kind }) => kind === 'face');
+  return face ? await downloadPhoto(createPhotoUrl(sessionId, face.id)) : null;
 }
 
 async function downloadPhoto(url: string): Promise<Blob> {
@@ -170,14 +161,6 @@ async function downloadPhoto(url: string): Promise<Blob> {
     throw new Error(`얼굴 사진을 받지 못했습니다: ${response.status}`);
   }
   return await response.blob();
-}
-
-/** 녹화한 영상의 형식에는 코덱이 함께 적혀 있다. 예: video/webm;codecs=vp9 */
-function getMimeType({ type }: Blob): ReservePhoto['mimeType'] {
-  if (type.startsWith('video/mp4')) {
-    return 'video/mp4';
-  }
-  return type.startsWith('video/') ? 'video/webm' : 'image/jpeg';
 }
 
 /** 책상이나 배치 사진을 확인하고 넘어간다. 답하지 않은 물건이 있거나 그사이에 다시 찍었으면 실패한다. */
@@ -191,14 +174,9 @@ export async function acceptPhoto(
   await send(path, 'POST', { dismissedIndexes });
 }
 
-/** 휴대폰에서 부른다. 치웠다고 확인한 물건을 적는다. */
-export async function saveChecklist(
-  sessionId: string,
-  clearedItems: readonly DeskItem[],
-): Promise<void> {
-  await send(`/sessions/${sessionId}/phone/desk-checklist`, 'PUT', {
-    clearedItems,
-  });
+/** 휴대폰에서 부른다. 책상을 모두 치웠다고 알린다. */
+export async function confirmDeskCleared(sessionId: string): Promise<void> {
+  await send(`/sessions/${sessionId}/phone/desk-cleared`, 'POST');
 }
 
 /** 컴퓨터에서 부른다. 세워 둔 휴대폰이 배치 사진을 찍는다. */

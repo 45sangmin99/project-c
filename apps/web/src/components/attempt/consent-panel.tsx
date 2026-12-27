@@ -30,8 +30,7 @@ export function ConsentPanel({ action, onCancel }: ConsentPanelProps) {
   return (
     <Panel className={styles.consent}>
       <form action={action}>
-        <h2 className="title-section">응시 기록 안내</h2>
-        <p className="text-reading">평가에 쓰기 위해 아래 활동을 기록합니다.</p>
+        <h3 className="title-section">평가에 쓰기 위해 기록하는 것</h3>
         <ul className={styles.recorded}>
           {RECORDED.map(({ icon, text }) => (
             <li key={text}>

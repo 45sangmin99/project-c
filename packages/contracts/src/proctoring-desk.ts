@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** 시작하기 전에 치우는 물건. 체크리스트와 책상 사진 확인이 함께 쓴다. */
+/** 시작하기 전에 치우는 물건 */
 export const deskItemSchema = z.enum([
   'phone',
   'book',
@@ -21,12 +21,6 @@ export type PlacementPart = z.infer<typeof placementPartSchema>;
  */
 export const detectedPartSchema = placementPartSchema.exclude(['hand']);
 export type DetectedPart = z.infer<typeof detectedPartSchema>;
-
-export const deskChecklistSchema = z.object({
-  /** 응시자가 치웠다고 하나씩 확인한 물건 */
-  clearedItems: z.array(deskItemSchema).max(deskItemSchema.options.length),
-});
-export type DeskChecklist = z.infer<typeof deskChecklistSchema>;
 
 const ratioSchema = z.number().min(0).max(1);
 

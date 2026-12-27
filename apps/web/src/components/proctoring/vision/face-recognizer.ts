@@ -82,18 +82,3 @@ export function getSimilarity(a: Float32Array, b: Float32Array): number {
   // 소수점 오차로 1을 조금 넘을 수 있다.
   return Math.min(1, Math.max(-1, similarity));
 }
-
-/** 같은 사람을 찍은 얼굴마다 비교해 평균을 낸다. 한 장만 비교할 때보다 덜 틀린다. 비교할 얼굴이 없으면 null이다. */
-export function getAverageSimilarity(
-  features: Float32Array,
-  others: readonly Float32Array[],
-): number | null {
-  if (others.length === 0) {
-    return null;
-  }
-  const sum = others.reduce(
-    (total, other) => total + getSimilarity(features, other),
-    0,
-  );
-  return sum / others.length;
-}

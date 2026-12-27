@@ -87,7 +87,6 @@ export function PhoneQrCode({ sessionId }: PhoneQrCodeProps) {
         <ol className="grid list-decimal gap-1.5 ps-5 leading-[1.6]">
           <li>휴대폰의 카메라로 QR 코드를 찍고 링크를 엽니다.</li>
           <li>휴대폰 화면에서 ‘카메라 켜기’를 누릅니다.</li>
-          <li>모니터, 상반신, 손이 모두 보이게 옆에 세워 둡니다.</li>
         </ol>
         <div className="mt-4 flex flex-wrap gap-2">
           <Button size="small" onClick={() => setRound((value) => value + 1)}>

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { deskItemSchema, photoKindSchema } from '@project-c/contracts';
+import { photoKindSchema } from '@project-c/contracts';
 import {
   type Database,
   proctoringPhotos,
@@ -17,14 +17,14 @@ export async function pretendPreparation(
 ): Promise<void> {
   await db
     .update(proctoringSessions)
-    .set({ clearedItems: [...deskItemSchema.options] })
+    .set({ deskClearedAt: sql`now()` })
     .where(eq(proctoringSessions.id, sessionId));
   await db.insert(proctoringPhotos).values(
     photoKindSchema.options.map((kind) => ({
       id: randomUUID(),
       sessionId,
       kind,
-      mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
+      mimeType: 'image/jpeg',
       byteSize: 1,
       uploadedAt: sql`now()`,
       foundObjects: [],

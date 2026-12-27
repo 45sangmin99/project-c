@@ -1,8 +1,7 @@
-import {
-  deskItemSchema,
-  type PhotoKind,
-  type ProctoringPhotos,
-  type ProctoringSession,
+import type {
+  PhotoKind,
+  ProctoringPhotos,
+  ProctoringSession,
 } from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ChannelRecorder } from '../channel-recorder';
@@ -122,17 +121,13 @@ beforeEach(() => {
     placementShotId,
   }));
   hasIdCard = true;
-  uploaded = [
-    createPhoto('surroundings', false),
-    createPhoto('desk', true),
-    createPhoto('placement', true),
-  ];
+  uploaded = [createPhoto('desk', true), createPhoto('placement', true)];
   placementShotId = null;
   vi.mocked(findPhotos).mockImplementation(async () => ({
     sessionId: session.id,
     files: { status: 'kept', expiresAt: session.serverTime },
     photos: hasIdCard ? [createPhoto('id-card', false), ...uploaded] : uploaded,
-    clearedItems: deskItemSchema.options,
+    deskClearedAt: session.serverTime,
   }));
   vi.mocked(connectPhoneCamera).mockImplementation(async () => {
     track = new FakeTrack();
@@ -464,7 +459,7 @@ test('사진 목록의 응답이 늦어도 상태를 계속 알린다', async ()
 });
 
 test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다', async () => {
-  uploaded = [createPhoto('surroundings', false)];
+  uploaded = [];
   const phone = await openPage('#token');
   await phone.turnOnCamera();
   expect(phone.usePhone()).toMatchObject({
@@ -473,10 +468,10 @@ test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다
   });
 
   // 올리기만 하고 결과를 확인하지 않으면 그대로 있는다.
-  uploaded = [...uploaded, createPhoto('desk', false)];
+  uploaded = [createPhoto('desk', false)];
   await phone.refreshPhotos();
   expect(phone.usePhone().isDeskOpen).toBe(true);
-  uploaded = [createPhoto('surroundings', false), createPhoto('desk', true)];
+  uploaded = [createPhoto('desk', true)];
   await phone.refreshPhotos();
   expect(phone.usePhone()).toMatchObject({
     isDeskOpen: false,

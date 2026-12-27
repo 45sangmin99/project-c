@@ -30,7 +30,7 @@ CREATE TABLE "proctoring_photos" (
 	"dismissed_indexes" integer[] DEFAULT '{}'::integer[] NOT NULL,
 	"accepted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "proctoring_photos_kind_check" CHECK ("proctoring_photos"."kind" in ('face', 'face-turned', 'id-card', 'surroundings', 'desk', 'placement'))
+	CONSTRAINT "proctoring_photos_kind_check" CHECK ("proctoring_photos"."kind" in ('face', 'id-card', 'desk', 'placement'))
 );
 --> statement-breakpoint
 CREATE TABLE "proctoring_segments" (
@@ -56,7 +56,7 @@ CREATE TABLE "proctoring_sessions" (
 	"access_token_hash" text NOT NULL,
 	"phone_pairing_hash" text,
 	"phone_pairing_expires_at" timestamp with time zone,
-	"cleared_items" text[] DEFAULT '{}'::text[] NOT NULL,
+	"desk_cleared_at" timestamp with time zone,
 	"placement_shot_id" uuid,
 	"placement_shot_at" timestamp with time zone,
 	"started_at" timestamp with time zone,

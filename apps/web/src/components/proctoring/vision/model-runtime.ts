@@ -114,19 +114,12 @@ export async function describeFace(
   return outputs.fc1.data;
 }
 
-/** 사진마다 가장 큰 얼굴의 특징. 얼굴이 없는 사진은 뺀다. */
-export async function describeFaces(
-  images: readonly ImageBitmap[],
-): Promise<Float32Array[]> {
-  const features: Float32Array[] = [];
-  for (const image of images) {
-    const source = { image, width: image.width, height: image.height };
-    const found = await describeFace(source, await runFaceDetector(source));
-    if (found) {
-      features.push(found);
-    }
-  }
-  return features;
+/** 사진에서 가장 큰 얼굴의 특징. 얼굴이 없으면 null이다. */
+export async function describePhoto(
+  image: ImageBitmap,
+): Promise<Float32Array | null> {
+  const source = { image, width: image.width, height: image.height };
+  return await describeFace(source, await runFaceDetector(source));
 }
 
 /** 검은 정사각형 캔버스 */

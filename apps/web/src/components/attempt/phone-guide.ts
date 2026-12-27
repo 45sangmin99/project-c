@@ -8,14 +8,15 @@ export type IdCardProgress = 'waiting' | 'uploaded' | 'skipped';
  * 촬영하지 않는다. 그때 휴대폰 화면에 실제로 있는 버튼만 안내한다.
  */
 export function describePhoneWait(idCard: IdCardProgress): string {
-  const { turnOnCamera, leaveIdCard, confirmIdCardPutAway } = PHONE_LABELS;
+  const { turnOnCamera, leaveIdCard } = PHONE_LABELS;
+  const putAway = `‘${PHONE_LABELS.confirmIdCardPutAway}’나 ‘${PHONE_LABELS.confirmDeskCleared}’`;
   switch (idCard) {
     case 'waiting':
       return `휴대폰 화면에서 ‘${turnOnCamera}’를 눌러 주세요.`;
     case 'uploaded':
-      return `신분증을 치우고 휴대폰 화면에서 ‘${confirmIdCardPutAway}’를 눌러 주세요. 카메라가 꺼져 있으면 ‘${turnOnCamera}’를 눌러 주세요.`;
+      return `신분증을 치우고 휴대폰 화면에서 ${putAway}를 눌러 주세요. 카메라가 꺼져 있으면 ‘${turnOnCamera}’를 눌러 주세요.`;
     case 'skipped':
-      return `휴대폰 화면에서 신분증을 찍고 있었으면 ‘${leaveIdCard}’를 누르고, 신분증을 치운 다음 ‘${confirmIdCardPutAway}’를 눌러 주세요. 카메라가 꺼져 있으면 ‘${turnOnCamera}’를 눌러 주세요.`;
+      return `휴대폰 화면에서 신분증을 찍고 있었으면 ‘${leaveIdCard}’를 누르고, 신분증을 치운 다음 ${putAway}를 눌러 주세요. 카메라가 꺼져 있으면 ‘${turnOnCamera}’를 눌러 주세요.`;
     default:
       throw new Error(`처리하지 않은 상태: ${idCard satisfies never}`);
   }

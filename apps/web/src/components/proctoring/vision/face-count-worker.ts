@@ -1,10 +1,10 @@
 import { FACE_COMPARE_MS, FACE_SAMPLE_MS } from '@project-c/contracts';
 import { countFaces } from './face-detector';
 import type { FaceCountReply, FaceCountRequest } from './face-counter';
-import { getAverageSimilarity } from './face-recognizer';
+import { getSimilarity } from './face-recognizer';
 import {
   describeFace,
-  describeFaces,
+  describePhoto,
   loadModel,
   runFaceDetector,
 } from './model-runtime';
@@ -15,8 +15,8 @@ import {
 
 const REFERENCE_RETRY_MS = 10_000;
 
-/** 시작 전 얼굴 사진의 특징. 비교할 사진을 아직 받지 못했으면 비어 있다. */
-let references: readonly Float32Array[] = [];
+/** 시작 전 얼굴 사진의 특징. 비교할 사진을 아직 받지 못했거나 사진에 얼굴이 없으면 null이다. */
+let reference: Float32Array | null = null;
 let nextCompareTick = 0;
 
 self.addEventListener('message', ({ data }: MessageEvent<FaceCountRequest>) => {
@@ -25,7 +25,7 @@ self.addEventListener('message', ({ data }: MessageEvent<FaceCountRequest>) => {
       reply({ type: 'stopped', message: String(error) });
     });
   } else {
-    prepareReferences(data.photos);
+    prepareReference(data.photo);
   }
 });
 
@@ -34,28 +34,24 @@ function reply(message: FaceCountReply): void {
 }
 
 /** 세는 일을 막지 않도록 뒤에서 준비한다. 모델을 받지 못했으면 다시 해 본다. */
-function prepareReferences(photos: readonly Blob[]): void {
-  describePhotos(photos)
+function prepareReference(photo: Blob): void {
+  describeReference(photo)
     .then((features) => {
-      references = features;
+      reference = features;
     })
     .catch((error: unknown) => {
       reply({ type: 'compare-failed', message: String(error) });
-      setTimeout(() => prepareReferences(photos), REFERENCE_RETRY_MS);
+      setTimeout(() => prepareReference(photo), REFERENCE_RETRY_MS);
     });
 }
 
-async function describePhotos(
-  photos: readonly Blob[],
-): Promise<Float32Array[]> {
+async function describeReference(photo: Blob): Promise<Float32Array | null> {
   await loadModel('faceRecognizer');
-  const images = await Promise.all(
-    photos.map((photo) => createImageBitmap(photo)),
-  );
+  const image = await createImageBitmap(photo);
   try {
-    return await describeFaces(images);
+    return await describePhoto(image);
   } finally {
-    images.forEach((image) => image.close());
+    image.close();
   }
 }
 
@@ -106,7 +102,7 @@ async function check(
   const found = await runFaceDetector(source);
   const count = countFaces(found.outputs);
   // 여럿이면 누가 응시자인지 알 수 없다. 혼자 보일 때까지 미룬다.
-  if (count !== 1 || references.length === 0 || tick < nextCompareTick) {
+  if (count !== 1 || reference === null || tick < nextCompareTick) {
     return { count, similarity: null };
   }
   nextCompareTick = getNextTick(nextCompareTick || tick, tick, FACE_COMPARE_MS);
@@ -114,7 +110,7 @@ async function check(
     const features = await describeFace(source, found);
     return {
       count,
-      similarity: features && getAverageSimilarity(features, references),
+      similarity: features && getSimilarity(features, reference),
     };
   } catch (error) {
     // 비교하지 못해도 얼굴은 계속 센다.

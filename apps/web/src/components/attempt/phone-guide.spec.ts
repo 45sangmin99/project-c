@@ -40,10 +40,13 @@ test('신분증을 올렸으면 휴대폰에 없는 건너뛰기 버튼을 안�
     idCard: 'uploaded',
     isIdCardOpen: false,
   } as const;
-  expect(getPhonePhase(uploaded)).toBe('id-card-out');
+  // 책상을 찍기 전이면 책상과 함께 치웠다고 누르고, 책상을 마쳤거나 건너뛰었으면 신분증만 치웠다고 누른다.
+  expect(getPhonePhase(uploaded)).toBe('desk');
+  expect(getPhonePhase({ ...uploaded, isDeskOpen: false })).toBe('id-card-out');
 
   const guide = describePhoneWait('uploaded');
 
   expect(guide).toContain('신분증을 치웠습니다');
+  expect(guide).toContain('모두 치웠습니다');
   expect(guide).not.toContain('신분증 없이 연습하기');
 });

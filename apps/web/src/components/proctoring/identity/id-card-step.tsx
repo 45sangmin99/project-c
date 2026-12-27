@@ -3,6 +3,7 @@
 import type { FaceMatch } from '@project-c/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
+import { MoreDetails } from '../../ui/more-details';
 import { compareWithFacePhoto } from '../vision/phone-vision';
 import {
   describeMatchToApplicant,
@@ -20,6 +21,7 @@ import { IdCardReview } from './id-card-review';
 import { uploadPhoto } from './photo-api';
 import { discardCanvas, encodeJpeg } from './photo-canvas';
 
+/** 많이 쓰는 주민등록증을 앞에 두고 기본 버튼으로 보여 준다. */
 const KINDS: readonly IdCardKind[] = ['resident', 'driver'];
 
 interface IdCardStepProps {
@@ -165,8 +167,8 @@ export function IdCardStep({
           <>
             <h1 className="title-page">틀에 맞춰 찍어 주세요</h1>
             <p className="mt-2 leading-[1.7]">
-              {ID_CARD_LAYOUTS[kind].name}의 앞면을 밝은 곳에 놓고 네 모서리를
-              틀에 맞춰 주세요. 어두운 자리는 찍는 순간 검게 칠합니다.
+              {ID_CARD_LAYOUTS[kind].name} 앞면을 밝은 곳에서 찍어 주세요.
+              어두운 자리는 찍는 순간 검게 칠합니다.
             </p>
             <p role="alert" className="text-chat mt-2 text-red empty:hidden">
               {message ??
@@ -198,22 +200,24 @@ export function IdCardStep({
     <>
       <h1 className="title-page">신분증을 찍어 주세요</h1>
       <p className="mt-2 leading-[1.7]">
-        이 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교하고, 같은
-        사람인지는 담당자가 직접 보고 판단합니다. 가리기 전의 사진은 이 휴대폰에
-        저장하지 않고, 어디로도 보내지 않습니다.
+        주소 같은 정보는 찍는 순간 검게 칠합니다. 가리기 전의 사진은 저장하지
+        않고, 어디로도 보내지 않습니다.
       </p>
-      <dl className="mt-5 divide-y divide-line-row border-y border-line leading-[1.7]">
-        <HiddenItems name="모두 가리는 것" items={HIDDEN_ON_ALL} />
-        <HiddenItems
-          name="운전면허증에서 더 가리는 것"
-          items={HIDDEN_ON_DRIVER}
-        />
-      </dl>
+      <MoreDetails summary="가리는 정보와 쓰는 곳 보기" className="mt-3">
+        <ul className="grid list-disc gap-1.5 ps-5">
+          <li>모두 가리는 것: {HIDDEN_ON_ALL.join(', ')}</li>
+          <li>운전면허증에서 더 가리는 것: {HIDDEN_ON_DRIVER.join(', ')}</li>
+          <li>
+            이 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교하고, 같은
+            사람인지는 담당자가 직접 보고 판단합니다.
+          </li>
+        </ul>
+      </MoreDetails>
       <div className="mt-6 grid gap-2.5">
-        {KINDS.map((option) => (
+        {KINDS.map((option, index) => (
           <Button
             key={option}
-            variant="primary"
+            variant={index === 0 ? 'primary' : 'secondary'}
             size="large"
             onClick={() => {
               setKind(option);
@@ -230,19 +234,5 @@ export function IdCardStep({
         )}
       </div>
     </>
-  );
-}
-
-interface HiddenItemsProps {
-  readonly name: string;
-  readonly items: readonly string[];
-}
-
-function HiddenItems({ name, items }: HiddenItemsProps) {
-  return (
-    <div className="py-3">
-      <dt className="font-semibold text-ink">{name}</dt>
-      <dd>{items.join(', ')}</dd>
-    </div>
   );
 }

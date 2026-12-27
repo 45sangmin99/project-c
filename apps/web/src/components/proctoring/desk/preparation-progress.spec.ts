@@ -1,8 +1,7 @@
-import {
-  deskItemSchema,
-  type PhotoCheck,
-  type PhotoKind,
-  type ProctoringPhotos,
+import type {
+  PhotoCheck,
+  PhotoKind,
+  ProctoringPhotos,
 } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import { describeNextStep } from '../../attempt/desk-guide';
@@ -38,34 +37,29 @@ function createPhoto(
 
 const createFound = (
   photos: ProctoringPhotos['photos'],
-  clearedItems: ProctoringPhotos['clearedItems'] = [...deskItemSchema.options],
+  deskClearedAt: string | null = createdAt,
 ): ProctoringPhotos => ({
   sessionId: 'session',
   files: { status: 'kept', expiresAt: createdAt },
   photos,
-  clearedItems,
+  deskClearedAt,
 });
 
-test('체크리스트, 주변 영상, 확인한 책상 사진이 모두 있어야 책상 정리를 마친 것이다', () => {
-  const clip = createPhoto('surroundings');
+test('책상을 치웠다고 확인하고 사진의 결과까지 확인해야 책상을 마친 것이다', () => {
   const desk = createPhoto('desk', { isAccepted: true });
 
-  expect(hasFinishedDesk(createFound([clip, desk]))).toBe(true);
+  expect(hasFinishedDesk(createFound([desk]))).toBe(true);
   expect(hasFinishedDesk(null)).toBe(false);
-  expect(hasFinishedDesk(createFound([desk]))).toBe(false);
-  expect(hasFinishedDesk(createFound([clip, createPhoto('desk')]))).toBe(false);
-  expect(hasFinishedDesk(createFound([clip, desk], ['phone', 'book']))).toBe(
-    false,
-  );
+  expect(hasFinishedDesk(createFound([createPhoto('desk')]))).toBe(false);
+  expect(hasFinishedDesk(createFound([desk], null))).toBe(false);
   expect(hasFinishedPlacement(createFound([createPhoto('placement')]))).toBe(
     false,
   );
 });
 
 test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', () => {
-  const clip = createPhoto('surroundings');
   const withCheck = (check: PhotoCheck) =>
-    describeNextStep(createFound([clip, createPhoto('desk', { check })]));
+    describeNextStep(createFound([createPhoto('desk', { check })]));
   const object = {
     name: 'object',
     score: 0.6,
@@ -73,9 +67,8 @@ test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', ()
     isDismissed: false,
   } as const;
 
-  expect(describeNextStep(createFound([], ['phone']))).toContain('하나씩');
-  expect(describeNextStep(createFound([]))).toContain('주변');
-  expect(describeNextStep(createFound([clip]))).toContain('책상 사진');
+  expect(describeNextStep(createFound([], null))).toContain('모두 치웠습니다');
+  expect(describeNextStep(createFound([]))).toContain('책상 사진');
   expect(withCheck(createCheck({ objects: [object, object] }))).toContain(
     '물건 2개를 찾았습니다',
   );

@@ -131,7 +131,7 @@ function describeResult(foundObjects: readonly FoundObject[] | null): {
   if (foundObjects === null) {
     return {
       title: '물건이 있는지 확인하지 못했습니다',
-      text: '이대로 넘어가도 시험을 볼 수 있습니다. 담당자에게는 자동으로 확인하지 못했다고 알리고 사진을 보여 줍니다.',
+      text: '이대로 넘어가도 됩니다. 담당자가 사진을 직접 봅니다.',
     };
   }
   if (foundObjects.length === 0) {
@@ -142,6 +142,6 @@ function describeResult(foundObjects: readonly FoundObject[] | null): {
   }
   return {
     title: '치워야 할 물건이 보입니다',
-    text: '모니터, 노트북, 키보드, 마우스, 컴퓨터 본체 말고는 모두 치우고 다시 찍어 주세요. 자동 확인은 틀릴 수 있습니다. 물건이 없는 자리이거나 치울 수 없는 물건이면 ‘치울 물건이 아닙니다’를 고르고 넘어가세요. 고른 내용과 이 사진은 담당자가 봅니다.',
+    text: '모니터, 노트북, 키보드, 마우스, 컴퓨터 본체 말고는 치우고 다시 찍어 주세요. 잘못 찾았거나 치울 수 없으면 ‘치울 물건이 아닙니다’를 고르세요. 고른 내용과 사진은 담당자가 봅니다.',
   };
 }

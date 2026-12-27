@@ -15,7 +15,7 @@ import {
   NOTICE_MS,
   type Notice,
 } from './flags/notice';
-import { findOwnFacePhotos } from './identity/photo-api';
+import { findOwnFacePhoto } from './identity/photo-api';
 import {
   connectCamera,
   connectScreen,
@@ -588,8 +588,12 @@ function startComparing(sessionId: string, counter: FaceCounter): void {
   if (counter !== faceCounter || state.active?.id !== sessionId) {
     return;
   }
-  findOwnFacePhotos(sessionId)
-    .then((photos) => counter.compareWith(photos))
+  findOwnFacePhoto(sessionId)
+    .then((photo) => {
+      if (photo) {
+        counter.compareWith(photo);
+      }
+    })
     .catch((error: unknown) => {
       reportError(error);
       setTimeout(() => startComparing(sessionId, counter), PHOTO_RETRY_MS);

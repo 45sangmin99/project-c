@@ -3,7 +3,7 @@
 import type { FoundObject } from '@project-c/contracts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
-import { uploadPhoto } from '../identity/photo-api';
+import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { CaptureLayout } from '../phone/capture-layout';
 import { findObjects } from '../vision/phone-vision';
 import { StepCamera } from './step-camera';
@@ -22,7 +22,10 @@ interface DeskPhotoProps {
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
   readonly controls: ReactNode;
+  /** 찾은 물건이 있거나 확인하지 못했을 때 부른다. 응시자가 결과를 보고 답한다. */
   readonly onUploaded: (desk: UploadedDesk) => void;
+  /** 치울 물건을 찾지 못해 그대로 넘어갔을 때 부른다. */
+  readonly onAccepted: () => Promise<void>;
 }
 
 /** 책상 전체를 한 장 찍고, 응시자가 확인한 사진에서 물건을 찾아 함께 올린다. */
@@ -32,6 +35,7 @@ export function DeskPhoto({
   isCameraLive,
   controls,
   onUploaded,
+  onAccepted,
 }: DeskPhotoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [image, setImage] = useState<Blob | null>(null);
@@ -56,22 +60,34 @@ export function DeskPhoto({
     setMessage(null);
     const foundObjects = await findObjects('desk', photo);
     setProgress('uploading');
+    let id: string;
     try {
-      const id = await uploadPhoto({
+      id = await uploadPhoto({
         device: 'phone',
         sessionId,
         kind: 'desk',
         image: photo,
         foundObjects,
       });
-      onUploaded({ id, image: photo, foundObjects });
     } catch (error) {
       reportError(error);
       setProgress(null);
       setMessage(
         '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
       );
+      return;
     }
+    if (foundObjects?.length === 0) {
+      try {
+        await acceptPhoto('phone', sessionId, id);
+        await onAccepted();
+        return;
+      } catch (error) {
+        // 넘어가지 못했으면 결과 화면에서 직접 누르게 한다.
+        reportError(error);
+      }
+    }
+    onUploaded({ id, image: photo, foundObjects });
   }
 
   if (image && url !== null) {
@@ -81,9 +97,8 @@ export function DeskPhoto({
           <>
             <h1 className="title-page">이 사진을 올릴까요?</h1>
             <p className="mt-2 leading-[1.7]">
-              책상 전체가 또렷하게 나오고, 신분증이나 보이면 안 되는 개인정보가
-              없으면 올려 주세요. 올리기 전에 이 휴대폰이 치워야 할 물건이
-              있는지 찾아 봅니다. 사진은 담당자도 봅니다.
+              책상 전체가 또렷하고, 신분증 같은 개인정보가 없으면 올려 주세요.
+              치울 물건은 휴대폰이 찾고, 사진은 담당자도 봅니다.
             </p>
           </>
         }

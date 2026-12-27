@@ -1,18 +1,15 @@
 'use client';
 
-import {
-  deskItemSchema,
-  type PhotoCheck,
-  type ProctoringPhoto,
-  type ProctoringPhotos,
+import type {
+  PhotoCheck,
+  ProctoringPhoto,
+  ProctoringPhotos,
 } from '@project-c/contracts';
-import { IconCheck, IconX } from '@tabler/icons-react';
 import { useState, type ReactNode } from 'react';
-import { Icon } from '../../ui/icon';
 import { createPhotoUrl } from '../identity/photo-api';
 import { useInvitePhotos } from '../identity/use-invite-photos';
 import { describeFiles } from '../retention/retention-text';
-import { CHECKLIST_LABELS, listObjectNames, OBJECT_NAMES } from './desk-labels';
+import { listObjectNames, OBJECT_NAMES } from './desk-labels';
 import { PhotoWithBoxes } from './photo-with-boxes';
 import {
   findPhoto,
@@ -31,7 +28,7 @@ interface DeskReviewProps {
   readonly inviteToken: string;
 }
 
-/** 담당자가 지원자의 체크리스트, 주변 영상, 책상과 배치 사진을 눈으로 확인한다. */
+/** 담당자가 지원자의 책상과 배치 사진을 눈으로 확인한다. */
 export function DeskReview({ inviteToken }: DeskReviewProps) {
   const state = useInvitePhotos(inviteToken);
   if (state.status !== 'ready') {
@@ -56,42 +53,15 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
     <>
       <p className="text-chat">
         {hasFiles
-          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있고, 지원자의 휴대폰에서 확인한 결과이므로 영상과 사진을 직접 보고 판단해 주세요.'
+          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있고, 지원자의 휴대폰에서 확인한 결과이므로 사진을 직접 보고 판단해 주세요.'
           : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다. 자동 확인은 자주 틀립니다.`}
       </p>
+      <p className="mt-3 text-ink">
+        {found.deskClearedAt === null
+          ? '지원자가 책상을 치웠다고 확인하지 않았습니다.'
+          : '지원자는 사진을 찍기 전에 책상을 모두 치웠다고 확인했습니다.'}
+      </p>
       <div className="mt-5 grid grid-cols-2 items-start gap-x-6 gap-y-8 max-md:grid-cols-1">
-        <Item title="치웠다고 확인한 물건">
-          <ul className="divide-y divide-line-row border-y border-line">
-            {deskItemSchema.options.map((item) => {
-              const isCleared = found.clearedItems.includes(item);
-              return (
-                <li
-                  key={item}
-                  className="flex items-center justify-between gap-3 py-2"
-                >
-                  <span className="text-ink">{CHECKLIST_LABELS[item]}</span>
-                  <span
-                    className={
-                      isCleared
-                        ? 'flex items-center gap-1.5 text-pass-ink'
-                        : 'flex items-center gap-1.5 text-caution-ink'
-                    }
-                  >
-                    <Icon icon={isCleared ? IconCheck : IconX} size={16} />
-                    {isCleared ? '확인함' : '확인하지 않음'}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </Item>
-        <Item title="책상과 주변 영상">
-          <SurroundingsVideo
-            sessionId={found.sessionId}
-            clip={findPhoto(found, 'surroundings')}
-            hasFiles={hasFiles}
-          />
-        </Item>
         <Item title="책상 사진">
           <ReviewPhoto
             sessionId={found.sessionId}
@@ -146,41 +116,6 @@ function Empty({ children }: EmptyProps) {
     <p className="text-chat grid aspect-video place-items-center rounded-control bg-soft px-4 text-center">
       {children}
     </p>
-  );
-}
-
-interface SurroundingsVideoProps {
-  readonly sessionId: string;
-  readonly clip: ProctoringPhoto | undefined;
-  readonly hasFiles: boolean;
-}
-
-function SurroundingsVideo({
-  sessionId,
-  clip,
-  hasFiles,
-}: SurroundingsVideoProps) {
-  const [hasFailed, setHasFailed] = useState(false);
-  if (!clip) {
-    return <Empty>올린 영상이 없습니다.</Empty>;
-  }
-  if (!hasFiles) {
-    return <p className="text-chat">영상을 폐기했습니다.</p>;
-  }
-  if (hasFailed) {
-    return <Empty>영상을 불러오지 못했습니다. 새로고침해 주세요.</Empty>;
-  }
-  return (
-    <video
-      src={createPhotoUrl(sessionId, clip.id)}
-      controls
-      muted
-      playsInline
-      preload="metadata"
-      aria-label="지원자의 책상과 주변"
-      className="aspect-video w-full rounded-control bg-ink object-contain"
-      onError={() => setHasFailed(true)}
-    />
   );
 }
 

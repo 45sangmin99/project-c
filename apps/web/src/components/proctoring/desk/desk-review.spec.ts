@@ -8,7 +8,6 @@ import { DeskReviewContent } from './desk-review';
 vi.mock('./photo-with-boxes', () => ({
   PhotoWithBoxes: ({ src }: { src: string }) => createElement('img', { src }),
 }));
-vi.mock('../../ui/icon', () => ({ Icon: () => null }));
 
 const createdAt = '2026-12-26T09:00:00.000Z';
 const kept = { status: 'kept', expiresAt: '2027-01-09T09:00:00.000Z' } as const;
@@ -16,20 +15,12 @@ const box = { x: 0.1, y: 0.1, width: 0.2, height: 0.2 };
 const render = (found: ProctoringPhotos) =>
   renderToStaticMarkup(createElement(DeskReviewContent, { found }));
 
-test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자의 답, 배치 사진을 보여 준다', () => {
+test('담당자에게 책상을 치웠다는 확인, 찾은 물건과 지원자의 답, 배치 사진을 보여 준다', () => {
   const page = render({
     sessionId: 's1',
     files: kept,
-    clearedItems: ['phone'],
+    deskClearedAt: createdAt,
     photos: [
-      {
-        id: 'clip',
-        kind: 'surroundings',
-        createdAt,
-        acceptedAt: null,
-        faceMatch: null,
-        check: null,
-      },
       {
         id: 'desk',
         kind: 'desk',
@@ -55,9 +46,8 @@ test('담당자에게 체크리스트, 주변 영상, 찾은 물건과 지원자
     ],
   });
 
-  expect(page.match(/확인함/g)).toHaveLength(1);
-  expect(page.match(/확인하지 않음/g)).toHaveLength(5);
-  for (const id of ['clip', 'desk', 'side']) {
+  expect(page).toContain('모두 치웠다고 확인했습니다');
+  for (const id of ['desk', 'side']) {
     expect(page).toContain(
       `src="/api/proctoring/sessions/s1/photos/${id}/image"`,
     );
@@ -75,7 +65,7 @@ test('배치에서 자동으로 찾은 것과 지원자가 답한 것을 나눠 
     render({
       sessionId: 's1',
       files: kept,
-      clearedItems: [],
+      deskClearedAt: null,
       photos: [
         {
           id: 'side',
@@ -112,7 +102,7 @@ test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는�
   const page = render({
     sessionId: 's1',
     files: kept,
-    clearedItems: [],
+    deskClearedAt: null,
     photos: [
       {
         id: 'desk',
@@ -126,7 +116,7 @@ test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는�
   });
 
   expect(page).toContain('자동으로 확인하지 못했습니다');
-  expect(page).toContain('올린 영상이 없습니다');
+  expect(page).toContain('치웠다고 확인하지 않았습니다');
   expect(page).toContain('올린 사진이 없습니다');
 });
 
@@ -138,16 +128,8 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
       reason: 'expired',
       deletedAt: '2027-01-09T09:00:00.000Z',
     },
-    clearedItems: ['phone'],
+    deskClearedAt: createdAt,
     photos: [
-      {
-        id: 'clip',
-        kind: 'surroundings',
-        createdAt,
-        acceptedAt: null,
-        faceMatch: null,
-        check: null,
-      },
       {
         id: 'desk',
         kind: 'desk',
@@ -175,7 +157,7 @@ test('폐기한 뒤에는 언제 왜 폐기했는지와 확인한 결과만 보�
   );
   expect(page).not.toContain('/image');
   expect(page).not.toContain('직접 봐 주세요');
-  expect(page.match(/확인함/g)).toHaveLength(1);
+  expect(page).toContain('모두 치웠다고 확인했습니다');
   expect(page).toContain('‘치울 물건이 아닙니다’를 고름');
   expect(page).toContain('자동으로 확인하지 못했습니다');
 });

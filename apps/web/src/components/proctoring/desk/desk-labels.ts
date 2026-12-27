@@ -1,7 +1,7 @@
 import type { DeskItem, FoundObject } from '@project-c/contracts';
 
-/** 체크리스트에 적는 말. 응시자가 하나씩 확인한다. */
-export const CHECKLIST_LABELS: Readonly<Record<DeskItem, string>> = {
+/** 응시자에게 치우라고 알리는 말 */
+export const CLEAR_LABELS: Readonly<Record<DeskItem, string>> = {
   phone: '지금 쓰는 것 말고 다른 휴대폰',
   book: '책과 공책',
   'sticky-note': '메모지',

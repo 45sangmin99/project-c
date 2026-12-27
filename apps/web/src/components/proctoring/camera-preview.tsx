@@ -41,7 +41,7 @@ export function CameraPreview({ stream }: CameraPreviewProps) {
   }, [stream]);
 
   return (
-    <div className="mt-4 max-w-[320px]">
+    <div className="mt-5 max-w-[640px]">
       <video
         ref={videoRef}
         autoPlay

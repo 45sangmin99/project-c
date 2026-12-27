@@ -13,9 +13,8 @@ interface PhoneStepProps {
   /** 아직 모르면 null이다. */
   readonly status: PhoneStatus | null;
   readonly idCard: IdCardProgress;
-  readonly canSkip: boolean;
-  readonly isSkipped: boolean;
-  readonly onSkipChange: (isSkipped: boolean) => void;
+  /** 연습에서만 넣는다. 휴대폰을 끊은 다음 부른다. */
+  readonly onSkip?: () => void;
   readonly hasPrepareFailed: boolean;
   readonly onRetryPrepare: () => void;
 }
@@ -24,13 +23,10 @@ export function PhoneStep({
   sessionId,
   status,
   idCard,
-  canSkip,
-  isSkipped,
-  onSkipChange,
+  onSkip,
   hasPrepareFailed,
   onRetryPrepare,
 }: PhoneStepProps) {
-  const [wantsNewCode, setWantsNewCode] = useState(false);
   const [skipError, setSkipError] = useState<string | null>(null);
 
   if (status === 'active') {
@@ -38,16 +34,6 @@ export function PhoneStep({
       <p className="text-chat mt-[3px]">
         휴대폰을 연결했어요. 다음 할 일은 휴대폰 화면에도 나옵니다.
       </p>
-    );
-  }
-  if (isSkipped) {
-    return (
-      <div className="mt-[3px] flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-chat">휴대폰 없이 연습합니다.</p>
-        <Button size="small" onClick={() => onSkipChange(false)}>
-          휴대폰 연결하기
-        </Button>
-      </div>
     );
   }
   if (hasPrepareFailed) {
@@ -74,7 +60,7 @@ export function PhoneStep({
     setSkipError(null);
     try {
       await skipPhone(id);
-      onSkipChange(true);
+      onSkip?.();
     } catch (error) {
       reportError(error);
       setSkipError('건너뛰지 못했습니다. 다시 눌러 주세요.');
@@ -83,28 +69,22 @@ export function PhoneStep({
 
   return (
     <>
-      <p className="mt-[5px] mb-5 leading-[1.7]">
-        휴대폰으로 옆모습을 녹화합니다. 앱은 설치하지 않습니다. 휴대폰의 소리는
-        녹음하지 않고, 시작하기를 누르기 전에는 녹화하지 않습니다.
+      <p className="mt-2 mb-6 leading-[1.7]">
+        시험을 보는 옆모습을 녹화합니다. 앱은 설치하지 않고, 휴대폰의 소리는
+        녹음하지 않습니다.
       </p>
-      {status === 'camera-off' && !wantsNewCode ? (
+      {status === 'camera-off' ? (
         <>
-          <p role="status" className="leading-[1.7] text-ink">
+          <p role="status" className="leading-[1.7] font-semibold text-ink">
             휴대폰을 연결했습니다. {describePhoneWait(idCard)}
           </p>
-          <Button
-            size="small"
-            className="mt-3"
-            onClick={() => setWantsNewCode(true)}
-          >
-            QR 코드로 다시 연결하기
-          </Button>
+          <ReconnectPhone sessionId={sessionId} />
         </>
       ) : (
         <PhoneQrCode sessionId={sessionId} />
       )}
-      {canSkip && (
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4">
+      {onSkip && (
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             onClick={() => {
               skip(sessionId).catch(reportError);
@@ -112,14 +92,32 @@ export function PhoneStep({
           >
             휴대폰 없이 연습하기
           </Button>
-          <p className="text-chat">
-            기업 시험에서는 휴대폰을 연결해야 시작할 수 있습니다.
-          </p>
+          <p className="text-chat">기업 시험에서는 꼭 연결해야 합니다.</p>
           <p role="alert" className="text-chat text-red empty:hidden">
             {skipError}
           </p>
         </div>
       )}
     </>
+  );
+}
+
+interface ReconnectPhoneProps {
+  readonly sessionId: string;
+}
+
+/** 다른 휴대폰으로 바꾸거나 화면을 닫았을 때 쓴다. 누르기 전에는 새 코드를 만들지 않는다. */
+export function ReconnectPhone({ sessionId }: ReconnectPhoneProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div className="mt-3">
+      {isOpen ? (
+        <PhoneQrCode sessionId={sessionId} />
+      ) : (
+        <Button size="small" onClick={() => setIsOpen(true)}>
+          QR 코드로 다시 연결하기
+        </Button>
+      )}
+    </div>
   );
 }

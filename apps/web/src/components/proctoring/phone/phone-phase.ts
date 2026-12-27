@@ -9,7 +9,7 @@ import type { PhoneState } from './phone-session';
  * - revoked: 응시 준비를 취소했거나 감독이 지워졌다
  * - id-card: 신분증을 찍고 가린다. 시작한 뒤에 연결하면 나오지 않는다
  * - id-card-out: 신분증을 꺼낸 뒤 아직 치웠다고 하지 않았다. 시험이 시작되어도 녹화하지 않는다
- * - desk: 책상을 정리하고, 주변 영상과 책상 사진을 찍는다. 신분증을 치운 다음에만 나온다
+ * - desk: 책상을 치우고 사진을 찍는다. 신분증을 꺼낸 채로 오면 책상과 함께 치웠는지 먼저 묻는다
  * - placement: 휴대폰을 옆에 세우고 자리를 맞춘다
  * - sending: 촬영을 마치고 남은 영상을 보내는 중
  */
@@ -68,11 +68,11 @@ export function getPhonePhase(
   if (state.isIdCardOpen && hasCamera) {
     return 'id-card';
   }
+  if (state.isDeskOpen && !state.isIdCardOpen && hasCamera) {
+    return 'desk';
+  }
   if (state.isIdCardOut && !state.isIdCardOpen && state.idCard !== 'unknown') {
     return 'id-card-out';
-  }
-  if (state.isDeskOpen && hasCamera) {
-    return 'desk';
   }
   if (state.isPlacementOpen && hasCamera) {
     return 'placement';

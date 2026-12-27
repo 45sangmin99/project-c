@@ -13,7 +13,7 @@ import {
 } from './proctoring-api';
 import { connectCamera, connectScreen, stopStream } from './media-connection';
 import { saveEnding, saveEvent, saveSegment } from './upload-store';
-import { findOwnFacePhotos } from './identity/photo-api';
+import { findOwnFacePhoto } from './identity/photo-api';
 import type { FaceSample } from './vision/face-counter';
 
 vi.mock('react', () => ({
@@ -62,12 +62,12 @@ vi.mock('./channel-recorder', () => ({
 const counters = vi.hoisted(
   (): {
     isClosed: boolean;
-    photos: readonly Blob[];
+    photo: Blob | null;
     readonly sample: (sample: FaceSample) => void;
   }[] => [],
 );
 vi.mock('./identity/photo-api', () => ({
-  findOwnFacePhotos: vi.fn(async () => []),
+  findOwnFacePhoto: vi.fn(async () => null),
 }));
 vi.mock('./vision/face-counter', () => ({
   FaceCounter: class {
@@ -78,11 +78,11 @@ vi.mock('./vision/face-counter', () => ({
     ) {
       counters.push(this);
     }
-    photos: readonly Blob[] = [];
+    photo: Blob | null = null;
     getCounts = () => [1];
     getSimilarity = () => 0.5;
-    compareWith(photos: readonly Blob[]): void {
-      this.photos = photos;
+    compareWith(photo: Blob): void {
+      this.photo = photo;
     }
     close(): void {
       this.isClosed = true;
@@ -551,16 +551,16 @@ test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
 
 test('시작하면 시작 전 얼굴 사진을 받아 비교하고, 받지 못했으면 다시 받는다', async () => {
   vi.useFakeTimers();
-  const photos = [new Blob(['정면'])];
-  vi.mocked(findOwnFacePhotos)
+  const photo = new Blob(['얼굴']);
+  vi.mocked(findOwnFacePhoto)
     .mockRejectedValueOnce(new Error('네트워크'))
-    .mockResolvedValueOnce(photos);
+    .mockResolvedValueOnce(photo);
   await startRecording();
   await vi.advanceTimersByTimeAsync(9000);
-  expect(counters[0].photos).toEqual([]);
+  expect(counters[0].photo).toBeNull();
 
   await vi.advanceTimersByTimeAsync(1000);
 
-  expect(counters[0].photos).toBe(photos);
-  expect(findOwnFacePhotos).toHaveBeenCalledWith(FIRST_ID);
+  expect(counters[0].photo).toBe(photo);
+  expect(findOwnFacePhoto).toHaveBeenCalledWith(FIRST_ID);
 });

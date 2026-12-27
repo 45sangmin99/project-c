@@ -84,9 +84,9 @@ export interface PhoneState {
    * 새로고침해도 잊지 않는다.
    */
   readonly isIdCardOut: boolean;
-  /** 이 감독에 올린 사진과 체크리스트. 아직 모르면 null이다. */
+  /** 이 감독에 올린 사진과 책상을 치웠는지. 아직 모르면 null이다. */
   readonly photos: ProctoringPhotos | null;
-  /** 책상을 정리하고 찍는 화면을 열어 두었는지 */
+  /** 책상을 치우고 찍는 화면을 열어 두었는지 */
   readonly isDeskOpen: boolean;
   /** 휴대폰의 자리를 맞추는 화면을 열어 두었는지 */
   readonly isPlacementOpen: boolean;

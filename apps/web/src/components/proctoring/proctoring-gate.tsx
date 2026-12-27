@@ -80,12 +80,12 @@ export function ProctoringGate({
           </p>
           <div className="grid gap-4">
             {!streams.screen && (
-              <ConnectButton channel="screen">
+              <ConnectButton channels={['screen']}>
                 전체 화면 다시 공유하기
               </ConnectButton>
             )}
             {!streams.camera && (
-              <ConnectButton channel="camera">
+              <ConnectButton channels={['camera']}>
                 웹캠과 마이크 다시 연결하기
               </ConnectButton>
             )}

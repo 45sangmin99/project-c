@@ -18,7 +18,7 @@ export interface FaceSample {
 export type FaceCountRequest =
   | { readonly type: 'watch'; readonly frames: ReadableStream<VideoFrame> }
   /** 비교할 시작 전 얼굴 사진 */
-  | { readonly type: 'compare-with'; readonly photos: readonly Blob[] };
+  | { readonly type: 'compare-with'; readonly photo: Blob };
 
 export type FaceCountReply =
   | { readonly type: 'sample'; readonly sample: FaceSample }
@@ -39,7 +39,7 @@ const KEEP_MS = 10 * 60 * 1000;
 export class FaceCounter {
   private samples: readonly FaceSample[] = [];
   private worker: Worker | null = null;
-  private photos: readonly Blob[] = [];
+  private photo: Blob | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -57,9 +57,9 @@ export class FaceCounter {
   }
 
   /** 이때부터 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한다. */
-  compareWith(photos: readonly Blob[]): void {
-    this.photos = photos;
-    this.sendPhotos();
+  compareWith(photo: Blob): void {
+    this.photo = photo;
+    this.sendPhoto();
   }
 
   /** 그 구간에서 비교한 유사도의 평균. 비교한 적이 없으면 null이다. */
@@ -125,17 +125,17 @@ export class FaceCounter {
       worker.addEventListener('error', ({ message }) => this.restart(message));
       const request: FaceCountRequest = { type: 'watch', frames: readable };
       worker.postMessage(request, [readable]);
-      this.sendPhotos();
+      this.sendPhoto();
     } catch (error) {
       this.restart(String(error));
     }
   }
 
-  private sendPhotos(): void {
-    if (this.photos.length > 0) {
+  private sendPhoto(): void {
+    if (this.photo) {
       const request: FaceCountRequest = {
         type: 'compare-with',
-        photos: this.photos,
+        photo: this.photo,
       };
       this.worker?.postMessage(request);
     }

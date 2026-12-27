@@ -120,10 +120,10 @@ test('이 기능이 없는 브라우저에서도 녹화를 막지 않는다', ()
 });
 
 test('비교할 사진을 Worker에 보내고, 다시 켰을 때도 보낸다', () => {
-  const photos = [new Blob(['정면']), new Blob(['옆'])];
+  const photo = new Blob(['얼굴']);
   const counter = new FaceCounter(track, vi.fn());
-  counter.compareWith(photos);
-  const request = { type: 'compare-with', photos };
+  counter.compareWith(photo);
+  const request = { type: 'compare-with', photo };
   expect(workers[0].postMessage).toHaveBeenLastCalledWith(request);
 
   // 비교하지 못해도 세는 일은 멈추지 않는다.

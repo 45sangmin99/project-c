@@ -5,7 +5,6 @@ import {
   HttpCode,
   Param,
   Post,
-  Put,
   Redirect,
   Req,
   UseGuards,
@@ -19,10 +18,8 @@ import {
 import {
   type AcceptPhoto,
   acceptPhotoSchema,
-  type DeskChecklist,
-  deskChecklistSchema,
-  type PhoneFacePhotos,
-  phoneFacePhotosSchema,
+  type PhoneFacePhoto,
+  phoneFacePhotoSchema,
   type PhotoUpload,
   photoUploadSchema,
   type ProctoringPhotos,
@@ -145,14 +142,14 @@ export class PhotosController {
     };
   }
 
-  @Get('sessions/:sessionId/phone/face-photos')
+  @Get('sessions/:sessionId/phone/face-photo')
   @UseGuards(ConnectedPhoneGuard)
   @ApiOperation({ summary: '휴대폰이 신분증과 비교할 얼굴 사진' })
-  @ApiOkResponse({ standardSchema: phoneFacePhotosSchema })
-  findFacesForPhone(
+  @ApiOkResponse({ standardSchema: phoneFacePhotoSchema })
+  findFaceForPhone(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
-  ): Promise<PhoneFacePhotos> {
-    return this.photos.findFacePhotos(sessionId);
+  ): Promise<PhoneFacePhoto> {
+    return this.photos.findFacePhoto(sessionId);
   }
 
   @Post('sessions/:sessionId/phone/photos/:photoId/confirm')
@@ -191,19 +188,17 @@ export class PhotosController {
     });
   }
 
-  @Put('sessions/:sessionId/phone/desk-checklist')
+  @Post('sessions/:sessionId/phone/desk-cleared')
   @HttpCode(204)
   @UseGuards(ConnectedPhoneGuard)
-  @ApiOperation({ summary: '책상에서 치웠다고 확인한 물건 (휴대폰용)' })
+  @ApiOperation({ summary: '책상을 모두 치웠다고 확인 (휴대폰용)' })
   @ApiNoContentResponse()
-  saveChecklist(
+  confirmDeskCleared(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
-    @Body({ schema: deskChecklistSchema }) { clearedItems }: DeskChecklist,
     @Req() request: Request,
   ): Promise<void> {
-    return this.photos.saveChecklist(
+    return this.photos.confirmDeskCleared(
       sessionId,
-      clearedItems,
       readPhoneToken(request, sessionId),
     );
   }

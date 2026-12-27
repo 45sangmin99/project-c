@@ -1,5 +1,4 @@
 import {
-  deskItemSchema,
   type DetectedPart,
   detectedPartSchema,
   type PhotoCheck,
@@ -27,19 +26,14 @@ export function getAcceptedId(
   return photo && photo.acceptedAt !== null ? photo.id : null;
 }
 
-export function hasFinishedChecklist(found: ProctoringPhotos | null): boolean {
-  return deskItemSchema.options.every((item) =>
-    found?.clearedItems.includes(item),
-  );
+/** 책상을 모두 치웠다고 확인했는지 */
+export function hasClearedDesk(found: ProctoringPhotos | null): boolean {
+  return found !== null && found.deskClearedAt !== null;
 }
 
-/** 체크리스트, 주변 영상, 책상 사진을 모두 마쳤는지 */
+/** 책상을 치우고, 찍은 사진의 결과까지 확인했는지 */
 export function hasFinishedDesk(found: ProctoringPhotos | null): boolean {
-  return (
-    hasFinishedChecklist(found) &&
-    findPhoto(found, 'surroundings') !== undefined &&
-    getAcceptedId(found, 'desk') !== null
-  );
+  return hasClearedDesk(found) && getAcceptedId(found, 'desk') !== null;
 }
 
 export function hasFinishedPlacement(found: ProctoringPhotos | null): boolean {

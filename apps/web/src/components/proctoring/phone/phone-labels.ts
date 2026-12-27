@@ -5,4 +5,6 @@ export const PHONE_LABELS = {
   leaveDesk: '책상 확인 없이 연습하기',
   leavePlacement: '배치 확인 없이 연습하기',
   confirmIdCardPutAway: '신분증을 치웠습니다',
+  /** 책상을 찍기 전이면 신분증도 이 버튼으로 함께 치웠다고 확인한다. */
+  confirmDeskCleared: '모두 치웠습니다',
 } as const;

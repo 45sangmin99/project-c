@@ -162,7 +162,7 @@ export function DiscardSummary({ record }: DiscardSummaryProps) {
           <dt className="label-field text-ink">바로 지우는 것</dt>
           <dd className="mt-1">
             화면, 웹캠과 마이크, 휴대폰 영상. 얼굴 사진과 신분증 사진. 책상과
-            휴대폰 배치 사진, 책상과 주변 영상.
+            휴대폰 배치 사진.
           </dd>
         </div>
         <div className="py-3">

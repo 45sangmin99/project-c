@@ -1,5 +1,5 @@
 {
-  "id": "fca21dd5-a7d7-4de8-afa3-4577d18ba02c",
+  "id": "e500847c-80bc-4a9c-958c-995ccc38f6d7",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -321,7 +321,7 @@
       "checkConstraints": {
         "proctoring_photos_kind_check": {
           "name": "proctoring_photos_kind_check",
-          "value": "\"proctoring_photos\".\"kind\" in ('face', 'face-turned', 'id-card', 'surroundings', 'desk', 'placement')"
+          "value": "\"proctoring_photos\".\"kind\" in ('face', 'id-card', 'desk', 'placement')"
         }
       },
       "isRLSEnabled": false
@@ -494,12 +494,11 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cleared_items": {
-          "name": "cleared_items",
-          "type": "text[]",
+        "desk_cleared_at": {
+          "name": "desk_cleared_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
+          "notNull": false
         },
         "placement_shot_id": {
           "name": "placement_shot_id",

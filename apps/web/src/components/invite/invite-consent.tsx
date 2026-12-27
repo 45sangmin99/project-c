@@ -61,7 +61,7 @@ export function InviteConsent({
               onChange={setHasConsentedPhotos}
             />
             <ConsentBox
-              title="시작하기 전에 책상과 주변을 찍은 영상과 사진 수집에 동의합니다"
+              title="시작하기 전에 책상과 휴대폰을 세운 자리를 찍은 사진 수집에 동의합니다"
               retention={FILE_RETENTION}
               isChecked={hasConsentedDesk}
               onChange={setHasConsentedDesk}
