@@ -1,0 +1,275 @@
+'use client';
+
+import { type FoundObject, SURROUNDINGS_SECONDS } from '@project-c/contracts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button } from '../../ui/button';
+import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
+import { CaptureLayout } from '../phone/capture-layout';
+import { findObjects } from '../vision/phone-vision';
+import { dropOwnBody } from '../vision/suspicious-objects';
+import { ClearAgain } from './clear-again';
+import { recordClip } from './record-clip';
+import { StepCamera, useRaisedResolution } from './step-camera';
+import {
+  type CheckedFrame,
+  listFoundInClip,
+  pickClutteredFrames,
+} from './surroundings-frames';
+import { takePhoto } from './take-photo';
+
+/** 앞의 10초는 방을 한 바퀴 돌고, 나머지는 책상 아래와 바닥을 찍는다. */
+const ROOM_SECONDS = 10;
+/** 모델이 한 장을 보는 데 1초 넘게 걸릴 수 있어 조금 띄엄띄엄 본다. */
+const FRAME_INTERVAL_MS = 1250;
+const FRAME_SIZE = 1024;
+/** 치울 것이 있어도 이만큼 찍으면 넘어간다. 치울 수 없는 가구를 잘못 볼 수 있다. */
+const MAX_TAKES = 2;
+
+interface Clip {
+  readonly video: Blob;
+  readonly foundObjects: readonly FoundObject[] | null;
+}
+
+type Progress =
+  | { readonly type: 'ready' }
+  | { readonly type: 'filming'; readonly leftSeconds: number }
+  | { readonly type: 'checking' }
+  | { readonly type: 'cluttered'; readonly frames: readonly CheckedFrame[] }
+  /** 다 찍었지만 올리지 못했다. */
+  | { readonly type: 'unsent'; readonly clip: Clip };
+
+interface SurroundingsStepProps {
+  readonly sessionId: string;
+  /** 카메라를 다시 여는 동안에는 null이다. */
+  readonly stream: MediaStream | null;
+  readonly isCameraLive: boolean;
+  readonly cameraControls: ReactNode;
+  /** 이미 마쳤을 때만 넣는다. */
+  readonly leaveLabel: string | null;
+  readonly onLeave: () => void;
+  readonly onChanged: () => Promise<void>;
+}
+
+/** 방을 둘러보며 찍는다. 찍는 동안 휴대폰이 치울 것을 찾고, 없으면 저절로 올리고 넘어간다. */
+export function SurroundingsStep({
+  sessionId,
+  stream,
+  isCameraLive,
+  cameraControls,
+  leaveLabel,
+  onLeave,
+  onChanged,
+}: SurroundingsStepProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const filmingRef = useRef<AbortController | null>(null);
+  const takeCountRef = useRef(0);
+  const [progress, setProgress] = useState<Progress>({ type: 'ready' });
+  const [message, setMessage] = useState<string | null>(null);
+  useRaisedResolution(stream);
+
+  // 전화를 받거나 다른 앱으로 넘어가면 검은 화면만 찍히므로 그만둔다.
+  useEffect(() => {
+    if (!isCameraLive) {
+      filmingRef.current?.abort();
+    }
+  }, [isCameraLive]);
+  useEffect(() => () => filmingRef.current?.abort(), []);
+
+  async function film(source: MediaStream): Promise<void> {
+    const filming = new AbortController();
+    filmingRef.current = filming;
+    setMessage(null);
+    const startedAt = performance.now();
+    const checking: Promise<CheckedFrame | null>[] = [];
+    const showLeft = () => {
+      const passed = (performance.now() - startedAt) / 1000;
+      setProgress({
+        type: 'filming',
+        leftSeconds: Math.max(1, Math.ceil(SURROUNDINGS_SECONDS - passed)),
+      });
+    };
+    showLeft();
+    const clock = setInterval(showLeft, 250);
+    const sampler = setInterval(() => {
+      const atMs = Math.round(performance.now() - startedAt);
+      if (videoRef.current && atMs < SURROUNDINGS_SECONDS * 1000) {
+        checking.push(checkFrame(videoRef.current, atMs));
+      }
+    }, FRAME_INTERVAL_MS);
+    let video: Blob;
+    try {
+      video = await recordClip(
+        source,
+        SURROUNDINGS_SECONDS * 1000,
+        filming.signal,
+      );
+    } catch (error) {
+      if (!filming.signal.aborted) {
+        reportError(error);
+      }
+      setProgress({ type: 'ready' });
+      setMessage('영상을 끝까지 찍지 못했습니다. 다시 찍어 주세요.');
+      return;
+    } finally {
+      clearInterval(clock);
+      clearInterval(sampler);
+      filmingRef.current = null;
+    }
+    setProgress({ type: 'checking' });
+    const frames = (await Promise.all(checking)).filter(
+      (frame) => frame !== null,
+    );
+    takeCountRef.current++;
+    const cluttered = pickClutteredFrames(frames);
+    if (cluttered.length > 0 && takeCountRef.current < MAX_TAKES) {
+      setProgress({ type: 'cluttered', frames: cluttered });
+      return;
+    }
+    await send({ video, foundObjects: listFoundInClip(frames) });
+  }
+
+  async function send(clip: Clip): Promise<void> {
+    setProgress({ type: 'checking' });
+    setMessage(null);
+    try {
+      const id = await uploadPhoto({
+        device: 'phone',
+        sessionId,
+        kind: 'surroundings',
+        image: clip.video,
+        foundObjects: clip.foundObjects,
+      });
+      await acceptPhoto(sessionId, id);
+      await onChanged();
+    } catch (error) {
+      reportError(error);
+      setProgress({ type: 'unsent', clip });
+      setMessage(
+        '영상을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+      );
+    }
+  }
+
+  if (progress.type === 'cluttered') {
+    return (
+      <ClearAgain
+        photos={progress.frames.map(({ photo, foundObjects }) => ({
+          photo,
+          objects: foundObjects ?? [],
+        }))}
+        buttonLabel="다시 찍기"
+        onRetake={() => setProgress({ type: 'ready' })}
+      />
+    );
+  }
+  const isFilming = progress.type === 'filming';
+  const isBusy = isFilming || progress.type === 'checking';
+  return (
+    <CaptureLayout
+      guide={
+        <>
+          <h1 className="title-page">{getTitle(progress)}</h1>
+          <p className="mt-2 leading-[1.7]">
+            천천히 돌며 {SURROUNDINGS_SECONDS}초 동안 찍습니다. 소리는 녹음하지
+            않습니다.{' '}
+            <strong className="font-semibold text-ink">
+              찍으면 바로 올라가니 보이면 안 되는 개인정보는 먼저 치워 주세요.
+            </strong>
+          </p>
+        </>
+      }
+      media={
+        <StepCamera stream={stream} videoRef={videoRef}>
+          {isFilming && (
+            <p
+              role="timer"
+              className="title-page absolute top-3 left-3 flex items-center gap-2 rounded-control bg-ink px-3 py-1.5 text-on-fill tabular-nums"
+            >
+              <span
+                aria-hidden="true"
+                className="size-3 rounded-round bg-red"
+              />
+              {progress.leftSeconds}
+            </p>
+          )}
+        </StepCamera>
+      }
+    >
+      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+        {message}
+      </p>
+      <Button
+        variant="primary"
+        size="large"
+        className="mt-4 w-full"
+        disabled={
+          isBusy ||
+          (progress.type === 'ready' && (stream === null || !isCameraLive))
+        }
+        onClick={() => {
+          if (progress.type === 'unsent') {
+            send(progress.clip).catch(reportError);
+          } else if (stream) {
+            film(stream).catch(reportError);
+          }
+        }}
+      >
+        {getButtonLabel(progress)}
+      </Button>
+      {!isBusy && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          {cameraControls}
+          {leaveLabel !== null && (
+            <Button onClick={onLeave}>{leaveLabel}</Button>
+          )}
+        </div>
+      )}
+    </CaptureLayout>
+  );
+}
+
+/** 장면을 뽑지 못했으면 null이다. 한 장면을 놓쳐도 영상은 이어서 찍는다. */
+async function checkFrame(
+  video: HTMLVideoElement,
+  atMs: number,
+): Promise<CheckedFrame | null> {
+  try {
+    const photo = await takePhoto(video, FRAME_SIZE);
+    const found = await findObjects('surroundings', photo);
+    const isFloor = atMs >= ROOM_SECONDS * 1000;
+    return {
+      atMs,
+      photo,
+      foundObjects: found && isFloor ? dropOwnBody(found) : found,
+    };
+  } catch (error) {
+    reportError(error);
+    return null;
+  }
+}
+
+function getTitle(progress: Progress): string {
+  if (progress.type !== 'filming') {
+    return '주변을 찍어 주세요';
+  }
+  return progress.leftSeconds > SURROUNDINGS_SECONDS - ROOM_SECONDS
+    ? '천천히 한 바퀴 돌아 주세요'
+    : '책상 아래와 바닥을 비춰 주세요';
+}
+
+function getButtonLabel({
+  type,
+}: Exclude<Progress, { type: 'cluttered' }>): string {
+  switch (type) {
+    case 'ready':
+      return '주변 찍기';
+    case 'filming':
+      return '찍는 중';
+    case 'checking':
+      return '확인하고 올리는 중';
+    case 'unsent':
+      return '다시 올리기';
+    default:
+      throw new Error(`처리하지 않은 상태: ${type satisfies never}`);
+  }
+}

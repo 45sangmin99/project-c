@@ -3,6 +3,8 @@ import { setTimeout } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  type CheckedPhotoKind,
+  checkedPhotoKindSchema,
   type CreateProctoringSession,
   type PhotoKind,
   phonePairingSchema,
@@ -121,10 +123,10 @@ function createPhoto(kind: PhotoKind, results: object = {}) {
   return {
     id: randomUUID(),
     kind,
-    mimeType: 'image/jpeg',
+    mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
     byteSize: IMAGE.length,
     ...(kind !== 'face' && {
-      foundObjects: kind === 'desk' || kind === 'placement' ? [] : null,
+      foundObjects: checkedPhotoKindSchema.safeParse(kind).success ? [] : null,
       faceMatch: null,
     }),
     ...results,
@@ -170,30 +172,25 @@ async function addPhoto(
 /** 휴대폰이 아무것도 찾지 못한 사진을 확인하고 넘어간다. */
 async function addAcceptedPhoto(
   phone: Device,
-  kind: 'desk' | 'placement',
+  kind: CheckedPhotoKind,
 ): Promise<string> {
   const id = await addPhoto(phone, kind);
   expect((await accept(phone, id)).status).toBe(204);
   return id;
 }
 
-function accept(
-  device: Device,
-  photoId: string,
-  dismissedIndexes: number[] = [],
-): Promise<Response> {
-  return device.send('POST', `${device.photosPath}/${photoId}/accept`, {
-    dismissedIndexes,
-  });
+function accept(device: Device, photoId: string): Promise<Response> {
+  return device.send('POST', `/phone/photos/${photoId}/accept`);
 }
 
 const confirmDeskCleared = (phone: Device) =>
   phone.send('POST', '/phone/desk-cleared');
 
-/** 책상을 치웠다고 확인하고 책상과 배치 사진까지 마친다. */
+/** 책상을 치웠다고 확인하고 책상, 주변, 배치까지 마친다. */
 async function finishDesk(phone: Device): Promise<void> {
   expect((await confirmDeskCleared(phone)).status).toBe(204);
   await addAcceptedPhoto(phone, 'desk');
+  await addAcceptedPhoto(phone, 'surroundings');
   await addAcceptedPhoto(phone, 'placement');
 }
 
@@ -272,7 +269,7 @@ test('컴퓨터는 신분증을, 휴대폰은 얼굴 사진을 올릴 수 없다
 
 const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 
-test('휴대폰이 찾은 물건을 사진과 함께 남기고, 물건마다 답해야 넘어간다', async () => {
+test('다시 찍어도 남은 물건은 사진과 함께 남기고 넘어간다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
   const foundObjects = [
@@ -282,19 +279,16 @@ test('휴대폰이 찾은 물건을 사진과 함께 남기고, 물건마다 답
   const id = await addPhoto(phone, 'desk', { foundObjects });
 
   // 컴퓨터도 휴대폰이 찾은 것을 바로 볼 수 있다.
-  expect((await readPhoto(computer, id))?.check).toEqual({
-    status: 'done',
-    objects: foundObjects.map((found) => ({ ...found, isDismissed: false })),
+  const check = { status: 'done', objects: foundObjects };
+  expect(await readPhoto(computer, id)).toMatchObject({
+    check,
+    acceptedAt: null,
   });
-  expect((await accept(phone, id)).status).toBe(409);
-  expect((await accept(phone, id, [0])).status).toBe(409);
-  expect((await accept(phone, id, [0, 1, 7])).status).toBe(204);
+  expect((await accept(phone, id)).status).toBe(204);
 
   const photo = await readPhoto(computer, id);
   expect(photo?.acceptedAt).not.toBeNull();
-  expect(photo?.check?.objects.every(({ isDismissed }) => isDismissed)).toBe(
-    true,
-  );
+  expect(photo?.check).toEqual(check);
 
   // 치우고 다시 찍으면 앞의 결과는 남지 않는다.
   const cleared = await addPhoto(phone, 'desk');
@@ -313,18 +307,16 @@ test('휴대폰이 확인하지 못했으면 그렇게 남기고 넘어간다', 
   expect((await accept(phone, id)).status).toBe(204);
 });
 
-test('배치에서 찾은 것은 답하지 않아도 컴퓨터에서 확인하고 넘어간다', async () => {
+test('주변은 영상으로 받고, 찾은 것이 몇 초에 나왔는지 함께 남긴다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
-  const id = await addPhoto(phone, 'placement', {
-    foundObjects: [{ name: 'monitor', score: 0.7, box }],
-  });
+  const foundObjects = [{ name: 'other-person', score: 0.8, atMs: 4000, box }];
+  const id = await addPhoto(phone, 'surroundings', { foundObjects });
+  expect((await accept(phone, id)).status).toBe(204);
 
-  expect((await accept(computer, id)).status).toBe(204);
-  const photo = await readPhoto(computer, id);
-  expect(photo?.check?.objects).toMatchObject([
-    { name: 'monitor', isDismissed: false },
-  ]);
+  expect((await readPhoto(computer, id))?.check?.objects).toEqual(foundObjects);
+  const file = await fetch(await findFileUrl(computer, id));
+  expect(file.headers.get('content-type')).toBe('video/webm');
 });
 
 test('휴대폰은 얼굴 사진을 받아 신분증과 비교하고, 결과를 신분증과 함께 남긴다', async () => {
@@ -459,7 +451,7 @@ test('신분증을 치우기 전이라 촬영 중이 아니면 준비를 모두 
   expect((await computer.send('POST', '/start')).status).toBe(200);
 });
 
-test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 책상과 배치 확인이 모두 있어야 시작한다', async () => {
+test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 책상, 주변, 배치가 모두 있어야 시작한다', async () => {
   const computer = await createComputer(createExam());
   const phone = await connectPhone(computer);
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
@@ -475,8 +467,10 @@ test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 
   expect(await start()).toBe(409);
   await addAcceptedPhoto(phone, 'desk');
   await addAcceptedPhoto(phone, 'placement');
-  expect(await start()).toBe(409);
   await confirmDeskCleared(phone);
+  // 주변 영상도 있어야 한다.
+  expect(await start()).toBe(409);
+  await addAcceptedPhoto(phone, 'surroundings');
 
   // 다시 찍은 사진은 확인하고 넘어가야 한다.
   const deskId = await addPhoto(phone, 'desk');
@@ -499,11 +493,10 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
 
   expect((await computer.send('POST', '/start')).status).toBe(409);
-  // 이전 자리에서 찍은 사진은 보이지 않고, 컴퓨터에서도 확인할 수 없다. 책상 사진은 그대로 쓴다.
+  // 이전 자리에서 찍은 사진은 보이지 않고 그 사진으로 넘어갈 수도 없다. 책상 사진은 그대로 쓴다.
   const kinds = (await findPhotos(computer)).map(([kind]) => kind);
   expect(kinds).not.toContain('placement');
   expect(kinds).toContain('desk');
-  expect((await accept(computer, previousId)).status).toBe(404);
   expect((await accept(phone, previousId)).status).toBe(404);
   expect((await computer.send('POST', '/start')).status).toBe(409);
 
@@ -517,14 +510,19 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   expect(placement?.acceptedAt).not.toBeNull();
 });
 
-test('사진만 받는다', async () => {
+test('주변만 영상으로 받고 나머지는 사진으로 받는다', async () => {
   const phone = await connectPhone(await createComputer());
-  const video = { ...createPhoto('desk'), mimeType: 'video/webm' };
+  const send = async (kind: PhotoKind, mimeType: string) => {
+    const photo = { ...createPhoto(kind), mimeType };
+    return (await phone.send('POST', '/phone/photos', photo)).status;
+  };
 
-  expect((await phone.send('POST', '/phone/photos', video)).status).toBe(400);
+  expect(await send('desk', 'video/webm')).toBe(400);
+  expect(await send('surroundings', 'image/jpeg')).toBe(400);
+  expect(await send('surroundings', 'video/mp4')).toBe(200);
 });
 
-test('시작한 뒤에는 확인도 바꿀 수 없고, 컴퓨터는 책상을 대신 확인할 수 없다', async () => {
+test('시작한 뒤에는 넘어갈 수 없고, 컴퓨터는 책상을 대신 넘어갈 수 없다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
   const deskId = await addPhoto(phone, 'desk');

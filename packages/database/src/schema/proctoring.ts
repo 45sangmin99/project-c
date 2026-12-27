@@ -230,22 +230,17 @@ export const proctoringPhotos = pgTable(
       .references(() => proctoringSessions.id, { onDelete: 'cascade' }),
     /** id-card는 휴대폰에서 가린 이미지만 받는다. */
     kind: text({
-      enum: ['face', 'id-card', 'desk', 'placement'],
+      enum: ['face', 'id-card', 'desk', 'surroundings', 'placement'],
     }).notNull(),
     mimeType: text('mime_type').notNull(),
     byteSize: integer('byte_size').notNull(),
     /** 저장소에 파일이 있는 것을 서버가 확인한 시각 */
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
-    /** 휴대폰이 책상이나 배치 사진에서 찾은 것. 확인하지 못했거나 다른 종류면 null이고, 찾은 것이 없으면 빈 배열이다. */
+    /** 휴대폰이 책상, 주변, 배치에서 찾은 것. 확인하지 못했거나 다른 종류면 null이고, 찾은 것이 없으면 빈 배열이다. */
     foundObjects: jsonb('found_objects').$type<readonly FoundObject[]>(),
     /** 휴대폰이 신분증과 얼굴 사진을 비교한 결과. 비교하지 못했거나 다른 종류면 null이다. */
     faceMatch: jsonb('face_match').$type<FaceMatch>(),
-    /** 응시자가 치울 물건이 아니라고 답한 물건이 foundObjects에서 몇 번째인지 */
-    dismissedIndexes: integer('dismissed_indexes')
-      .array()
-      .notNull()
-      .default(sql`'{}'::integer[]`),
-    /** 응시자가 책상이나 배치 사진을 확인하고 넘어간 시각 */
+    /** 휴대폰이 책상, 주변, 배치의 결과를 보고 넘어간 시각 */
     acceptedAt: timestamp('accepted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -254,7 +249,7 @@ export const proctoringPhotos = pgTable(
   (table) => [
     check(
       'proctoring_photos_kind_check',
-      sql`${table.kind} in ('face', 'id-card', 'desk', 'placement')`,
+      sql`${table.kind} in ('face', 'id-card', 'desk', 'surroundings', 'placement')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
   ],

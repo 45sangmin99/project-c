@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  checkedPhotoKindSchema,
   computerPhotoKindSchema,
   faceMatchSchema,
   foundObjectSchema,
@@ -49,7 +50,6 @@ import {
   toFilesResponse,
 } from '../session-files.js';
 import { isNotExpired, type Transaction } from '../session-state.js';
-import { CHECKED_KINDS, hasUnansweredObjects } from './photo-check.js';
 import { getPhotoKey } from './photo-key.js';
 
 const KINDS_BY_DEVICE: Readonly<
@@ -58,11 +58,6 @@ const KINDS_BY_DEVICE: Readonly<
   computer: computerPhotoKindSchema.options,
   phone: phonePhotoKindSchema.options,
 };
-
-/** 휴대폰을 세우면 화면이 보이지 않으므로 배치 사진은 컴퓨터에서도 확인한다. */
-const ACCEPTED_KINDS: Readonly<
-  Record<Uploader['device'], readonly PhotoKind[]>
-> = { computer: ['placement'], phone: CHECKED_KINDS };
 
 const foundObjectsSchema = z.array(foundObjectSchema);
 
@@ -198,15 +193,14 @@ export class PhotosService {
   }
 
   /**
-   * 응시자가 책상이나 배치 사진을 확인하고 넘어간다. 책상에서 찾은 물건은 모두 치울 물건이 아니라고 답해야 한다.
-   * 치웠으면 다시 찍어 올린다.
+   * 휴대폰이 책상, 주변, 배치의 결과를 보고 넘어간다. 다시 찍어도 물건이 남아 있으면 그대로 넘어가고, 남은 물건은
+   * 담당자에게 보여 준다.
    * 사진을 다시 올리는 사이에 부를 수 있으므로 감독의 행을 잠근 다음 확인한다.
    */
   async acceptPhoto(
     sessionId: string,
     photoId: string,
-    dismissedIndexes: readonly number[],
-    { device, accessToken }: Uploader,
+    accessToken: string | undefined,
   ): Promise<void> {
     if (accessToken === undefined) {
       throw new NotFoundException();
@@ -219,32 +213,17 @@ export class PhotosService {
         .where(
           and(
             eq(proctoringSessions.id, sessionId),
-            isUploadedBy(tx, device, hashAccessToken(accessToken)),
+            isUploadedBy(tx, 'phone', hashAccessToken(accessToken)),
           ),
         );
       const latest = await findLatestPhotos(tx, sessionId);
-      const photo = latest.find(
-        ({ id, kind }) =>
-          id === photoId && ACCEPTED_KINDS[device].includes(kind),
-      );
-      if (!owned) {
+      const photo = latest.find(({ id }) => id === photoId);
+      if (!owned || !photo || !isChecked(photo)) {
         throw new NotFoundException();
-      }
-      if (!photo) {
-        throw new NotFoundException();
-      }
-      const check = toCheck({ ...photo, dismissedIndexes });
-      if (hasUnansweredObjects(photo.kind, check.objects)) {
-        throw new ConflictException('답하지 않은 물건이 있습니다.');
       }
       await tx
         .update(proctoringPhotos)
-        .set({
-          acceptedAt: sql`now()`,
-          dismissedIndexes: check.objects.flatMap(({ isDismissed }, index) =>
-            isDismissed ? [index] : [],
-          ),
-        })
+        .set({ acceptedAt: sql`now()` })
         .where(eq(proctoringPhotos.id, photoId));
     });
   }
@@ -404,7 +383,6 @@ const photoColumns = {
   acceptedAt: proctoringPhotos.acceptedAt,
   foundObjects: proctoringPhotos.foundObjects,
   faceMatch: proctoringPhotos.faceMatch,
-  dismissedIndexes: proctoringPhotos.dismissedIndexes,
 };
 
 /**
@@ -459,25 +437,21 @@ async function findLatestPhotos(db: Database | Transaction, sessionId: string) {
     );
 }
 
-interface CheckedPhoto {
-  readonly foundObjects: unknown;
-  readonly dismissedIndexes: readonly number[];
-}
-
 function isChecked({ kind }: { readonly kind: PhotoKind }): boolean {
-  return CHECKED_KINDS.some((checked) => checked === kind);
+  return checkedPhotoKindSchema.safeParse(kind).success;
 }
 
-function toCheck({ foundObjects, dismissedIndexes }: CheckedPhoto): PhotoCheck {
+function toCheck({
+  foundObjects,
+}: {
+  readonly foundObjects: unknown;
+}): PhotoCheck {
   if (foundObjects === null) {
     return { status: 'unavailable', objects: [] };
   }
   return {
     status: 'done',
-    objects: foundObjectsSchema.parse(foundObjects).map((found, index) => ({
-      ...found,
-      isDismissed: dismissedIndexes.includes(index),
-    })),
+    objects: foundObjectsSchema.parse(foundObjects),
   };
 }
 

@@ -7,6 +7,7 @@ import {
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { ChannelRecorder } from './channel-recorder';
+import { findCoverReason } from './cover-reason';
 import { EventTracker } from './flags/event-tracker';
 import { FaceWatcher } from './flags/face-watcher';
 import {
@@ -88,6 +89,8 @@ interface ProctoringState {
   /** 준비하거나 녹화하는 중인 감독의 휴대폰. 아직 모르면 null이다. */
   readonly phone: PhoneStatus | null;
   readonly streams: Readonly<Record<ComputerChannel, MediaStream | null>>;
+  /** 녹화하는 동안 모니터가 두 대 이상 연결되어 있는지 */
+  readonly hasExtraMonitor: boolean;
   readonly upload: UploadStatus;
   /** 화면 구석에 잠깐 보여 주는 알림 */
   readonly notices: readonly Notice[];
@@ -101,6 +104,7 @@ const INITIAL_STATE: ProctoringState = {
   active: null,
   phone: null,
   streams: { screen: null, camera: null },
+  hasExtraMonitor: false,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
   notices: [],
   lastPracticeId: null,
@@ -474,7 +478,7 @@ export async function deleteLastPractice(id: string): Promise<void> {
 
 /**
  * 창의 초점이나 모니터가 바뀌었을 수 있을 때마다 부른다.
- * 녹화가 끊겨 화면을 가린 동안에는 다시 연결하느라 브라우저의 창으로 초점이 옮겨 가므로 이탈로 보지 않는다.
+ * 화면을 가린 동안에는 다시 연결하거나 모니터 설정을 바꾸느라 창을 벗어나므로 이탈로 보지 않는다.
  */
 export function trackEvents({
   isFocused,
@@ -483,8 +487,10 @@ export function trackEvents({
   readonly isFocused: boolean;
   readonly hasExtraMonitor: boolean;
 }): void {
-  const { screen, camera } = state.streams;
-  const isCovered = !screen || !camera;
+  if (state.hasExtraMonitor !== hasExtraMonitor) {
+    updateState({ hasExtraMonitor });
+  }
+  const isCovered = findCoverReason(state) !== null;
   eventTracker?.update({
     'window-left': !isFocused && !isCovered,
     'monitor-added': hasExtraMonitor,

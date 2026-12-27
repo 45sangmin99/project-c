@@ -7,6 +7,7 @@ import {
   type ProctoringPhotos,
   proctoringPhotosSchema,
   type ReservePhoto,
+  reservePhotoSchema,
 } from '@project-c/contracts';
 import { RequestError } from '../proctoring-api';
 import { announceLocked } from '../reviewer/reviewer-lock';
@@ -83,9 +84,9 @@ interface PhotoToUpload {
   readonly device: PhotoDevice;
   readonly sessionId: string;
   readonly kind: PhotoKind;
-  /** JPEG 사진 */
+  /** JPEG 사진. surroundings만 영상이다. */
   readonly image: Blob;
-  /** 휴대폰이 desk나 placement에서 찾은 것. 확인하지 못했으면 null이다. */
+  /** 휴대폰이 desk, surroundings, placement에서 찾은 것. 확인하지 못했으면 null이다. */
   readonly foundObjects?: readonly FoundObject[] | null;
   /** 휴대폰이 id-card를 얼굴 사진과 비교한 결과. 비교하지 못했으면 null이다. */
   readonly faceMatch?: FaceMatch | null;
@@ -104,7 +105,7 @@ export async function uploadPhoto({
   const photo: ReservePhoto = {
     id: crypto.randomUUID(),
     kind,
-    mimeType: 'image/jpeg',
+    mimeType: reservePhotoSchema.shape.mimeType.parse(image.type.split(';')[0]),
     byteSize: image.size,
   };
   const reserved = await send(
@@ -163,15 +164,12 @@ async function downloadPhoto(url: string): Promise<Blob> {
   return await response.blob();
 }
 
-/** 책상이나 배치 사진을 확인하고 넘어간다. 답하지 않은 물건이 있거나 그사이에 다시 찍었으면 실패한다. */
+/** 휴대폰에서 부른다. 책상, 주변, 배치의 결과를 보고 넘어간다. 그사이에 다시 찍었으면 실패한다. */
 export async function acceptPhoto(
-  device: PhotoDevice,
   sessionId: string,
   photoId: string,
-  dismissedIndexes: readonly number[] = [],
 ): Promise<void> {
-  const path = `${getPhotosPath(device, sessionId)}/${photoId}/accept`;
-  await send(path, 'POST', { dismissedIndexes });
+  await send(`${getPhotosPath('phone', sessionId)}/${photoId}/accept`, 'POST');
 }
 
 /** 휴대폰에서 부른다. 책상을 모두 치웠다고 알린다. */

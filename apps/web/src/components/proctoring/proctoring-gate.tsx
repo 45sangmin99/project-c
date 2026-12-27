@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Button, ButtonLink } from '../ui/button';
 import { ConnectButton } from './connect-button';
+import { findCoverReason } from './cover-reason';
 import { NoticeBar } from './flags/notice-bar';
 import { PhoneAlert } from './phone-alert';
 import { finishProctoring, useProctoring } from './proctoring-session';
@@ -18,13 +19,17 @@ interface ProctoringGateProps {
   readonly children: ReactNode;
 }
 
-/** 웹캠이나 화면 공유가 끊기면 다시 연결할 때까지 화면을 가린다. 휴대폰이 끊긴 것은 PhoneAlert가 알리기만 한다. */
+/**
+ * 웹캠이나 화면 공유가 끊기거나 기업 시험에서 모니터가 늘어나면, 되돌릴 때까지 화면을 가린다. 휴대폰이 끊긴 것은
+ * PhoneAlert가 알리기만 한다.
+ */
 export function ProctoringGate({
   requiredExam,
   isFullHeight = false,
   children,
 }: ProctoringGateProps) {
-  const { active, isLoaded, streams, phone } = useProctoring();
+  const proctoring = useProctoring();
+  const { active, isLoaded, streams, phone } = proctoring;
 
   // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 사진과 책상 정리 없이도 시작한다.
   if (
@@ -36,7 +41,7 @@ export function ProctoringGate({
         <Cover title="응시 준비를 먼저 마쳐 주세요">
           <p className="mt-2 mb-6 leading-[1.7]">
             이 시험은 화면, 웹캠, 휴대폰 카메라를 녹화합니다. 준비 화면에서
-            연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 마친 다음 시작할 수
+            연결하고 얼굴 사진, 신분증, 책상, 주변, 배치를 마친 다음 시작할 수
             있습니다.
           </p>
           <ButtonLink
@@ -56,7 +61,8 @@ export function ProctoringGate({
     );
   }
 
-  const isBlocked = active !== null && !(streams.screen && streams.camera);
+  const coverReason = findCoverReason(proctoring);
+  const isBlocked = coverReason !== null;
   return (
     <div className={isFullHeight ? 'flex h-dvh flex-col' : 'contents'}>
       {active && !isBlocked && (phone === 'lost' || phone === 'camera-off') && (
@@ -70,7 +76,17 @@ export function ProctoringGate({
       >
         {children}
       </div>
-      {isBlocked && (
+      {coverReason === 'extra-monitor' && (
+        <Cover title="모니터가 두 대 이상입니다">
+          <p className="mt-2 leading-[1.7]">
+            한 대만 남기고 연결을 끊으면 저절로 이어서 풀 수 있습니다.{' '}
+            <strong className="font-[670] text-ink">
+              제한 시간은 계속 흐릅니다.
+            </strong>
+          </p>
+        </Cover>
+      )}
+      {coverReason === 'disconnected' && (
         <Cover title="감독 녹화가 끊겼습니다">
           <p className="mt-2 mb-6 leading-[1.7]">
             모두 다시 연결하면 이어서 풀 수 있습니다.{' '}
@@ -89,7 +105,7 @@ export function ProctoringGate({
                 웹캠과 마이크 다시 연결하기
               </ConnectButton>
             )}
-            {active.mode === 'practice' && (
+            {active?.mode === 'practice' && (
               <div>
                 <Button
                   onClick={() => {

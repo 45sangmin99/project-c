@@ -1,6 +1,6 @@
 'use client';
 
-import type { FoundObject, PhotoCheck } from '@project-c/contracts';
+import type { FoundObject } from '@project-c/contracts';
 import {
   useCallback,
   useEffect,
@@ -12,26 +12,27 @@ import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { CaptureLayout } from '../phone/capture-layout';
 import { findObjects } from '../vision/phone-vision';
-import { PlacementPhoto, PlacementSummary } from './placement-result';
+import { ClearAgain } from './clear-again';
 import { REMOTE_SHOT_SECONDS } from './placement-shot';
 import {
-  hasFoundAllParts,
-  shouldRetakePlacement,
+  isPlacementReady,
+  listClutter,
+  listMissingParts,
+  toCheck,
 } from './preparation-progress';
 import { StepCamera, useRaisedResolution } from './step-camera';
 import { takePhoto } from './take-photo';
 import { useCountdown } from './use-countdown';
-import { useObjectUrl } from './use-object-url';
-import { usePhotoPolling } from './use-photo-polling';
 
 /** 휴대폰을 세우고 자리에 앉을 시간 */
 const TIMER_SECONDS = 10;
+/** 치울 것이 있거나 모니터와 상반신이 안 보여도 이만큼 찍으면 넘어간다. 모델이 틀릴 수 있다. */
+const MAX_TAKES = 3;
 
 interface TakenPhoto {
-  readonly id: string;
   readonly image: Blob;
-  /** 이 휴대폰이 확인한 결과 */
-  readonly check: PhotoCheck;
+  /** 이 휴대폰이 확인한 결과. 확인하지 못했으면 null이다. */
+  readonly foundObjects: readonly FoundObject[] | null;
 }
 
 interface PlacementStepProps {
@@ -50,8 +51,8 @@ interface PlacementStepProps {
 }
 
 /**
- * 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신을 모두
- * 찾으면 묻지 않고 넘어간다. 손은 자동으로 찾지 못하므로 이때는 확인하지 않는다.
+ * 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신이 나오고
+ * 치울 것이 없으면 저절로 넘어간다. 치울 것은 이 화면과 컴퓨터에 모두 보여 준다. 손은 자동으로 찾지 못한다.
  */
 export function PlacementStep({
   sessionId,
@@ -68,10 +69,8 @@ export function PlacementStep({
   const [taken, setTaken] = useState<TakenPhoto | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const takenUrl = useObjectUrl(taken?.image ?? null);
+  const takeCountRef = useRef(0);
   useRaisedResolution(stream);
-  // 컴퓨터에서 확인하면 이 화면도 넘어간다.
-  usePhotoPolling(true, onChanged);
 
   const shoot = useCallback(async () => {
     setIsBusy(true);
@@ -89,18 +88,16 @@ export function PlacementStep({
         image,
         foundObjects,
       });
-      const check = toCheck(foundObjects);
-      if (hasFoundAllParts(check)) {
-        try {
-          await acceptPhoto('phone', sessionId, id);
-          await onChanged();
-          return;
-        } catch (error) {
-          // 넘어가지 못했으면 결과 화면에서 직접 누르게 한다.
-          reportError(error);
-        }
+      takeCountRef.current++;
+      if (
+        isPlacementReady(toCheck(foundObjects)) ||
+        takeCountRef.current >= MAX_TAKES
+      ) {
+        await acceptPhoto(sessionId, id);
+        await onChanged();
+      } else {
+        setTaken({ image, foundObjects });
       }
-      setTaken({ id, image, check });
     } catch (error) {
       reportError(error);
       setMessage(
@@ -128,58 +125,18 @@ export function PlacementStep({
     }
   }, [isCameraLive, cancel]);
 
-  async function accept(photoId: string): Promise<void> {
-    setIsBusy(true);
-    setMessage(null);
-    try {
-      await acceptPhoto('phone', sessionId, photoId);
-      await onChanged();
-    } catch (error) {
-      reportError(error);
-      setMessage('넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
-    }
-    setIsBusy(false);
-  }
-
-  if (taken && takenUrl !== null) {
-    const { check } = taken;
+  if (taken) {
+    const check = toCheck(taken.foundObjects);
     return (
-      <CaptureLayout
-        guide={
-          <>
-            <h1 className="title-page">세 가지가 모두 보이나요?</h1>
-            <p className="mt-2 leading-[1.7]">
-              휴대폰은 그대로 두고, 컴퓨터 화면에서 확인해도 됩니다.
-            </p>
-          </>
-        }
-        media={<PlacementPhoto photoUrl={takenUrl} check={check} />}
-      >
-        <PlacementSummary check={check} />
-        <p role="alert" className="text-chat mt-3 text-red empty:hidden">
-          {message}
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <Button
-            variant={shouldRetakePlacement(check) ? 'primary' : 'secondary'}
-            size="large"
-            disabled={isBusy}
-            onClick={() => setTaken(null)}
-          >
-            다시 찍기
-          </Button>
-          <Button
-            variant={shouldRetakePlacement(check) ? 'secondary' : 'primary'}
-            size="large"
-            disabled={isBusy}
-            onClick={() => {
-              accept(taken.id).catch(reportError);
-            }}
-          >
-            모두 보입니다
-          </Button>
-        </div>
-      </CaptureLayout>
+      <ClearAgain
+        photos={[{ photo: taken.image, objects: listClutter(check) }]}
+        missingParts={listMissingParts(check)}
+        buttonLabel={`${TIMER_SECONDS}초 뒤에 다시 찍기`}
+        onRetake={() => {
+          setTaken(null);
+          start(TIMER_SECONDS);
+        }}
+      />
     );
   }
   const isCounting = leftSeconds !== null;
@@ -190,7 +147,8 @@ export function PlacementStep({
           <h1 className="title-page">휴대폰을 옆에 세워 주세요</h1>
           <p className="mt-2 leading-[1.7]">
             모니터, 상반신, 손이 함께 나오게 세우거나 눕히고 충전기를 연결해
-            주세요. 컴퓨터 화면의 버튼으로도 찍을 수 있습니다.
+            주세요. 컴퓨터 화면의 버튼으로도 찍을 수 있고, 찍으면 바로
+            올라갑니다.
           </p>
         </>
       }
@@ -231,16 +189,4 @@ export function PlacementStep({
       </div>
     </CaptureLayout>
   );
-}
-
-function toCheck(foundObjects: readonly FoundObject[] | null): PhotoCheck {
-  return foundObjects === null
-    ? { status: 'unavailable', objects: [] }
-    : {
-        status: 'done',
-        objects: foundObjects.map((found) => ({
-          ...found,
-          isDismissed: false,
-        })),
-      };
 }

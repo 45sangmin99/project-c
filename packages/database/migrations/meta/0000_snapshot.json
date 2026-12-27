@@ -465,13 +465,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "dismissed_indexes": {
-          "name": "dismissed_indexes",
-          "type": "integer[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::integer[]"
-        },
         "accepted_at": {
           "name": "accepted_at",
           "type": "timestamp with time zone",
@@ -524,7 +517,7 @@
       "checkConstraints": {
         "proctoring_photos_kind_check": {
           "name": "proctoring_photos_kind_check",
-          "value": "\"proctoring_photos\".\"kind\" in ('face', 'id-card', 'desk', 'placement')"
+          "value": "\"proctoring_photos\".\"kind\" in ('face', 'id-card', 'desk', 'surroundings', 'placement')"
         }
       },
       "isRLSEnabled": false

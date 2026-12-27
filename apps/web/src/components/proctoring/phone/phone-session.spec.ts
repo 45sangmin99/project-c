@@ -121,7 +121,11 @@ beforeEach(() => {
     placementShotId,
   }));
   hasIdCard = true;
-  uploaded = [createPhoto('desk', true), createPhoto('placement', true)];
+  uploaded = [
+    createPhoto('desk', true),
+    createPhoto('surroundings', true),
+    createPhoto('placement', true),
+  ];
   placementShotId = null;
   vi.mocked(findPhotos).mockImplementation(async () => ({
     sessionId: session.id,
@@ -464,6 +468,7 @@ test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다
   await phone.turnOnCamera();
   expect(phone.usePhone()).toMatchObject({
     isDeskOpen: true,
+    isSurroundingsOpen: true,
     isPlacementOpen: true,
   });
 
@@ -475,13 +480,31 @@ test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다
   await phone.refreshPhotos();
   expect(phone.usePhone()).toMatchObject({
     isDeskOpen: false,
+    isSurroundingsOpen: true,
     isPlacementOpen: true,
   });
 
-  // 배치는 컴퓨터에서 확인해도 닫힌다.
+  uploaded = [...uploaded, createPhoto('surroundings', true)];
+  await phone.refreshPhotos();
+  expect(phone.usePhone()).toMatchObject({
+    isSurroundingsOpen: false,
+    isPlacementOpen: true,
+  });
   uploaded = [...uploaded, createPhoto('placement', true)];
   await phone.refreshPhotos();
   expect(phone.usePhone().isPlacementOpen).toBe(false);
+});
+
+test('연습에서는 주변을 찍지 않는다', async () => {
+  uploaded = [];
+  session = { ...session, mode: 'practice' };
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+
+  expect(phone.usePhone()).toMatchObject({
+    isDeskOpen: true,
+    isSurroundingsOpen: false,
+  });
 });
 
 test('배치를 마친 뒤에 책상이나 신분증을 다시 찍으면 배치를 다시 보여 준다', async () => {

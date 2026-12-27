@@ -24,7 +24,7 @@ export async function pretendPreparation(
       id: randomUUID(),
       sessionId,
       kind,
-      mimeType: 'image/jpeg',
+      mimeType: kind === 'surroundings' ? 'video/webm' : 'image/jpeg',
       byteSize: 1,
       uploadedAt: sql`now()`,
       foundObjects: [],

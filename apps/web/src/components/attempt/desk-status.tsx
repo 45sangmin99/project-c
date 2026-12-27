@@ -1,12 +1,13 @@
 'use client';
 
 import type { ProctoringPhotos } from '@project-c/contracts';
-import { hasFinishedDesk } from '../proctoring/desk/preparation-progress';
 import { Button } from '../ui/button';
 import { describeNextStep } from './desk-guide';
 
 interface DeskStatusProps {
   readonly found: ProctoringPhotos | null;
+  /** 기업 시험이면 주변 영상까지 찍어야 마친 것이다. */
+  readonly isDone: boolean;
   readonly canSkip: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
@@ -15,14 +16,15 @@ interface DeskStatusProps {
 /** 책상은 휴대폰에서 확인하고 찍는다. 컴퓨터에는 어디까지 했는지와 다음 할 일을 보여 준다. */
 export function DeskStatus({
   found,
+  isDone,
   canSkip,
   isSkipped,
   onSkipChange,
 }: DeskStatusProps) {
-  if (hasFinishedDesk(found)) {
+  if (isDone) {
     return (
       <p className="text-chat mt-[3px]">
-        책상을 치우고 찍었어요. 다시 찍으려면 휴대폰 화면에서 눌러 주세요.
+        책상을 찍었어요. 다시 찍으려면 휴대폰 화면에서 눌러 주세요.
       </p>
     );
   }

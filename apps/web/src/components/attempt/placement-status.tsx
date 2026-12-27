@@ -2,15 +2,17 @@
 
 import type { ProctoringPhotos } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
-import { PlacementResult } from '../proctoring/desk/placement-result';
+import { describeClutter } from '../proctoring/desk/clutter-text';
+import { PhotoWithBoxes } from '../proctoring/desk/photo-with-boxes';
 import { REMOTE_SHOT_SECONDS } from '../proctoring/desk/placement-shot';
 import {
   findPhoto,
   hasFinishedPlacement,
-  shouldRetakePlacement,
+  isPlacementReady,
+  listClutter,
+  listMissingParts,
 } from '../proctoring/desk/preparation-progress';
 import {
-  acceptPhoto,
   createPhotoUrl,
   requestPlacementShot,
 } from '../proctoring/identity/photo-api';
@@ -23,17 +25,15 @@ interface PlacementStatusProps {
   /** 아직 감독을 만들고 있으면 undefined다. */
   readonly sessionId: string | undefined;
   readonly found: ProctoringPhotos | null;
-  readonly onChanged: () => Promise<unknown>;
   readonly canSkip: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
 }
 
-/** 휴대폰을 세우면 화면이 보이지 않으므로, 찍기와 확인을 컴퓨터에서도 할 수 있다. */
+/** 휴대폰을 세우면 화면이 보이지 않으므로, 컴퓨터에서도 찍고 치울 것을 보여 준다. */
 export function PlacementStatus({
   sessionId,
   found,
-  onChanged,
   canSkip,
   isSkipped,
   onSkipChange,
@@ -85,13 +85,6 @@ export function PlacementStatus({
     );
   }
 
-  function accept(id: string, photoId: string): void {
-    run(async () => {
-      await acceptPhoto('computer', id, photoId);
-      await onChanged();
-    }, '확인하지 못했습니다. 다시 눌러 주세요.').catch(reportError);
-  }
-
   if (isSkipped) {
     return (
       <div className="mt-[3px] flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -140,29 +133,34 @@ export function PlacementStatus({
     );
   }
   if (photo?.check && !isWaitingShot) {
-    const shouldRetake = shouldRetakePlacement(photo.check);
-    return (
+    const clutter = listClutter(photo.check);
+    return isPlacementReady(photo.check) ? (
       <>
-        <p className="mt-2 mb-4 leading-[1.7]">
-          모니터, 상반신, 손이 모두 보이는지 확인해 주세요.
+        <p role="status" className="mt-2 mb-4 leading-[1.7]">
+          사진을 확인했어요. 곧 다음으로 넘어갑니다.
         </p>
-        <div className="max-w-[640px]">
-          <PlacementResult
-            photoUrl={createPhotoUrl(sessionId, photo.id)}
-            check={photo.check}
+        {shootButton('배치 다시 찍기', false)}
+        {notice}
+      </>
+    ) : (
+      <>
+        <div role="status" className="mt-2 mb-4">
+          {describeClutter(clutter, listMissingParts(photo.check)).map(
+            (text) => (
+              <p key={text} className="leading-[1.7] text-ink">
+                {text}
+              </p>
+            ),
+          )}
+        </div>
+        <div className="mb-4 max-w-[640px]">
+          <PhotoWithBoxes
+            src={createPhotoUrl(sessionId, photo.id)}
+            label="치울 것을 표시한 배치 사진"
+            objects={clutter}
           />
         </div>
-        <div className="mt-4 flex flex-wrap gap-2.5">
-          <Button
-            variant={shouldRetake ? 'secondary' : 'primary'}
-            size="large"
-            disabled={isBusy}
-            onClick={() => accept(sessionId, photo.id)}
-          >
-            모두 보입니다
-          </Button>
-          {shootButton('배치 다시 찍기', shouldRetake)}
-        </div>
+        {shootButton('배치 다시 찍기', true)}
         {notice}
       </>
     );

@@ -25,11 +25,13 @@ afterEach(() => {
 
 function openExam(
   active: { mode: 'exam' | 'practice'; problemId: string } | null,
+  { hasExtraMonitor = false, isRequired = true } = {},
 ): string {
   const proctoring = {
     active,
     isLoaded: true,
     streams: { screen: {}, camera: {} },
+    hasExtraMonitor,
     phone: 'active',
   };
   vi.mocked(useProctoring).mockReturnValue(
@@ -37,7 +39,9 @@ function openExam(
   );
   return renderToStaticMarkup(
     createElement(ProctoringGate, {
-      requiredExam: { problemId: '1003', prepareHref: PREPARE_HREF },
+      requiredExam: isRequired
+        ? { problemId: '1003', prepareHref: PREPARE_HREF }
+        : undefined,
       children: '시험 문제',
     }),
   );
@@ -57,4 +61,20 @@ test.each([
 
   expect(page).not.toContain('시험 문제');
   expect(page).toContain(`href="${PREPARE_HREF}"`);
+});
+
+test('기업 시험을 보는 중에 모니터를 더 연결하면 뺄 때까지 가리고, 연습에서는 가리지 않는다', () => {
+  const exam = { mode: 'exam', problemId: '1003' } as const;
+  const covered = openExam(exam, { hasExtraMonitor: true });
+
+  expect(covered).toContain('모니터가 두 대 이상입니다');
+  // 남은 시간이 이어서 흐르도록 풀이 화면은 지우지 않는다.
+  expect(covered).toContain('시험 문제');
+  expect(covered).toContain('inert');
+  expect(openExam(exam)).not.toContain('모니터가 두 대');
+  const practice = openExam(
+    { mode: 'practice', problemId: '1003' },
+    { hasExtraMonitor: true, isRequired: false },
+  );
+  expect(practice).not.toContain('모니터가 두 대');
 });

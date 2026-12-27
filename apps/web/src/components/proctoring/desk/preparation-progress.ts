@@ -1,9 +1,11 @@
 import {
+  type CheckedPhotoKind,
+  clutterNameSchema,
   type DetectedPart,
   detectedPartSchema,
+  type FoundObject,
   type PhotoCheck,
   type PhotoKind,
-  placementPartSchema,
   type ProctoringPhoto,
   type ProctoringPhotos,
 } from '@project-c/contracts';
@@ -17,10 +19,10 @@ export function findPhoto(
   return found?.photos.find((photo) => photo.kind === kind);
 }
 
-/** 응시자가 확인하고 넘어간 사진의 ID. 없으면 null이다. */
+/** 휴대폰이 결과를 보고 넘어간 사진의 ID. 없으면 null이다. */
 export function getAcceptedId(
   found: ProctoringPhotos | null,
-  kind: 'desk' | 'placement',
+  kind: CheckedPhotoKind,
 ): string | null {
   const photo = findPhoto(found, kind);
   return photo && photo.acceptedAt !== null ? photo.id : null;
@@ -31,39 +33,55 @@ export function hasClearedDesk(found: ProctoringPhotos | null): boolean {
   return found !== null && found.deskClearedAt !== null;
 }
 
-/** 책상을 치우고, 찍은 사진의 결과까지 확인했는지 */
+/** 책상을 치우고 사진까지 찍었는지 */
 export function hasFinishedDesk(found: ProctoringPhotos | null): boolean {
   return hasClearedDesk(found) && getAcceptedId(found, 'desk') !== null;
+}
+
+/** 주변 영상은 기업 시험에서만 찍는다. */
+export function hasFinishedSurroundings(
+  found: ProctoringPhotos | null,
+): boolean {
+  return getAcceptedId(found, 'surroundings') !== null;
 }
 
 export function hasFinishedPlacement(found: ProctoringPhotos | null): boolean {
   return getAcceptedId(found, 'placement') !== null;
 }
 
-/** 배치 사진에서 사람이나 화면을 여러 개 찾아도 하나씩만 고른다. 점수가 높은 것이 앞에 있다. */
-export function pickPlacementParts({
+/** 휴대폰이 찾은 결과. 확인하지 못했으면 foundObjects가 null이다. */
+export function toCheck(
+  foundObjects: readonly FoundObject[] | null,
+): PhotoCheck {
+  return foundObjects === null
+    ? { status: 'unavailable', objects: [] }
+    : { status: 'done', objects: [...foundObjects] };
+}
+
+/** 치워야 하는 것만 고른다. 배치 사진에는 모니터와 상반신도 들어 있다. */
+export function listClutter({
   objects,
-}: Pick<PhotoCheck, 'objects'>): PhotoCheck['objects'] {
-  return placementPartSchema.options.flatMap(
-    (part) => objects.find(({ name }) => name === part) ?? [],
+}: Pick<PhotoCheck, 'objects'>): FoundObject[] {
+  return objects.filter(
+    ({ name }) => clutterNameSchema.safeParse(name).success,
   );
 }
 
-/** 휴대폰이 자동으로 찾는 것 가운데 배치 사진에서 찾지 못한 것. 손은 응시자가 직접 확인하므로 넣지 않는다. */
+/** 배치 사진에서 찾지 못한 것. 손은 자동으로 찾지 않으므로 넣지 않는다. */
 export function listMissingParts({
+  status,
   objects,
-}: Pick<PhotoCheck, 'objects'>): DetectedPart[] {
-  return detectedPartSchema.options.filter(
-    (part) => !objects.some(({ name }) => name === part),
+}: PhotoCheck): DetectedPart[] {
+  return status === 'done'
+    ? detectedPartSchema.options.filter(
+        (part) => !objects.some(({ name }) => name === part),
+      )
+    : [];
+}
+
+/** 다시 찍지 않아도 되는지. 휴대폰이 확인하지 못했으면 막지 않고 담당자가 직접 보게 한다. */
+export function isPlacementReady(check: PhotoCheck): boolean {
+  return (
+    listMissingParts(check).length === 0 && listClutter(check).length === 0
   );
-}
-
-/** 모니터와 상반신을 모두 찾아 응시자에게 묻지 않고 넘어갈 수 있는지 */
-export function hasFoundAllParts(check: PhotoCheck): boolean {
-  return check.status === 'done' && listMissingParts(check).length === 0;
-}
-
-/** 다시 찍는 쪽을 먼저 권할지. 모델이 틀릴 수 있으므로 권하기만 하고 넘어가는 것을 막지는 않는다. */
-export function shouldRetakePlacement(check: PhotoCheck): boolean {
-  return check.status === 'done' && listMissingParts(check).length > 0;
 }

@@ -1,4 +1,5 @@
 import type {
+  CheckedPhotoKind,
   PhoneSession,
   ProctoringPhotos,
   ProctoringSession,
@@ -23,6 +24,7 @@ import {
   getAcceptedId,
   hasFinishedDesk,
   hasFinishedPlacement,
+  hasFinishedSurroundings,
 } from '../desk/preparation-progress';
 import { findPhotos } from '../identity/photo-api';
 import {
@@ -88,6 +90,8 @@ export interface PhoneState {
   readonly photos: ProctoringPhotos | null;
   /** 책상을 치우고 찍는 화면을 열어 두었는지 */
   readonly isDeskOpen: boolean;
+  /** 기업 시험에서 주변을 찍는 화면을 열어 두었는지 */
+  readonly isSurroundingsOpen: boolean;
   /** 휴대폰의 자리를 맞추는 화면을 열어 두었는지 */
   readonly isPlacementOpen: boolean;
   /** 컴퓨터에서 배치 사진을 찍으라고 눌렀지만 아직 찍지 않은 요청 */
@@ -118,6 +122,7 @@ const INITIAL_STATE: PhoneState = {
   isIdCardOut: false,
   photos: null,
   isDeskOpen: false,
+  isSurroundingsOpen: false,
   isPlacementOpen: false,
   pendingShotId: null,
   isOnline: true,
@@ -294,6 +299,7 @@ function leaveSession(): void {
     isIdCardOpen: false,
     photos: null,
     isDeskOpen: false,
+    isSurroundingsOpen: false,
     isPlacementOpen: false,
     pendingShotId: null,
   });
@@ -365,6 +371,7 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
     // 시작한 뒤에는 사진을 받지 않는다.
     isIdCardOpen: state.isIdCardOpen && isPreparing,
     isDeskOpen: state.isDeskOpen && isPreparing,
+    isSurroundingsOpen: state.isSurroundingsOpen && isPreparing,
     isPlacementOpen: state.isPlacementOpen && isPreparing,
   });
   if (isDone) {
@@ -387,7 +394,7 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   }
 }
 
-/** 신분증이나 책상을 찍고 있을 때 온 요청은 무시한다. 엉뚱한 곳이 찍히지 않게 한다. */
+/** 신분증, 책상, 주변을 찍고 있을 때 온 요청은 무시한다. 엉뚱한 곳이 찍히지 않게 한다. */
 function receivePlacementShot(placementShotId: string | null): void {
   if (
     placementShotId !== null &&
@@ -396,7 +403,8 @@ function receivePlacementShot(placementShotId: string | null): void {
     state.idCard !== 'unknown' &&
     !state.isIdCardOpen &&
     !state.isIdCardOut &&
-    !state.isDeskOpen
+    !state.isDeskOpen &&
+    !state.isSurroundingsOpen
   ) {
     lastShotId = placementShotId;
     updateState({ pendingShotId: placementShotId, isPlacementOpen: true });
@@ -435,15 +443,14 @@ async function checkPreparation(sender: PhoneLink): Promise<void> {
       idCard: hasIdCard ? 'uploaded' : 'missing',
       isIdCardOpen: !hasIdCard,
       isDeskOpen: !hasFinishedDesk(photos),
+      isSurroundingsOpen:
+        state.session.mode === 'exam' && !hasFinishedSurroundings(photos),
       isPlacementOpen: !hasFinishedPlacement(photos),
     });
   }
 }
 
-/**
- * 사진을 올리거나 확인한 다음과, 배치 사진을 컴퓨터에서 확인하기를 기다리는 동안 부른다.
- * 새로 확인을 마친 단계는 닫는다. 배치는 컴퓨터에서도 확인할 수 있다.
- */
+/** 사진을 올리고 넘어간 다음에 부른다. 새로 마친 단계는 닫는다. */
 export async function refreshPhotos(): Promise<void> {
   const asked = link;
   if (!asked) {
@@ -453,7 +460,7 @@ export async function refreshPhotos(): Promise<void> {
   if (link !== asked || state.session?.startedAt !== null) {
     return;
   }
-  const isNewlyAccepted = (kind: 'desk' | 'placement') => {
+  const isNewlyAccepted = (kind: CheckedPhotoKind) => {
     const acceptedId = getAcceptedId(photos, kind);
     return (
       acceptedId !== null && acceptedId !== getAcceptedId(state.photos, kind)
@@ -463,6 +470,8 @@ export async function refreshPhotos(): Promise<void> {
     photos,
     isDeskOpen:
       state.isDeskOpen && !(isNewlyAccepted('desk') && hasFinishedDesk(photos)),
+    isSurroundingsOpen:
+      state.isSurroundingsOpen && !isNewlyAccepted('surroundings'),
     isPlacementOpen: state.isPlacementOpen && !isNewlyAccepted('placement'),
   });
 }
@@ -476,6 +485,17 @@ export function openDesk(): void {
 
 export function closeDesk(): void {
   updateState({ isDeskOpen: false });
+}
+
+/** 올린 주변 영상을 다시 찍는다. */
+export function openSurroundings(): void {
+  if (state.session?.startedAt === null) {
+    updateState({ isSurroundingsOpen: true, ...reopenPlacement() });
+  }
+}
+
+export function closeSurroundings(): void {
+  updateState({ isSurroundingsOpen: false });
 }
 
 export function openPlacement(): void {

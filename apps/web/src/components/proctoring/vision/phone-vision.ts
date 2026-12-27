@@ -1,5 +1,6 @@
 import type {
   BrowserModel,
+  CheckedPhotoKind,
   FaceMatch,
   FoundObject,
 } from '@project-c/contracts';
@@ -7,7 +8,12 @@ import { findFacePhoto } from '../identity/photo-api';
 import type { CardOutline } from './card-outline';
 import { findDeskObjects } from './desk-objects';
 import type { CardReading } from './id-card-reader';
+import type { Detection } from './object-detector';
 import { findPlacementParts } from './placement-parts';
+import {
+  findSuspiciousObjects,
+  findSurroundingClutter,
+} from './suspicious-objects';
 import type {
   VisionJob,
   VisionReply,
@@ -23,6 +29,17 @@ export type VisionTask = 'faces' | 'objects';
 const MODELS: Readonly<Record<VisionTask, readonly BrowserModel[]>> = {
   faces: ['faceDetector', 'faceRecognizer'],
   objects: ['objectDetector'],
+};
+
+const FINDERS: Readonly<
+  Record<CheckedPhotoKind, (detections: readonly Detection[]) => FoundObject[]>
+> = {
+  desk: (detections) => findDeskObjects(detections),
+  surroundings: findSurroundingClutter,
+  placement: (detections) => [
+    ...findPlacementParts(detections),
+    ...findSuspiciousObjects(detections),
+  ],
 };
 
 /** 모델을 받는 시간까지 합쳐 이만큼 기다린다. 응시자를 보낸 뒤에도 모델은 계속 받아 다음 사진에 쓴다. */
@@ -51,9 +68,9 @@ export function prepareVision(task: VisionTask | null): void {
   }
 }
 
-/** 책상에서는 치울 물건을, 배치에서는 모니터와 상반신을 찾는다. */
+/** 책상과 주변에서는 치울 것을, 배치에서는 모니터와 상반신까지 찾는다. */
 export async function findObjects(
-  kind: 'desk' | 'placement',
+  kind: CheckedPhotoKind,
   photo: Blob,
 ): Promise<FoundObject[] | null> {
   return await tryWithin(async (current) => {
@@ -62,9 +79,7 @@ export async function findObjects(
     if (result.type !== 'detect') {
       throw new Error(`다른 일의 결과를 받았습니다: ${result.type}`);
     }
-    return kind === 'desk'
-      ? findDeskObjects(result.detections)
-      : findPlacementParts(result.detections);
+    return FINDERS[kind](result.detections);
   }, 'objects');
 }
 

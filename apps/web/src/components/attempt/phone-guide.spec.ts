@@ -16,6 +16,7 @@ const phone = {
   isCameraOpening: false,
   isIdCardOut: true,
   isDeskOpen: true,
+  isSurroundingsOpen: false,
   isPlacementOpen: true,
   isFinished: false,
   isResumed: true,

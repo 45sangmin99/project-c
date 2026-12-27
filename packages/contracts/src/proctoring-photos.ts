@@ -6,8 +6,17 @@ const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 /** 모델이 사진 한 장에서 찾는 자리의 수 */
 const MAX_FOUND_COUNT = 300;
 
-/** 시작하기 전에 찍은 사진. id-card는 휴대폰에서 가린 이미지만 보낸다. */
-export const photoKindSchema = z.enum(['face', 'id-card', 'desk', 'placement']);
+/**
+ * 시작하기 전에 찍은 사진. id-card는 휴대폰에서 가린 이미지만 보낸다. surroundings는 방을 둘러보며 찍은 소리 없는
+ * 영상이고, 기업 시험에만 있다.
+ */
+export const photoKindSchema = z.enum([
+  'face',
+  'id-card',
+  'desk',
+  'surroundings',
+  'placement',
+]);
 export type PhotoKind = z.infer<typeof photoKindSchema>;
 
 /** 컴퓨터가 올릴 수 있는 사진. 종류를 늘리려면 여기나 휴대폰의 목록에 더한다. */
@@ -16,19 +25,28 @@ export const computerPhotoKindSchema = photoKindSchema.extract(['face']);
 export const phonePhotoKindSchema = photoKindSchema.extract([
   'id-card',
   'desk',
+  'surroundings',
   'placement',
 ]);
+/** 휴대폰이 물건을 찾아 보는 사진. 결과를 본 다음 휴대폰이 저절로 넘어간다. */
+export const checkedPhotoKindSchema = photoKindSchema.extract([
+  'desk',
+  'surroundings',
+  'placement',
+]);
+export type CheckedPhotoKind = z.infer<typeof checkedPhotoKindSchema>;
 
 export const reservePhotoSchema = z.object({
   id: z.uuid(),
   kind: photoKindSchema,
-  mimeType: z.literal('image/jpeg'),
+  mimeType: z.enum(['image/jpeg', 'video/webm', 'video/mp4']),
   byteSize: z.int().positive().max(MAX_PHOTO_BYTES),
 });
 export type ReservePhoto = z.infer<typeof reservePhotoSchema>;
 
 export const reserveComputerPhotoSchema = reservePhotoSchema.extend({
   kind: computerPhotoKindSchema,
+  mimeType: z.literal('image/jpeg'),
 });
 export type ReserveComputerPhoto = z.infer<typeof reserveComputerPhotoSchema>;
 
@@ -45,15 +63,20 @@ export type FaceMatch = z.infer<typeof faceMatchSchema>;
 export const reservePhonePhotoSchema = reservePhotoSchema
   .extend({
     kind: phonePhotoKindSchema,
-    /** desk와 placement에서 찾은 것. 확인하지 못했거나 다른 종류면 null이다. */
+    /** desk, surroundings, placement에서 찾은 것. 확인하지 못했거나 다른 종류면 null이다. */
     foundObjects: z.array(foundObjectSchema).max(MAX_FOUND_COUNT).nullable(),
     /** id-card를 비교한 결과. 비교하지 못했거나 다른 종류면 null이다. */
     faceMatch: faceMatchSchema.nullable(),
   })
   .refine(
     ({ kind, foundObjects }) =>
-      foundObjects === null || kind === 'desk' || kind === 'placement',
-    { message: '물건은 책상과 배치 사진에서만 찾는다' },
+      foundObjects === null || checkedPhotoKindSchema.safeParse(kind).success,
+    { message: '물건은 책상과 주변, 배치에서만 찾는다' },
+  )
+  .refine(
+    ({ kind, mimeType }) =>
+      (kind === 'surroundings') === (mimeType !== 'image/jpeg'),
+    { message: '주변만 영상으로 받는다' },
   )
   .refine(({ kind, faceMatch }) => faceMatch === null || kind === 'id-card', {
     message: '얼굴은 신분증에서만 비교한다',
@@ -76,9 +99,9 @@ export const proctoringPhotoSchema = z.object({
   id: z.uuid(),
   kind: photoKindSchema,
   createdAt: z.iso.datetime(),
-  /** 응시자가 확인하고 넘어간 시각. desk와 placement가 아니거나 아직 확인하지 않았으면 null이다. */
+  /** 휴대폰이 결과를 보고 넘어간 시각. 물건을 찾는 사진이 아니거나 다시 찍어야 하면 null이다. */
   acceptedAt: z.iso.datetime().nullable(),
-  /** 휴대폰이 물건을 찾은 결과. desk와 placement에만 있다. */
+  /** 휴대폰이 물건을 찾은 결과. 넘어갔는데도 물건이 남아 있으면 다시 찍어도 치우지 않은 것이다. */
   check: photoCheckSchema.nullable(),
   /** 휴대폰이 얼굴을 비교한 결과. id-card에만 있고, 비교하지 못했으면 null이다. */
   faceMatch: faceMatchSchema.nullable(),

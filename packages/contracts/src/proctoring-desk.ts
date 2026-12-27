@@ -25,12 +25,29 @@ export type DetectedPart = z.infer<typeof detectedPartSchema>;
 const ratioSchema = z.number().min(0).max(1);
 
 /**
- * 사진에서 찾은 것. 책상에서는 이름이 자주 틀려 자리만 찾고 object라고 적는다. 예전에는 물건의 이름도 찾았으므로
- * 그때 확인한 사진의 기록에는 deskItemSchema의 이름이 있을 수 있다.
+ * - object: 치울 물건. 이름이 자주 틀려 자리만 알린다
+ * - other-person: 주변 영상에 나온 사람
+ * - extra-screen: 주변 영상의 한 장면에 화면이 둘 이상 나왔을 때의 화면
  */
+export const clutterNameSchema = z.enum([
+  'object',
+  'other-person',
+  'extra-screen',
+]);
+
+/** 주변 영상의 길이. 앞의 10초는 방을 한 바퀴 돌고, 나머지는 책상 아래와 바닥을 찍는다. */
+export const SURROUNDINGS_SECONDS = 15;
+
+/** 사진이나 영상에서 찾은 것. 예전에는 물건의 이름도 찾았으므로 그때의 기록에는 deskItemSchema의 이름이 있을 수 있다. */
 export const foundObjectSchema = z.object({
-  name: z.union([z.literal('object'), deskItemSchema, placementPartSchema]),
+  name: z.union([clutterNameSchema, deskItemSchema, placementPartSchema]),
   score: ratioSchema,
+  /** 주변 영상에서 찾았으면 영상이 시작된 때부터 지난 시간 */
+  atMs: z
+    .int()
+    .min(0)
+    .max(SURROUNDINGS_SECONDS * 1000)
+    .optional(),
   /** 사진의 너비와 높이를 1로 본 위치 */
   box: z.object({
     x: ratioSchema,
@@ -50,18 +67,6 @@ export type PhotoCheckStatus = z.infer<typeof photoCheckStatusSchema>;
 
 export const photoCheckSchema = z.object({
   status: photoCheckStatusSchema,
-  objects: z.array(
-    foundObjectSchema.extend({
-      /** 응시자가 치울 물건이 아니라고 답했는지 */
-      isDismissed: z.boolean(),
-    }),
-  ),
+  objects: z.array(foundObjectSchema),
 });
 export type PhotoCheck = z.infer<typeof photoCheckSchema>;
-
-/** 응시자가 책상이나 배치 사진을 확인하고 다음으로 넘어갈 때 보낸다. */
-export const acceptPhotoSchema = z.object({
-  /** 치울 물건이 아니라고 답한 물건이 check.objects에서 몇 번째인지 */
-  dismissedIndexes: z.array(z.int().nonnegative()).max(1000),
-});
-export type AcceptPhoto = z.infer<typeof acceptPhotoSchema>;

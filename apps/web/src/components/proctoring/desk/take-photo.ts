@@ -11,10 +11,13 @@ const MAX_SIZE = 1600;
 const FIRST_FRAME_TIMEOUT_MS = 3000;
 
 /** 카메라 화면에 보이는 그대로 사진으로 만든다. */
-export async function takePhoto(video: HTMLVideoElement): Promise<Blob> {
+export async function takePhoto(
+  video: HTMLVideoElement,
+  maxSize = MAX_SIZE,
+): Promise<Blob> {
   await waitForFirstFrame(video);
   const { videoWidth, videoHeight } = video;
-  const scale = Math.min(1, MAX_SIZE / Math.max(videoWidth, videoHeight));
+  const scale = Math.min(1, maxSize / Math.max(videoWidth, videoHeight));
   const canvas = createPhotoCanvas(
     Math.round(videoWidth * scale),
     Math.round(videoHeight * scale),

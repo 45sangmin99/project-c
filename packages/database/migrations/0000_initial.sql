@@ -53,10 +53,9 @@ CREATE TABLE "proctoring_photos" (
 	"uploaded_at" timestamp with time zone,
 	"found_objects" jsonb,
 	"face_match" jsonb,
-	"dismissed_indexes" integer[] DEFAULT '{}'::integer[] NOT NULL,
 	"accepted_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "proctoring_photos_kind_check" CHECK ("proctoring_photos"."kind" in ('face', 'id-card', 'desk', 'placement'))
+	CONSTRAINT "proctoring_photos_kind_check" CHECK ("proctoring_photos"."kind" in ('face', 'id-card', 'desk', 'surroundings', 'placement'))
 );
 --> statement-breakpoint
 CREATE TABLE "proctoring_segments" (

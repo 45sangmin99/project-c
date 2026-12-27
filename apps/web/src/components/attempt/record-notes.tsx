@@ -11,6 +11,7 @@ import {
   IconId,
   IconLock,
   IconMessages,
+  IconRotate360,
   IconUserSquare,
   IconVideo,
 } from '@tabler/icons-react';
@@ -38,6 +39,10 @@ const RECORDED_ON_PHONE = [
   { icon: IconId, text: '가린 신분증 사진' },
   { icon: IconDesk, text: '책상과 휴대폰 배치 사진' },
 ];
+const SURROUNDINGS = {
+  icon: IconRotate360,
+  text: '시작 전에 방을 둘러보며 찍은 영상',
+};
 const NOT_SAVED = {
   icon: IconLock,
   text: 'AI 도구의 로그인 정보는 저장하지 않습니다',
@@ -62,6 +67,7 @@ export function RecordNotes({ scope, isExam }: RecordNotesProps) {
     ...RECORDED,
     ...(scope === 'off' ? [] : RECORDED_ON_COMPUTER),
     ...(scope === 'phone' ? RECORDED_ON_PHONE : []),
+    ...(scope === 'phone' && isExam ? [SURROUNDINGS] : []),
     NOT_SAVED,
   ];
   return (
@@ -109,10 +115,10 @@ export function RecordNotes({ scope, isExam }: RecordNotesProps) {
                 가리기 전의 사진은 휴대폰 밖으로 나가지 않습니다.
               </Detail>
               <Detail name="책상과 배치">
-                책상 사진과 휴대폰을 세운 자리에서 찍은 사진을 남깁니다. 치울
-                물건, 모니터, 상반신은 휴대폰에서 자동으로 찾습니다. 책상을
-                치웠고 모니터, 상반신, 손이 모두 보인다고 확인한 답도 함께
-                남깁니다.
+                책상 사진과 휴대폰을 세운 자리에서 찍은 사진
+                {isExam && ', 방을 둘러보며 찍은 소리 없는 영상'}을 남깁니다.
+                치울 물건, 모니터, 상반신은 휴대폰에서 자동으로 찾습니다. 다시
+                찍어도 남아 있는 물건은 표시해 둡니다.
               </Detail>
             </>
           )}

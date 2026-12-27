@@ -1,4 +1,7 @@
-import { FILE_RETENTION_DAYS } from '@project-c/contracts';
+import {
+  FILE_RETENTION_DAYS,
+  SURROUNDINGS_SECONDS,
+} from '@project-c/contracts';
 import type { ReactNode } from 'react';
 import {
   HIDDEN_ON_ALL,
@@ -48,10 +51,12 @@ export function RecordingNotice({
               )}
               {isProctored && (
                 <li>
-                  시작하기 전에 휴대폰으로 찍은 책상 사진과 휴대폰을 세운
-                  자리에서 찍은 사진, 책상을 치웠다고 확인한 시각. 사진에 치울
-                  물건이 있는지, 모니터와 상반신이 보이는지 휴대폰에서 자동으로
-                  찾아 봅니다
+                  시작하기 전에 휴대폰으로 찍은 책상 사진, 방을 둘러보며 찍은{' '}
+                  {SURROUNDINGS_SECONDS}초 영상(소리 없음), 휴대폰을 세운
+                  자리에서 찍은 사진, 책상을 치웠다고 확인한 시각. 치울 물건,
+                  다른 사람, 추가 화면이 있는지, 모니터와 상반신이 보이는지
+                  휴대폰에서 자동으로 찾습니다. 다시 찍어도 남아 있는 것은
+                  담당자에게 표시합니다
                 </li>
               )}
               {isProctored && (

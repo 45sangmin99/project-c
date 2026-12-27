@@ -19,6 +19,7 @@ const connected = {
   isIdCardOpen: false,
   isIdCardOut: false,
   isDeskOpen: false,
+  isSurroundingsOpen: false,
   isPlacementOpen: false,
   isFinished: false,
   isResumed: true,
@@ -59,11 +60,12 @@ test('시작하기 전에는 카메라를 켠 다음 신분증을 찍는다', ()
   );
 });
 
-test('신분증을 치운 다음에 책상과 배치를 차례로 한다', () => {
+test('신분증을 치운 다음에 책상, 주변, 배치를 차례로 한다', () => {
   const left = {
     ...connected,
     stream,
     isDeskOpen: true,
+    isSurroundingsOpen: true,
     isPlacementOpen: true,
   } as const;
   expect(getPhonePhase({ ...left, isIdCardOpen: true })).toBe('id-card');
@@ -79,7 +81,11 @@ test('신분증을 치운 다음에 책상과 배치를 차례로 한다', () =>
   expect(getPhonePhase({ ...left, stream: null, isCameraOpening: true })).toBe(
     'desk',
   );
-  expect(getPhonePhase({ ...left, isDeskOpen: false })).toBe('placement');
+  const deskDone = { ...left, isDeskOpen: false };
+  expect(getPhonePhase(deskDone)).toBe('surroundings');
+  expect(getPhonePhase({ ...deskDone, isSurroundingsOpen: false })).toBe(
+    'placement',
+  );
   const started = { ...left, session: { ...session, startedAt } };
   expect(getPhonePhase(started)).toBe('recording');
 });

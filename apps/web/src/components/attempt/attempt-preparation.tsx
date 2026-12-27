@@ -13,6 +13,7 @@ import {
   hasClearedDesk,
   hasFinishedDesk,
   hasFinishedPlacement,
+  hasFinishedSurroundings,
 } from '../proctoring/desk/preparation-progress';
 import { FacePhoto } from '../proctoring/identity/face-photo';
 import { useOwnPhotos } from '../proctoring/identity/use-own-photos';
@@ -99,7 +100,11 @@ export function AttemptPreparation({
   const hasFace = photos.ids.face !== undefined;
   const hasIdCard = photos.ids['id-card'] !== undefined;
   const isIdCardDone = hasIdCard || isIdCardSkipped;
-  const isDeskDone = hasFinishedDesk(photos.found) || isDeskSkipped;
+  /** 주변 영상은 기업 시험에서만 찍는다. */
+  const hasDesk =
+    hasFinishedDesk(photos.found) &&
+    (!invite || hasFinishedSurroundings(photos.found));
+  const isDeskDone = hasDesk || isDeskSkipped;
   const isPlacementDone =
     hasFinishedPlacement(photos.found) || isPlacementSkipped;
   /**
@@ -287,7 +292,9 @@ export function AttemptPreparation({
             title: '책상과 배치',
             heading: isDeskDone
               ? '휴대폰을 옆에 세워 주세요'
-              : '책상을 치우고 찍어 주세요',
+              : invite
+                ? '책상을 치우고 주변까지 찍어 주세요'
+                : '책상을 치우고 찍어 주세요',
             isDone: isDeskDone && isPlacementDone,
             note: describeSkipped(
               isDeskSkipped && !hasFinishedDesk(photos.found),
@@ -299,6 +306,7 @@ export function AttemptPreparation({
                 {(!isDeskDone || isPlacementDone) && (
                   <DeskStatus
                     found={photos.found}
+                    isDone={hasDesk}
                     canSkip={!invite}
                     isSkipped={isDeskSkipped}
                     onSkipChange={setIsDeskSkipped}
@@ -308,7 +316,6 @@ export function AttemptPreparation({
                   <PlacementStatus
                     sessionId={prepared?.id}
                     found={photos.found}
-                    onChanged={photos.refresh}
                     canSkip={!invite}
                     isSkipped={isPlacementSkipped}
                     onSkipChange={setIsPlacementSkipped}

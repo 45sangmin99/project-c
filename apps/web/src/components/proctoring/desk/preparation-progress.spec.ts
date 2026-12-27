@@ -5,12 +5,14 @@ import type {
 } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import { describeNextStep } from '../../attempt/desk-guide';
+import { describeClutter } from './clutter-text';
 import {
   hasFinishedDesk,
   hasFinishedPlacement,
-  hasFoundAllParts,
-  pickPlacementParts,
-  shouldRetakePlacement,
+  hasFinishedSurroundings,
+  isPlacementReady,
+  listClutter,
+  listMissingParts,
 } from './preparation-progress';
 
 const createdAt = '2026-12-26T09:00:00.000Z';
@@ -58,73 +60,55 @@ test('책상을 치웠다고 확인하고 사진의 결과까지 확인해야 �
   );
 });
 
-test('모니터와 상반신을 모두 찾았을 때만 배치를 묻지 않고 넘어간다', () => {
-  const createObject = (name: 'monitor' | 'person') => ({
-    name,
-    score: 0.9,
-    box,
-    isDismissed: false,
-  });
-  const both = [createObject('monitor'), createObject('person')];
+test('주변 영상은 휴대폰이 결과를 보고 넘어가야 마친 것이다', () => {
+  const taken = createPhoto('surroundings');
+  const accepted = createPhoto('surroundings', { isAccepted: true });
 
-  expect(hasFoundAllParts(createCheck({ objects: both }))).toBe(true);
-  expect(hasFoundAllParts(createCheck({ objects: [both[0]] }))).toBe(false);
-  // 휴대폰이 확인하지 못했으면 응시자가 직접 본다.
-  expect(
-    hasFoundAllParts(createCheck({ status: 'unavailable', objects: [] })),
-  ).toBe(false);
+  expect(hasFinishedSurroundings(createFound([taken]))).toBe(false);
+  expect(hasFinishedSurroundings(createFound([accepted]))).toBe(true);
 });
 
-test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', () => {
-  const withCheck = (check: PhotoCheck) =>
-    describeNextStep(createFound([createPhoto('desk', { check })]));
-  const object = {
-    name: 'object',
-    score: 0.6,
-    box,
-    isDismissed: false,
-  } as const;
+const createObjects = (
+  ...names: PhotoCheck['objects'][number]['name'][]
+): PhotoCheck['objects'] => names.map((name) => ({ name, score: 0.9, box }));
 
-  expect(describeNextStep(createFound([], null))).toContain('모두 치웠습니다');
-  expect(describeNextStep(createFound([]))).toContain('책상 사진');
-  expect(withCheck(createCheck({ objects: [object, object] }))).toContain(
-    '물건 2개를 찾았습니다',
-  );
-  // 새로고침한 휴대폰에는 결과 화면이 없으므로, 결과 화면에만 있는 버튼을 누르라고 하지 않는다.
-  const uploaded = withCheck(createCheck({ status: 'unavailable' }));
-  expect(uploaded).toContain('다시 찍어');
-  expect(uploaded).not.toContain('다음으로');
+test('모니터와 상반신이 나오고 치울 것이 없을 때만 배치를 다시 찍지 않는다', () => {
+  const isReady = (...names: PhotoCheck['objects'][number]['name'][]) =>
+    isPlacementReady(createCheck({ objects: createObjects(...names) }));
+
+  expect(isReady('monitor', 'person')).toBe(true);
+  expect(isReady('monitor')).toBe(false);
+  expect(isReady('monitor', 'person', 'object')).toBe(false);
+  // 확인하지 못했으면 막지 않고 담당자가 직접 본다.
+  expect(isPlacementReady(createCheck({ status: 'unavailable' }))).toBe(true);
 });
 
-test('배치 사진에서는 점수가 높은 것을 하나씩만 고른다', () => {
-  const objects = (
-    [
-      ['hand', 0.4],
-      ['monitor', 0.3],
-      ['hand', 0.2],
-    ] as const
-  ).map(([name, score]) => ({ name, score, box, isDismissed: false }));
+test('배치에서 치울 것과 보이지 않는 것을 나눠 알려 준다', () => {
+  const check = createCheck({ objects: createObjects('monitor', 'object') });
+  const clutter = listClutter(check);
 
-  const parts = pickPlacementParts({ objects });
-
-  expect(parts.map(({ name, score }) => [name, score])).toEqual([
-    ['monitor', 0.3],
-    ['hand', 0.4],
+  expect(clutter.map(({ name }) => name)).toEqual(['object']);
+  expect(listMissingParts(check)).toEqual(['person']);
+  expect(describeClutter(clutter, listMissingParts(check))).toEqual([
+    '표시한 물건을 치워 주세요.',
+    expect.stringContaining('상반신도 나오게'),
   ]);
 });
 
-test('배치에서 모니터나 상반신을 찾지 못하면 다시 찍기를 권하고, 확인하지 못했으면 권하지 않는다', () => {
-  const createObjects = (...names: ('monitor' | 'person' | 'hand')[]) =>
-    names.map((name) => ({ name, score: 0.5, box, isDismissed: false }));
-  const shouldRetake = (...names: ('monitor' | 'person' | 'hand')[]) =>
-    shouldRetakePlacement(createCheck({ objects: createObjects(...names) }));
-
-  // 손은 자동으로 찾지 않으므로 없어도 권하지 않는다.
-  expect(shouldRetake('monitor', 'person')).toBe(false);
-  expect(shouldRetake('monitor', 'person', 'hand')).toBe(false);
-  expect(shouldRetake('monitor', 'monitor')).toBe(true);
-  expect(shouldRetake('person', 'hand')).toBe(true);
-  expect(shouldRetakePlacement(createCheck({ status: 'unavailable' }))).toBe(
-    false,
+test('주변에서 찾은 것마다 고치는 방법을 한 번씩만 알린다', () => {
+  const texts = describeClutter(
+    createObjects('extra-screen', 'extra-screen', 'other-person'),
   );
+
+  expect(texts).toHaveLength(2);
+  expect(texts.join(' ')).toContain('천으로 가려');
+  expect(texts.join(' ')).toContain('혼자 있는 곳');
+});
+
+test('컴퓨터는 휴대폰에서 다음에 할 일을 차례로 알린다', () => {
+  const desk = createPhoto('desk', { isAccepted: true });
+
+  expect(describeNextStep(createFound([], null))).toContain('모두 치웠습니다');
+  expect(describeNextStep(createFound([]))).toContain('책상 사진');
+  expect(describeNextStep(createFound([desk]))).toContain('방을 한 바퀴');
 });

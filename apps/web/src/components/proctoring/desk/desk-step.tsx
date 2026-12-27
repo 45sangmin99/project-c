@@ -1,14 +1,12 @@
 'use client';
 
 import type { ProctoringPhotos } from '@project-c/contracts';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { DeskClear } from './desk-clear';
-import { DeskPhoto, type UploadedDesk } from './desk-photo';
-import { DeskResult } from './desk-result';
+import { DeskPhoto } from './desk-photo';
 import { hasClearedDesk } from './preparation-progress';
 import { useRaisedResolution } from './step-camera';
-import { useObjectUrl } from './use-object-url';
 
 interface DeskStepProps {
   readonly sessionId: string;
@@ -40,8 +38,6 @@ export function DeskStep({
   onLeave,
   onChanged,
 }: DeskStepProps) {
-  const [taken, setTaken] = useState<UploadedDesk | null>(null);
-  const takenUrl = useObjectUrl(taken?.image ?? null);
   useRaisedResolution(stream);
 
   const controls = (
@@ -67,26 +63,12 @@ export function DeskStep({
       </>
     );
   }
-  if (taken && takenUrl !== null) {
-    return (
-      <DeskResult
-        key={taken.id}
-        sessionId={sessionId}
-        photoId={taken.id}
-        photoUrl={takenUrl}
-        foundObjects={taken.foundObjects}
-        onRetake={() => setTaken(null)}
-        onAccepted={onChanged}
-      />
-    );
-  }
   return (
     <DeskPhoto
       sessionId={sessionId}
       stream={stream}
       isCameraLive={isCameraLive}
       controls={controls}
-      onUploaded={setTaken}
       onAccepted={onChanged}
     />
   );

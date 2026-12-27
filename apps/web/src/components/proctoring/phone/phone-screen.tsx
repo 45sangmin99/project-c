@@ -11,7 +11,9 @@ import { PlacementStep } from '../desk/placement-step';
 import {
   hasFinishedDesk,
   hasFinishedPlacement,
+  hasFinishedSurroundings,
 } from '../desk/preparation-progress';
+import { SurroundingsStep } from '../desk/surroundings-step';
 import { IdCardStep } from '../identity/id-card-step';
 import { prepareVision } from '../vision/phone-vision';
 import { CaptureLayout } from './capture-layout';
@@ -27,12 +29,14 @@ import {
   closeDesk,
   closeIdCard,
   closePlacement,
+  closeSurroundings,
   confirmIdCardPutAway,
   finishIdCard,
   openDesk,
   openIdCard,
   openPhone,
   openPlacement,
+  openSurroundings,
   type PhoneState,
   refreshPhotos,
   retryConnection,
@@ -47,6 +51,7 @@ import {
 const CAMERA_PHASES: readonly PhonePhase[] = [
   'id-card',
   'desk',
+  'surroundings',
   'placement',
   'waiting',
   'recording',
@@ -135,6 +140,8 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
       return '신분증을 치워 주세요';
     case 'desk':
       return '책상을 치워 주세요';
+    case 'surroundings':
+      return '주변을 찍어 주세요';
     case 'placement':
       return '휴대폰을 옆에 세워 주세요';
     case 'waiting':
@@ -280,6 +287,24 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isIdCardOut={state.isIdCardOut}
             onIdCardPutAway={confirmIdCardPutAway}
             onLeave={closeDesk}
+            onChanged={refreshPhotos}
+          />
+        )
+      );
+    case 'surroundings':
+      return (
+        state.session && (
+          <SurroundingsStep
+            sessionId={state.session.id}
+            stream={state.stream}
+            isCameraLive={state.isCameraLive}
+            cameraControls={<CameraControls state={state} />}
+            leaveLabel={
+              hasFinishedSurroundings(state.photos)
+                ? '올린 영상 그대로 쓰기'
+                : null
+            }
+            onLeave={closeSurroundings}
             onChanged={refreshPhotos}
           />
         )
@@ -494,6 +519,13 @@ function Filming({
             <Button onClick={openDesk}>
               {hasFinishedDesk(photos) ? '책상 다시 찍기' : '책상 찍기'}
             </Button>
+            {session.mode === 'exam' && (
+              <Button onClick={openSurroundings}>
+                {hasFinishedSurroundings(photos)
+                  ? '주변 다시 찍기'
+                  : '주변 찍기'}
+              </Button>
+            )}
             <Button onClick={openPlacement}>
               {hasFinishedPlacement(photos) ? '배치 다시 찍기' : '배치 맞추기'}
             </Button>
