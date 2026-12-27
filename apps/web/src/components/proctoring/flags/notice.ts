@@ -42,6 +42,8 @@ const FACE_MESSAGES = {
     '얼굴이 보이지 않았습니다. 카메라에 얼굴이 나오는지 확인해 주세요.',
   'multiple-faces':
     '카메라에 두 명 이상 보인 것 같습니다. 뒤에 다른 사람이나 사진, 화면이 있는지 확인해 주세요.',
+  'different-face':
+    '시작 전에 찍은 얼굴 사진과 다르게 보입니다. 얼굴이 정면으로 밝게 나오는지 확인해 주세요.',
 } as const;
 
 export function createFaceNotice(type: keyof typeof FACE_MESSAGES): Notice {

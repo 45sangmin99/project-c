@@ -36,6 +36,8 @@ export interface Playback {
   readonly scenes: readonly PlaybackScene[];
   /** 웹캠의 얼굴 수를 모르는 구간 */
   readonly uncheckedFaces: readonly PlaybackRange[];
+  /** 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한 횟수 */
+  readonly comparedFaceCount: number;
 }
 
 export function createPlayback(record: ProctoringRecord): Playback {
@@ -85,6 +87,7 @@ export function createPlayback(record: ProctoringRecord): Playback {
       ...toRange(flag),
     })),
     uncheckedFaces: record.uncheckedFaces.map(toRange),
+    comparedFaceCount: record.comparedFaceCount,
   };
 }
 

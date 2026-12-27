@@ -1,5 +1,8 @@
-import type { FaceMatch, ProctoringPhotos } from '@project-c/contracts';
-import { MIN_SAME_PERSON_SIMILARITY } from '../vision/face-recognizer';
+import {
+  type FaceMatch,
+  MIN_SAME_PERSON_SIMILARITY,
+  type ProctoringPhotos,
+} from '@project-c/contracts';
 
 /** 휴대폰이 비교하는 동안에는 undefined, 비교하지 못했으면 null이다. */
 export type FaceMatchState = FaceMatch | null | undefined;

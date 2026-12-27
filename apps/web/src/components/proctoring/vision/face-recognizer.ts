@@ -17,12 +17,6 @@ const ALIGNED_LANDMARKS: Landmarks = [
   { x: 70.7299, y: 92.2041 },
 ];
 
-/**
- * 두 얼굴이 이만큼부터 비슷하면 같은 사람일 수 있다고 알린다. OpenCV의 예제가 쓰는 값이다. 한국 신분증으로 잰 값이
- * 아니므로 이 값으로 응시를 막지 않는다.
- */
-export const MIN_SAME_PERSON_SIMILARITY = 0.363;
-
 /** 캔버스의 setTransform에 a부터 f까지 차례로 넣는 값 */
 export interface Transform {
   readonly a: number;
@@ -87,4 +81,19 @@ export function getSimilarity(a: Float32Array, b: Float32Array): number {
   const similarity = product / Math.sqrt(lengthA * lengthB);
   // 소수점 오차로 1을 조금 넘을 수 있다.
   return Math.min(1, Math.max(-1, similarity));
+}
+
+/** 같은 사람을 찍은 얼굴마다 비교해 평균을 낸다. 한 장만 비교할 때보다 덜 틀린다. 비교할 얼굴이 없으면 null이다. */
+export function getAverageSimilarity(
+  features: Float32Array,
+  others: readonly Float32Array[],
+): number | null {
+  if (others.length === 0) {
+    return null;
+  }
+  const sum = others.reduce(
+    (total, other) => total + getSimilarity(features, other),
+    0,
+  );
+  return sum / others.length;
 }

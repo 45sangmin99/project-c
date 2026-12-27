@@ -19,6 +19,17 @@ test('두 명 이상은 사람이 아닐 수 있다고 알린다', () => {
   ).toContain('사진이나 화면일 수 있습니다');
 });
 
+test('다른 얼굴은 각도나 조명 때문일 수 있다고 알린다', () => {
+  expect(
+    describeScene({
+      type: 'different-face',
+      channel: null,
+      startMs: 0,
+      endMs: 30_000,
+    }),
+  ).toContain('각도나 조명 때문일 수 있습니다');
+});
+
 test('어느 영상이 끊겼는지 적는다', () => {
   expect(
     describeScene({

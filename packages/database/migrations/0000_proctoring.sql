@@ -43,6 +43,7 @@ CREATE TABLE "proctoring_segments" (
 	"duration_ms" integer NOT NULL,
 	"uploaded_at" timestamp with time zone,
 	"face_counts" integer[],
+	"face_similarity" real,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "proctoring_segments_channel_check" CHECK ("proctoring_segments"."channel" in ('camera', 'screen', 'phone'))
 );

@@ -6,6 +6,7 @@ import {
   IconDevicesPlus,
   IconPlayerPlayFilled,
   IconUserOff,
+  IconUserQuestion,
   IconUsers,
   IconVideoOff,
   type Icon as TablerIcon,
@@ -26,6 +27,7 @@ const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
   'monitor-added': IconDevicesPlus,
   'no-face': IconUserOff,
   'multiple-faces': IconUsers,
+  'different-face': IconUserQuestion,
   'recording-gap': IconVideoOff,
 };
 
@@ -40,7 +42,7 @@ interface SceneListProps {
 
 export function SceneList({
   sessionId,
-  playback: { scenes, uncheckedFaces },
+  playback: { scenes, uncheckedFaces, comparedFaceCount },
   canJudge,
   onPlay,
 }: SceneListProps) {
@@ -62,12 +64,17 @@ export function SceneList({
         {onPlay && scenes.length > 0 && ' 누르면 5초 전부터 재생합니다.'}
         {canJudge &&
           onPlay &&
-          ' 얼굴 수는 지원자의 컴퓨터가 세어 보낸 값이라 틀리거나 바뀌었을 수 있으니, 의심스러우면 영상을 직접 봐 주세요.'}
+          ' 얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수 있으니, 의심스러우면 영상을 직접 봐 주세요.'}
         {canJudge && scenes.length > 0 && ` ${judgedCount}개를 판단했습니다.`}
         {canJudge &&
           !onPlay &&
           scenes.length > 0 &&
           ' 영상을 볼 수 없어 판단을 더 바꿀 수 없습니다.'}
+      </p>
+      <p className="text-chat mt-1">
+        {comparedFaceCount > 0
+          ? `웹캠의 얼굴을 시작 전 얼굴 사진과 ${comparedFaceCount}번 비교했습니다.`
+          : '웹캠의 얼굴을 시작 전 얼굴 사진과 비교하지 못했습니다. ‘다른 얼굴’은 찾지 않았습니다.'}
       </p>
       {scenes.length > 0 && (
         <ul className="mt-2 divide-y divide-line-row border-y border-line">

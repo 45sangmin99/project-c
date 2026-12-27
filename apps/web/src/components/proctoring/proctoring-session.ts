@@ -15,6 +15,7 @@ import {
   NOTICE_MS,
   type Notice,
 } from './flags/notice';
+import { findOwnFacePhotos } from './identity/photo-api';
 import {
   connectCamera,
   connectScreen,
@@ -50,6 +51,9 @@ const VIDEO_BITS_PER_SECOND: Readonly<Record<ComputerChannel, number>> = {
 /** 휴대폰의 상태를 다시 묻는 간격. 시험 중에 촬영이 잘 되고 있으면 뜸하게 묻는다. */
 const PHONE_CHECK_MS = 2000;
 const STEADY_PHONE_CHECK_MS = 5000;
+
+/** 시작 전 얼굴 사진을 받지 못했을 때 다시 받기까지 기다리는 시간 */
+const PHOTO_RETRY_MS = 10_000;
 
 const PREPARED_KEY = 'project-c:proctoring:prepared';
 const ACTIVE_KEY = 'project-c:proctoring';
@@ -556,21 +560,40 @@ function createRecorder(
 ): ChannelRecorder {
   // 마지막 조각은 카메라를 끈 다음에 온다. 그때도 이 카메라에서 센 수를 읽는다.
   const counter = channel === 'camera' ? faceCounter : null;
+  if (counter) {
+    startComparing(active.id, counter);
+  }
   return new ChannelRecorder({
     stream,
     videoBitsPerSecond: VIDEO_BITS_PER_SECOND[channel],
     getNow: () => getServerNow(active),
     onRecorded: (recorded) => {
       const startedAt = recorded.startedAt.getTime() - active.clockOffsetMs;
-      const faceCounts =
-        counter?.getCounts(startedAt, recorded.durationMs) ?? null;
+      const { durationMs } = recorded;
+      const faces = counter && {
+        faceCounts: counter.getCounts(startedAt, durationMs),
+        faceSimilarity: counter.getSimilarity(startedAt, durationMs),
+      };
       uploader.addSegment(
-        createStoredSegment(active.id, channel, recorded, faceCounts),
+        createStoredSegment(active.id, channel, recorded, faces ?? undefined),
       );
     },
     // 연결이 끊긴 것과 같게 다뤄 응시자가 다시 연결하게 한다.
     onFailed: () => disconnect(channel, stream),
   });
+}
+
+/** 시작 전 얼굴 사진을 받아 웹캠의 얼굴과 비교하기 시작한다. 받지 못하면 카메라가 켜져 있는 동안 다시 해 본다. */
+function startComparing(sessionId: string, counter: FaceCounter): void {
+  if (counter !== faceCounter || state.active?.id !== sessionId) {
+    return;
+  }
+  findOwnFacePhotos(sessionId)
+    .then((photos) => counter.compareWith(photos))
+    .catch((error: unknown) => {
+      reportError(error);
+      setTimeout(() => startComparing(sessionId, counter), PHOTO_RETRY_MS);
+    });
 }
 
 async function stopRecorder(channel: ComputerChannel): Promise<void> {

@@ -124,7 +124,7 @@ export class ProctoringController {
       uploadUrl: await this.proctoring.reserveSegment(
         sessionId,
         segment,
-        segment.faceCounts,
+        segment,
       ),
     };
   }

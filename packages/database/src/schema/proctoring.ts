@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -133,6 +134,8 @@ export const proctoringSegments = pgTable(
     uploadedAt: timestamp('uploaded_at', { withTimezone: true }),
     /** 응시자의 컴퓨터가 웹캠에서 1초마다 센 얼굴 수. 세지 못한 때는 null이고, 하나도 세지 못했으면 배열 대신 null이다. */
     faceCounts: integer('face_counts').array().$type<(number | null)[]>(),
+    /** 웹캠의 얼굴과 시작 전 얼굴 사진의 유사도. 비교하지 못했으면 null이다. 얼굴의 특징은 저장하지 않는다. */
+    faceSimilarity: real('face_similarity'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

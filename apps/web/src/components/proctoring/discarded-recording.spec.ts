@@ -47,6 +47,7 @@ const record: ProctoringRecord = {
     createFlag(50, null),
   ],
   uncheckedFaces: [{ startedAt: at(60), endedAt: at(70) }],
+  comparedFaceCount: 12,
 };
 
 const render = (canJudge: boolean) =>
@@ -68,6 +69,7 @@ test('폐기한 때와 이유, 장면의 시각과 판단을 보여 주고 재�
   expect(page).not.toContain('<button');
   expect(page).not.toContain('재생');
 
+  expect(page).toContain('12번 비교했습니다');
   expect(page).toContain('확인하지 못함');
   expect(page).not.toContain('직접 봐 주세요');
 });

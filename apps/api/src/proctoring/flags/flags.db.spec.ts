@@ -380,6 +380,12 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
   await addCamera(attempt.id, 0, { faceCounts: Array(10).fill(2) });
   await addCamera(attempt.id, 20, { faceCounts: Array(10).fill(0) });
   await addCamera(attempt.id, 30, { faceCounts: Array(10).fill(0) });
+  for (const second of [60, 70, 80]) {
+    await addCamera(attempt.id, second, {
+      faceCounts: Array(10).fill(1),
+      faceSimilarity: 0.1,
+    });
+  }
   await addCamera(attempt.id, 40);
   const windowLeft = `window-left:${at(5).toISOString()}`;
   const noFace = `no-face:${at(20).toISOString()}`;
@@ -388,7 +394,8 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
   const before = await readForReviewer(attempt);
   const ratesBefore = await readRates();
   // 종류마다 하나는 있어야 비교하는 뜻이 있다.
-  expect(new Set(before.flags.map(({ type }) => type)).size).toBe(5);
+  expect(new Set(before.flags.map(({ type }) => type)).size).toBe(6);
+  expect(before.comparedFaceCount).toBe(3);
 
   const completed = await fetch(
     `${baseUrl}/sessions/${attempt.id}/complete-review`,

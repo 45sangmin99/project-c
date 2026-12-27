@@ -3,6 +3,7 @@ import { countFaces, FACE_IMAGE_SIZE, findLargestFace } from './face-detector';
 import {
   alignFace,
   createRecognizerInput,
+  getAverageSimilarity,
   getSimilarity,
 } from './face-recognizer';
 import type { TensorData } from './tensors';
@@ -115,4 +116,12 @@ test('크기와 상관없이 방향이 같으면 1, 반대면 -1이다', () => {
   expect(
     getSimilarity(Float32Array.of(1, 0), Float32Array.of(0, 1)),
   ).toBeCloseTo(0);
+});
+
+test('얼굴 사진이 여러 장이면 비교한 값의 평균을 쓴다', () => {
+  const feature = Float32Array.of(1, 0);
+  const others = [Float32Array.of(1, 0), Float32Array.of(0, 1)];
+
+  expect(getAverageSimilarity(feature, others)).toBeCloseTo(0.5);
+  expect(getAverageSimilarity(feature, [])).toBeNull();
 });

@@ -8,6 +8,18 @@ export const MAX_WINDOW_LEFT_MS = 3000;
 export const MAX_NO_FACE_MS = 10_000;
 export const MAX_MULTIPLE_FACES_MS = 3000;
 
+/**
+ * 두 얼굴이 이만큼부터 비슷하면 같은 사람일 수 있다고 본다. OpenCV의 예제가 쓰는 값이고, 한국 신분증으로 잰 값이
+ * 아니다. 이 값으로 응시를 막지 않는다.
+ */
+export const MIN_SAME_PERSON_SIMILARITY = 0.363;
+/**
+ * 시험 중에는 이만큼 이어서 다르게 보여야 의심 장면이다. 한 번만 보면 각도나 조명 때문에 본인도 다르게 보일 수 있다.
+ */
+export const MIN_DIFFERENT_FACE_COUNT = 3;
+/** 이보다 오래 비교하지 못했으면 앞뒤를 이어서 보지 않는다. */
+export const MAX_FACE_COMPARE_GAP_MS = 60_000;
+
 export const proctoringEventTypeSchema = z.enum([
   'window-left',
   'monitor-added',

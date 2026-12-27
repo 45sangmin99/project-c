@@ -6,7 +6,9 @@ function watch(counts: readonly (number | null)[]) {
   const watcher = new FaceWatcher();
   return counts.flatMap((count, second) => {
     const type =
-      count === null ? null : watcher.track({ takenAt: second * 1000, count });
+      count === null
+        ? null
+        : watcher.track({ takenAt: second * 1000, count, similarity: null });
     return type ? [[second, type]] : [];
   });
 }
@@ -34,4 +36,24 @@ test('한동안 세지 못했으면 앞뒤를 이어서 보지 않는다', () =>
   expect(watch([...repeat(0, 8), null, ...repeat(0, 2)])).toEqual([
     [10, 'no-face'],
   ]);
+});
+
+test('시작 전 얼굴 사진과 세 번 이어서 다르게 보이면 비교할 때마다 알린다', () => {
+  /** 10초마다 비교한 유사도를 넣고, 알린 순서를 돌려준다. */
+  const compare = (
+    similarities: readonly (number | null)[],
+    everyMs = 10_000,
+  ) => {
+    const watcher = new FaceWatcher();
+    return similarities.flatMap((similarity, index) => {
+      const takenAt = index * everyMs;
+      return watcher.track({ takenAt, count: 1, similarity }) ===
+        'different-face'
+        ? [index]
+        : [];
+    });
+  };
+  expect(compare([0.1, 0.1, 0.7, 0.1, 0.1])).toEqual([]);
+  expect(compare([0.7, 0.1, null, 0.1, 0.1, 0.1, 0.7])).toEqual([4, 5]);
+  expect(compare([0.1, 0.1, 0.1], 61_000)).toEqual([]);
 });

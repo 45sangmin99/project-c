@@ -1,17 +1,10 @@
-import { findLargestFace } from './face-detector';
-import {
-  ALIGNED_FACE_SIZE,
-  alignFace,
-  createRecognizerInput,
-  getSimilarity,
-  RECOGNIZER_INPUT,
-} from './face-recognizer';
+import { getAverageSimilarity } from './face-recognizer';
 import {
   createPen,
+  describeFaces,
   infer,
   loadModel,
   readPixels,
-  runFaceDetector,
 } from './model-runtime';
 import {
   createDetectorInput,
@@ -83,47 +76,9 @@ async function detect(image: ImageBitmap): Promise<Detection[]> {
   return readDetections(outputs, MIN_DETECTION_SCORE);
 }
 
-/** 얼굴 사진마다 비교해 평균을 낸다. 한 장만 비교할 때보다 같은 사람을 놓치거나 다른 사람을 비슷하다고 하는 일이 적다. */
 async function compare({ idCard, faces }: CompareJob): Promise<number | null> {
-  const idFeatures = await describeFace(idCard);
-  if (!idFeatures) {
-    return null;
-  }
-  const similarities: number[] = [];
-  for (const face of faces) {
-    const features = await describeFace(face);
-    if (features) {
-      similarities.push(getSimilarity(idFeatures, features));
-    }
-  }
-  return similarities.length === 0
+  const [idFeatures] = await describeFaces([idCard]);
+  return idFeatures === undefined
     ? null
-    : similarities.reduce((sum, similarity) => sum + similarity, 0) /
-        similarities.length;
-}
-
-/** 가장 큰 얼굴의 특징. 얼굴이 없으면 null이다. */
-async function describeFace(image: ImageBitmap): Promise<Float32Array | null> {
-  const { outputs: found, scale } = await runFaceDetector({
-    image,
-    width: image.width,
-    height: image.height,
-  });
-  const face = findLargestFace(found);
-  if (!face) {
-    return null;
-  }
-  const pen = createPen(ALIGNED_FACE_SIZE);
-  // 줄인 사진에서 찾은 자리를 원본의 자리로 바꾼 다음, 선명한 원본에서 자른다.
-  const { a, b, c, d, e, f } = alignFace(
-    face.landmarks.map(({ x, y }) => ({ x: x / scale, y: y / scale })),
-  );
-  pen.setTransform(a, b, c, d, e, f);
-  pen.drawImage(image, 0, 0);
-  const outputs = await infer(
-    'faceRecognizer',
-    RECOGNIZER_INPUT,
-    createRecognizerInput(readPixels(pen)),
-  );
-  return outputs.fc1.data;
+    : getAverageSimilarity(idFeatures, await describeFaces(faces));
 }

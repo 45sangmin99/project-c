@@ -24,9 +24,13 @@ class FakeWorker extends EventTarget {
   }
 
   /** START에서 seconds초 뒤에 센 것을 보낸다. */
-  count(seconds: number, count: number): void {
+  count(
+    seconds: number,
+    count: number,
+    similarity: number | null = null,
+  ): void {
     const takenAt = START + seconds * 1000;
-    this.reply({ success: true, sample: { takenAt, count } });
+    this.reply({ type: 'sample', sample: { takenAt, count, similarity } });
   }
 }
 
@@ -76,7 +80,11 @@ test('셀 때마다 알리고, 가장 긴 조각에도 쓸 수 있게 두었다�
   const onSample = vi.fn();
   const counter = new FaceCounter(track, onSample);
   workers[0].count(0.5, 1);
-  expect(onSample).toHaveBeenCalledWith({ takenAt: START + 500, count: 1 });
+  expect(onSample).toHaveBeenCalledWith({
+    takenAt: START + 500,
+    count: 1,
+    similarity: null,
+  });
 
   workers[0].count(300, 1);
   expect(counter.getCounts(START, 1000)).toEqual([1]);
@@ -87,7 +95,7 @@ test('셀 때마다 알리고, 가장 긴 조각에도 쓸 수 있게 두었다�
 test('모델을 받지 못하거나 Worker가 멈추면 10초 뒤에 다시 켜고, 카메라를 껐으면 켜지 않는다', () => {
   const counter = new FaceCounter(track, vi.fn());
   workers[0].count(0.5, 1);
-  workers[0].reply({ success: false, message: '503' });
+  workers[0].reply({ type: 'stopped', message: '503' });
   expect(workers[0].isTerminated).toBe(true);
   vi.advanceTimersByTime(9999);
   expect(workers).toHaveLength(1);
@@ -109,4 +117,30 @@ test('이 기능이 없는 브라우저에서도 녹화를 막지 않는다', ()
   expect(counter.getCounts(START, 1000)).toBeNull();
   expect(reportError).toHaveBeenCalledOnce();
   counter.close();
+});
+
+test('비교할 사진을 Worker에 보내고, 다시 켰을 때도 보낸다', () => {
+  const photos = [new Blob(['정면']), new Blob(['옆'])];
+  const counter = new FaceCounter(track, vi.fn());
+  counter.compareWith(photos);
+  const request = { type: 'compare-with', photos };
+  expect(workers[0].postMessage).toHaveBeenLastCalledWith(request);
+
+  // 비교하지 못해도 세는 일은 멈추지 않는다.
+  workers[0].reply({ type: 'compare-failed', message: '503' });
+  expect(workers[0].isTerminated).toBe(false);
+  workers[0].reply({ type: 'stopped', message: '멈춤' });
+  vi.advanceTimersByTime(10_000);
+  expect(workers[1].postMessage).toHaveBeenLastCalledWith(request);
+});
+
+test('조각의 구간에서 비교한 유사도만 평균을 낸다', () => {
+  const counter = new FaceCounter(track, vi.fn());
+  workers[0].count(0, 1, 0.6);
+  workers[0].count(5, 1);
+  workers[0].count(9.9, 1, 0.4);
+  workers[0].count(10, 1, 0.1);
+
+  expect(counter.getSimilarity(START, 10_000)).toBeCloseTo(0.5);
+  expect(counter.getSimilarity(START + 1000, 5000)).toBeNull();
 });

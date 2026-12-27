@@ -151,11 +151,11 @@ test('조각을 올리고 확인하면 기록에서 볼 수 있다', async () =>
   expect(Buffer.from(await file.arrayBuffer())).toEqual(VIDEO);
 });
 
-test('컴퓨터가 센 얼굴 수를 조각과 함께 저장하고, 화면 영상이나 틀린 값은 받지 않는다', async () => {
+test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장하고, 화면 영상이나 틀린 값은 받지 않는다', async () => {
   const client = await createClient(practice);
   const segment = createSegment(await start(client));
   const faceCounts = [1, 1, null, 0, 2];
-  await reserve(client, { ...segment, faceCounts });
+  await reserve(client, { ...segment, faceCounts, faceSimilarity: 0.5 });
   // 이 값이 없던 화면이 보낸 영상도 받는다.
   const old = createSegment(segment.startedAt);
   await reserve(client, old);
@@ -165,18 +165,21 @@ test('컴퓨터가 센 얼굴 수를 조각과 함께 저장하고, 화면 영�
     .select({
       id: proctoringSegments.id,
       faceCounts: proctoringSegments.faceCounts,
+      faceSimilarity: proctoringSegments.faceSimilarity,
     })
     .from(proctoringSegments)
     .where(eq(proctoringSegments.sessionId, client.sessionId));
-  expect(new Map(saved.map((row) => [row.id, row.faceCounts]))).toEqual(
+  expect(new Map(saved.map(({ id, ...faces }) => [id, faces]))).toEqual(
     new Map([
-      [segment.id, faceCounts],
-      [old.id, null],
+      [segment.id, { faceCounts, faceSimilarity: 0.5 }],
+      [old.id, { faceCounts: null, faceSimilarity: null }],
     ]),
   );
 
   for (const wrong of [
     { channel: 'screen', faceCounts },
+    { channel: 'screen', faceSimilarity: 0.5 },
+    { faceSimilarity: 1.1 },
     { faceCounts: [-1] },
     { faceCounts: Array(301).fill(1) },
   ]) {

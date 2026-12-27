@@ -1,5 +1,5 @@
 {
-  "id": "f5448800-9352-4651-8077-db89b71f1eb3",
+  "id": "fca21dd5-a7d7-4de8-afa3-4577d18ba02c",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -381,6 +381,12 @@
         "face_counts": {
           "name": "face_counts",
           "type": "integer[]",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "face_similarity": {
+          "name": "face_similarity",
+          "type": "real",
           "primaryKey": false,
           "notNull": false
         },

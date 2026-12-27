@@ -81,6 +81,7 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
         endedAt: '2026-12-26T09:00:15.000Z',
       },
     ],
+    comparedFaceCount: 0,
   });
 
   expect(playback.durationMs).toBe(15_000);

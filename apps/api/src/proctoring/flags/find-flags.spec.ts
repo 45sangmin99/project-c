@@ -46,11 +46,15 @@ const left = (start: number, end: number | null): BrowserEvent => ({
 const segment = (
   start: number,
   faceCounts: Readonly<FaceCounts> | null,
-  { duration = 10 } = {},
+  {
+    duration = 10,
+    similarity = null,
+  }: { duration?: number; similarity?: number | null } = {},
 ): CameraSegment => ({
   startedAt: at(start),
   durationMs: Math.round(duration * 1000),
   faceCounts,
+  faceSimilarity: similarity,
 });
 
 const repeat = (count: number, length: number): number[] =>
@@ -190,6 +194,26 @@ test('녹화가 끊긴 시간은 얼굴이 없는 시간으로 세지 않는다'
   expect(find({ cameraSegments: withShortGap(5) })).toEqual([
     ['no-face', 4, 16.5],
   ]);
+});
+
+test('시작 전 얼굴 사진과 세 번 이어서 다르게 보여야 장면이 된다', () => {
+  const compare = (similarities: readonly (number | null)[], gap = 0) =>
+    find({
+      cameraSegments: similarities.map((similarity, index) =>
+        segment(index * (10 + gap), repeat(1, 10), { similarity }),
+      ),
+    });
+  expect(compare([0.7, 0.1, 0.2, 0.7, 0.1])).toEqual([]);
+  expect(compare([0.7, 0.1, 0.2, 0.3, 0.7])).toEqual([
+    ['different-face', 10, 40],
+  ]);
+  // 비교하지 못한 조각은 건너뛰되, 1분 넘게 비교하지 못했으면 잇지 않는다.
+  expect(compare([0.1, null, 0.1, null, 0.1])).toEqual([
+    ['different-face', 0, 50],
+  ]);
+  expect(compare([0.1, 0.1, 0.1], 61)).toEqual([]);
+  // 기준과 같으면 비슷한 것이다.
+  expect(compare([0.363, 0.363, 0.363])).toEqual([]);
 });
 
 test('시험 밖의 시간은 세지 않는다', () => {

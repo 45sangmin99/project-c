@@ -15,6 +15,7 @@ import {
   RECORD_RETENTION_DAYS,
   type RecordingChannel,
   recordingChannelSchema,
+  type ReserveComputerSegment,
   type ReserveSegment,
 } from '@project-c/contracts';
 import {
@@ -117,6 +118,7 @@ interface SessionSegment {
   readonly startedAt: Date;
   readonly durationMs: number;
   readonly faceCounts: FaceCounts | null;
+  readonly faceSimilarity: number | null;
 }
 
 /** 의심 장면을 계산하는 데 쓰는, 판단하지 않은 사실 */
@@ -335,13 +337,16 @@ export class ProctoringService {
   }
 
   /**
-   * 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다. faceCounts는 응시자의 컴퓨터가 웹캠에서 센 것이다.
+   * 업로드할 주소를 준다. 이미 받은 조각이면 null을 돌려준다. faces는 응시자의 컴퓨터가 웹캠에서 확인한 것이다.
    * 주소를 주는 사이에 폐기할 수 있다. 그 주소로 올라온 파일은 정리 작업이 한 번 더 지운다.
    */
   async reserveSegment(
     sessionId: string,
     segment: ReserveSegment,
-    faceCounts: FaceCounts | null = null,
+    faces: Pick<ReserveComputerSegment, 'faceCounts' | 'faceSimilarity'> = {
+      faceCounts: null,
+      faceSimilarity: null,
+    },
   ): Promise<string | null> {
     const { startedAt, endedAt } = await this.findSession(sessionId);
     if (startedAt === null) {
@@ -362,7 +367,8 @@ export class ProctoringService {
           byteSize: segment.byteSize,
           startedAt: new Date(segment.startedAt),
           durationMs: segment.durationMs,
-          faceCounts,
+          faceCounts: faces.faceCounts,
+          faceSimilarity: faces.faceSimilarity,
         })
         .onConflictDoNothing();
     });
@@ -681,6 +687,9 @@ export class ProctoringService {
           ),
         })),
         gaps: findRecordingGaps({ startedAt, endedAt, ...facts }),
+        comparedFaceCount: cameraSegments.filter(
+          ({ faceSimilarity }) => faceSimilarity !== null,
+        ).length,
         uncheckedFaces: findUncheckedFaces(
           cameraSegments,
           createFaceSpans(cameraSegments, period),
@@ -729,6 +738,7 @@ export class ProctoringService {
           startedAt: proctoringSegments.startedAt,
           durationMs: proctoringSegments.durationMs,
           faceCounts: proctoringSegments.faceCounts,
+          faceSimilarity: proctoringSegments.faceSimilarity,
         })
         .from(proctoringSegments)
         .innerJoin(

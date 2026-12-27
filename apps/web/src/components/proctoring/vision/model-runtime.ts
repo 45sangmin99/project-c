@@ -1,6 +1,17 @@
 import { BROWSER_MODELS, type BrowserModel } from '@project-c/contracts';
 import { env, InferenceSession, Tensor } from 'onnxruntime-web/wasm';
-import { createFaceInput, FACE_IMAGE_SIZE, FACE_INPUT } from './face-detector';
+import {
+  createFaceInput,
+  FACE_IMAGE_SIZE,
+  FACE_INPUT,
+  findLargestFace,
+} from './face-detector';
+import {
+  ALIGNED_FACE_SIZE,
+  alignFace,
+  createRecognizerInput,
+  RECOGNIZER_INPUT,
+} from './face-recognizer';
 import type { TensorData, Tensors } from './tensors';
 
 // Worker에서 모델을 받아 돌린다. 휴대폰의 vision-worker.ts와 컴퓨터의 face-count-worker.ts가 함께 쓴다.
@@ -50,18 +61,24 @@ export async function infer(
   );
 }
 
-interface FaceSource {
+export interface FaceSource {
   readonly image: CanvasImageSource;
   readonly width: number;
   readonly height: number;
 }
 
-/** 사진을 줄여 얼굴 모델에 넣는다. 결과의 자리를 scale로 나누면 원본의 자리다. */
+interface FoundFaces {
+  readonly outputs: Tensors;
+  /** 결과의 자리를 이 값으로 나누면 원본의 자리다. */
+  readonly scale: number;
+}
+
+/** 사진을 줄여 얼굴 모델에 넣는다. */
 export async function runFaceDetector({
   image,
   width,
   height,
-}: FaceSource): Promise<{ readonly outputs: Tensors; readonly scale: number }> {
+}: FaceSource): Promise<FoundFaces> {
   const scale = FACE_IMAGE_SIZE / Math.max(width, height);
   const pen = createPen(FACE_IMAGE_SIZE);
   pen.drawImage(image, 0, 0, width * scale, height * scale);
@@ -71,6 +88,45 @@ export async function runFaceDetector({
     createFaceInput(readPixels(pen)),
   );
   return { outputs, scale };
+}
+
+/** 가장 큰 얼굴의 특징. 얼굴이 없으면 null이다. */
+export async function describeFace(
+  { image }: FaceSource,
+  { outputs: found, scale }: FoundFaces,
+): Promise<Float32Array | null> {
+  const face = findLargestFace(found);
+  if (!face) {
+    return null;
+  }
+  const pen = createPen(ALIGNED_FACE_SIZE);
+  // 줄인 사진에서 찾은 자리를 원본의 자리로 바꾼 다음, 선명한 원본에서 자른다.
+  const { a, b, c, d, e, f } = alignFace(
+    face.landmarks.map(({ x, y }) => ({ x: x / scale, y: y / scale })),
+  );
+  pen.setTransform(a, b, c, d, e, f);
+  pen.drawImage(image, 0, 0);
+  const outputs = await infer(
+    'faceRecognizer',
+    RECOGNIZER_INPUT,
+    createRecognizerInput(readPixels(pen)),
+  );
+  return outputs.fc1.data;
+}
+
+/** 사진마다 가장 큰 얼굴의 특징. 얼굴이 없는 사진은 뺀다. */
+export async function describeFaces(
+  images: readonly ImageBitmap[],
+): Promise<Float32Array[]> {
+  const features: Float32Array[] = [];
+  for (const image of images) {
+    const source = { image, width: image.width, height: image.height };
+    const found = await describeFace(source, await runFaceDetector(source));
+    if (found) {
+      features.push(found);
+    }
+  }
+  return features;
 }
 
 /** 검은 정사각형 캔버스 */

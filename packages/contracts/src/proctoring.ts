@@ -72,6 +72,9 @@ export const faceCountsSchema = z
   .max(MAX_SEGMENT_MS / FACE_SAMPLE_MS);
 export type FaceCounts = z.infer<typeof faceCountsSchema>;
 
+/** 시험 중에는 이 간격으로 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한다. 조각 하나에 한 번쯤이다. */
+export const FACE_COMPARE_MS = 10_000;
+
 export const reserveComputerSegmentSchema = reserveSegmentSchema
   .extend({
     channel: computerChannelSchema,
@@ -80,10 +83,13 @@ export const reserveComputerSegmentSchema = reserveSegmentSchema
      * 화면이 보낸 영상도 받는다.
      */
     faceCounts: faceCountsSchema.nullable().default(null),
+    /** 웹캠의 얼굴과 시작 전 얼굴 사진의 코사인 유사도. 비교하지 못했거나 화면 영상이면 null이다. */
+    faceSimilarity: z.number().min(-1).max(1).nullable().default(null),
   })
   .refine(
-    ({ channel, faceCounts }) => faceCounts === null || channel === 'camera',
-    { message: '얼굴은 웹캠 영상에서만 센다' },
+    ({ channel, faceCounts, faceSimilarity }) =>
+      channel === 'camera' || (faceCounts === null && faceSimilarity === null),
+    { message: '얼굴은 웹캠 영상에서만 확인한다' },
   );
 export type ReserveComputerSegment = z.infer<
   typeof reserveComputerSegmentSchema
@@ -110,6 +116,7 @@ export const proctoringFlagTypeSchema = z.enum([
   'monitor-added',
   'no-face',
   'multiple-faces',
+  'different-face',
   'recording-gap',
 ]);
 export type ProctoringFlagType = z.infer<typeof proctoringFlagTypeSchema>;
@@ -156,5 +163,7 @@ export const proctoringRecordSchema = z.object({
   /** 시작한 순서 */
   flags: z.array(proctoringFlagSchema),
   uncheckedFaces: z.array(uncheckedFacesSchema),
+  /** 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한 조각의 수 */
+  comparedFaceCount: z.int().nonnegative(),
 });
 export type ProctoringRecord = z.infer<typeof proctoringRecordSchema>;

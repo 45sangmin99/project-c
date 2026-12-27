@@ -17,8 +17,9 @@ const storedSegmentSchema = z.object({
   id: z.uuid(),
   sessionId: z.uuid(),
   segment: reserveSegmentSchema.extend({
-    /** 웹캠에서 센 얼굴 수. 세지 못했거나 다른 영상이면 null이다. 이 값 없이 저장한 조각도 보낸다. */
+    /** 웹캠에서 확인한 것. 확인하지 못했거나 다른 영상이면 null이다. 이 값 없이 저장한 조각도 보낸다. */
     faceCounts: faceCountsSchema.nullable().default(null),
+    faceSimilarity: z.number().nullable().default(null),
   }),
   video: z.instanceof(Blob),
 });

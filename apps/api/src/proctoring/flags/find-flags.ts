@@ -6,6 +6,7 @@ import {
   type ProctoringFlag,
   type RecordingGap,
 } from '@project-c/contracts';
+import { findDifferentFaces } from './different-faces.js';
 import {
   type CameraSegment,
   createFaceSpans,
@@ -76,13 +77,17 @@ function findFaceFlags(
   facts: FlagFacts,
   { noFaceMs, multipleFacesMs }: FlagThresholds,
 ): UnjudgedFlag[] {
-  const spans = createFaceSpans(facts.cameraSegments, getPeriod(facts));
+  const period = getPeriod(facts);
+  const spans = createFaceSpans(facts.cameraSegments, period);
   return [
     ...findFaceRanges(spans, (count) => count === 0, noFaceMs).map((range) =>
       createFlag('no-face', null, range),
     ),
     ...findFaceRanges(spans, (count) => count >= 2, multipleFacesMs).map(
       (range) => createFlag('multiple-faces', null, range),
+    ),
+    ...findDifferentFaces(facts.cameraSegments, period).map((range) =>
+      createFlag('different-face', null, range),
     ),
   ];
 }

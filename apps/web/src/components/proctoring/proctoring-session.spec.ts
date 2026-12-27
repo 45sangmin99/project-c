@@ -13,6 +13,7 @@ import {
 } from './proctoring-api';
 import { connectCamera, connectScreen, stopStream } from './media-connection';
 import { saveEnding, saveEvent, saveSegment } from './upload-store';
+import { findOwnFacePhotos } from './identity/photo-api';
 import type { FaceSample } from './vision/face-counter';
 
 vi.mock('react', () => ({
@@ -61,9 +62,13 @@ vi.mock('./channel-recorder', () => ({
 const counters = vi.hoisted(
   (): {
     isClosed: boolean;
+    photos: readonly Blob[];
     readonly sample: (sample: FaceSample) => void;
   }[] => [],
 );
+vi.mock('./identity/photo-api', () => ({
+  findOwnFacePhotos: vi.fn(async () => []),
+}));
 vi.mock('./vision/face-counter', () => ({
   FaceCounter: class {
     isClosed = false;
@@ -73,7 +78,12 @@ vi.mock('./vision/face-counter', () => ({
     ) {
       counters.push(this);
     }
+    photos: readonly Blob[] = [];
     getCounts = () => [1];
+    getSimilarity = () => 0.5;
+    compareWith(photos: readonly Blob[]): void {
+      this.photos = photos;
+    }
     close(): void {
       this.isClosed = true;
     }
@@ -490,18 +500,22 @@ test('웹캠이 연결된 동안 센 얼굴 수를 웹캠 조각에만 넣고, �
   const read = () =>
     vi
       .mocked(saveSegment)
-      .mock.calls.map(([{ segment }]) => [segment.channel, segment.faceCounts]);
+      .mock.calls.map(([{ segment }]) => [
+        segment.channel,
+        segment.faceCounts,
+        segment.faceSimilarity,
+      ]);
   expect(read()).toEqual([
-    ['screen', null],
-    ['camera', [1]],
+    ['screen', null, null],
+    ['camera', [1], 0.5],
   ]);
 
   await proctoring.finishProctoring();
 
   // 카메라를 끄며 넘긴 마지막 조각에도 들어 있다.
   expect(read().slice(2)).toEqual([
-    ['screen', null],
-    ['camera', [1]],
+    ['screen', null, null],
+    ['camera', [1], 0.5],
   ]);
   expect(counters).toHaveLength(1);
   expect(counters[0].isClosed).toBe(true);
@@ -514,7 +528,11 @@ test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
   await connectAll(proctoring);
   const leave = () => {
     for (let second = 0; second <= 10; second++) {
-      counters[0].sample({ takenAt: Date.now(), count: 0 });
+      counters[0].sample({
+        takenAt: Date.now(),
+        count: 0,
+        similarity: null,
+      });
       vi.advanceTimersByTime(1000);
     }
   };
@@ -529,4 +547,20 @@ test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
   expect(readNotices()).toEqual(['no-face']);
   vi.advanceTimersByTime(10_000);
   expect(readNotices()).toEqual([]);
+});
+
+test('시작하면 시작 전 얼굴 사진을 받아 비교하고, 받지 못했으면 다시 받는다', async () => {
+  vi.useFakeTimers();
+  const photos = [new Blob(['정면'])];
+  vi.mocked(findOwnFacePhotos)
+    .mockRejectedValueOnce(new Error('네트워크'))
+    .mockResolvedValueOnce(photos);
+  await startRecording();
+  await vi.advanceTimersByTimeAsync(9000);
+  expect(counters[0].photos).toEqual([]);
+
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(counters[0].photos).toBe(photos);
+  expect(findOwnFacePhotos).toHaveBeenCalledWith(FIRST_ID);
 });

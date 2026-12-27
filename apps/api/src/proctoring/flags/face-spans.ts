@@ -22,6 +22,8 @@ export interface CameraSegment {
   readonly durationMs: number;
   /** 하나도 세지 못했으면 null이다. */
   readonly faceCounts: Readonly<FaceCounts> | null;
+  /** 시작 전 얼굴 사진과 비교하지 못했으면 null이다. */
+  readonly faceSimilarity: number | null;
 }
 
 /**

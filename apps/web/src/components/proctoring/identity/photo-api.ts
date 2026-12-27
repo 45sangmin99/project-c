@@ -1,4 +1,5 @@
 import {
+  computerPhotoKindSchema,
   type DeskItem,
   type FaceMatch,
   type FoundObject,
@@ -148,6 +149,16 @@ export async function findFacePhotos(
       id: found.id,
       images: await Promise.all(found.urls.map(downloadPhoto)),
     }
+  );
+}
+
+/** 컴퓨터에서 부른다. 시작하기 전에 이 컴퓨터에서 찍은 얼굴 사진을 받는다. 찍지 않았으면 비어 있다. */
+export async function findOwnFacePhotos(sessionId: string): Promise<Blob[]> {
+  const { photos } = await findPhotos('computer', sessionId);
+  return await Promise.all(
+    photos
+      .filter(({ kind }) => computerPhotoKindSchema.safeParse(kind).success)
+      .map(({ id }) => downloadPhoto(createPhotoUrl(sessionId, id))),
   );
 }
 

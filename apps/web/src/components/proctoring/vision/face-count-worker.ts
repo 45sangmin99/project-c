@@ -1,23 +1,62 @@
-import { FACE_SAMPLE_MS } from '@project-c/contracts';
+import { FACE_COMPARE_MS, FACE_SAMPLE_MS } from '@project-c/contracts';
 import { countFaces } from './face-detector';
-import type { FaceCountReply } from './face-counter';
-import { loadModel, runFaceDetector } from './model-runtime';
+import type { FaceCountReply, FaceCountRequest } from './face-counter';
+import { getAverageSimilarity } from './face-recognizer';
+import {
+  describeFace,
+  describeFaces,
+  loadModel,
+  runFaceDetector,
+} from './model-runtime';
 
-// 응시자의 컴퓨터에서 웹캠의 장면을 받아 얼굴을 세는 Worker. 화면은 face-counter.ts로 부른다. 화면의 타이머와 달리
-// 응시자가 다른 창을 보는 동안에도 늦어지지 않는다.
+// 응시자의 컴퓨터에서 웹캠의 장면을 받아 얼굴을 세고, 시작 전 얼굴 사진과 비교하는 Worker. 화면은 face-counter.ts로
+// 부른다. 화면의 타이머와 달리 응시자가 다른 창을 보는 동안에도 늦어지지 않는다.
+// 비교하려고 만든 얼굴의 특징은 이 Worker의 메모리에만 있다.
 
-self.addEventListener(
-  'message',
-  ({ data: frames }: MessageEvent<ReadableStream<VideoFrame>>) => {
-    watch(frames).catch((error: unknown) => {
-      reply({ success: false, message: String(error) });
+const REFERENCE_RETRY_MS = 10_000;
+
+/** 시작 전 얼굴 사진의 특징. 비교할 사진을 아직 받지 못했으면 비어 있다. */
+let references: readonly Float32Array[] = [];
+let nextCompareTick = 0;
+
+self.addEventListener('message', ({ data }: MessageEvent<FaceCountRequest>) => {
+  if (data.type === 'watch') {
+    watch(data.frames).catch((error: unknown) => {
+      reply({ type: 'stopped', message: String(error) });
     });
-  },
-  { once: true },
-);
+  } else {
+    prepareReferences(data.photos);
+  }
+});
 
 function reply(message: FaceCountReply): void {
   self.postMessage(message);
+}
+
+/** 세는 일을 막지 않도록 뒤에서 준비한다. 모델을 받지 못했으면 다시 해 본다. */
+function prepareReferences(photos: readonly Blob[]): void {
+  describePhotos(photos)
+    .then((features) => {
+      references = features;
+    })
+    .catch((error: unknown) => {
+      reply({ type: 'compare-failed', message: String(error) });
+      setTimeout(() => prepareReferences(photos), REFERENCE_RETRY_MS);
+    });
+}
+
+async function describePhotos(
+  photos: readonly Blob[],
+): Promise<Float32Array[]> {
+  await loadModel('faceRecognizer');
+  const images = await Promise.all(
+    photos.map((photo) => createImageBitmap(photo)),
+  );
+  try {
+    return await describeFaces(images);
+  } finally {
+    images.forEach((image) => image.close());
+  }
 }
 
 /** 카메라를 끄면 끝난다. */
@@ -38,18 +77,48 @@ async function watch(frames: ReadableStream<VideoFrame>): Promise<void> {
       continue;
     }
     // 세는 데 걸린 시간만큼 간격이 밀리지 않게 한다.
-    nextTick +=
-      FACE_SAMPLE_MS * Math.ceil((tick - nextTick + 1) / FACE_SAMPLE_MS);
+    nextTick = getNextTick(nextTick, tick, FACE_SAMPLE_MS);
     const takenAt = Date.now();
     try {
-      const { outputs } = await runFaceDetector({
-        image: frame,
-        width: frame.displayWidth,
-        height: frame.displayHeight,
+      reply({
+        type: 'sample',
+        sample: { takenAt, ...(await check(frame, tick)) },
       });
-      reply({ success: true, sample: { takenAt, count: countFaces(outputs) } });
     } finally {
       frame.close();
     }
+  }
+}
+
+function getNextTick(planned: number, now: number, intervalMs: number): number {
+  return planned + intervalMs * Math.ceil((now - planned + 1) / intervalMs);
+}
+
+async function check(
+  frame: VideoFrame,
+  tick: number,
+): Promise<{ readonly count: number; readonly similarity: number | null }> {
+  const source = {
+    image: frame,
+    width: frame.displayWidth,
+    height: frame.displayHeight,
+  };
+  const found = await runFaceDetector(source);
+  const count = countFaces(found.outputs);
+  // 여럿이면 누가 응시자인지 알 수 없다. 혼자 보일 때까지 미룬다.
+  if (count !== 1 || references.length === 0 || tick < nextCompareTick) {
+    return { count, similarity: null };
+  }
+  nextCompareTick = getNextTick(nextCompareTick || tick, tick, FACE_COMPARE_MS);
+  try {
+    const features = await describeFace(source, found);
+    return {
+      count,
+      similarity: features && getAverageSimilarity(features, references),
+    };
+  } catch (error) {
+    // 비교하지 못해도 얼굴은 계속 센다.
+    reply({ type: 'compare-failed', message: String(error) });
+    return { count, similarity: null };
   }
 }

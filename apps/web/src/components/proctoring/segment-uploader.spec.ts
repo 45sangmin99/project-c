@@ -53,6 +53,7 @@ function createSegment(id: string): StoredSegment {
       mimeType: 'video/webm',
       byteSize: 1,
       faceCounts: [1, 1],
+      faceSimilarity: 0.7,
     },
     video: new Blob(['1']),
   };

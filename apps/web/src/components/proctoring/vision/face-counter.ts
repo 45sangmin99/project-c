@@ -11,11 +11,21 @@ export interface FaceSample {
   /** 이 컴퓨터의 시계로 잰 시각 */
   readonly takenAt: number;
   readonly count: number;
+  /** 시작 전 얼굴 사진과의 유사도. 이때 비교하지 않았거나 비교하지 못했으면 null이다. */
+  readonly similarity: number | null;
 }
 
+export type FaceCountRequest =
+  | { readonly type: 'watch'; readonly frames: ReadableStream<VideoFrame> }
+  /** 비교할 시작 전 얼굴 사진 */
+  | { readonly type: 'compare-with'; readonly photos: readonly Blob[] };
+
 export type FaceCountReply =
-  | { readonly success: true; readonly sample: FaceSample }
-  | { readonly success: false; readonly message: string };
+  | { readonly type: 'sample'; readonly sample: FaceSample }
+  /** 더 셀 수 없다. */
+  | { readonly type: 'stopped'; readonly message: string }
+  /** 비교하지 못했지만 계속 센다. */
+  | { readonly type: 'compare-failed'; readonly message: string };
 
 /** 모델을 받지 못했거나 Worker가 멈췄을 때 다시 켜기까지 기다리는 시간 */
 const RETRY_MS = 10_000;
@@ -23,12 +33,13 @@ const RETRY_MS = 10_000;
 const KEEP_MS = 10 * 60 * 1000;
 
 /**
- * 웹캠이 연결된 동안 이 컴퓨터에서 1초마다 얼굴을 센다. 영상은 이 일 때문에 밖으로 나가지 않는다.
+ * 웹캠이 연결된 동안 이 컴퓨터에서 1초마다 얼굴을 세고, 비교할 사진을 받으면 10초마다 비교한다. 영상은 이 일 때문에 밖으로 나가지 않는다.
  * 세지 못해도 응시와 녹화는 이어지고, 그동안의 얼굴 수만 비어 있다.
  */
 export class FaceCounter {
   private samples: readonly FaceSample[] = [];
   private worker: Worker | null = null;
+  private photos: readonly Blob[] = [];
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -43,6 +54,27 @@ export class FaceCounter {
     clearTimeout(this.retryTimer);
     this.worker?.terminate();
     this.worker = null;
+  }
+
+  /** 이때부터 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한다. */
+  compareWith(photos: readonly Blob[]): void {
+    this.photos = photos;
+    this.sendPhotos();
+  }
+
+  /** 그 구간에서 비교한 유사도의 평균. 비교한 적이 없으면 null이다. */
+  getSimilarity(startedAt: number, durationMs: number): number | null {
+    const similarities = this.samples.flatMap(({ takenAt, similarity }) =>
+      similarity !== null &&
+      takenAt >= startedAt &&
+      takenAt < startedAt + durationMs
+        ? [similarity]
+        : [],
+    );
+    return similarities.length === 0
+      ? null
+      : similarities.reduce((sum, similarity) => sum + similarity, 0) /
+          similarities.length;
   }
 
   /** startedAt부터 1초씩 나눠, 나눈 구간의 가운데에서 가장 가까운 때에 센 수를 돌려준다. 하나도 없으면 null이다. */
@@ -79,17 +111,33 @@ export class FaceCounter {
       worker.addEventListener(
         'message',
         ({ data }: MessageEvent<FaceCountReply>) => {
-          if (data.success) {
+          if (data.type === 'sample') {
             this.add(data.sample);
-          } else {
+          } else if (data.type === 'stopped') {
             this.restart(data.message);
+          } else {
+            reportError(
+              new Error(`웹캠의 얼굴을 비교하지 못했습니다. ${data.message}`),
+            );
           }
         },
       );
       worker.addEventListener('error', ({ message }) => this.restart(message));
-      worker.postMessage(readable, [readable]);
+      const request: FaceCountRequest = { type: 'watch', frames: readable };
+      worker.postMessage(request, [readable]);
+      this.sendPhotos();
     } catch (error) {
       this.restart(String(error));
+    }
+  }
+
+  private sendPhotos(): void {
+    if (this.photos.length > 0) {
+      const request: FaceCountRequest = {
+        type: 'compare-with',
+        photos: this.photos,
+      };
+      this.worker?.postMessage(request);
     }
   }
 

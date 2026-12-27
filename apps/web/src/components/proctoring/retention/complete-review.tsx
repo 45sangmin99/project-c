@@ -170,8 +170,8 @@ export function DiscardSummary({ record }: DiscardSummaryProps) {
             {formatDate(expiresAt)}까지 남는 것
           </dt>
           <dd className="mt-1">
-            의심 장면의 종류와 시각, 담당자의 판단, 웹캠에서 센 얼굴 수, 책상과
-            배치를 확인한 결과.
+            의심 장면의 종류와 시각, 담당자의 판단, 웹캠에서 센 얼굴 수와 얼굴을
+            비교한 값, 책상과 배치를 확인한 결과.
           </dd>
         </div>
       </dl>
