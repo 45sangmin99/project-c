@@ -21,6 +21,7 @@ import {
   SESSION_SECONDS,
   startSession,
 } from './identity';
+import { checkAdmin } from './require-admin';
 
 const HEADERS = {
   'Cache-Control': 'private, no-store',
@@ -183,6 +184,16 @@ export async function logout(request: NextRequest): Promise<NextResponse> {
   return response;
 }
 
+/** 메뉴에 운영 화면을 보일지만 정한다. DB에 연결하지 못해도 로그인은 그대로 보여 준다. */
+async function canOpenOperator(userId: string): Promise<boolean> {
+  try {
+    return await checkAdmin(userId);
+  } catch {
+    console.error('관리자인지 확인하지 못했습니다. DB 연결을 확인하세요.');
+    return false;
+  }
+}
+
 export async function status(): Promise<NextResponse> {
   const config = getIdentityConfig();
   const user = await currentUser();
@@ -191,6 +202,7 @@ export async function status(): Promise<NextResponse> {
       isEnabled: config !== null,
       providers: config?.clients.map((client) => client.provider) ?? [],
       user: user ? { id: user.id, name: user.name } : null,
+      isAdmin: user !== null && (await canOpenOperator(user.id)),
     },
     { headers: HEADERS },
   );

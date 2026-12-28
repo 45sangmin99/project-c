@@ -2,7 +2,11 @@ import { IconRotate, IconTrash } from '@tabler/icons-react';
 import { ButtonLink, IconButton } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { Icon } from '../ui/icon';
-import { countPlaces, type ReturnedProblem } from './authored-problem';
+import {
+  countPlaces,
+  getTitle,
+  type ReturnedProblem,
+} from './authored-problem';
 import { ReviewNotes } from './review-notes';
 
 interface ReturnedCardProps {
@@ -13,11 +17,12 @@ interface ReturnedCardProps {
 
 /** 운영자가 고칠 곳을 표시해 돌려보낸 문제 */
 export function ReturnedCard({ problem, onDelete }: ReturnedCardProps) {
-  const { id, content, returnedAt, notes } = problem;
+  const { id, returnedAt, notes } = problem;
+  const title = getTitle(problem);
   return (
     <article className="rounded-panel bg-(--sand) p-8 [--line:var(--divider)] max-md:p-5">
       <div className="mb-[22px] flex flex-wrap items-center gap-x-3.5 gap-y-2">
-        <h3 className="title-page max-md:title-dialog">{content.title}</h3>
+        <h3 className="title-page max-md:title-dialog">{title}</h3>
         <Chip icon={IconRotate} tone="warning">
           돌려받음
         </Chip>
@@ -32,11 +37,11 @@ export function ReturnedCard({ problem, onDelete }: ReturnedCardProps) {
           고친 뒤 자동 확인을 통과하면 공개를 다시 신청할 수 있습니다.
         </p>
         <div className="flex items-center gap-2 max-md:flex-row-reverse">
-          <IconButton label={`${content.title} 삭제`} onClick={onDelete}>
+          <IconButton label={`${title} 삭제`} onClick={onDelete}>
             <Icon icon={IconTrash} />
           </IconButton>
           <ButtonLink href={`/author/${id}`} size="large">
-            표시된 곳 고치기
+            고치러 가기
           </ButtonLink>
         </div>
       </div>

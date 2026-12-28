@@ -27,6 +27,7 @@ const statusSchema = z.object({
   /** false면 로그인을 켜지 않은 서버다. 예시 계정을 보여 준다. */
   isEnabled: z.boolean(),
   user: z.object({ name: z.string() }).nullable(),
+  isAdmin: z.boolean(),
 });
 
 export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
@@ -106,6 +107,7 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
         name={viewer.name}
         note={viewer.note}
         showConnections={!demo}
+        isAdmin={status.isAdmin}
         onSignOut={demo ? () => router.push('/login') : signOut}
       />
       <Toast message={error} onHide={() => setError(null)} />

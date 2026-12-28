@@ -11,7 +11,7 @@ interface OperatorLayoutProps {
 export default async function OperatorLayout({
   children,
 }: OperatorLayoutProps) {
-  await requireAdmin('/operator/grading');
+  await requireAdmin('/operator/overview');
   return (
     <>
       <SiteHeader area="operator" account={sampleGraderAccount} alerts={[]} />

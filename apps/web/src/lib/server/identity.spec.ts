@@ -63,6 +63,7 @@ test('기본 비활성화와 미설정 상태에서 데이터베이스에 연결
     isEnabled: false,
     providers: [],
     user: null,
+    isAdmin: false,
   });
   expect((await login(post(ORIGIN), 'github')).status).toBe(404);
   vi.stubEnv('AUTH_ENABLED', 'true');
@@ -77,6 +78,7 @@ test('설정이 완성된 제공자만 반환하고 외부 출처 로그인·로
     isEnabled: true,
     providers: ['github'],
     user: null,
+    isAdmin: false,
   });
   expect((await login(post(ORIGIN), 'google')).status).toBe(404);
   expect((await login(post('https://outside.example'), 'github')).status).toBe(

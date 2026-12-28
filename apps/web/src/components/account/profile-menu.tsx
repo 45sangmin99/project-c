@@ -5,16 +5,35 @@ import {
   IconChevronDown,
   IconLogout,
   IconPlugConnected,
+  IconSettings,
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { joinClassNames } from '@/lib/class-names';
-import { AREA_VIEWS, isSectionActive, type SiteArea } from '../site-area';
+import {
+  AREA_VIEWS,
+  isSectionActive,
+  type ProfileLink,
+  type SiteArea,
+} from '../site-area';
 import { Avatar } from '../ui/avatar';
 import { Icon } from '../ui/icon';
 import { Popover } from '../ui/popover';
 import popoverStyles from '../ui/popover.module.css';
 import styles from './account.module.css';
+
+const CONNECTIONS_LINK: ProfileLink = {
+  href: '/connections',
+  label: 'AI 도구 연결',
+  icon: IconPlugConnected,
+  sections: ['/connections'],
+};
+
+const OPERATOR_LINK: ProfileLink = {
+  href: '/operator',
+  label: '운영 화면',
+  icon: IconSettings,
+};
 
 interface ProfileMenuProps {
   readonly area?: SiteArea;
@@ -22,6 +41,8 @@ interface ProfileMenuProps {
   /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
   readonly note: string;
   readonly showConnections?: boolean;
+  /** 서비스 관리자면 운영 화면으로 가는 메뉴를 보인다. */
+  readonly isAdmin?: boolean;
   readonly onSignOut: () => void;
 }
 
@@ -30,20 +51,15 @@ export function ProfileMenu({
   name,
   note,
   showConnections = false,
+  isAdmin = false,
   onSignOut,
 }: ProfileMenuProps) {
   const pathname = usePathname();
-  const profileLinks = showConnections
-    ? [
-        {
-          href: '/connections',
-          label: 'AI 도구 연결',
-          icon: IconPlugConnected,
-          sections: ['/connections'],
-        },
-        ...AREA_VIEWS[area].profileLinks,
-      ]
-    : AREA_VIEWS[area].profileLinks;
+  const profileLinks = [
+    ...(isAdmin && area !== 'operator' ? [OPERATOR_LINK] : []),
+    ...(showConnections ? [CONNECTIONS_LINK] : []),
+    ...AREA_VIEWS[area].profileLinks,
+  ];
   const current = profileLinks.find(
     ({ sections }) => sections && isSectionActive(pathname, sections),
   );
