@@ -169,11 +169,17 @@ export class WorkspaceRelay
     gateway.on('message', (data, binary) => {
       if (binary || browser.readyState !== WebSocket.OPEN) return;
       if (!connected) {
-        const hello = z
-          .object({ type: z.literal('auth.ok') })
-          .safeParse(JSON.parse(data.toString()));
-        if (!hello.success) {
-          deny(browser, 'DUPLICATE', false);
+        let hello: unknown;
+        try {
+          hello = JSON.parse(data.toString());
+        } catch {
+          deny(browser, 'RECONNECT', true);
+          return;
+        }
+        if (
+          !z.object({ type: z.literal('auth.ok') }).safeParse(hello).success
+        ) {
+          deny(browser, 'RECONNECT', true);
           return;
         }
         connected = true;

@@ -19,6 +19,10 @@ import {
   type Member,
   testKeys,
 } from '../identity/members.fixture.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../proctoring/separate-tables.fixture.js';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceStore } from './workspace-store.js';
 import { WorkspaceWorker } from './workspace-worker.js';
@@ -26,6 +30,7 @@ import { WorkspaceModule } from './workspace.module.js';
 
 // 실제 HTTP 인증, 계약 검증, PostgreSQL 제약을 사용한다. AWS 작업자는 실행하지 않는다.
 let app: INestApplication;
+let tables: SeparateTables;
 let base: string;
 let db: Database;
 const problemId = 'game-ops';
@@ -68,9 +73,13 @@ beforeAll(async () => {
   };
   for (const [key, value] of Object.entries(settings)) vi.stubEnv(key, value);
   vi.stubEnv('WORKSPACE_REDIS_URL', undefined);
+  // 로컬 API를 함께 실행해도 실제 작업자가 테스트의 응시를 가져가지 못하게 한다.
+  tables = await createSeparateTables();
   const module = await Test.createTestingModule({
     imports: [AppModule, WorkspaceModule],
   })
+    .overrideProvider(DATABASE)
+    .useValue(tables.db)
     .overrideProvider(ACCESS_TOKEN_KEYS)
     .useValue(testKeys)
     .overrideProvider(WorkspaceWorker)
@@ -86,6 +95,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await app?.close();
+  await tables?.drop();
   vi.unstubAllEnvs();
 });
 

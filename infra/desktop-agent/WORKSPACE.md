@@ -65,7 +65,8 @@ node package-materials.mjs /private/allowed-files.json /private/new-materials
 기존 `Dockerfile`과 파일럿 태스크는 그대로 유지한다. 개발 빌드는 공식 Linux x86-64 Antigravity CLI 실행 파일을 별도로 받아 해시를 확인한 뒤 사용한다. 로그인된 홈 디렉터리와 설정 파일은 사용하지 않는다. 공식 CLI를 수정하거나 공개 이미지에 재배포하지 않는다. 아래 명령은 Linux 빌더에서 실행하는 예시다.
 
 ```sh
-docker build -f Dockerfile.workspace --platform linux/amd64 --target runner --secret id=agy,src="$AGY_FILE" --build-arg AGY_SHA256="$AGY_SHA256" -t sphinx-runner .
+# AGY_DIR에는 공식 배포물의 체크섬을 확인한 Linux 실행 파일 agy 한 개만 둔다.
+docker build -f Dockerfile.workspace --platform linux/amd64 --target runner --build-context agy="$AGY_DIR" --build-arg AGY_SHA256="$AGY_SHA256" -t sphinx-runner .
 docker build -f Dockerfile.workspace --platform linux/amd64 --target gateway -t sphinx-gateway .
 docker build -f Dockerfile.workspace --platform linux/amd64 --target sidecar -t sphinx-sidecar .
 node workspace-task.mjs > /private/sphinx-personal-practice.json
