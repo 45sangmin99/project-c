@@ -154,7 +154,10 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
     );
   const finish = await callback(
     new NextRequest(
-      ORIGIN + '/?code=test&state=' + url.searchParams.get('state'),
+      // GitHub은 자기 이름을 iss로 함께 보낸다(RFC 9207).
+      ORIGIN +
+        '/?code=test&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth&state=' +
+        url.searchParams.get('state'),
       { headers: { cookie: flow.name + '=' + flow.value } },
     ),
     'github',
@@ -177,6 +180,49 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
   // 앞서 로그인한 계정의 토큰을 이어 쓰지 않는다.
   expect(finish.cookies.get('__Host-sphinx-access')?.maxAge).toBe(0);
   expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
+
+test('로그인에 실패하면 인증 코드와 토큰 없이 이유만 기록한다', async () => {
+  const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+  const attempt = async (query: string) => {
+    const start = await login(post(ORIGIN), 'github');
+    const state = new URL(start.headers.get('location')!).searchParams.get(
+      'state',
+    );
+    const flow = start.cookies.get('__Host-sphinx-oauth')!;
+    await callback(
+      new NextRequest(`${ORIGIN}/?state=${state}&${query}`, {
+        headers: { cookie: flow.name + '=' + flow.value },
+      }),
+      'github',
+    );
+    return String(log.mock.lastCall?.[0]);
+  };
+
+  expect(
+    await attempt('code=secret-code&iss=https%3A%2F%2Foutside.example'),
+  ).toContain('"iss"');
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ error: 'incorrect_client_credentials' }, { status: 400 }),
+  );
+  expect(await attempt('code=secret-code')).toContain(
+    'incorrect_client_credentials',
+  );
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({ access_token: 'provider-token', token_type: 'bearer' }),
+    )
+    .mockResolvedValueOnce(Response.json({ id: 123, login: 'tester' }));
+  vi.mocked(issueIdentitySession).mockRejectedValueOnce(
+    new Error('Failed query: params: secret-name', {
+      cause: Object.assign(new Error('거절'), { code: '42501' }),
+    }),
+  );
+  expect(await attempt('code=secret-code')).toContain('42501');
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(
+    /secret-code|provider-token|secret-name|github-secret/,
+  );
+  log.mockRestore();
 });
 
 test('Google 공개 키로 서명을 검증하고 이름과 sub만 저장한다', async () => {

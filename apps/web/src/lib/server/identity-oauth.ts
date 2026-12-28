@@ -12,7 +12,8 @@ const servers = {
     jwks_uri: 'https://www.googleapis.com/oauth2/v3/certs',
   },
   github: {
-    issuer: 'https://github.com',
+    // 로그인 결과의 iss와 같아야 한다. https://github.com/.well-known/oauth-authorization-server/login/oauth
+    issuer: 'https://github.com/login/oauth',
     authorization_endpoint: 'https://github.com/login/oauth/authorize',
     token_endpoint: 'https://github.com/login/oauth/access_token',
   },
@@ -74,6 +75,26 @@ const requestOptions = {
   [oauth.customFetch]: (url: string, options: RequestInit) =>
     fetch(url, { ...options, cache: 'no-store', redirect: 'error' }),
 };
+
+/** 로그인에 실패한 이유. 인증 코드와 토큰, DB에 넣은 값이 섞이지 않게 정해진 문구와 오류 번호만 고른다. */
+export function describeLoginFailure(error: unknown): string {
+  if (error instanceof oauth.OperationProcessingError) {
+    return error.message;
+  }
+  if (
+    error instanceof oauth.ResponseBodyError ||
+    error instanceof oauth.AuthorizationResponseError
+  ) {
+    return `${error.message}: ${JSON.stringify(error.error.slice(0, 80))}`;
+  }
+  if (!(error instanceof Error)) {
+    return '알 수 없는 오류';
+  }
+  const { cause } = error;
+  const code =
+    cause instanceof Error && 'code' in cause ? ` ${String(cause.code)}` : '';
+  return error.name + code;
+}
 
 export async function finishOAuth(
   client: OAuthClient,

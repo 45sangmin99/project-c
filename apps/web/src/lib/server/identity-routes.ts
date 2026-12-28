@@ -9,7 +9,12 @@ import {
   type Provider,
 } from './identity-config';
 import { toPublicJwk } from './identity-keys';
-import { beginOAuth, finishOAuth, FLOW_SECONDS } from './identity-oauth';
+import {
+  beginOAuth,
+  describeLoginFailure,
+  finishOAuth,
+  FLOW_SECONDS,
+} from './identity-oauth';
 import {
   currentUser,
   endSession,
@@ -79,8 +84,11 @@ export async function callback(
       cookie,
     );
     return await enter(config, profile, returnTo);
-  } catch {
-    // 공급자 오류에는 인증 코드와 토큰 등이 포함될 수 있다.
+  } catch (error) {
+    // 공급자 오류에는 인증 코드와 토큰 등이 포함될 수 있어 이유만 남긴다.
+    console.error(
+      `${provider} 로그인에 실패했습니다. ${describeLoginFailure(error)}`,
+    );
     return failure;
   }
 }
