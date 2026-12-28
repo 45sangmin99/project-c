@@ -28,7 +28,7 @@ export const phonePhotoKindSchema = photoKindSchema.extract([
   'surroundings',
   'placement',
 ]);
-/** 휴대폰이 물건을 찾아 보는 사진. 결과를 본 다음 휴대폰이 저절로 넘어간다. */
+/** 휴대폰이 물건을 찾아 보는 사진. 치울 것이 없으면 저절로 넘어가고, 있으면 응시자가 고른다. */
 export const checkedPhotoKindSchema = photoKindSchema.extract([
   'desk',
   'surroundings',
@@ -101,7 +101,7 @@ export const proctoringPhotoSchema = z.object({
   createdAt: z.iso.datetime(),
   /** 휴대폰이 결과를 보고 넘어간 시각. 물건을 찾는 사진이 아니거나 다시 찍어야 하면 null이다. */
   acceptedAt: z.iso.datetime().nullable(),
-  /** 휴대폰이 물건을 찾은 결과. 넘어갔는데도 물건이 남아 있으면 다시 찍어도 치우지 않은 것이다. */
+  /** 휴대폰이 물건을 찾은 결과. 넘어갔는데도 물건이 남아 있으면 응시자가 보고도 그대로 제출한 것이다. */
   check: photoCheckSchema.nullable(),
   /** 휴대폰이 얼굴을 비교한 결과. id-card에만 있고, 비교하지 못했으면 null이다. */
   faceMatch: faceMatchSchema.nullable(),

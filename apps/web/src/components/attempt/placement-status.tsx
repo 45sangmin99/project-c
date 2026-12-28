@@ -4,6 +4,7 @@ import type { ProctoringPhotos } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
 import { describeClutter } from '../proctoring/desk/clutter-text';
 import { PhotoWithBoxes } from '../proctoring/desk/photo-with-boxes';
+import { SubmitAsIs } from '../proctoring/desk/submit-as-is';
 import { REMOTE_SHOT_SECONDS } from '../proctoring/desk/placement-shot';
 import {
   findPhoto,
@@ -13,6 +14,7 @@ import {
   listMissingParts,
 } from '../proctoring/desk/preparation-progress';
 import {
+  acceptPhoto,
   createPhotoUrl,
   requestPlacementShot,
 } from '../proctoring/identity/photo-api';
@@ -25,6 +27,8 @@ interface PlacementStatusProps {
   /** 아직 감독을 만들고 있으면 undefined다. */
   readonly sessionId: string | undefined;
   readonly found: ProctoringPhotos | null;
+  /** 이 컴퓨터에서 넘어간 다음에 부른다. */
+  readonly onChanged: () => Promise<unknown>;
   /** 연습에서는 건너뛸 수 있고, 사진이 휴대폰에만 있다. */
   readonly isPractice: boolean;
   readonly isSkipped: boolean;
@@ -35,6 +39,7 @@ interface PlacementStatusProps {
 export function PlacementStatus({
   sessionId,
   found,
+  onChanged,
   isPractice,
   isSkipped,
   onSkipChange,
@@ -82,6 +87,15 @@ export function PlacementStatus({
       await requestPlacementShot(id);
       setPreviousId(photo?.id ?? null);
     }, '휴대폰에 알리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.').catch(
+      reportError,
+    );
+  }
+
+  function submit(id: string, photoId: string): void {
+    run(async () => {
+      await acceptPhoto('computer', id, photoId);
+      await onChanged();
+    }, '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.').catch(
       reportError,
     );
   }
@@ -181,7 +195,15 @@ export function PlacementStatus({
             />
           </div>
         )}
-        {shootButton('배치 다시 찍기', true)}
+        <div className="flex flex-wrap gap-2.5">
+          {shootButton('배치 다시 찍기', true)}
+          <SubmitAsIs
+            isPractice={isPractice}
+            hasClutter={clutter.length > 0}
+            isBusy={isBusy}
+            onSubmit={() => submit(sessionId, photo.id)}
+          />
+        </div>
         {notice}
         {skipButton}
       </>

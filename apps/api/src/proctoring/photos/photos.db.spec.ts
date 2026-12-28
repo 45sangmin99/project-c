@@ -180,7 +180,7 @@ async function addAcceptedPhoto(
 }
 
 function accept(device: Device, photoId: string): Promise<Response> {
-  return device.send('POST', `/phone/photos/${photoId}/accept`);
+  return device.send('POST', `${device.photosPath}/${photoId}/accept`);
 }
 
 const confirmDeskCleared = (phone: Device) =>
@@ -269,7 +269,30 @@ test('컴퓨터는 신분증을, 휴대폰은 얼굴 사진을 올릴 수 없다
 
 const box = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 };
 
-test('다시 찍어도 남은 물건은 사진과 함께 남기고 넘어간다', async () => {
+test('세워 둔 휴대폰의 배치 사진만 컴퓨터에서도 그대로 제출할 수 있다', async () => {
+  const computer = await createComputer();
+  const other = await createComputer();
+  const phone = await connectPhone(computer);
+  const deskId = await addPhoto(phone, 'desk');
+  const objects = [
+    { name: 'object', score: 0.9, box: { x: 0, y: 0, width: 1, height: 1 } },
+  ];
+  const previousId = await addPhoto(phone, 'placement');
+  const placementId = await addPhoto(phone, 'placement', {
+    foundObjects: objects,
+  });
+
+  expect((await accept(computer, deskId)).status).toBe(404);
+  expect((await accept(computer, previousId)).status).toBe(404);
+  expect((await accept(other, placementId)).status).toBe(404);
+  expect((await accept(computer, placementId)).status).toBe(204);
+
+  const placement = await readPhoto(phone, placementId);
+  expect(placement?.acceptedAt).not.toBeNull();
+  expect(placement?.check?.objects).toEqual(objects);
+});
+
+test('물건이 보여도 사진과 함께 남기고 넘어간다', async () => {
   const computer = await createComputer();
   const phone = await connectPhone(computer);
   const foundObjects = [

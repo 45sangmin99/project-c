@@ -5,6 +5,7 @@ import { Button } from '../../ui/button';
 import { CaptureLayout } from '../phone/capture-layout';
 import { describeClutter } from './clutter-text';
 import { PhotoWithBoxes } from './photo-with-boxes';
+import { SubmitAsIs } from './submit-as-is';
 import { useObjectUrl } from './use-object-url';
 
 export interface ClutteredPhoto {
@@ -15,16 +16,25 @@ export interface ClutteredPhoto {
 interface ClearAgainProps {
   readonly photos: readonly ClutteredPhoto[];
   readonly missingParts?: readonly DetectedPart[];
+  readonly isPractice: boolean;
   readonly buttonLabel: string;
+  readonly isBusy?: boolean;
+  /** 제출하지 못했을 때 보여 줄 말 */
+  readonly message?: string | null;
   readonly onRetake: () => void;
+  readonly onSubmit: () => void;
 }
 
-/** 치울 것이 어디에 있는지 보여 주고 다시 찍게 한다. 응시자가 고를 것은 없다. */
+/** 치울 것이 어디에 있는지 보여 준다. 다시 찍을지 그대로 제출할지는 응시자가 고른다. */
 export function ClearAgain({
   photos,
   missingParts,
+  isPractice,
   buttonLabel,
+  isBusy = false,
+  message = null,
   onRetake,
+  onSubmit,
 }: ClearAgainProps) {
   const texts = describeClutter(
     photos.flatMap(({ objects }) => objects),
@@ -54,14 +64,25 @@ export function ClearAgain({
         </div>
       }
     >
+      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+        {message}
+      </p>
       <Button
         variant="primary"
         size="large"
         className="mt-4 w-full"
+        disabled={isBusy}
         onClick={onRetake}
       >
         {buttonLabel}
       </Button>
+      <SubmitAsIs
+        isPractice={isPractice}
+        hasClutter={hasClutter}
+        isBusy={isBusy}
+        className="mt-2.5 w-full"
+        onSubmit={onSubmit}
+      />
     </CaptureLayout>
   );
 }

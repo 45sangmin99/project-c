@@ -368,6 +368,7 @@ export function AttemptPreparation({
                   <PlacementStatus
                     sessionId={sessionId}
                     found={photos.found}
+                    onChanged={photos.refresh}
                     isPractice={!invite}
                     isSkipped={isPlacementSkipped}
                     onSkipChange={setIsPlacementSkipped}

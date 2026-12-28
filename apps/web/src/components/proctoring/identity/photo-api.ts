@@ -164,12 +164,13 @@ async function downloadPhoto(url: string): Promise<Blob> {
   return await response.blob();
 }
 
-/** 휴대폰에서 부른다. 책상, 주변, 배치의 결과를 보고 넘어간다. 그사이에 다시 찍었으면 실패한다. */
+/** 책상, 주변, 배치의 결과를 보고 넘어간다. 컴퓨터에서는 배치만 넘어갈 수 있다. 그사이에 다시 찍었으면 실패한다. */
 export async function acceptPhoto(
+  device: PhotoDevice,
   sessionId: string,
   photoId: string,
 ): Promise<void> {
-  await send(`${getPhotosPath('phone', sessionId)}/${photoId}/accept`, 'POST');
+  await send(`${getPhotosPath(device, sessionId)}/${photoId}/accept`, 'POST');
 }
 
 /** 휴대폰에서 부른다. 책상을 모두 치웠다고 알린다. */

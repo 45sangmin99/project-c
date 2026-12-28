@@ -22,8 +22,6 @@ const ROOM_SECONDS = 10;
 /** 모델이 한 장을 보는 데 1초 넘게 걸릴 수 있어 조금 띄엄띄엄 본다. */
 const FRAME_INTERVAL_MS = 1250;
 const FRAME_SIZE = 1024;
-/** 치울 것이 있어도 이만큼 찍으면 넘어간다. 치울 수 없는 가구를 잘못 볼 수 있다. */
-const MAX_TAKES = 2;
 
 interface Clip {
   readonly video: Blob;
@@ -34,7 +32,11 @@ type Progress =
   | { readonly type: 'ready' }
   | { readonly type: 'filming'; readonly leftSeconds: number }
   | { readonly type: 'checking' }
-  | { readonly type: 'cluttered'; readonly frames: readonly CheckedFrame[] }
+  | {
+      readonly type: 'cluttered';
+      readonly frames: readonly CheckedFrame[];
+      readonly clip: Clip;
+    }
   /** 다 찍었지만 올리지 못했다. */
   | { readonly type: 'unsent'; readonly clip: Clip };
 
@@ -52,7 +54,7 @@ interface SurroundingsStepProps {
   readonly onChanged: () => Promise<void>;
 }
 
-/** 방을 둘러보며 찍는다. 찍는 동안 휴대폰이 치울 것을 찾고, 없으면 저절로 올리고 넘어간다. */
+/** 방을 둘러보며 찍는다. 찍는 동안 휴대폰이 치울 것을 찾고, 없으면 저절로 올리고 넘어간다. 있으면 다시 찍을지 고르게 한다. */
 export function SurroundingsStep({
   sessionId,
   isPractice,
@@ -65,7 +67,6 @@ export function SurroundingsStep({
 }: SurroundingsStepProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const filmingRef = useRef<AbortController | null>(null);
-  const takeCountRef = useRef(0);
   const [progress, setProgress] = useState<Progress>({ type: 'ready' });
   const [message, setMessage] = useState<string | null>(null);
   useRaisedResolution(stream);
@@ -122,13 +123,13 @@ export function SurroundingsStep({
     const frames = (await Promise.all(checking)).filter(
       (frame) => frame !== null,
     );
-    takeCountRef.current++;
+    const clip = { video, foundObjects: listFoundInClip(frames) };
     const cluttered = pickClutteredFrames(frames);
-    if (cluttered.length > 0 && takeCountRef.current < MAX_TAKES) {
-      setProgress({ type: 'cluttered', frames: cluttered });
-      return;
+    if (cluttered.length > 0) {
+      setProgress({ type: 'cluttered', frames: cluttered, clip });
+    } else {
+      await send(clip);
     }
-    await send({ video, foundObjects: listFoundInClip(frames) });
   }
 
   async function send(clip: Clip): Promise<void> {
@@ -142,7 +143,7 @@ export function SurroundingsStep({
         image: clip.video,
         foundObjects: clip.foundObjects,
       });
-      await acceptPhoto(sessionId, id);
+      await acceptPhoto('phone', sessionId, id);
       await onChanged();
     } catch (error) {
       reportError(error);
@@ -160,8 +161,12 @@ export function SurroundingsStep({
           photo,
           objects: foundObjects ?? [],
         }))}
-        buttonLabel="다시 찍기"
+        isPractice={isPractice}
+        buttonLabel="치우고 다시 찍기"
         onRetake={() => setProgress({ type: 'ready' })}
+        onSubmit={() => {
+          send(progress.clip).catch(reportError);
+        }}
       />
     );
   }

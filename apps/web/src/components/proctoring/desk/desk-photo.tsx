@@ -10,9 +10,6 @@ import { ClearAgain } from './clear-again';
 import { StepCamera } from './step-camera';
 import { takePhoto } from './take-photo';
 
-/** 치울 것이 있어도 이만큼 찍으면 넘어간다. 치울 수 없는 것을 잘못 볼 수 있다. */
-const MAX_TAKES = 3;
-
 interface CheckedPhoto {
   readonly photo: Blob;
   /** 확인하지 못했으면 null이다. */
@@ -29,7 +26,7 @@ interface DeskPhotoProps {
   readonly onAccepted: () => Promise<void>;
 }
 
-/** 책상 전체를 한 장 찍는다. 치울 물건이 있으면 자리를 보여 주고 다시 찍게 하고, 없으면 저절로 올리고 넘어간다. */
+/** 책상 전체를 한 장 찍는다. 치울 물건이 있으면 자리를 보여 주고 다시 찍을지 고르게 하고, 없으면 저절로 올리고 넘어간다. */
 export function DeskPhoto({
   sessionId,
   isPractice,
@@ -39,7 +36,6 @@ export function DeskPhoto({
   onAccepted,
 }: DeskPhotoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const takeCountRef = useRef(0);
   const [isBusy, setIsBusy] = useState(false);
   const [cluttered, setCluttered] = useState<CheckedPhoto | null>(null);
   /** 확인했지만 올리지 못한 사진 */
@@ -65,8 +61,7 @@ export function DeskPhoto({
     run(async () => {
       const photo = await takePhoto(video);
       const checked = { photo, foundObjects: await findObjects('desk', photo) };
-      takeCountRef.current++;
-      if (checked.foundObjects?.length && takeCountRef.current < MAX_TAKES) {
+      if (checked.foundObjects?.length) {
         setCluttered(checked);
       } else {
         await send(checked);
@@ -83,7 +78,7 @@ export function DeskPhoto({
         image: checked.photo,
         foundObjects: checked.foundObjects,
       });
-      await acceptPhoto(sessionId, id);
+      await acceptPhoto('phone', sessionId, id);
       await onAccepted();
       setUnsent(null);
     }, '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
@@ -94,8 +89,13 @@ export function DeskPhoto({
         photos={[
           { photo: cluttered.photo, objects: cluttered.foundObjects ?? [] },
         ]}
-        buttonLabel="다시 찍기"
+        isPractice={isPractice}
+        buttonLabel="치우고 다시 찍기"
         onRetake={() => setCluttered(null)}
+        onSubmit={() => {
+          setCluttered(null);
+          send(cluttered).catch(reportError);
+        }}
       />
     );
   }

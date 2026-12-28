@@ -198,14 +198,14 @@ export class PhotosService {
   }
 
   /**
-   * 휴대폰이 책상, 주변, 배치의 결과를 보고 넘어간다. 다시 찍어도 물건이 남아 있으면 그대로 넘어가고, 남은 물건은
-   * 담당자에게 보여 준다.
+   * 책상, 주변, 배치의 결과를 보고 넘어간다. 물건이 보여도 응시자가 그대로 제출할 수 있고, 남은 물건은 담당자에게
+   * 보여 준다. 휴대폰을 세우면 화면이 안 보이므로 배치는 컴퓨터에서도 넘어갈 수 있다.
    * 사진을 다시 올리는 사이에 부를 수 있으므로 감독의 행을 잠근 다음 확인한다.
    */
   async acceptPhoto(
     sessionId: string,
     photoId: string,
-    accessToken: string | undefined,
+    { device, accessToken }: Uploader,
   ): Promise<void> {
     if (accessToken === undefined) {
       throw new NotFoundException();
@@ -218,12 +218,16 @@ export class PhotosService {
         .where(
           and(
             eq(proctoringSessions.id, sessionId),
-            isUploadedBy(tx, 'phone', hashAccessToken(accessToken)),
+            isUploadedBy(tx, device, hashAccessToken(accessToken)),
           ),
         );
       const latest = await findLatestPhotos(tx, sessionId);
       const photo = latest.find(({ id }) => id === photoId);
-      if (!owned || !photo || !isChecked(photo)) {
+      const canAccept =
+        photo !== undefined &&
+        isChecked(photo) &&
+        (device === 'phone' || photo.kind === 'placement');
+      if (!owned || !canAccept) {
         throw new NotFoundException();
       }
       await tx

@@ -26,10 +26,12 @@ import { useCountdown } from './use-countdown';
 
 /** 휴대폰을 세우고 자리에 앉을 시간 */
 const TIMER_SECONDS = 10;
-/** 치울 것이 있거나 모니터와 상반신이 안 보여도 이만큼 찍으면 넘어간다. 모델이 틀릴 수 있다. */
-const MAX_TAKES = 3;
+/** 컴퓨터에서 그대로 제출했는지 묻는 간격 */
+const CHECK_MS = 2000;
 
 interface TakenPhoto {
+  /** 서버에 올린 사진의 ID */
+  readonly id: string;
   readonly image: Blob;
   /** 이 휴대폰이 확인한 결과. 확인하지 못했으면 null이다. */
   readonly foundObjects: readonly FoundObject[] | null;
@@ -54,7 +56,8 @@ interface PlacementStepProps {
 
 /**
  * 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신이 나오고
- * 치울 것이 없으면 저절로 넘어간다. 치울 것은 이 화면과 컴퓨터에 모두 보여 준다. 손은 자동으로 찾지 못한다.
+ * 치울 것이 없으면 저절로 넘어간다. 아니면 이 화면과 컴퓨터에 모두 보여 주고, 어느 쪽에서든 다시 찍거나 그대로 제출할 수 있다. 손은
+ * 자동으로 찾지 못한다.
  */
 export function PlacementStep({
   sessionId,
@@ -72,7 +75,6 @@ export function PlacementStep({
   const [taken, setTaken] = useState<TakenPhoto | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const takeCountRef = useRef(0);
   useRaisedResolution(stream);
 
   const shoot = useCallback(async () => {
@@ -91,15 +93,11 @@ export function PlacementStep({
         image,
         foundObjects,
       });
-      takeCountRef.current++;
-      if (
-        isPlacementReady(toCheck(foundObjects)) ||
-        takeCountRef.current >= MAX_TAKES
-      ) {
-        await acceptPhoto(sessionId, id);
+      if (isPlacementReady(toCheck(foundObjects))) {
+        await acceptPhoto('phone', sessionId, id);
         await onChanged();
       } else {
-        setTaken({ image, foundObjects });
+        setTaken({ id, image, foundObjects });
       }
     } catch (error) {
       reportError(error);
@@ -128,16 +126,50 @@ export function PlacementStep({
     }
   }, [isCameraLive, cancel]);
 
+  // 컴퓨터에서 그대로 제출하면 이 화면도 넘어간다.
+  const isAsking = taken !== null;
+  useEffect(() => {
+    if (!isAsking) {
+      return;
+    }
+    const timer = setInterval(() => {
+      // 네트워크가 끊겼으면 다음에 다시 묻는다.
+      onChanged().catch(() => undefined);
+    }, CHECK_MS);
+    return () => clearInterval(timer);
+  }, [isAsking, onChanged]);
+
+  async function submit(photoId: string): Promise<void> {
+    setIsBusy(true);
+    setMessage(null);
+    try {
+      await acceptPhoto('phone', sessionId, photoId);
+      await onChanged();
+    } catch (error) {
+      reportError(error);
+      setMessage(
+        '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+      );
+    }
+    setIsBusy(false);
+  }
+
   if (taken) {
     const check = toCheck(taken.foundObjects);
     return (
       <ClearAgain
         photos={[{ photo: taken.image, objects: listClutter(check) }]}
         missingParts={listMissingParts(check)}
+        isPractice={isPractice}
         buttonLabel={`${TIMER_SECONDS}초 뒤에 다시 찍기`}
+        isBusy={isBusy}
+        message={message}
         onRetake={() => {
           setTaken(null);
           start(TIMER_SECONDS);
+        }}
+        onSubmit={() => {
+          submit(taken.id).catch(reportError);
         }}
       />
     );

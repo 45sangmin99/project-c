@@ -84,6 +84,24 @@ export class PhotosController {
     });
   }
 
+  @Post('sessions/:sessionId/photos/:photoId/accept')
+  @HttpCode(204)
+  @UseGuards(SessionOwnerGuard)
+  @ApiOperation({
+    summary: '컴퓨터에서 배치 사진을 그대로 제출. 다른 사진은 404',
+  })
+  @ApiNoContentResponse()
+  accept(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Param('photoId', { schema: idSchema }) photoId: string,
+    @Req() request: Request,
+  ): Promise<void> {
+    return this.photos.acceptPhoto(sessionId, photoId, {
+      device: 'computer',
+      accessToken: readAccessToken(request, sessionId),
+    });
+  }
+
   @Get('sessions/:sessionId/photos/:photoId/image')
   @Redirect()
   @UseGuards(RecordViewerGuard)
@@ -159,11 +177,10 @@ export class PhotosController {
     @Param('photoId', { schema: idSchema }) photoId: string,
     @Req() request: Request,
   ): Promise<void> {
-    return this.photos.acceptPhoto(
-      sessionId,
-      photoId,
-      readPhoneToken(request, sessionId),
-    );
+    return this.photos.acceptPhoto(sessionId, photoId, {
+      device: 'phone',
+      accessToken: readPhoneToken(request, sessionId),
+    });
   }
 
   @Post('sessions/:sessionId/phone/desk-cleared')

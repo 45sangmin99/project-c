@@ -60,8 +60,8 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
           : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다.`}
       </p>
       <MoreDetails summary="자동 확인을 읽는 법" className="mt-1">
-        치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있습니다. 표시한 물건은
-        다시 찍으라고 안내한 뒤에도 남아 있던 것입니다.
+        치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있습니다. 표시한 것은
+        지원자가 휴대폰에서 보고도 그대로 제출한 것입니다.
       </MoreDetails>
       <p className="mt-3 text-ink">
         {found.deskClearedAt === null
@@ -181,7 +181,7 @@ interface FindingsProps {
   readonly hasFiles: boolean;
 }
 
-/** 다시 찍은 다음에도 남아 있던 것. 넘어갈 때까지 지원자에게 답을 받지 않는다. */
+/** 지원자가 보고도 그대로 제출한 것 */
 function Findings({ check, hasFiles }: FindingsProps) {
   if (check.status !== 'done') {
     return <Unchecked hasFiles={hasFiles} />;
