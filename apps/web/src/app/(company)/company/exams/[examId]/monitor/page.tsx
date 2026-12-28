@@ -1,20 +1,24 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { findSampleExam } from '@/app/sample-exams';
 import { AttemptBoard } from '@/components/proctoring/monitor/attempt-board';
 import { ReviewerGate } from '@/components/proctoring/reviewer/reviewer-gate';
 import { BackLink, MetaLine } from '@/components/ui/layout';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
+import { findCompanyExam } from '@/lib/server/exams';
+import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '응시 현황' };
 
 export default async function MonitorPage({
   params,
 }: PageProps<'/company/exams/[examId]/monitor'>) {
-  const exam = findSampleExam((await params).examId);
+  const { examId } = await params;
+  await requireLogin(`/company/exams/${examId}/monitor`);
+  const exam = await findCompanyExam(examId);
   if (
     !exam?.isProctored ||
     exam.applicants.length === 0 ||
+    exam.timeLimitMinutes === null ||
     !isProctoringEnabled()
   ) {
     notFound();
@@ -34,13 +38,10 @@ export default async function MonitorPage({
         <AttemptBoard
           examId={exam.id}
           timeLimitMinutes={exam.timeLimitMinutes}
-          applicants={exam.applicants.map(({ id, name, state }) => ({
-            id,
-            name,
-            state,
-            // 초대 API가 생기면 서버가 발급한 토큰을 쓴다.
-            inviteToken: `${exam.id}-${id}`,
-          }))}
+          applicants={exam.applicants.flatMap(
+            ({ id, name, state, inviteToken }) =>
+              inviteToken === null ? [] : { id, name, state, inviteToken },
+          )}
         />
       </ReviewerGate>
     </main>

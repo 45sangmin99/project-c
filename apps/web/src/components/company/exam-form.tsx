@@ -131,6 +131,7 @@ export function ExamForm({
       applicants: applicantNames.map((applicantName, index) => ({
         id: `${index + 1}`,
         name: applicantName,
+        inviteToken: null,
         state: 'not-started',
         finishedOn: null,
         usedMinutes: null,

@@ -1,7 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import {
-  findIdentityUser,
   issueIdentitySession,
   revokeIdentitySession,
   type IdentityProfile,
@@ -10,25 +9,25 @@ import {
 import { getIdentityConfig, type IdentityConfig } from './identity-config';
 
 import { getDatabase } from './identity-storage';
+import { isRefreshToken, verifyAccessToken } from './identity-tokens';
 export { getDatabase };
 
-export const SESSION_SECONDS = 60 * 60 * 4;
+/** 로그인을 유지하는 기간. 리프레시 토큰의 수명이다. */
+export const SESSION_SECONDS = 60 * 60 * 24 * 14;
 
 async function readSessionToken(config: IdentityConfig) {
   const value = (await cookies()).get(config.sessionCookie)?.value;
-  return value && /^[\w-]{43}$/.test(value) ? value : undefined;
+  return value && isRefreshToken(value) ? value : undefined;
 }
 
+/** 액세스 토큰만 보고 DB는 읽지 않는다. 만료된 토큰은 프록시가 먼저 새로 만들어 둔다. */
 export async function currentUser(): Promise<IdentityUser | null> {
   const config = getIdentityConfig();
   if (!config) {
     return null;
   }
-  const token = await readSessionToken(config);
-  if (!token) {
-    return null;
-  }
-  return findIdentityUser(getDatabase(config), token);
+  const token = (await cookies()).get(config.accessCookie)?.value;
+  return (await verifyAccessToken(config, token))?.user ?? null;
 }
 
 export async function startSession(

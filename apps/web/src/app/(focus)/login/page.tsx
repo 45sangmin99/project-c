@@ -1,22 +1,25 @@
 import type { Metadata } from 'next';
 import { AuthPanel } from '@/components/account/auth-panel';
 import { SocialLogin } from '@/components/account/social-login';
-import { getIdentityConfig } from '@/lib/server/identity-config';
+import { getIdentityConfig, getReturnPath } from '@/lib/server/identity-config';
 import { BrandBar } from '@/components/brand-bar';
 
 export const metadata: Metadata = { title: '로그인' };
 
-const PREPARE_PATH = /^\/problems\/[\w-]+\/prepare$/;
-
-/** 다른 사이트로 보내는 주소가 들어와도 따라가지 않도록 아는 경로만 받는다. */
-function findPrepareHref(next: unknown): string | null {
-  return typeof next === 'string' && PREPARE_PATH.test(next) ? next : null;
-}
+/** 마치면 응시로 이어지는 화면 */
+const EXAM_PATH = /^\/(invite\/|problems\/[\w-]+\/(prepare|solve)([?#]|$))/;
+/** 주소를 정리할 때만 쓴다. */
+const ANY_ORIGIN = 'http://localhost';
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const { next, error } = await searchParams;
   const config = getIdentityConfig();
-  const prepareHref = findPrepareHref(next);
+  // 다른 사이트로 보내는 주소가 들어와도 따라가지 않는다.
+  const nextHref = getReturnPath(
+    config?.origin ?? ANY_ORIGIN,
+    typeof next === 'string' ? next : null,
+  );
+  const isPreparing = EXAM_PATH.test(nextHref);
   return (
     <>
       <BrandBar />
@@ -24,15 +27,13 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
         {config ? (
           <SocialLogin
             providers={config.clients.map((client) => client.provider)}
-            nextHref={prepareHref ?? (next === '/connections' ? next : '/')}
+            hasDevLogin={config.hasDevLogin}
+            nextHref={nextHref}
             hasError={error === 'oauth'}
-            isPreparing={prepareHref !== null}
+            isPreparing={isPreparing}
           />
         ) : (
-          <AuthPanel
-            nextHref={prepareHref ?? '/'}
-            isPreparing={prepareHref !== null}
-          />
+          <AuthPanel nextHref={nextHref} isPreparing={isPreparing} />
         )}
       </main>
     </>
