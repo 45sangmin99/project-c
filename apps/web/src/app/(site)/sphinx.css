@@ -97,6 +97,12 @@ body:has(.sphinx-page) {
   --shadow-focus: 0 0 0 3px #ce402d21;
   --shadow-dialog: 0 18px 64px #4c2f1733;
   --shadow-toast: 0 6px 28px #4c2f1722;
+  --field-fill: var(--paper);
+  caret-color: var(--blue);
+  scrollbar-color: var(--control-border-hover) var(--surface);
+}
+
+body:has(.sphinx-page, .personal-page) {
   --radius-small: 6px;
   --radius-control: 10px;
   --radius-panel: 16px;
@@ -105,10 +111,7 @@ body:has(.sphinx-page) {
   --control-filter: 40px;
   --control-sm: 36px;
   --row: 64px;
-  --field-fill: var(--paper);
   --table-cell-width: 102px;
-  caret-color: var(--blue);
-  scrollbar-color: var(--control-border-hover) var(--surface);
 }
 
 @layer components {
@@ -164,7 +167,8 @@ body:has(
   --container: 1440px;
 }
 
-body:has(.personal-home) {
+/* 내 홈의 중립색 배경을 개인 메뉴에도 적용한다. 본문과 링크는 문제 목록의 기본 토큰을 쓴다. */
+body:has(.personal-home, .personal-page) {
   --surface: #fff;
   --paper: #fff;
   --soft: #f6f7f8;
@@ -175,7 +179,15 @@ body:has(.personal-home) {
   --track: #eceef0;
 }
 
-body:has(.personal-home) header .label-nav {
+body:has(.personal-home, .personal-page) header .label-nav {
   --blue: var(--brand-ink);
   --blue-hover: var(--brand-ink);
+}
+
+body:has(.personal-page) {
+  --primary-fill: var(--ink);
+  --accent: var(--blue-hover);
+  --accent-soft: var(--blue-selected);
+  --avatar-radius: var(--radius-round);
+  --avatar-bg: var(--sand);
 }
