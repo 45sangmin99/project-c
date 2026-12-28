@@ -7,6 +7,20 @@ const dateTimeSchema = z.iso.datetime();
 export const MAX_WINDOW_LEFT_MS = 3000;
 export const MAX_NO_FACE_MS = 10_000;
 export const MAX_MULTIPLE_FACES_MS = 3000;
+export const MAX_HEAD_TURNED_MS = 5000;
+
+/**
+ * 고개가 그 사람의 정면에서 이보다 많이 돌아가야 옆을 본 것이다. 공개 사진(Head Pose Image Database) 15명에서 45도를
+ * 돌린 사진의 95%, 15도를 돌린 사진의 1%가 넘었다. 실제 웹캠으로 잰 값이 아니다.
+ */
+export const MIN_TURNED_DEGREES = 30;
+/** 웹캠이 화면의 옆에 있을 수 있어, 그 사람의 정면은 이 시간 동안 잰 각도의 중간값으로 본다. */
+export const FRONT_WINDOW_MS = 10 * 60 * 1000;
+/**
+ * 정면으로 볼 수 있는 가장 큰 각도. 내내 옆을 봐서 옆이 정면이 되는 것을 막는다. MIN_TURNED_DEGREES보다 작으므로
+ * 웹캠을 똑바로 보는 것은 언제나 옆을 본 것이 아니다.
+ */
+export const MAX_FRONT_DEGREES = 20;
 
 /**
  * 두 얼굴이 이만큼부터 비슷하면 같은 사람일 수 있다고 본다. OpenCV의 예제가 쓰는 값이고, 한국 신분증으로 잰 값이

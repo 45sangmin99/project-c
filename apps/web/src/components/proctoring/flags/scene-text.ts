@@ -13,6 +13,7 @@ export const SCENE_NAMES: Readonly<Record<ProctoringFlag['type'], string>> = {
   'no-face': '얼굴 없음',
   'multiple-faces': '두 명 이상',
   'different-face': '다른 얼굴',
+  'head-turned': '고개 돌림',
   'recording-gap': '녹화 끊김',
 };
 
@@ -35,6 +36,8 @@ export function describeScene({
       return `${length} 동안 웹캠에 두 명 이상 보였습니다. 사람이 아니라 사진이나 화면일 수 있습니다.`;
     case 'different-face':
       return `${length} 동안 웹캠의 얼굴이 시작 전 얼굴 사진과 다르게 보였습니다. 각도나 조명 때문일 수 있습니다.`;
+    case 'head-turned':
+      return `${length} 동안 고개를 옆으로 돌렸습니다. 무엇을 봤는지는 알 수 없습니다.`;
     case 'recording-gap':
       return `${length} 동안 ${channel ? CHANNEL_NAMES[channel] : ''} 영상이 없습니다.`;
     default:

@@ -28,9 +28,10 @@ class FakeWorker extends EventTarget {
     seconds: number,
     count: number,
     similarity: number | null = null,
+    yaw: number | null = null,
   ): void {
     const takenAt = START + seconds * 1000;
-    this.reply({ type: 'sample', sample: { takenAt, count, similarity } });
+    this.reply({ type: 'sample', sample: { takenAt, count, similarity, yaw } });
   }
 }
 
@@ -84,6 +85,7 @@ test('셀 때마다 알리고, 가장 긴 조각에도 쓸 수 있게 두었다�
     takenAt: START + 500,
     count: 1,
     similarity: null,
+    yaw: null,
   });
 
   workers[0].count(300, 1);
@@ -132,6 +134,17 @@ test('비교할 사진을 Worker에 보내고, 다시 켰을 때도 보낸다', 
   workers[0].reply({ type: 'stopped', message: '멈춤' });
   vi.advanceTimersByTime(10_000);
   expect(workers[1].postMessage).toHaveBeenLastCalledWith(request);
+});
+
+test('고개의 방향도 얼굴을 센 때와 같은 자리에 넣는다', () => {
+  const counter = new FaceCounter(track, vi.fn());
+  workers[0].count(0.5, 1, null, -12);
+  workers[0].count(1.5, 2);
+  expect(counter.getYaws(START + 1000, 1000)).toBeNull();
+  workers[0].count(2.5, 1, null, 40);
+
+  expect(counter.getYaws(START, 3000)).toEqual([-12, null, 40]);
+  expect(counter.getCounts(START, 3000)).toEqual([1, 2, 1]);
 });
 
 test('조각의 구간에서 비교한 유사도만 평균을 낸다', () => {

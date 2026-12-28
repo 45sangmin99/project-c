@@ -49,12 +49,14 @@ export async function seedApplicants(
   // 실제로는 여러 응시자의 조각이 시간 순서로 섞여 쌓인다. 100개에 하나는 얼굴이 없는 조각이다.
   await db.execute(sql`
     insert into proctoring_segments
-      (id, session_id, channel, mime_type, byte_size, started_at, duration_ms, uploaded_at, face_counts, face_similarity)
+      (id, session_id, channel, mime_type, byte_size, started_at, duration_ms, uploaded_at, face_counts, face_similarity, head_yaws)
     select gen_random_uuid(), s.id, c.channel, 'video/webm', 500000,
       s.started + make_interval(secs => k * 10), ${SEGMENT_MS},
       s.started + make_interval(secs => k * 10 + 10.3),
       case when c.channel = 'camera' then array_fill(case when k % 100 = 50 then 0 else 1 end, array[10]) end,
-      case when c.channel = 'camera' and k % 100 <> 50 then 0.7 end
+      case when c.channel = 'camera' and k % 100 <> 50 then 0.7 end,
+      case when c.channel = 'camera' and k % 100 <> 50 then
+        array(select ((k * 7 + n * 13) % 31 - 15)::smallint from generate_series(1, 10) n) end
     from generate_series(0, ${HISTORY_SEGMENTS - 1}) k
       cross join seeded s
       cross join (values ('camera'), ('screen'), ('phone')) c(channel)

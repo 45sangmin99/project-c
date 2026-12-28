@@ -27,6 +27,15 @@ function send(message: ApplicantMessage): void {
   process.send?.(message);
 }
 
+/** 화면 안에서 고개를 조금씩 움직이고, 가끔 옆을 길게 본다. */
+function createYaws(): number[] {
+  const turned = Math.random() < 0.02 ? 45 : 0;
+  return Array.from(
+    { length: 10 },
+    () => turned + Math.round((Math.random() - 0.5) * 30),
+  );
+}
+
 function countFailure(reason: string): void {
   failures[reason] = (failures[reason] ?? 0) + 1;
 }
@@ -184,6 +193,7 @@ class SimulatedApplicant {
         : {
             faceCounts: isCamera ? Array.from({ length: 10 }, () => 1) : null,
             faceSimilarity: isCamera ? 0.7 : null,
+            headYaws: isCamera ? createYaws() : null,
           }),
     });
     if (!upload?.uploadUrl) {

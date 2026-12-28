@@ -1,0 +1,1 @@
+ALTER TABLE "proctoring_segments" ADD COLUMN "head_yaws" smallint[];

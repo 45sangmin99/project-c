@@ -54,6 +54,7 @@ function createSegment(id: string): StoredSegment {
       byteSize: 1,
       faceCounts: [1, 1],
       faceSimilarity: 0.7,
+      headYaws: [0],
     },
     video: new Blob(['1']),
   };

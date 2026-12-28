@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
-import { countFaces, FACE_IMAGE_SIZE, findLargestFace } from './face-detector';
+import { FACE_IMAGE_SIZE, findFaces, findLargestFace } from './face-detector';
 import {
   alignFace,
   createRecognizerInput,
   getSimilarity,
 } from './face-recognizer';
+import { getHeadYaw } from './head-yaw';
 import type { TensorData } from './tensors';
 import { createTensor } from './tensors.fixture';
 
@@ -59,16 +60,16 @@ test('운전면허증의 작은 사진 대신 가장 큰 얼굴과 눈, 코, 입
 
 test('웹캠에 나온 얼굴을 모두 세되, 점수가 낮은 것은 세지 않는다', () => {
   const outputs = createOutputs();
-  expect(countFaces(outputs)).toBe(0);
+  expect(findFaces(outputs)).toHaveLength(0);
   addFace(outputs, { column: 15, row: 10, size: 40 });
   addFace(outputs, { column: 3, row: 4, size: 160 });
-  expect(countFaces(outputs)).toBe(2);
+  expect(findFaces(outputs)).toHaveLength(2);
 
   // 신분증에서는 찾는 점수(0.65)지만, 웹캠에서는 사람으로 세지 않는다.
   outputs.cls_32.data.fill(0);
   outputs.cls_32.data[4 * (FACE_IMAGE_SIZE / 32) + 3] = 0.47;
   expect(findLargestFace(outputs)?.score).toBeCloseTo(0.65, 2);
-  expect(countFaces(outputs)).toBe(0);
+  expect(findFaces(outputs)).toHaveLength(0);
 });
 
 test('돌아가고 크기가 다른 얼굴도 정해진 자리에 맞춘다', () => {
@@ -115,4 +116,27 @@ test('크기와 상관없이 방향이 같으면 1, 반대면 -1이다', () => {
   expect(
     getSimilarity(Float32Array.of(1, 0), Float32Array.of(0, 1)),
   ).toBeCloseTo(0);
+});
+
+test('고개를 옆으로 돌린 각도를 재고, 고개를 기울이거나 숙인 것은 넣지 않는다', () => {
+  /** 두 눈의 가운데에서 코가 앞으로 0.51 나온 얼굴을 돌리고, 화면에서 기울인다. 두 눈 사이는 1이다. */
+  const createFace = (yaw: number, roll = 0, noseDown = 0.6) => {
+    const turn = (yaw * Math.PI) / 180;
+    const tilt = (roll * Math.PI) / 180;
+    return [
+      [-0.5 * Math.cos(turn), 0],
+      [0.5 * Math.cos(turn), 0],
+      [0.51 * Math.sin(turn), noseDown],
+    ].map(([x, y]) => ({
+      x: 300 + 80 * (x * Math.cos(tilt) - y * Math.sin(tilt)),
+      y: 200 + 80 * (x * Math.sin(tilt) + y * Math.cos(tilt)),
+    }));
+  };
+  for (const yaw of [-60, -30, 0, 15, 45]) {
+    expect(getHeadYaw(createFace(yaw))).toBe(yaw);
+    expect(getHeadYaw(createFace(yaw, 25))).toBe(yaw);
+    expect(getHeadYaw(createFace(yaw, 0, 0.9))).toBe(yaw);
+  }
+  const point = { x: 1, y: 1 };
+  expect(getHeadYaw([point, point, point])).toBeNull();
 });

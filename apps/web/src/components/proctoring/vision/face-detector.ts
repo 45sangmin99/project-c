@@ -47,9 +47,9 @@ export function findLargestFace(outputs: Tensors): Face | undefined {
   return largest;
 }
 
-/** 포스터나 화면 속 얼굴도 센다. */
-export function countFaces(outputs: Tensors): number {
-  return readFaces(outputs, MIN_COUNTED_SCORE).length;
+/** 웹캠에 나온 모든 얼굴. 포스터나 화면 속 얼굴도 들어 있다. */
+export function findFaces(outputs: Tensors): Face[] {
+  return readFaces(outputs, MIN_COUNTED_SCORE);
 }
 
 function readFaces(outputs: Tensors, minScore: number): Face[] {

@@ -1,4 +1,4 @@
-import type { FaceCounts } from '@project-c/contracts';
+import type { FaceCounts, HeadYaws } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import {
   type CameraSegment,
@@ -49,12 +49,18 @@ const segment = (
   {
     duration = 10,
     similarity = null,
-  }: { duration?: number; similarity?: number | null } = {},
+    yaws = null,
+  }: {
+    duration?: number;
+    similarity?: number | null;
+    yaws?: Readonly<HeadYaws> | null;
+  } = {},
 ): CameraSegment => ({
   startedAt: at(start),
   durationMs: Math.round(duration * 1000),
   faceCounts,
   faceSimilarity: similarity,
+  headYaws: yaws,
 });
 
 const repeat = (count: number, length: number): number[] =>
@@ -214,6 +220,87 @@ test('시작 전 얼굴 사진과 세 번 이어서 다르게 보여야 장면�
   expect(compare([0.1, 0.1, 0.1], 61)).toEqual([]);
   // 기준과 같으면 비슷한 것이다.
   expect(compare([0.363, 0.363, 0.363])).toEqual([]);
+});
+
+/** 10초마다 하나씩, 그동안 잰 고개의 방향을 넣는다. */
+const findTurned = (yaws: readonly Readonly<HeadYaws>[]) =>
+  find({
+    cameraSegments: yaws.map((values, index) =>
+      segment(index * 10, repeat(1, 10), { yaws: values }),
+    ),
+  });
+
+test('고개가 정면에서 30도 넘게 5초 넘게 돌아가야 장면이 된다', () => {
+  const front = repeat(0, 10);
+  const turned = (yaw: number, seconds: number) =>
+    findTurned([
+      front,
+      front,
+      [0, ...repeat(yaw, seconds), ...repeat(0, 9 - seconds)],
+    ]);
+  expect(turned(45, 5)).toEqual([]);
+  expect(turned(45, 6)).toEqual([['head-turned', 21, 27]]);
+  expect(turned(-31, 6)).toEqual([['head-turned', 21, 27]]);
+  expect(turned(30, 9)).toEqual([]);
+  // 조각에 걸치거나 잠깐 재지 못해도 이어서 본다.
+  expect(
+    findTurned([
+      front,
+      [...repeat(0, 7), 45, 45, 45],
+      [null, 45, 45, 45, ...repeat(0, 6)],
+    ]),
+  ).toEqual([['head-turned', 17, 24]]);
+  // 얼굴이 여럿이거나 없으면 방향을 모른다.
+  expect(findTurned([front, Array<null>(10).fill(null)])).toEqual([]);
+});
+
+test('시작한 직후에 옆을 봐도 옆이 정면이 되지 않는다', () => {
+  expect(
+    findTurned([
+      [...repeat(1, 9), -44],
+      [...repeat(-44, 8), 1, 1],
+      repeat(1, 10),
+      [1, 1, 1, ...repeat(-44, 7)],
+      [-44, -44, ...repeat(1, 8)],
+    ]),
+  ).toEqual([
+    ['head-turned', 9, 18],
+    ['head-turned', 33, 42],
+  ]);
+});
+
+test('웹캠이 옆에 있으면 자주 보는 방향을 정면으로 보고, 정면은 20도까지만 옮긴다', () => {
+  const always = (yaw: number) =>
+    Array.from({ length: 6 }, () => repeat(yaw, 10));
+  expect(findTurned(always(40))).toEqual([]);
+  expect(findTurned(always(51))).toEqual([['head-turned', 0, 60]]);
+  // 웹캠의 왼쪽에 있는 화면을 보는 사람에게는 웹캠의 오른쪽이 옆이다.
+  expect(findTurned([...always(-20), repeat(15, 10)])).toEqual([
+    ['head-turned', 60, 70],
+  ]);
+  // 내내 옆을 보다가 웹캠을 똑바로 봐도 옆을 본 것이 아니다.
+  expect(findTurned([...always(45), repeat(0, 10)])).toEqual([]);
+});
+
+test('정면은 앞의 10분으로 정해, 웹캠을 옮기면 따라가고 이미 찾은 장면은 바뀌지 않는다', () => {
+  const moved = [
+    ...Array.from({ length: 60 }, () => repeat(-15, 10)),
+    ...Array.from({ length: 60 }, () => repeat(20, 10)),
+  ];
+  const findIn = (yaws: readonly Readonly<HeadYaws>[]) =>
+    find({
+      endedAt: null,
+      now: at(3600),
+      cameraSegments: yaws.map((values, index) =>
+        segment(index * 10, repeat(1, 10), { yaws: values }),
+      ),
+    });
+  const [[type, start, end]] = findIn(moved);
+  expect([type, start]).toEqual(['head-turned', 600]);
+  // 절반이 새 자리가 되면 그쪽을 정면으로 본다.
+  expect(end).toBeGreaterThan(850);
+  expect(end).toBeLessThan(950);
+  expect(findIn(moved.slice(0, 70))).toEqual([['head-turned', 600, 700]]);
 });
 
 test('시험 밖의 시간은 세지 않는다', () => {

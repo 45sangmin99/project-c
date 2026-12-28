@@ -83,6 +83,7 @@ vi.mock('./vision/face-counter', () => ({
     photo: Blob | null = null;
     getCounts = () => [1];
     getSimilarity = () => 0.5;
+    getYaws = () => [10];
     compareWith(photo: Blob): void {
       this.photo = photo;
     }
@@ -436,7 +437,12 @@ test('시험에서 얼굴이 3초 동안 없으면 자리를 벗어난 것으로
   vi.useFakeTimers();
   const proctoring = await startRecording();
   const see = (count: number) => {
-    counters[0].sample({ takenAt: Date.now(), count, similarity: null });
+    counters[0].sample({
+      takenAt: Date.now(),
+      count,
+      similarity: null,
+      yaw: null,
+    });
     vi.advanceTimersByTime(1000);
     return proctoring.useProctoring().isFaceAway;
   };
@@ -489,7 +495,12 @@ test('시험 중에는 4초마다, 녹화가 끊기거나 얼굴이 사라지면
   const beats = () =>
     vi.mocked(sendComputerHeartbeat).mock.calls.map(([, beat]) => beat);
   const look = (count: number) => {
-    counters[0].sample({ takenAt: Date.now(), count, similarity: null });
+    counters[0].sample({
+      takenAt: Date.now(),
+      count,
+      similarity: null,
+      yaw: null,
+    });
     vi.advanceTimersByTime(1000);
   };
   const fine = { isRecording: true, isFaceAway: false };
@@ -609,7 +620,12 @@ test('연습은 알리기만 하고, 녹화하거나 서버에 보내거나 디�
   await vi.advanceTimersByTimeAsync(4000);
   track(proctoring, true);
   for (let second = 0; second <= 10; second++) {
-    counters[0].sample({ takenAt: Date.now(), count: 0, similarity: null });
+    counters[0].sample({
+      takenAt: Date.now(),
+      count: 0,
+      similarity: null,
+      yaw: null,
+    });
     vi.advanceTimersByTime(1000);
   }
   expect(proctoring.useProctoring().notices.map(({ id }) => id)).toEqual(
@@ -716,18 +732,19 @@ test('웹캠이 연결된 동안 센 얼굴 수를 웹캠 조각에만 넣고, �
         segment.channel,
         segment.faceCounts,
         segment.faceSimilarity,
+        segment.headYaws,
       ]);
   expect(read()).toEqual([
-    ['screen', null, null],
-    ['camera', [1], 0.5],
+    ['screen', null, null, null],
+    ['camera', [1], 0.5, [10]],
   ]);
 
   await proctoring.finishProctoring();
 
   // 카메라를 끄며 넘긴 마지막 조각에도 들어 있다.
   expect(read().slice(2)).toEqual([
-    ['screen', null, null],
-    ['camera', [1], 0.5],
+    ['screen', null, null, null],
+    ['camera', [1], 0.5, [10]],
   ]);
   expect(counters).toHaveLength(1);
   expect(counters[0].isClosed).toBe(true);
@@ -743,6 +760,7 @@ test('연습하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
         takenAt: Date.now(),
         count: 0,
         similarity: null,
+        yaw: null,
       });
       vi.advanceTimersByTime(1000);
     }
@@ -756,7 +774,12 @@ test('연습하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
   leave();
   expect(readNotices()).toEqual(['no-face']);
   // 돌아오면 바로 지운다.
-  counters[0].sample({ takenAt: Date.now(), count: 1, similarity: null });
+  counters[0].sample({
+    takenAt: Date.now(),
+    count: 1,
+    similarity: null,
+    yaw: null,
+  });
   expect(readNotices()).toEqual([]);
 
   // 더 세지 못하면 조금 뒤에 지운다.
@@ -764,6 +787,32 @@ test('연습하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
   expect(readNotices()).toEqual(['no-face']);
   vi.advanceTimersByTime(10_000);
   expect(readNotices()).toEqual([]);
+});
+
+test('고개를 오래 돌리고 있으면 연습에서만 알리고, 시험에서는 알리지 않는다', async () => {
+  vi.useFakeTimers();
+  const turn = () => {
+    for (let second = 0; second <= 20; second++) {
+      counters.at(-1)?.sample({
+        takenAt: Date.now(),
+        count: 1,
+        similarity: null,
+        yaw: second < 12 ? 0 : 45,
+      });
+      vi.advanceTimersByTime(1000);
+    }
+  };
+  const practice = await reload();
+  await connectAll(practice);
+  await practice.startPractice('1003');
+  turn();
+  expect(practice.useProctoring().notices.map(({ id }) => id)).toEqual([
+    'head-turned',
+  ]);
+
+  const proctoring = await startRecording();
+  turn();
+  expect(proctoring.useProctoring().notices).toEqual([]);
 });
 
 test('시작하면 시작 전 얼굴 사진을 받아 비교하고, 받지 못했으면 다시 받는다', async () => {

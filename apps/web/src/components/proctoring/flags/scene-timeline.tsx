@@ -15,6 +15,7 @@ const SCENE_TYPES: readonly ProctoringFlag['type'][] = [
   'monitor-added',
   'no-face',
   'multiple-faces',
+  'head-turned',
 ];
 
 interface SceneTimelineProps {

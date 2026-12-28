@@ -8,6 +8,7 @@ import {
   IconUserOff,
   IconUserQuestion,
   IconUsers,
+  IconUserShare,
   IconVideoOff,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
@@ -31,6 +32,7 @@ const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
   'no-face': IconUserOff,
   'multiple-faces': IconUsers,
   'different-face': IconUserQuestion,
+  'head-turned': IconUserShare,
   'recording-gap': IconVideoOff,
 };
 

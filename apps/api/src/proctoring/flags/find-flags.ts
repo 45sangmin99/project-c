@@ -1,4 +1,5 @@
 import {
+  MAX_HEAD_TURNED_MS,
   MAX_MULTIPLE_FACES_MS,
   MAX_NO_FACE_MS,
   MAX_WINDOW_LEFT_MS,
@@ -10,21 +11,24 @@ import { findDifferentFaces } from './different-faces.js';
 import {
   type CameraSegment,
   createFaceSpans,
-  findFaceRanges,
+  findRanges,
   type TimeRange,
 } from './face-spans.js';
+import { findTurnedHeads } from './turned-heads.js';
 
 /** 이보다 길게 이어져야 의심 장면이다. 바꿔도 영상을 다시 분석하지 않는다. */
 export interface FlagThresholds {
   readonly windowLeftMs: number;
   readonly noFaceMs: number;
   readonly multipleFacesMs: number;
+  readonly headTurnedMs: number;
 }
 
 export const DEFAULT_THRESHOLDS: FlagThresholds = {
   windowLeftMs: MAX_WINDOW_LEFT_MS,
   noFaceMs: MAX_NO_FACE_MS,
   multipleFacesMs: MAX_MULTIPLE_FACES_MS,
+  headTurnedMs: MAX_HEAD_TURNED_MS,
 };
 
 export interface BrowserEvent {
@@ -75,19 +79,22 @@ export function findFlags(
 
 function findFaceFlags(
   facts: FlagFacts,
-  { noFaceMs, multipleFacesMs }: FlagThresholds,
+  { noFaceMs, multipleFacesMs, headTurnedMs }: FlagThresholds,
 ): UnjudgedFlag[] {
   const period = getPeriod(facts);
   const spans = createFaceSpans(facts.cameraSegments, period);
   return [
-    ...findFaceRanges(spans, (count) => count === 0, noFaceMs).map((range) =>
+    ...findRanges(spans, (count) => count === 0, noFaceMs).map((range) =>
       createFlag('no-face', null, range),
     ),
-    ...findFaceRanges(spans, (count) => count >= 2, multipleFacesMs).map(
-      (range) => createFlag('multiple-faces', null, range),
+    ...findRanges(spans, (count) => count >= 2, multipleFacesMs).map((range) =>
+      createFlag('multiple-faces', null, range),
     ),
     ...findDifferentFaces(facts.cameraSegments, period).map((range) =>
       createFlag('different-face', null, range),
+    ),
+    ...findTurnedHeads(facts.cameraSegments, period, headTurnedMs).map(
+      (range) => createFlag('head-turned', null, range),
     ),
   ];
 }

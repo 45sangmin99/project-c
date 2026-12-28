@@ -1,6 +1,7 @@
 import {
   FACE_SAMPLE_MS,
   type FaceCounts,
+  type HeadYaws,
   type UncheckedFaces,
 } from '@project-c/contracts';
 
@@ -12,10 +13,13 @@ export interface TimeRange {
   readonly endMs: number;
 }
 
-/** 얼굴 수를 아는 구간 */
-export interface FaceSpan extends TimeRange {
-  readonly count: number;
+/** 1초마다 확인한 값을 아는 구간 */
+interface Span<T> extends TimeRange {
+  readonly value: T;
 }
+
+/** 얼굴 수를 아는 구간 */
+export type FaceSpan = Span<number>;
 
 export interface CameraSegment {
   readonly startedAt: Date;
@@ -24,27 +28,37 @@ export interface CameraSegment {
   readonly faceCounts: Readonly<FaceCounts> | null;
   /** 시작 전 얼굴 사진과 비교하지 못했으면 null이다. */
   readonly faceSimilarity: number | null;
+  /** 고개의 방향을 하나도 재지 못했으면 null이다. */
+  readonly headYaws: Readonly<HeadYaws> | null;
 }
 
-/**
- * 조각마다 센 얼굴 수를 겹치지 않는 한 줄로 잇는다. 받은 순서는 결과를 바꾸지 않는다.
- * 겹친 구간은 재생 화면과 같게 나중에 시작한 조각을 따른다.
- */
 export function createFaceSpans(
   segments: readonly CameraSegment[],
   period: TimeRange,
 ): FaceSpan[] {
-  const spans: FaceSpan[] = [];
+  return createSpans(segments, period, ({ faceCounts }) => faceCounts);
+}
+
+/**
+ * 조각마다 1초 간격으로 확인한 값을 겹치지 않는 한 줄로 잇는다. 받은 순서는 결과를 바꾸지 않는다.
+ * 겹친 구간은 재생 화면과 같게 나중에 시작한 조각을 따른다.
+ */
+export function createSpans<T extends number | boolean>(
+  segments: readonly CameraSegment[],
+  period: TimeRange,
+  getValues: (segment: CameraSegment) => readonly (T | null)[] | null,
+): Span<T>[] {
+  const spans: Span<T>[] = [];
   for (const segment of sortByStart(segments)) {
     const { startMs: segmentStart, endMs: segmentEnd } = getRange(segment);
-    for (const [index, count] of (segment.faceCounts ?? []).entries()) {
+    for (const [index, value] of (getValues(segment) ?? []).entries()) {
       const startMs = segmentStart + index * FACE_SAMPLE_MS;
       const range = clip(
         { startMs, endMs: Math.min(startMs + FACE_SAMPLE_MS, segmentEnd) },
         period,
       );
-      if (range && count !== null) {
-        cover(spans, { ...range, count });
+      if (range && value !== null) {
+        cover(spans, { ...range, value });
       }
     }
   }
@@ -52,8 +66,8 @@ export function createFaceSpans(
 }
 
 /** 시작한 순서로 있는 spans에서 next와 겹친 만큼을 next로 바꾼다. */
-function cover(spans: FaceSpan[], next: FaceSpan): void {
-  const later: FaceSpan[] = [];
+function cover<T>(spans: Span<T>[], next: Span<T>): void {
+  const later: Span<T>[] = [];
   for (
     let last = spans.at(-1);
     last && last.endMs > next.startMs;
@@ -74,12 +88,12 @@ function cover(spans: FaceSpan[], next: FaceSpan): void {
 }
 
 /**
- * 조건에 맞는 얼굴 수가 minMs보다 길게 이어진 구간을 찾는다.
+ * 조건에 맞는 값이 minMs보다 길게 이어진 구간을 찾는다.
  * 짧게 모르는 구간은 이어서 보되 길이에는 넣지 않는다.
  */
-export function findFaceRanges(
-  spans: readonly FaceSpan[],
-  isMatch: (count: number) => boolean,
+export function findRanges<T>(
+  spans: readonly Span<T>[],
+  isMatch: (value: T) => boolean,
   minMs: number,
 ): TimeRange[] {
   const ranges: TimeRange[] = [];
@@ -95,7 +109,7 @@ export function findFaceRanges(
   }
 
   for (const span of spans) {
-    if (!isMatch(span.count)) {
+    if (!isMatch(span.value)) {
       finish();
       continue;
     }

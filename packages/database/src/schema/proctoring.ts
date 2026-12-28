@@ -8,6 +8,7 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -132,6 +133,8 @@ export const proctoringSegments = pgTable(
     faceCounts: integer('face_counts').array().$type<(number | null)[]>(),
     /** 웹캠의 얼굴과 시작 전 얼굴 사진의 유사도. 비교하지 못했으면 null이다. 얼굴의 특징은 저장하지 않는다. */
     faceSimilarity: real('face_similarity'),
+    /** 얼굴 수와 같은 때에 잰, 고개를 옆으로 돌린 각도. 재지 못한 때는 null이고, 하나도 재지 못했으면 배열 대신 null이다. */
+    headYaws: smallint('head_yaws').array().$type<(number | null)[]>(),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

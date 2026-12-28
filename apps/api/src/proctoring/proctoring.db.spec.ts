@@ -12,6 +12,7 @@ import {
   proctoringPhones,
   proctoringSegments,
   proctoringSessions,
+  proctoringStatuses,
 } from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -164,7 +165,9 @@ test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장
   const client = await createClient(createExam());
   const segment = createSegment(await start(client));
   const faceCounts = [1, 1, null, 0, 2];
-  await reserve(client, { ...segment, faceCounts, faceSimilarity: 0.5 });
+  const headYaws = [0, -35, null, null, null];
+  const faces = { faceCounts, faceSimilarity: 0.5, headYaws };
+  await reserve(client, { ...segment, ...faces });
   // 이 값이 없던 화면이 보낸 영상도 받는다.
   const old = createSegment(segment.startedAt);
   await reserve(client, old);
@@ -175,20 +178,24 @@ test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장
       id: proctoringSegments.id,
       faceCounts: proctoringSegments.faceCounts,
       faceSimilarity: proctoringSegments.faceSimilarity,
+      headYaws: proctoringSegments.headYaws,
     })
     .from(proctoringSegments)
     .where(eq(proctoringSegments.sessionId, client.sessionId));
-  expect(new Map(saved.map(({ id, ...faces }) => [id, faces]))).toEqual(
-    new Map([
-      [segment.id, { faceCounts, faceSimilarity: 0.5 }],
-      [old.id, { faceCounts: null, faceSimilarity: null }],
-    ]),
-  );
+  expect(
+    Object.fromEntries(saved.map(({ id, ...values }) => [id, values])),
+  ).toEqual({
+    [segment.id]: faces,
+    [old.id]: { faceCounts: null, faceSimilarity: null, headYaws: null },
+  });
 
   for (const wrong of [
     { channel: 'screen', faceCounts },
     { channel: 'screen', faceSimilarity: 0.5 },
     { faceSimilarity: 1.1 },
+    { channel: 'screen', headYaws },
+    { headYaws: [91] },
+    { headYaws: [1.5] },
     { faceCounts: [-1] },
     { faceCounts: Array(301).fill(1) },
   ]) {
@@ -198,6 +205,64 @@ test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장
     });
     expect(response.status).toBe(400);
   }
+});
+
+test('고개를 돌린 조각은 몇 분 앞에서 잰 정면과 비교해, 옆을 본 때에만 다시 계산하게 한다', async () => {
+  const db = app.get<Database>(DATABASE);
+  const client = await createClient(createExam());
+  const origin = Date.parse(await start(client)) - 60_000;
+  const at = (seconds: number) => new Date(origin + seconds * 1000);
+  await db
+    .update(proctoringSessions)
+    .set({ startedAt: at(-300) })
+    .where(eq(proctoringSessions.id, client.sessionId));
+  // 웹캠이 옆에 있는 사람. 마지막 1분은 방향을 재지 못했다.
+  await db.insert(proctoringSegments).values(
+    Array.from({ length: 60 }, (_, index) => ({
+      ...createSegment('', 10_000),
+      channel: index < 30 ? ('camera' as const) : ('screen' as const),
+      sessionId: client.sessionId,
+      startedAt: at((index % 30) * 10 - 300),
+      uploadedAt: at(0),
+      headYaws: index < 23 ? Array<number>(10).fill(18) : null,
+    })),
+  );
+  await db.insert(proctoringSegments).values(
+    Array.from({ length: 30 }, (_, index) => ({
+      ...createSegment('', 10_000),
+      channel: 'phone' as const,
+      sessionId: client.sessionId,
+      startedAt: at(index * 10 - 300),
+      uploadedAt: at(0),
+    })),
+  );
+  const add = async (seconds: number, yaw: number) => {
+    const segment = {
+      ...createSegment(at(seconds).toISOString()),
+      faceCounts: Array<number>(10).fill(1),
+      headYaws: Array<number>(10).fill(yaw),
+    };
+    await upload(await reserve(client, segment), VIDEO);
+    await client.send('POST', `/segments/${segment.id}/confirm`);
+    const [status] = await db
+      .select({ factsVersion: proctoringStatuses.factsVersion })
+      .from(proctoringStatuses)
+      .where(eq(proctoringStatuses.sessionId, client.sessionId));
+    return status?.factsVersion ?? 0;
+  };
+  const before = await add(0, 0);
+  expect(await add(10, 25)).toBe(before);
+  expect(await add(20, -15)).toBe(before + 1);
+
+  const response = await client.send('GET', '/record');
+  const { flags } = proctoringRecordSchema.parse(await response.json());
+  expect(flags).toMatchObject([
+    {
+      type: 'head-turned',
+      startedAt: at(20).toISOString(),
+      endedAt: at(30).toISOString(),
+    },
+  ]);
 });
 
 test('신고한 크기와 다른 파일은 받지 않는다', async () => {

@@ -1,4 +1,8 @@
-import { FACE_SAMPLE_MS, type FaceCounts } from '@project-c/contracts';
+import {
+  FACE_SAMPLE_MS,
+  type FaceCounts,
+  type HeadYaws,
+} from '@project-c/contracts';
 
 /** Chrome과 Edge에만 있어 TypeScript의 DOM 타입에 없다. 컴퓨터에서는 두 브라우저만 받는다. */
 declare class MediaStreamTrackProcessor {
@@ -13,6 +17,8 @@ export interface FaceSample {
   readonly count: number;
   /** 시작 전 얼굴 사진과의 유사도. 이때 비교하지 않았거나 비교하지 못했으면 null이다. */
   readonly similarity: number | null;
+  /** 고개를 옆으로 돌린 각도. 얼굴이 하나가 아니면 null이다. */
+  readonly yaw: number | null;
 }
 
 export type FaceCountRequest =
@@ -33,7 +39,8 @@ const RETRY_MS = 10_000;
 const KEEP_MS = 10 * 60 * 1000;
 
 /**
- * 웹캠이 연결된 동안 이 컴퓨터에서 1초마다 얼굴을 세고, 비교할 사진을 받으면 10초마다 비교한다. 영상은 이 일 때문에 밖으로 나가지 않는다.
+ * 웹캠이 연결된 동안 이 컴퓨터에서 1초마다 얼굴을 세고 고개의 방향을 잰다. 비교할 사진을 받으면 10초마다 비교한다.
+ * 영상은 이 일 때문에 밖으로 나가지 않는다.
  * 세지 못해도 응시와 녹화는 이어지고, 그동안의 얼굴 수만 비어 있다.
  */
 export class FaceCounter {
@@ -77,17 +84,32 @@ export class FaceCounter {
           similarities.length;
   }
 
-  /** startedAt부터 1초씩 나눠, 나눈 구간의 가운데에서 가장 가까운 때에 센 수를 돌려준다. 하나도 없으면 null이다. */
+  /** 1초마다 센 얼굴 수. 하나도 세지 못했으면 null이다. */
   getCounts(startedAt: number, durationMs: number): FaceCounts | null {
-    const counts: FaceCounts = [];
-    for (let start = 0; start < durationMs; start += FACE_SAMPLE_MS) {
-      const end = Math.min(start + FACE_SAMPLE_MS, durationMs);
-      counts.push(this.findCount(startedAt + (start + end) / 2));
-    }
-    return counts.some((count) => count !== null) ? counts : null;
+    return this.pick(startedAt, durationMs, ({ count }) => count);
   }
 
-  private findCount(time: number): number | null {
+  /** getCounts와 같은 때에 잰 고개의 방향. 하나도 재지 못했으면 null이다. */
+  getYaws(startedAt: number, durationMs: number): HeadYaws | null {
+    return this.pick(startedAt, durationMs, ({ yaw }) => yaw);
+  }
+
+  /** startedAt부터 1초씩 나눠, 나눈 구간의 가운데에서 가장 가까운 때에 확인한 값을 고른다. */
+  private pick(
+    startedAt: number,
+    durationMs: number,
+    getValue: (sample: FaceSample) => number | null,
+  ): (number | null)[] | null {
+    const values: (number | null)[] = [];
+    for (let start = 0; start < durationMs; start += FACE_SAMPLE_MS) {
+      const end = Math.min(start + FACE_SAMPLE_MS, durationMs);
+      const sample = this.findNearest(startedAt + (start + end) / 2);
+      values.push(sample && getValue(sample));
+    }
+    return values.some((value) => value !== null) ? values : null;
+  }
+
+  private findNearest(time: number): FaceSample | null {
     let nearest: FaceSample | null = null;
     let nearestMs = FACE_SAMPLE_MS;
     for (const sample of this.samples) {
@@ -97,7 +119,7 @@ export class FaceCounter {
         nearestMs = distanceMs;
       }
     }
-    return nearest?.count ?? null;
+    return nearest;
   }
 
   private start(): void {

@@ -1,4 +1,8 @@
-import type { FaceCounts, RecordingChannel } from '@project-c/contracts';
+import type {
+  FaceCounts,
+  HeadYaws,
+  RecordingChannel,
+} from '@project-c/contracts';
 import type { RecordedVideo } from './channel-recorder';
 import type { StoredSegment } from './upload-store';
 
@@ -6,16 +10,21 @@ import type { StoredSegment } from './upload-store';
 interface SegmentFaces {
   readonly faceCounts: FaceCounts | null;
   readonly faceSimilarity: number | null;
+  readonly headYaws: HeadYaws | null;
 }
 
-const NO_FACES: SegmentFaces = { faceCounts: null, faceSimilarity: null };
+const NO_FACES: SegmentFaces = {
+  faceCounts: null,
+  faceSimilarity: null,
+  headYaws: null,
+};
 
 /** 녹화한 조각에 이름을 붙여 보낼 수 있는 형식으로 만든다. */
 export function createStoredSegment(
   sessionId: string,
   channel: RecordingChannel,
   { video, startedAt, durationMs }: RecordedVideo,
-  { faceCounts, faceSimilarity }: SegmentFaces = NO_FACES,
+  { faceCounts, faceSimilarity, headYaws }: SegmentFaces = NO_FACES,
 ): StoredSegment {
   const id = crypto.randomUUID();
   return {
@@ -30,6 +39,7 @@ export function createStoredSegment(
       byteSize: video.size,
       faceCounts,
       faceSimilarity,
+      headYaws,
     },
     video,
   };

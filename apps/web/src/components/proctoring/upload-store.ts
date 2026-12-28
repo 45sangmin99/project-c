@@ -1,6 +1,7 @@
 import {
   endProctoringSessionSchema,
   faceCountsSchema,
+  headYawsSchema,
   proctoringEventSchema,
   reserveSegmentSchema,
 } from '@project-c/contracts';
@@ -20,6 +21,7 @@ const storedSegmentSchema = z.object({
     /** 웹캠에서 확인한 것. 확인하지 못했거나 다른 영상이면 null이다. 이 값 없이 저장한 조각도 보낸다. */
     faceCounts: faceCountsSchema.nullable().default(null),
     faceSimilarity: z.number().nullable().default(null),
+    headYaws: headYawsSchema.nullable().default(null),
   }),
   video: z.instanceof(Blob),
 });

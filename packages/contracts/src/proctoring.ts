@@ -72,6 +72,15 @@ export const faceCountsSchema = z
   .max(MAX_SEGMENT_MS / FACE_SAMPLE_MS);
 export type FaceCounts = z.infer<typeof faceCountsSchema>;
 
+/**
+ * 얼굴 수와 같은 때에 잰, 고개를 옆으로 돌린 각도. 웹캠을 똑바로 보면 0이고 영상의 오른쪽이 양수다.
+ * 얼굴이 하나가 아니거나 재지 못한 때는 null이다.
+ */
+export const headYawsSchema = z
+  .array(z.int().min(-90).max(90).nullable())
+  .max(MAX_SEGMENT_MS / FACE_SAMPLE_MS);
+export type HeadYaws = z.infer<typeof headYawsSchema>;
+
 /** 시험 중에는 이 간격으로 웹캠의 얼굴을 시작 전 얼굴 사진과 비교한다. 조각 하나에 한 번쯤이다. */
 export const FACE_COMPARE_MS = 10_000;
 
@@ -85,10 +94,13 @@ export const reserveComputerSegmentSchema = reserveSegmentSchema
     faceCounts: faceCountsSchema.nullable().default(null),
     /** 웹캠의 얼굴과 시작 전 얼굴 사진의 코사인 유사도. 비교하지 못했거나 화면 영상이면 null이다. */
     faceSimilarity: z.number().min(-1).max(1).nullable().default(null),
+    /** 응시자의 컴퓨터가 웹캠에서 잰 고개의 방향. 하나도 재지 못했거나 화면 영상이면 null이다. */
+    headYaws: headYawsSchema.nullable().default(null),
   })
   .refine(
-    ({ channel, faceCounts, faceSimilarity }) =>
-      channel === 'camera' || (faceCounts === null && faceSimilarity === null),
+    ({ channel, faceCounts, faceSimilarity, headYaws }) =>
+      channel === 'camera' ||
+      (faceCounts === null && faceSimilarity === null && headYaws === null),
     { message: '얼굴은 웹캠 영상에서만 확인한다' },
   );
 export type ReserveComputerSegment = z.infer<
@@ -117,6 +129,7 @@ export const proctoringFlagTypeSchema = z.enum([
   'no-face',
   'multiple-faces',
   'different-face',
+  'head-turned',
   'recording-gap',
 ]);
 export type ProctoringFlagType = z.infer<typeof proctoringFlagTypeSchema>;

@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { ChannelRecorder } from './channel-recorder';
 import { findCoverReason } from './cover-reason';
 import { EventTracker } from './flags/event-tracker';
-import { FaceWatcher } from './flags/face-watcher';
+import { type FaceFlagType, FaceWatcher } from './flags/face-watcher';
 import {
   createEventNotice,
   createFaceNotice,
@@ -138,6 +138,11 @@ let eventTracker: EventTracker | null = null;
 /** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */
 let faceCounter: FaceCounter | null = null;
 let faceWatcher = new FaceWatcher();
+/** 기업 시험에서 알리지 않는 것. 얼굴이 없으면 화면을 가려 이미 알렸고, 고개를 돌린 것은 담당자에게만 표시한다. */
+const UNTOLD_IN_EXAM: ReadonlySet<FaceFlagType> = new Set([
+  'no-face',
+  'head-turned',
+]);
 /** 연습에서 찍은 얼굴 사진. 이 탭의 메모리에만 두고, 끝나면 버린다. */
 let practiceFace: Blob | null = null;
 /** 마지막으로 알린 상태. 시험을 시작할 때마다 비운다. */
@@ -603,8 +608,7 @@ function watchFaces(sample: FaceSample): void {
   if (sample.count > 0) {
     hideNotice('no-face');
   }
-  // 기업 시험에서는 화면을 가려 이미 알렸다.
-  if (type && !(type === 'no-face' && state.active?.mode === 'exam')) {
+  if (type && !(state.active?.mode === 'exam' && UNTOLD_IN_EXAM.has(type))) {
     showNotice(createFaceNotice(type));
   }
 }
@@ -675,6 +679,7 @@ function createRecorder(
       const faces = counter && {
         faceCounts: counter.getCounts(startedAt, durationMs),
         faceSimilarity: counter.getSimilarity(startedAt, durationMs),
+        headYaws: counter.getYaws(startedAt, durationMs),
       };
       uploader.addSegment(
         createStoredSegment(active.id, channel, recorded, faces ?? undefined),

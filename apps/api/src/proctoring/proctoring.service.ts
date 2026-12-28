@@ -11,6 +11,8 @@ import {
   type CreateProctoringSession,
   type FaceCounts,
   FILE_RETENTION_DAYS,
+  FRONT_WINDOW_MS,
+  type HeadYaws,
   type ProctoringRecord,
   RECORD_RETENTION_DAYS,
   type RecordingChannel,
@@ -122,6 +124,7 @@ interface SessionSegment {
   readonly durationMs: number;
   readonly faceCounts: FaceCounts | null;
   readonly faceSimilarity: number | null;
+  readonly headYaws: HeadYaws | null;
 }
 
 /** 의심 장면을 계산하는 데 쓰는, 판단하지 않은 사실 */
@@ -353,10 +356,10 @@ export class ProctoringService {
   async reserveSegment(
     sessionId: string,
     segment: ReserveSegment,
-    faces: Pick<ReserveComputerSegment, 'faceCounts' | 'faceSimilarity'> = {
-      faceCounts: null,
-      faceSimilarity: null,
-    },
+    faces: Pick<
+      ReserveComputerSegment,
+      'faceCounts' | 'faceSimilarity' | 'headYaws'
+    > = { faceCounts: null, faceSimilarity: null, headYaws: null },
   ): Promise<string | null> {
     const { mode, startedAt, endedAt } = await this.findSession(sessionId);
     if (mode === 'practice') {
@@ -382,6 +385,7 @@ export class ProctoringService {
           durationMs: segment.durationMs,
           faceCounts: faces.faceCounts,
           faceSimilarity: faces.faceSimilarity,
+          headYaws: faces.headYaws,
         })
         .onConflictDoNothing();
     });
@@ -476,7 +480,10 @@ export class ProctoringService {
     segmentId: string,
   ): Promise<boolean> {
     const added = alias(proctoringSegments, 'added');
-    const nearbyMs = sql`make_interval(secs => ${NEARBY_MS / 1000})`;
+    const nearby = sql`make_interval(secs => ${NEARBY_MS / 1000})`;
+    // 웹캠의 조각이면 그 사람의 정면을 알 수 있을 만큼 웹캠의 조각을 더 멀리 읽는다.
+    const widest = sql`case when ${added.channel} = 'camera'
+      then make_interval(secs => ${FRONT_WINDOW_MS / 1000}) else ${nearby} end`;
     const segments = await this.db
       .select({
         id: proctoringSegments.id,
@@ -485,6 +492,7 @@ export class ProctoringService {
         durationMs: proctoringSegments.durationMs,
         faceCounts: proctoringSegments.faceCounts,
         faceSimilarity: proctoringSegments.faceSimilarity,
+        headYaws: proctoringSegments.headYaws,
         session: {
           startedAt: proctoringSessions.startedAt,
           endedAt: proctoringSessions.endedAt,
@@ -501,7 +509,11 @@ export class ProctoringService {
         and(
           eq(proctoringSegments.sessionId, added.sessionId),
           isNotNull(proctoringSegments.uploadedAt),
-          sql`${proctoringSegments.startedAt} between ${added.startedAt} - ${nearbyMs} and ${added.startedAt} + ${nearbyMs}`,
+          sql`${proctoringSegments.startedAt} between ${added.startedAt} - ${widest} and ${added.startedAt} + ${widest}`,
+          or(
+            eq(proctoringSegments.channel, 'camera'),
+            sql`${proctoringSegments.startedAt} between ${added.startedAt} - ${nearby} and ${added.startedAt} + ${nearby}`,
+          ),
         ),
       )
       .where(and(eq(added.id, segmentId), eq(added.sessionId, sessionId)));
@@ -802,6 +814,7 @@ export class ProctoringService {
           durationMs: proctoringSegments.durationMs,
           faceCounts: proctoringSegments.faceCounts,
           faceSimilarity: proctoringSegments.faceSimilarity,
+          headYaws: proctoringSegments.headYaws,
         })
         .from(proctoringSegments)
         .innerJoin(

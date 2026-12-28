@@ -16,6 +16,7 @@ const segment = (channel: 'camera' | 'screen' | 'phone', seconds: number) => ({
   durationMs: 10_000,
   faceCounts: null,
   faceSimilarity: null,
+  headYaws: null as (number | null)[] | null,
 });
 const camera = (
   seconds: number,
@@ -48,6 +49,26 @@ test('얼굴이 없던 앞의 조각과 겹치면 다시 계산한다', () => {
   const absent = camera(90, [0, 0]);
   expect(canChangeFlags(camera(99.7), [absent], session)).toBe(true);
   expect(canChangeFlags(camera(100), [absent], session)).toBe(false);
+});
+
+test('옆을 봤거나, 옆을 봤을 수 있는 앞의 조각과 겹치면 다시 계산한다', () => {
+  const turn = (seconds: number, headYaws: (number | null)[]) => ({
+    ...camera(seconds),
+    headYaws,
+  });
+  const front = Array<number>(10).fill(0);
+  const before = [turn(80, front), turn(90, front)];
+  expect(canChangeFlags(turn(100, [25, -25, null]), before, session)).toBe(
+    false,
+  );
+  expect(canChangeFlags(turn(100, [0, 31]), before, session)).toBe(true);
+  // 웹캠의 오른쪽을 주로 보던 사람은 왼쪽으로 조금만 돌려도 옆이다.
+  const aside = [turn(80, [18, 18]), turn(90, [18, 18])];
+  expect(canChangeFlags(turn(100, [18, 18, -15]), aside, session)).toBe(true);
+
+  const turnedAtEnd = turn(90, [...front.slice(1), 45]);
+  expect(canChangeFlags(turn(99.7, front), [turnedAtEnd], session)).toBe(true);
+  expect(canChangeFlags(turn(100, front), [turnedAtEnd], session)).toBe(false);
 });
 
 test('빈 구간이 생기거나 메워지거나, 다른 영상이 오지 않고 있으면 다시 계산한다', () => {

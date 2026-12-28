@@ -43,6 +43,8 @@ const FACE_MESSAGES = {
     '카메라에 두 명 이상 보인 것 같습니다. 뒤에 다른 사람이나 사진, 화면이 있는지 확인해 주세요.',
   'different-face':
     '시작 전에 찍은 얼굴 사진과 다르게 보입니다. 얼굴이 정면으로 밝게 나오는지 확인해 주세요.',
+  'head-turned':
+    '고개를 옆으로 돌리고 있습니다. 시험에서는 알리지 않고 담당자에게 표시합니다.',
 } as const;
 
 export function createFaceNotice(type: keyof typeof FACE_MESSAGES): Notice {
