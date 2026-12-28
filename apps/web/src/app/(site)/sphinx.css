@@ -33,7 +33,7 @@ body:has(.assessment-home, .sphinx-page) {
 }
 
 body:has(.assessment-home, .sphinx-page) header .label-brand > img {
-  width: 39px;
+  width: auto;
   height: 32px;
 }
 

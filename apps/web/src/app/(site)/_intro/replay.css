@@ -7,18 +7,16 @@
   background: var(--yl-wallpaper) center / max(100%, 100dvh * var(--yl-ratio))
     100% no-repeat;
   position: relative;
-  filter: saturate(1.08) brightness(0.88);
-  transition: filter 0.55s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .yl-tide::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    #0620494d,
+    #09152b6b,
     #06193f36 20%,
     transparent 53%,
-    #06153840
+    #050f2e96
   );
   transition: opacity 0.48s ease-out;
 }
@@ -38,8 +36,7 @@
   color: var(--ink);
   letter-spacing: -0.02em;
   background:
-    linear-gradient(130deg, #ffffff38, transparent 53%, #cee6ff16), #f2f6ff91;
-  backdrop-filter: blur(28px) saturate(1.24);
+    linear-gradient(130deg, #ffffff38, transparent 53%, #cee6ff16), #f2f6ffe0;
   box-shadow:
     inset 0 0 0 1px #ffffff8c,
     inset 0 2px 1px #ffffff7a,
@@ -72,8 +69,8 @@
   flex-shrink: 0;
 }
 .yl-lock {
-  padding-top: max(100dvh * 0.1, var(--space-20) + env(safe-area-inset-top));
-  padding-bottom: max(100dvh * 0.08, 16px + env(safe-area-inset-bottom));
+  padding-top: max(100dvh * 0.16, var(--space-20) + env(safe-area-inset-top));
+  padding-bottom: max(100dvh * 0.15, 16px + env(safe-area-inset-bottom));
   gap: var(--space-24);
 }
 .yl-clock {
@@ -86,11 +83,7 @@
 }
 .yl-clock span {
   font-family: -apple-system, BlinkMacSystemFont, var(--font-sans);
-  font-size: clamp(
-    calc(1.5625rem * 3),
-    min(100vw * 0.23, 100dvh * 0.15),
-    calc(1.5625rem * 5)
-  );
+  font-size: clamp(calc(1.5625rem * 3), min(100vw * 0.27, 100dvh * 0.17), 9rem);
   font-weight: 620;
   line-height: 1.05;
   letter-spacing: -0.025em;
@@ -216,10 +209,9 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  backdrop-filter: blur(var(--space-12)) saturate(1.15);
   background:
     radial-gradient(ellipse at 50% 45%, #e8f2ff15, #07102d36 72%),
-    linear-gradient(#080f305e, #0914371f 45%, #050c2857);
+    linear-gradient(#080f3070, #09143742 45%, #050c2866);
 }
 .yl-example-top {
   z-index: 1;
@@ -230,8 +222,7 @@
 }
 .yl-demo-glass {
   background:
-    linear-gradient(120deg, #ffffff20, #ffffff06 45%, #bcd5ff14), #0a123959;
-  backdrop-filter: blur(var(--space-24)) saturate(1.4);
+    linear-gradient(120deg, #ffffff20, #ffffff06 45%, #bcd5ff14), #08112c99;
   box-shadow:
     inset 0 0 0 1px #ffffff52,
     inset 0 1px 0 #ffffff52,
@@ -239,19 +230,26 @@
     0 8px 32px #07103038;
 }
 .yl-example-track {
-  max-height: calc(160px * 4 + 80px);
+  max-height: 840px;
+  max-width: 1440px;
   container-type: size;
-  perspective: calc(var(--container) + 160px);
 }
 .yl-demo-space {
-  grid-template-columns: round(down, 50%, 1px) minmax(0, 1fr);
-  grid-template-rows: round(down, 50%, 1px) minmax(0, 1fr);
-  transform-style: preserve-3d;
+  /* 창을 정수 픽셀에 정렬해 이동이 끝난 뒤 글자가 번지지 않게 한다. */
+  grid-template-columns: repeat(2, round(down, 50%, 2px));
+  grid-template-rows: repeat(2, round(down, 50%, 2px));
+  will-change: transform;
 }
 .yl-demo-lens,
 .yl-demo-plane {
-  width: min(100cqw, var(--container-form));
-  height: min(100cqh, 160px * 2 + 112px);
+  width: round(down, min(100cqw, 82vw, 1320px), 2px);
+  height: round(down, min(100cqh, 72dvh, 760px), 2px);
+}
+@media (width < 960px) {
+  .yl-demo-lens,
+  .yl-demo-plane {
+    width: round(down, 100cqw, 2px);
+  }
 }
 .yl-demo-lens {
   container-type: size;
@@ -280,6 +278,33 @@
   padding: var(--space-20) var(--space-24);
   font-size: 1.0625rem;
   line-height: 1.55;
+}
+@container (width >= 750px) and (height >= 450px) {
+  .yl-demo-plane .yl-demo-body {
+    padding: clamp(24px, 3.2cqw, 42px);
+    font-size: clamp(1.1875rem, 2.3cqw, 1.5rem);
+    line-height: 1.6;
+  }
+  .yl-demo-plane .yl-demo-title {
+    min-height: 56px;
+    font-size: 1.25rem;
+  }
+  .yl-demo-plane .yl-rail {
+    width: 19%;
+  }
+  .yl-demo-plane .yl-pane[data-sidebar='true'] .yl-sheet {
+    margin-inline-start: 19%;
+  }
+  .yl-demo-plane .yl-rail-item,
+  .yl-demo-plane .yl-rail-user,
+  .yl-demo-plane .yl-file-toolbar .text-cell,
+  .yl-demo-plane .yl-demo-body .label-button {
+    font-size: 1rem;
+    min-height: 42px;
+  }
+  .yl-demo-plane .yl-demo-time {
+    font-size: 0.95rem;
+  }
 }
 .yl-demo-slack svg {
   flex-shrink: 0;
@@ -425,6 +450,16 @@
     padding: var(--space-10);
   }
 }
+@container (width < 550px) and (height >= 460px) {
+  .yl-demo-plane .yl-demo-body {
+    padding: 20px;
+    font-size: 1.0625rem;
+  }
+  .yl-demo-plane .yl-demo-chat,
+  .yl-demo-plane .yl-demo-draft {
+    gap: 20px;
+  }
+}
 @container (height < 280px) {
   .yl-demo-body,
   .yl-demo-grid .yl-demo-body {
@@ -548,7 +583,7 @@
 @media (width < 701px) {
   .yl-replay {
     padding-inline: var(--space-12);
-    padding-bottom: max(60px, env(safe-area-inset-bottom) + var(--space-24));
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
     gap: var(--space-12);
   }
   .yl-demo-title {

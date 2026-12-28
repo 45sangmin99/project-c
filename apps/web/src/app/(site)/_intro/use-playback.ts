@@ -8,6 +8,9 @@ import {
   type ExampleFrame,
 } from './example';
 
+// 장면과 카메라는 하나의 시계를 사용한다. 일시정지 후에도 같은 배속을 유지한다.
+const PLAYBACK_RATE = 1.7;
+
 export function usePlayback(onFinish: () => void) {
   const clock = useMotionValue(0);
   const [step, setStep] = useState<ExampleFrame['step']>(STEPS[0]);
@@ -19,13 +22,13 @@ export function usePlayback(onFinish: () => void) {
 
   useEffect(() => {
     if (result) {
-      const timer = window.setTimeout(onFinish, 950);
+      const timer = window.setTimeout(onFinish, 600);
       return () => window.clearTimeout(timer);
     }
 
     function play() {
       animate(clock, RESULT_AT, {
-        duration: RESULT_AT - clock.get(),
+        duration: (RESULT_AT - clock.get()) / PLAYBACK_RATE,
         ease: 'linear',
       });
     }

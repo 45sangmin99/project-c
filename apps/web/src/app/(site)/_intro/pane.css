@@ -6,7 +6,6 @@
   box-shadow:
     inset 0 0 0 1px #ffffff55,
     0 1px 3px #1419370b;
-  transition: margin-inline-start 0.32s cubic-bezier(0.24, 0, 0.26, 1);
 }
 .yl-rail {
   width: 160px;

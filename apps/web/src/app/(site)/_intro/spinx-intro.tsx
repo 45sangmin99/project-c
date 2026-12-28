@@ -13,7 +13,6 @@ import { SpinxLogo } from './spinx-logo';
 import {
   IMPACT,
   compression,
-  edgeBlur,
   frameOffset,
   frameScale,
   lockScale,
@@ -63,7 +62,6 @@ export function SpinxIntro({ children }: SpinxIntroProps) {
   const contentScale = useTransform(
     () => lockScale(time.get(), scene.get()) / camera.get(),
   );
-  const blur = useTransform(() => edgeBlur(time.get()));
   const wallpaperFit = useTransform(() =>
     wallpaperScaleY(scene.get(), scale.get(), y.get()),
   );
@@ -99,7 +97,7 @@ export function SpinxIntro({ children }: SpinxIntroProps) {
     observer.observe(stage);
     reduced.addEventListener('change', finish);
     const playback = animate(time, DURATION, {
-      duration: DURATION,
+      duration: 3,
       ease: 'linear',
       onComplete: finish,
     });
@@ -146,7 +144,7 @@ export function SpinxIntro({ children }: SpinxIntroProps) {
           scaleY: isPlaying ? scaleY : 1,
         }}
       >
-        {isPlaying && <SpinxDisplay time={time} blur={blur} />}
+        {isPlaying && <SpinxDisplay time={time} />}
         <motion.div
           className={isPlaying ? 'absolute inset-0' : 'contents'}
           style={{
@@ -158,18 +156,6 @@ export function SpinxIntro({ children }: SpinxIntroProps) {
           {children}
         </motion.div>
       </motion.div>
-      {isPlaying && (
-        <motion.div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            opacity: blur,
-            backdropFilter: 'blur(var(--space-6))',
-            maskImage:
-              'radial-gradient(ellipse closest-side, transparent 48%, #0004 78%, black 120%)',
-          }}
-        />
-      )}
     </div>
   );
 }

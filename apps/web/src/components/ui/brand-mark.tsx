@@ -9,7 +9,7 @@ export function BrandMark({ size = 32 }: BrandMarkProps) {
     <Image
       src="/icon.svg"
       alt=""
-      width={size}
+      width={Math.round((size * 68) / 54)}
       height={size}
       unoptimized
       loading="eager"

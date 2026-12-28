@@ -27,17 +27,6 @@ const settle = transform([TURN, DURATION], [0, 1], {
   ease: cubicBezier(0.55, 0, 0.15, 1),
 });
 
-export function edgeBlur(time: number): number {
-  if (time <= TURN || time >= ENTRY) {
-    return 0;
-  }
-  const shutter = 1 / 120;
-  return Math.min(
-    1,
-    (approach(time + shutter) - approach(time - shutter)) * 16,
-  );
-}
-
 export const monitorRise = transform([1.37, 2.04, LANDING], [0, 1.014, 1], {
   ease: [cubicBezier(0.53, 0, 0.4, 1), easeInOut],
 });
@@ -64,12 +53,14 @@ export type Scene = ReturnType<typeof frameScene>;
 export function frameScene(width: number, height: number) {
   const displayWidth = Math.max(width, height * DISPLAY_RATIO);
   const displayHeight = displayWidth / DISPLAY_RATIO;
-  const monitor = Math.min(width * 0.83, height * 0.81);
-  const logo = Math.min(width * 0.62, height * 0.43);
+  const monitor = Math.min(width * 0.9, height * 0.89);
+  const logo = Math.min(width * 0.76, height * 0.55);
   const unit = monitor / SCREEN.width;
   const offset = (CENTER_Y - (58.5 + 322.5) / 2) * unit;
   const webcamY = offset + (WEBCAM.y - CENTER_Y) * unit;
-  const jumpHeight = Math.min(height * 0.076, logo * 0.45);
+  // 넓은 화면에서도 도약 정점에서 고양이 귀가 잘리지 않도록 한다.
+  const clearance = height / 2 + webcamY - logo * 0.19;
+  const jumpHeight = Math.min(height * 0.076, logo * 0.45, clearance);
   return {
     height,
     displayWidth,

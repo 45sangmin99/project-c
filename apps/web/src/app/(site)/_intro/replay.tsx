@@ -90,26 +90,6 @@ function useCamera(clock: MotionValue<number>, reduced: boolean) {
 
 type Camera = ReturnType<typeof useCamera>;
 
-function Wallpaper({
-  camera,
-  reduced,
-}: {
-  readonly camera: Camera;
-  readonly reduced: boolean;
-}) {
-  const transform = useTransform(() => {
-    const zoom = 1 - camera.overview.get();
-    return `translate3d(${-camera.x.get() * 8}%, ${-camera.y.get() * 8}%, 0) scale(${1 + 0.26 * zoom})`;
-  });
-  return (
-    <motion.div
-      className="yl-demo-wallpaper absolute inset-0"
-      aria-hidden="true"
-      style={{ transform: reduced ? 'none' : transform }}
-    />
-  );
-}
-
 function useLens() {
   const lensRef = useRef<HTMLDivElement>(null);
   const cellRef = useRef<HTMLDivElement>(null);
@@ -157,28 +137,18 @@ function Plane({
   result,
 }: PlaneProps) {
   const [time, setTime] = useState(() => sceneTime(app, 0));
-  useMotionValueEvent(clock, 'change', (seconds) => {
-    setTime(sceneTime(app, Math.floor(seconds * 30) / 30));
+  const frame = useTransform(() => {
+    const seconds = sceneTime(app, clock.get());
+    // 카메라는 매 프레임 움직이고, 창의 내용은 글자나 상태가 바뀔 때만 갱신한다.
+    return Math.floor(seconds * 20) / 20;
   });
+  useMotionValueEvent(frame, 'change', setTime);
   const enlarged = reduced ? active && !result : isEnlarged(app, time);
   const focus = camera[app];
-  const distance = useTransform(() =>
-    Math.max(0, 1 - focus.get() - camera.overview.get()),
-  );
-  const opacity = useTransform(distance, [0, 0.5, 1], [1, 0.8, 0.34]);
-  const filter = useTransform(() =>
-    distance.get() > 0.001 ? `blur(${distance.get() * 4}px)` : 'none',
-  );
   const point = DESKTOP[app];
-  const transform = useTransform(() => {
-    const depth = distance.get();
-    if (depth === 0) {
-      return 'none';
-    }
-    const x = (point.x - camera.x.get()) * depth;
-    const y = (point.y - camera.y.get()) * depth;
-    return `translate3d(${x * 4}%, ${y * 4}%, ${-depth * 360}px) rotateY(${-x * 6}deg) rotateX(${y * 4}deg) scale(${1 - 0.08 * depth})`;
-  });
+  const opacity = useTransform(() =>
+    Math.min(1, focus.get() * 1.4 + camera.overview.get()),
+  );
   const scaleX = useTransform(() => 1 + (lens.width.get() - 1) * focus.get());
   const scaleY = useTransform(() => 1 + (lens.height.get() - 1) * focus.get());
   const enlargedX = useTransform(() => scaleX.get() / lens.width.get());
@@ -192,8 +162,6 @@ function Plane({
       style={{
         gridColumn: point.x === -1 ? 1 : 2,
         gridRow: point.y === -1 ? 1 : 2,
-        transform,
-        filter,
         opacity,
       }}
     >
@@ -264,7 +232,7 @@ function Attachment({ clock }: { readonly clock: MotionValue<number> }) {
 }
 
 function cameraTransform(x: number, y: number) {
-  return `translate3d(round(${-25 * x}%, 1px), round(${-25 * y}%, 1px), 0)`;
+  return `translate(round(${-25 * x}%, 1px), round(${-25 * y}%, 1px))`;
 }
 
 function ReplayStage({
@@ -285,7 +253,7 @@ function ReplayStage({
     cameraTransform(camera.x.get(), camera.y.get()),
   );
   return (
-    <div className="yl-example-track relative mx-auto my-auto min-h-0 w-full max-w-page flex-1">
+    <div className="yl-example-track relative mx-auto my-auto min-h-0 w-full flex-1">
       <motion.div
         className="yl-demo-space absolute inset-0 -m-1 grid grid-cols-2 grid-rows-2 md:-m-2 lg:-m-2.5"
         style={{ transform }}
@@ -332,7 +300,7 @@ export function Replay({ reduced, name, onFinish }: ReplayProps) {
       aria-keyshortcuts="ArrowLeft ArrowRight Space Escape"
       className="yl-replay absolute inset-0 flex flex-col overflow-clip text-on-fill"
     >
-      <Wallpaper camera={camera} reduced={reduced} />
+      <div className="yl-demo-wallpaper absolute inset-0" aria-hidden="true" />
       <div className="yl-example-top flex shrink-0 items-center">
         <h2
           ref={titleRef}
@@ -352,7 +320,7 @@ export function Replay({ reduced, name, onFinish }: ReplayProps) {
         reduced={reduced}
       />
       <div className="yl-demo-bottom flex shrink-0 items-center justify-center">
-        <div className="yl-demo-glass flex w-full max-w-[24rem] items-center gap-3 rounded-full py-1.5 pr-6 pl-1.5">
+        <div className="yl-demo-glass flex w-full max-w-[32rem] items-center gap-3 rounded-full py-1.5 pr-6 pl-1.5">
           <button
             type="button"
             className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-on-fill/15"

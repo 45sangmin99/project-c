@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   compression,
-  edgeBlur,
   ENTRY,
   frameOffset,
   frameScale,
@@ -28,6 +27,16 @@ describe.each([
   [2560, 1080],
 ])('Spinx 온보딩 %i × %i', (width, height) => {
   const scene = frameScene(width, height);
+  it('화면 크기에 맞춰 로고를 키우고 도약할 공간을 남긴다', () => {
+    expect(scene.logo).toBeGreaterThanOrEqual(
+      Math.min(width * 0.75, height * 0.54),
+    );
+    expect(scene.jumpHeight).toBeGreaterThan(0);
+    expect(
+      scene.webcamY - scene.jumpHeight - scene.logo * 0.18,
+    ).toBeGreaterThan(-height / 2);
+  });
+
   it('모니터가 원본 비율로 가운데 정렬되고 받침대까지 들어온다', () => {
     const unit = (scene.displayWidth * scene.scale) / SCREEN.width;
     expect(scene.displayHeight * scene.scale).toBeCloseTo(SCREEN.height * unit);
@@ -112,15 +121,4 @@ describe.each([
       height,
     );
   });
-});
-
-it('가장자리 흐림은 진입할 때만 속도에 맞춰 나타났다가 사라진다', () => {
-  expect(edgeBlur(LANDING)).toBe(0);
-  expect(edgeBlur(TURN)).toBe(0);
-  const fastest = edgeBlur(TURN + (ENTRY - TURN) * 0.6);
-  expect(fastest).toBeGreaterThan(0.8);
-  expect(edgeBlur(TURN + 0.1)).toBeLessThan(fastest);
-  expect(edgeBlur(ENTRY - 0.1)).toBeLessThan(fastest);
-  expect(edgeBlur(ENTRY)).toBe(0);
-  expect(edgeBlur(DURATION)).toBe(0);
 });
