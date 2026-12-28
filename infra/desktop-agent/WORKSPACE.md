@@ -30,7 +30,7 @@ Next.js /problems/<problem>/solve
 | 태스크 정의 생성 | ECR 다이제스트를 포함한 `RUNNER_IMAGE`, `GATEWAY_IMAGE`, `SIDECAR_IMAGE`, `WORKSPACE_EXECUTION_ROLE`, `RELAY_PUBLIC_KEY`, `INTERNAL_API_ORIGIN` |
 | 필요 권한 | API에서 전용 정의의 RunTask, DescribeTasks, ListTasks, StopTask, 실행 역할에 대한 PassRole, 지정 S3 경로의 읽기·쓰기·목록·삭제를 허용한다. 태스크 실행 역할은 ECR 이미지 풀에만 쓴다. 작업 태스크에는 AWS 역할을 주지 않는다. |
 
-루트에서 `npm ci` 및 `npm run prepare`로 의존성과 공유 패키지를 준비한다. 적용 대상 DB를 확인한 후 별도 승인 단계에서 `npm run db:migrate`로 `0007`을 포함한 미적용 마이그레이션을 반영한다. 웹은 `npm run dev:web`, API는 `npm run dev:api`로 시작할 수 있다. 새 설정을 켜기 전에 네트워크, 서명 키, DB, 태스크, 저장소를 갖춰야 한다. API 프로세스에 포함된 작업자가 미완료 응시를 재개한다.
+루트에서 `npm ci` 및 `npm run prepare`로 의존성과 공유 패키지를 준비한다. 적용 대상 DB를 확인한 후 별도 승인 단계에서 `npm run db:migrate`로 관리자용 `0007`·`0008` 다음에 `0009_workspaces`를 반영한다. 웹은 `npm run dev:web`, API는 `npm run dev:api`로 시작할 수 있다. 새 설정을 켜기 전에 네트워크, 서명 키, DB, 태스크, 저장소를 갖춰야 한다. API 프로세스에 포함된 작업자가 미완료 응시를 재개한다.
 
 ### 문제별 자료
 

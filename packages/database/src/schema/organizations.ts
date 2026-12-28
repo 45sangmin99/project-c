@@ -19,7 +19,7 @@ export const organizations = pgTable('organizations', {
     .defaultNow(),
 });
 
-/** 기업의 시험과 지원자를 볼 수 있는 담당자. 운영자가 명령어로 넣는다. 권한은 한 종류뿐이다. */
+/** 기업의 시험과 지원자를 볼 수 있는 담당자. 관리자가 운영 화면이나 명령어로 넣는다. 권한은 한 종류뿐이다. */
 export const memberships = pgTable(
   'memberships',
   {
