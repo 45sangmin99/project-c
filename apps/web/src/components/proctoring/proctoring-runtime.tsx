@@ -6,6 +6,7 @@ import { joinClassNames } from '@/lib/class-names';
 import { decideOnPath, pickWatchedId } from './attempt-path';
 import { NoticeList } from './flags/notice-list';
 import { useEventTracking } from './flags/use-event-tracking';
+import { leaveFullscreen } from './fullscreen';
 import { PHONE_PATH } from './phone/phone-path';
 import {
   finishProctoring,
@@ -45,6 +46,7 @@ function ComputerRuntime({ pathname }: ComputerRuntimeProps) {
     const decision = decideOnPath(pathname, active);
     if (decision === 'finish') {
       finishProctoring().catch(reportError);
+      leaveFullscreen().catch(reportError);
     } else if (decision === 'release') {
       leavePreparation();
     }

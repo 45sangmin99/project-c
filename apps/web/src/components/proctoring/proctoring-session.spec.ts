@@ -113,6 +113,11 @@ const practice: CreateProctoringSession = {
   problemId: '1003',
   inviteToken: null,
 };
+const exam: CreateProctoringSession = {
+  mode: 'exam',
+  problemId: '1003',
+  inviteToken: '1-c',
+};
 const createResponse = (id: string) => ({
   id,
   mode: 'practice' as const,
@@ -292,15 +297,15 @@ test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으�
 });
 
 /** 두 영상을 연결하고 감독을 시작한다. */
-async function startRecording() {
+async function startRecording(input = practice) {
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(input);
   await connectAll(proctoring);
   vi.mocked(startSession).mockResolvedValueOnce({
     ...createResponse(FIRST_ID),
     serverTime: new Date().toISOString(),
   });
-  await proctoring.startProctoring(practice);
+  await proctoring.startProctoring(input);
   return proctoring;
 }
 
@@ -327,8 +332,12 @@ async function connectAll(proctoring: Proctoring): Promise<() => void> {
   return () => track.dispatchEvent(new Event('ended'));
 }
 
-const track = (proctoring: Proctoring, isFocused: boolean) =>
-  proctoring.trackEvents({ isFocused, hasExtraMonitor: false });
+const track = (
+  proctoring: Proctoring,
+  isFocused: boolean,
+  isFullscreen = false,
+) =>
+  proctoring.trackEvents({ isFocused, hasExtraMonitor: false, isFullscreen });
 
 /** 저장한 사건을 [ID, 걸린 시간]으로 줄인다. 이어지고 있으면 null이다. */
 const savedEvents = () =>
@@ -399,17 +408,72 @@ test('녹화가 끊겨 화면을 가린 동안은 벗어난 것으로 보지 않
   ]);
 });
 
+test('시험에서 전체 화면을 풀면 돌아올 때까지 이탈로 세고, 다시 공유하느라 풀린 것은 세지 않는다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording(exam);
+  track(proctoring, true, true);
+  track(proctoring, true, false);
+  await vi.advanceTimersByTimeAsync(4000);
+  track(proctoring, true, false);
+  track(proctoring, true, true);
+  const durations = () => savedEvents().map(([, durationMs]) => durationMs);
+  expect(durations()).toEqual([null, 4000]);
+
+  // 새로고침하면 화면 공유가 끊기고 전체 화면도 풀린다.
+  const reloaded = await reload();
+  reloaded.resumeProctoring();
+  track(reloaded, true, false);
+  await connectAll(reloaded);
+  track(reloaded, true, false);
+  expect(durations()).toEqual([null, 4000]);
+  // 전체 화면이 아니라고 화면을 가린 동안에도 다른 창으로 가면 센다.
+  track(reloaded, false, false);
+  expect(durations()).toEqual([null, 4000, null]);
+});
+
+test('시험에서 얼굴이 3초 동안 없으면 자리를 벗어난 것으로 보고, 돌아오거나 더 세지 못하면 푼다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await startRecording(exam);
+  const see = (count: number) => {
+    counters[0].sample({ takenAt: Date.now(), count, similarity: null });
+    vi.advanceTimersByTime(1000);
+    return proctoring.useProctoring().isFaceAway;
+  };
+  expect([1, 0, 0, 0, 0, 0, 1].map(see)).toEqual([
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    false,
+  ]);
+
+  expect([0, 0, 0, 0].map(see).at(-1)).toBe(true);
+  vi.advanceTimersByTime(5000);
+  track(proctoring, true, true);
+  expect(proctoring.useProctoring().isFaceAway).toBe(false);
+});
+
 test('끝내면 이어지던 사건도 같은 시각에 끝낸다', async () => {
   vi.useFakeTimers();
   const proctoring = await startRecording();
-  proctoring.trackEvents({ isFocused: true, hasExtraMonitor: true });
+  proctoring.trackEvents({
+    isFocused: true,
+    hasExtraMonitor: true,
+    isFullscreen: false,
+  });
   expect(proctoring.useProctoring().notices).toMatchObject([
     { id: 'monitor-added' },
   ]);
   await vi.advanceTimersByTimeAsync(2000);
 
   await proctoring.finishProctoring();
-  proctoring.trackEvents({ isFocused: false, hasExtraMonitor: true });
+  proctoring.trackEvents({
+    isFocused: false,
+    hasExtraMonitor: true,
+    isFullscreen: false,
+  });
 
   expect(savedEvents().map(([, durationMs]) => durationMs)).toEqual([
     null,

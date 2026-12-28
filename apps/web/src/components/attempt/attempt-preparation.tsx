@@ -17,6 +17,7 @@ import {
 } from '../proctoring/desk/preparation-progress';
 import { FacePhoto } from '../proctoring/identity/face-photo';
 import { useOwnPhotos } from '../proctoring/identity/use-own-photos';
+import { enterFullscreen, leaveFullscreen } from '../proctoring/fullscreen';
 import {
   findBrowserIssue,
   hasSecondMonitor,
@@ -162,18 +163,23 @@ export function AttemptPreparation({
   }, [hasConsented]);
 
   async function start(): Promise<void> {
+    // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
+    if (isProctored && !isInProgress && invite && hasSecondMonitor()) {
+      setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
+      return;
+    }
+    setIsStarting(true);
+    if (isProctored && invite) {
+      // 누른 직후에만 바꿀 수 있어 서버의 답을 기다리지 않는다. 바꾸지 못하면 풀이 화면이 다시 묻는다.
+      await enterFullscreen();
+    }
     if (isProctored && !isInProgress) {
-      // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
-      if (invite && hasSecondMonitor()) {
-        setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
-        return;
-      }
-      setIsStarting(true);
       setStartError(null);
       try {
         await startProctoring(input);
       } catch (error) {
         reportError(error);
+        leaveFullscreen().catch(reportError);
         setIsStarting(false);
         setStartError(
           error instanceof RequestError && error.status === 409
@@ -336,6 +342,9 @@ export function AttemptPreparation({
         <>
           <StepText>
             시작하기를 누르면 {problem.timeLimitMinutes}분이 흐르기 시작합니다.
+            {invite &&
+              isProctored &&
+              ' 끝날 때까지 전체 화면에서, 웹캠에 얼굴이 보이게 풀어 주세요. 벗어나면 화면을 가립니다.'}
           </StepText>
           <Button
             variant="primary"

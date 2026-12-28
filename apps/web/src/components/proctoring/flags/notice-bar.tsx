@@ -2,9 +2,7 @@
 
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { joinClassNames } from '@/lib/class-names';
 import { Icon } from '../../ui/icon';
-import { findCoverReason } from '../cover-reason';
 import { useProctoring } from '../proctoring-session';
 
 /**
@@ -12,12 +10,9 @@ import { useProctoring } from '../proctoring-session';
  * PhoneAlert의 바로 다음에 둔다.
  */
 export function NoticeBar() {
-  const proctoring = useProctoring();
-  const { notices } = proctoring;
+  const { notices } = useProctoring();
   const barRef = useRef<HTMLDivElement>(null);
   const [topPx, setTopPx] = useState(0);
-  // 작업 화면을 가렸을 때는 그 위에 보인다. 평소에는 PhoneAlert가 펼친 QR 코드보다 아래에 둔다.
-  const isCovered = findCoverReason(proctoring) !== null;
 
   // 스크롤하는 화면에서는 둘 다 맨 위에 붙으므로 PhoneAlert의 높이만큼 내려 겹치지 않게 한다.
   useLayoutEffect(() => {
@@ -29,10 +24,8 @@ export function NoticeBar() {
     <div
       ref={barRef}
       role="status"
-      className={joinClassNames(
-        'sticky shrink-0',
-        isCovered ? 'z-(--z-toast)' : 'z-[9]',
-      )}
+      // PhoneAlert가 펼친 QR 코드보다 아래에 둔다.
+      className="sticky z-[9] shrink-0"
       style={{ top: topPx }}
     >
       {notices.map(({ id, message }) => (

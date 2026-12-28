@@ -91,6 +91,9 @@ interface ProctoringState {
   readonly streams: Readonly<Record<ComputerChannel, MediaStream | null>>;
   /** 녹화하는 동안 모니터가 두 대 이상 연결되어 있는지 */
   readonly hasExtraMonitor: boolean;
+  readonly isFullscreen: boolean;
+  /** 웹캠에서 얼굴이 사라졌는지. 얼굴을 확인하지 못하고 있으면 false다. */
+  readonly isFaceAway: boolean;
   readonly upload: UploadStatus;
   /** 화면 구석에 잠깐 보여 주는 알림 */
   readonly notices: readonly Notice[];
@@ -105,6 +108,8 @@ const INITIAL_STATE: ProctoringState = {
   phone: null,
   streams: { screen: null, camera: null },
   hasExtraMonitor: false,
+  isFullscreen: false,
+  isFaceAway: false,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
   notices: [],
   lastPracticeId: null,
@@ -130,6 +135,8 @@ let eventTracker: EventTracker | null = null;
 /** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */
 let faceCounter: FaceCounter | null = null;
 let faceWatcher = new FaceWatcher();
+/** 시험 중에 전체 화면을 풀고 아직 돌아오지 않았는지 */
+let hasLeftFullscreen = false;
 const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** 감독을 만들고 지우는 요청이 뒤섞이면 둘을 만들 수 있어 차례로 보낸다. */
 const runInOrder = createSerialQueue();
@@ -477,24 +484,43 @@ export async function deleteLastPractice(id: string): Promise<void> {
 }
 
 /**
- * 창의 초점이나 모니터가 바뀌었을 수 있을 때마다 부른다.
- * 화면을 가린 동안에는 다시 연결하거나 모니터 설정을 바꾸느라 창을 벗어나므로 이탈로 보지 않는다.
+ * 창의 초점, 모니터, 전체 화면이 바뀌었을 수 있을 때마다 부른다.
+ * 다시 연결하거나 모니터 설정을 바꾸려면 창을 벗어나야 하므로, 그 까닭으로 화면을 가린 동안은 이탈로 보지 않는다.
  */
 export function trackEvents({
   isFocused,
   hasExtraMonitor,
+  isFullscreen,
 }: {
   readonly isFocused: boolean;
   readonly hasExtraMonitor: boolean;
+  readonly isFullscreen: boolean;
 }): void {
-  if (state.hasExtraMonitor !== hasExtraMonitor) {
-    updateState({ hasExtraMonitor });
+  const wasFullscreen = state.isFullscreen;
+  if (
+    state.hasExtraMonitor !== hasExtraMonitor ||
+    wasFullscreen !== isFullscreen
+  ) {
+    updateState({ hasExtraMonitor, isFullscreen });
   }
-  const isCovered = findCoverReason(state) !== null;
+  // 얼굴을 더 세지 못하게 되면 새 장면이 오지 않으므로 여기서도 확인한다.
+  updateFaceAway();
+  const reason = findCoverReason(state);
+  // 화면을 다시 공유하면 브라우저가 전체 화면을 푼다. 응시자가 푼 것만 이탈로 본다.
+  hasLeftFullscreen =
+    reason === 'not-fullscreen' && (wasFullscreen || hasLeftFullscreen);
+  const canLeave = reason === 'disconnected' || reason === 'extra-monitor';
   eventTracker?.update({
-    'window-left': !isFocused && !isCovered,
+    'window-left': !canLeave && (!isFocused || hasLeftFullscreen),
     'monitor-added': hasExtraMonitor,
   });
+}
+
+function updateFaceAway(): void {
+  const isFaceAway = faceWatcher.isAway(Date.now());
+  if (state.isFaceAway !== isFaceAway) {
+    updateState({ isFaceAway });
+  }
 }
 
 function createEventTracker(active: ActiveSession): EventTracker {
@@ -514,6 +540,7 @@ function createEventTracker(active: ActiveSession): EventTracker {
 function watchFaces(sample: FaceSample): void {
   // 준비하는 동안에는 자리를 비워도 된다.
   const type = state.active && faceWatcher.track(sample);
+  updateFaceAway();
   if (type) {
     showNotice(createFaceNotice(type));
   }
