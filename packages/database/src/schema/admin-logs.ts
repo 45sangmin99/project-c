@@ -26,9 +26,11 @@ export const adminLogs = pgTable(
         'organization-updated',
         'problem-approved',
         'problem-returned',
+        'member-suspended',
+        'member-restored',
       ],
     }).notNull(),
-    /** 바꾼 기업이나 문제. 문제는 지울 수 있고, 지워도 기록은 남겨야 하므로 외래 키를 걸지 않는다. */
+    /** 바꾼 기업, 문제, 회원. 문제는 지울 수 있고, 지워도 기록은 남겨야 하므로 외래 키를 걸지 않는다. */
     targetId: uuid('target_id').notNull(),
     /** 담당자를 넣거나 뺐을 때의 회원 */
     userId: uuid('user_id'),
@@ -41,7 +43,7 @@ export const adminLogs = pgTable(
   (table) => [
     check(
       'admin_logs_action_check',
-      sql`${table.action} in ('reviewer-added', 'reviewer-removed', 'organization-created', 'organization-updated', 'problem-approved', 'problem-returned')`,
+      sql`${table.action} in ('reviewer-added', 'reviewer-removed', 'organization-created', 'organization-updated', 'problem-approved', 'problem-returned', 'member-suspended', 'member-restored')`,
     ),
     check(
       'admin_logs_user_id_check',
