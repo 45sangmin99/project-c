@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import type { SiteArea } from '../site-area';
 import { ButtonLink } from '../ui/button';
+import { Icon } from '../ui/icon';
 import { Toast, type ToastMessage } from '../ui/toast';
 import styles from './account.module.css';
 import { AlertsMenu, type UserAlert } from './alerts-menu';
-import { ProfileMenu } from './profile-menu';
+import { OPERATOR_LINK, ProfileMenu } from './profile-menu';
 
 export interface Account {
   readonly name: string;
@@ -93,6 +94,7 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   if (!viewer) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
+  const showOperator = status.isAdmin && area !== 'operator';
   return (
     <div className={styles.accounts}>
       {demo && (
@@ -102,12 +104,22 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
           onReadAll={() => setHasUnread(false)}
         />
       )}
+      {showOperator && (
+        <ButtonLink
+          href={OPERATOR_LINK.href}
+          size="small"
+          className={styles.operatorButton}
+        >
+          <Icon icon={OPERATOR_LINK.icon} size={16} />
+          {OPERATOR_LINK.label}
+        </ButtonLink>
+      )}
       <ProfileMenu
         area={area}
         name={viewer.name}
         note={viewer.note}
         showConnections={!demo}
-        isAdmin={status.isAdmin}
+        showOperator={showOperator}
         onSignOut={demo ? () => router.push('/login') : signOut}
       />
       <Toast message={error} onHide={() => setError(null)} />

@@ -29,9 +29,10 @@ const CONNECTIONS_LINK: ProfileLink = {
   sections: ['/connections'],
 };
 
-const OPERATOR_LINK: ProfileLink = {
+/** 넓은 화면에서는 헤더의 버튼으로, 좁은 화면에서는 이 메뉴 안의 링크로 보여 준다. */
+export const OPERATOR_LINK: ProfileLink = {
   href: '/operator',
-  label: '운영 화면',
+  label: '관리자 페이지',
   icon: IconSettings,
 };
 
@@ -41,8 +42,8 @@ interface ProfileMenuProps {
   /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
   readonly note: string;
   readonly showConnections?: boolean;
-  /** 서비스 관리자면 운영 화면으로 가는 메뉴를 보인다. */
-  readonly isAdmin?: boolean;
+  /** 관리자 페이지로 가는 링크를 넣을지 */
+  readonly showOperator?: boolean;
   readonly onSignOut: () => void;
 }
 
@@ -51,12 +52,12 @@ export function ProfileMenu({
   name,
   note,
   showConnections = false,
-  isAdmin = false,
+  showOperator = false,
   onSignOut,
 }: ProfileMenuProps) {
   const pathname = usePathname();
   const profileLinks = [
-    ...(isAdmin && area !== 'operator' ? [OPERATOR_LINK] : []),
+    ...(showOperator ? [OPERATOR_LINK] : []),
     ...(showConnections ? [CONNECTIONS_LINK] : []),
     ...AREA_VIEWS[area].profileLinks,
   ];
@@ -94,7 +95,10 @@ export function ProfileMenu({
         <Link
           key={href}
           href={href}
-          className={popoverStyles.item}
+          className={joinClassNames(
+            popoverStyles.item,
+            href === OPERATOR_LINK.href && styles.operatorItem,
+          )}
           aria-current={current?.href === href ? 'page' : undefined}
         >
           <Icon icon={icon} />
