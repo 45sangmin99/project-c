@@ -1,0 +1,49 @@
+{
+  "title": "광고 유입과 방문자 행동을 연결하는 웹 추적 서비스",
+  "client": "Supalead",
+  "job": "시스템 설계",
+  "request": "고객사 웹사이트에서 일어난 일을 기록하고 광고별 성과를 보여 주는 서비스입니다. 다섯 과제 중 관심 있는 것을 골라 다른 엔지니어가 구현을 시작할 수 있는 설계 문서를 작성하세요.",
+  "sourceUrl": "https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/README.md",
+  "sections": [
+    {
+      "title": "과제 선택",
+      "items": [
+        "모든 과제를 풀 필요는 없습니다. 각 과제는 독립적이지만 두 번째 과제는 첫 번째 설계를 참조하므로 첫 번째 과제를 먼저 읽기를 권장합니다.",
+        "[1. 데이터 파이프라인 설계](https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/PART-1-pipeline.md)",
+        "[2. 중복 이벤트, 세션 경계, 어트리뷰션 규칙](https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/PART-2-consistency.md)",
+        "[3. SDK 이벤트 전송과 동적 폼 캡처](https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/PART-3-sdk.md)",
+        "[4. 장애 격리와 지표 이상 진단](https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/PART-4-operations.md)",
+        "[5. 아키텍처 마이그레이션과 스키마 진화](https://github.com/supalead/eng-challenge-v2/blob/8034ac9edadfb17431117d7ca92f7bd053b7bc22/PART-5-evolution.md)"
+      ]
+    },
+    {
+      "title": "제출 방법",
+      "items": [
+        "모든 결과물은 .md 파일로 작성하세요. 구현 코드는 필요 없습니다. 구성은 자유이며 필요한 다이어그램은 검토할 수 있는 형태로 포함하세요.",
+        "AI 도구는 자유롭게 사용할 수 있습니다. 정보가 부족하면 합리적인 가정을 명시하세요. 사고 과정과 판단의 질을 평가합니다.",
+        "템플릿으로 본인 계정에 비공개 저장소를 만들고 doubleDrake를 협업자로 초대하세요. 포크하지 마세요. 과제를 수락한 뒤 24시간 이내에 제출하세요. 소요 시간 자체는 평가하지 않습니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "추적",
+    "광고",
+    "SDK",
+    "이벤트",
+    "정합성",
+    "장애",
+    "지표",
+    "파이프라인",
+    "데이터",
+    "어트리뷰션"
+  ],
+  "acceptFiles": true,
+  "supplementalMarkdown": [
+    "PART-1-pipeline.md",
+    "PART-2-consistency.md",
+    "PART-3-sdk.md",
+    "PART-4-operations.md",
+    "PART-5-evolution.md"
+  ],
+  "originalMarkdown": true
+}

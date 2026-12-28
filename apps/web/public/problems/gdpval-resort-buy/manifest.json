@@ -1,0 +1,41 @@
+{
+  "title": "리조트 기념품의 종류와 사이즈별 발주 수량",
+  "client": "OpenAI GDPval",
+  "job": "상품 구매",
+  "request": "Crescent Pines Lodge & Spa의 기념품점과 의류 매장을 담당하고 있습니다. 소매 책임자에게 상품 구성과 가격, 발주 수량을 승인받기 위해 PowerPoint로 10장 미만의 발표 자료를 만들고 PDF로 제출하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=93",
+  "sections": [
+    {
+      "title": "상품과 사진",
+      "items": [
+        "첫 장의 제목은 Crescent Pines Lodge & Spa, 부제는 Purchase Assortment Spring 2022입니다. 이후 장에도 같은 제목을 사용하세요.",
+        "기념품점용 맞춤 모자와 의류 매장용 맞춤 셔츠를 소개하세요. 제공된 ORDER LIST.pdf에 담긴 다음 시즌 스타일과 색상 사진은 부제가 Next Season Assortment인 별도 구역에 넣으세요."
+      ]
+    },
+    {
+      "title": "발주 수량",
+      "items": [
+        "발주서의 SKU별 수량은 이전 판매량이자 이번 제안 수량입니다. 모자는 OS 단일 사이즈입니다.",
+        "셔츠는 SKU별 이전 판매 비율에 맞추세요. M·L·XL 세 사이즈가 합계 약 72%, S·XXL 두 사이즈가 합계 약 28%입니다. 각 그룹 안에서 수량을 균등하게 나눠도 됩니다.",
+        "마지막 장에는 발주서 세부 내역을 표로 요약하세요. 품목과 SKU별 최종 구매 수량과 도매가격을 포함하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[현재와 다음 시즌 도매 상품 사진 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2c0a245a7c98c858b2ae975c7bbab3b6/ORDER%20LIST.pdf)",
+        "[품목별 도매가와 제안 수량 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/1def57492a481992362ae95c6ee6e651/PURCHASE%20ORDER.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "재고",
+    "발주",
+    "상품",
+    "사이즈",
+    "매장",
+    "승인",
+    "수량"
+  ],
+  "acceptFiles": true
+}

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="blue" x1=".2" y1="0" x2=".62" y2="1">
+      <stop stop-color="#57cafa"/>
+      <stop offset=".48" stop-color="#1982ff"/>
+      <stop offset="1" stop-color="#134cd7"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".8"/>
+      <stop offset=".65" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#062076" stop-opacity=".45"/>
+    </linearGradient>
+    <linearGradient id="white" x2="0" y2="1">
+      <stop stop-color="white"/>
+      <stop offset="1" stop-color="#e1f5ff"/>
+    </linearGradient>
+    <filter id="shade" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dy="1.5" stdDeviation="1" flood-color="#0940a4" flood-opacity=".55"/>
+    </filter>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="14.5" fill="url(#blue)"/>
+  <rect x="1.6" y="1.6" width="60.8" height="60.8" rx="14" stroke="url(#rim)" stroke-width="1.2"/>
+  <g stroke="url(#white)" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round" filter="url(#shade)">
+    <path d="M32 38V14M21 25l11-11 11 11"/>
+    <path d="M14 36v8a5 5 0 0 0 5 5h26a5 5 0 0 0 5-5v-8"/>
+  </g>
+</svg>

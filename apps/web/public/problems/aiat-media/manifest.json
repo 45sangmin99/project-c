@@ -1,0 +1,69 @@
+{
+  "title": "브랜드 관련 기사에서 이상 징후 찾기",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "Volt-Cola를 다룬 보도를 수집·정리하고, 매주 언급량이 갑자기 증가하거나 논조가 나빠지면 경보를 내는 프로그램을 만드세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-medien-radar/blob/56bc6259ef0f44f0b463b020dd2945937b3d4af2/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-medien-radar/blob/56bc6259ef0f44f0b463b020dd2945937b3d4af2/data/README.md)",
+        "[Volt-Cola 기사 36건 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-medien-radar/blob/56bc6259ef0f44f0b463b020dd2945937b3d4af2/data/articles.json)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "브랜드 이름과 기사 출처를 입력받으세요. 기본 실행은 제공된 articles.json을 사용합니다. 같은 이야기가 여러 매체에 실릴 수 있습니다. 중복을 처리하고 데이터를 정규화하세요.",
+        "기사별 논조를 직접 분류하고 주요 개체를 추출하세요. 논조를 판단하는 방법을 모델과 규칙 사이에서 교체할 수 있도록 나누세요. LLM을 쓰지 않아도 됩니다.",
+        "주차별·출처별 언급량, 논조 분포, 주요 개체, 주요 기사의 제목·출처·논조를 담은 주간 PDF를 생성하세요.",
+        "이상 징후가 발생한 주차, 언급 급증인지 논조 하락인지 또는 둘 다인지, 크기와 간단한 이유를 기계가 읽을 수 있는 형식으로 알리세요. 관측 기간이 짧은 상황에서 기준과 임곗값을 정한 이유를 설명하세요.",
+        "TypeScript로 작성하세요. 5분 안에 실행할 수 있도록 README를 작성하고 키와 네트워크 없이 npm install && npm start가 동작하게 하세요.",
+        "GDELT 실시간 연동, 실제 모델, 여러 브랜드 추적, PDF 추세 차트, 이메일 발송과 배포는 선택입니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[TypeScript 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-medien-radar/blob/56bc6259ef0f44f0b463b020dd2945937b3d4af2/dev/code-review/snippet.ts)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 주석과 계산 결과가 일치하는지 확인하세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 4~6시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "기사",
+    "감성",
+    "브랜드",
+    "경보",
+    "시계열",
+    "PDF"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

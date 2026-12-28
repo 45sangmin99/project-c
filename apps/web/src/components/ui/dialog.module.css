@@ -1,0 +1,28 @@
+.dialog {
+  width: min(510px, 100% - 32px);
+  max-height: calc(100dvh - 64px);
+  margin: auto;
+  padding: 26px;
+  border: 0;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--body);
+  box-shadow: var(--shadow-dialog);
+  overscroll-behavior: contain;
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-18);
+  margin-block-end: 19px;
+}
+
+.header button {
+  margin: -6px -6px -6px 0;
+}

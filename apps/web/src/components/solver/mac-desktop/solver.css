@@ -1,0 +1,348 @@
+.mac-desktop {
+  --yl-wallpaper: url('/solver/sequoia-light.jpg');
+}
+@media (prefers-color-scheme: dark) {
+  .mac-desktop {
+    --yl-wallpaper: url('/solver/sequoia-dark.jpg');
+  }
+}
+.mac-desktop .yl-tide {
+  background: var(--yl-wallpaper) center top / cover no-repeat;
+}
+
+.mac-menu {
+  padding-block: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4);
+  color: var(--ink);
+  background: linear-gradient(130deg, #f5faffca, #fbfaff91);
+  backdrop-filter: blur(var(--space-28)) saturate(150%);
+  box-shadow:
+    inset 0 -1px #fff6,
+    0 1px 3px #19294e26;
+}
+.mac-menu h1 {
+  font: inherit;
+}
+.mac-menu button,
+.mac-desktop .yl-tools button {
+  transition: background-color 0.15s;
+}
+.mac-menu button:not([aria-haspopup]):hover,
+.mac-desktop .yl-tools button:hover {
+  background-color: #1a2b4414;
+}
+.mac-menu button[aria-haspopup]:hover {
+  background-color: var(--blue);
+}
+.mac-area {
+  margin: var(--space-12) var(--page-margin) 0;
+  scrollbar-width: thin;
+}
+.mac-area[data-scroll='true'] {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mac-area .yl-frame[inert] {
+  visibility: hidden;
+}
+.mac-desktop .yl-frame:focus {
+  outline: none;
+}
+.mac-desktop .yl-frame:focus-visible {
+  outline: var(--space-2) solid var(--focus);
+}
+.mac-desktop .yl-shelf {
+  position: relative;
+  flex: none;
+  padding-top: var(--space-16);
+  padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom));
+}
+.mac-desktop .yl-dock {
+  gap: 0;
+  padding: var(--space-10) var(--space-8) var(--space-12);
+}
+.mac-desktop .yl-app {
+  width: auto;
+  padding-inline: var(--space-6);
+}
+.mac-desktop .yl-app .yl-art {
+  width: clamp(
+    var(--space-36),
+    min(100dvh * 0.058, (100vw - var(--space-160) - var(--space-64)) / 12),
+    var(--space-52)
+  );
+  height: auto;
+  aspect-ratio: 1;
+}
+.mac-desktop .yl-label {
+  display: none;
+}
+.mac-desktop .yl-dock-tools {
+  margin-left: var(--space-8);
+  padding-left: var(--space-8);
+  gap: 0;
+}
+/* 개발 표시와 Dock의 첫 번째 아이콘이 겹치지 않게 한다. */
+@media (width >= 701px) and (width < 1041px) and (height >= 540px) {
+  body:has(nextjs-portal) .mac-desktop .yl-shelf {
+    padding-inline-start: var(--space-56);
+  }
+  body:has(nextjs-portal) .mac-desktop .yl-app .yl-art {
+    width: clamp(
+      var(--space-36),
+      (100vw - var(--space-160) - var(--space-112)) / 12,
+      var(--space-52)
+    );
+  }
+  .mac-desktop .yl-app {
+    padding-inline: var(--space-4);
+  }
+}
+.mac-desktop .yl-app .yl-art img[src$='/codex.png'] {
+  padding: 12% !important;
+}
+.mac-badge {
+  top: calc(-1 * var(--space-4));
+  right: calc(-1 * var(--space-4));
+  font-size: var(--type-micro);
+  font-weight: 640;
+  box-shadow: 0 1px 3px #18193852;
+}
+.mac-more {
+  inset: auto var(--space-8) calc(var(--space-96) + env(safe-area-inset-bottom))
+    auto;
+  margin: 0;
+  max-height: calc(100dvh - var(--space-160));
+  width: var(--space-160);
+  background: #f7faffef;
+  border: var(--hairline) solid #ffffffc4;
+  border-radius: var(--space-16);
+  box-shadow: var(--shadow-dialog);
+  backdrop-filter: blur(var(--space-24));
+}
+.mac-more button[aria-pressed='true'] {
+  background: var(--blue-bg);
+}
+
+/* 앱은 기존 테마와 창 기준 컨테이너 쿼리를 유지한다. */
+.mac-content {
+  color-scheme: light dark;
+  --paper: light-dark(#fdfdfd, #17181c);
+  --text: light-dark(#20222a, #eeeff2);
+  --popup: light-dark(#fff, #24252b);
+  --sub: color-mix(in srgb, var(--text) 81%, var(--paper));
+  --accent: light-dark(#385dd7, #96acff);
+  --edge: color-mix(in srgb, var(--text) 11%, transparent);
+  --pale: color-mix(in srgb, var(--text) 3%, var(--paper));
+  --hover: color-mix(in srgb, var(--text) 5%, var(--paper));
+  --tint: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  color: var(--text);
+  background: var(--paper);
+  border-radius: var(--space-14);
+  font-size: var(--type-caption);
+  line-height: 1.55;
+  box-shadow: 0 1px 3px #1419371c;
+}
+.mac-content[data-app='orca'] {
+  background: transparent;
+  box-shadow: none;
+}
+.mac-content[data-app='kakao'] > div > nav {
+  padding-top: var(--space-16);
+}
+.mac-content[data-app='kakao'] {
+  --kbar: clamp(var(--space-60), 100cqw * 0.19, var(--space-80));
+  background: white;
+}
+/* VS Code 검색과 Orca 분할 버튼은 창 제목줄의 일부다. */
+.mac-content[data-app='vsc'] > div > button {
+  top: var(--space-10);
+  color: var(--ink);
+  border-color: #24334e1a;
+  background: #ffffff63;
+  border-radius: var(--radius-panel);
+}
+.mac-content[data-app='vsc'] > div > button:first-child {
+  height: var(--space-24);
+  font-size: var(--type-caption);
+}
+.mac-content[data-app='vsc'] > div > button:hover {
+  background: #ffffffad;
+}
+.mac-content[data-app='orca'] [aria-label='화면 배치'] {
+  color: var(--ink);
+  background: #ffffff54;
+}
+@media (width < 701px), (height < 540px) {
+  .mac-menu {
+    font-size: var(--type-caption);
+    gap: var(--space-4);
+    padding-inline: var(--space-6);
+  }
+  .mac-menu button[aria-haspopup] {
+    padding-inline: var(--space-8);
+  }
+  .mac-area {
+    margin: var(--space-8) var(--space-6) 0;
+  }
+  .mac-desktop .yl-shelf {
+    padding-top: var(--space-8);
+    padding-bottom: calc(var(--space-8) + env(safe-area-inset-bottom));
+  }
+  .mac-desktop .yl-dock {
+    padding-inline: var(--space-6);
+    max-width: calc(100% - var(--space-12));
+    border-radius: var(--space-20);
+  }
+  .mac-desktop .yl-dock .yl-app {
+    padding-inline: 0;
+    width: min(var(--space-64), (100cqw - var(--space-40)) / 6);
+  }
+  .mac-desktop .yl-dock-tools {
+    padding-left: var(--space-4);
+    margin-left: var(--space-4);
+  }
+  .mac-desktop .yl-dock .yl-app .yl-art {
+    width: min(100%, var(--space-40));
+    height: auto;
+  }
+  .mac-desktop .yl-app .yl-label {
+    display: block;
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: var(--type-micro);
+    text-shadow: 0 1px 2px #fffa;
+  }
+  .mac-desktop .yl-tip {
+    display: none;
+  }
+  .mac-desktop .yl-dot {
+    bottom: calc(-1 * var(--space-6));
+  }
+  .mac-desktop .yl-app .mac-badge {
+    right: calc(-1 * var(--space-2));
+  }
+}
+@media (width < 701px) and (height >= 540px) {
+  body:has(nextjs-portal) .mac-desktop .yl-shelf {
+    padding-bottom: max(var(--space-60), env(safe-area-inset-bottom));
+  }
+  body:has(nextjs-portal) .mac-more {
+    bottom: calc(var(--space-160) + env(safe-area-inset-bottom));
+  }
+}
+@media (height < 540px) {
+  .mac-menu {
+    padding-block: 0;
+  }
+  .mac-desktop .yl-shelf {
+    padding-block: var(--space-4)
+      calc(var(--space-4) + env(safe-area-inset-bottom));
+  }
+  body:has(nextjs-portal) .mac-desktop .yl-shelf {
+    padding-inline-start: var(--space-56);
+  }
+  .mac-desktop .yl-dock .yl-app .yl-art {
+    width: min(100%, var(--space-32));
+  }
+  .mac-desktop .yl-app .yl-label {
+    display: none;
+  }
+  .mac-area {
+    margin-top: var(--space-4);
+  }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .mac-menu,
+  .mac-more {
+    background: var(--surface);
+  }
+  .mac-desktop .yl-app .yl-label {
+    color: var(--on-fill);
+    text-shadow: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mac-desktop *,
+  .mac-desktop *::before,
+  .mac-desktop *::after {
+    transition-duration: 0s !important;
+  }
+}
+
+/* Finder는 창보다 좁은 본문 폭을 기준으로 도구와 열을 조절한다. */
+.finder {
+  overflow-y: auto;
+  color: var(--ink);
+  scrollbar-width: thin;
+}
+.finder [role='group'] {
+  min-height: var(--space-64);
+}
+.finder-toolbar {
+  min-height: var(--space-44);
+  border-bottom: var(--hairline) solid var(--line);
+}
+.finder-name {
+  font-size: var(--type-sub);
+  letter-spacing: -0.035em;
+}
+.finder-icons {
+  grid-template-columns: repeat(auto-fill, minmax(var(--space-96), 1fr));
+}
+.finder-columns {
+  background: #ffffff40;
+  backdrop-filter: blur(var(--space-24)) saturate(120%);
+}
+.finder-row {
+  scroll-margin-top: var(--space-28);
+}
+.finder-row :is(img, svg) {
+  flex: none;
+}
+.finder-row:focus-visible {
+  outline-offset: calc(-1 * var(--space-2));
+}
+.finder-path {
+  background: #f6f8fe85;
+}
+.finder label:focus-within {
+  box-shadow: inset 0 -1px var(--composer-focus);
+}
+@container (inline-size < 445px) {
+  .finder-kind {
+    display: none;
+  }
+  .finder-toolbar {
+    gap: var(--space-4);
+    padding-inline: var(--space-6);
+  }
+  .finder-name {
+    font-size: var(--type-base);
+  }
+  .finder-tool {
+    width: var(--space-32);
+    height: var(--space-32);
+  }
+}
+@container (inline-size < 345px) {
+  .finder-tool {
+    width: var(--space-28);
+  }
+  .finder-icons {
+    grid-template-columns: repeat(auto-fill, minmax(var(--space-88), 1fr));
+  }
+}
+@container (height < 235px) {
+  .finder-row {
+    min-height: var(--control-sm);
+  }
+  .finder-path {
+    min-height: var(--space-26);
+  }
+  .finder-toolbar {
+    min-height: var(--space-36);
+  }
+  .finder-columns {
+    padding-block: var(--space-2);
+  }
+}

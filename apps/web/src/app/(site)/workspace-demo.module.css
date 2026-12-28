@@ -1,0 +1,22 @@
+.demo {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  height: clamp(540px, 76svh, 750px);
+  margin-inline: auto;
+  border-radius: 20px;
+  background: #10264f url('/yeoul/sequoia.jpg') center / cover;
+  scroll-margin-block: 12svh;
+}
+@media (width < 701px) {
+  .demo {
+    height: clamp(525px, 76svh, 670px);
+    margin-inline: -6px;
+    border-radius: 14px;
+  }
+}
+@media (height < 560px) and (orientation: landscape) {
+  .demo {
+    height: max(360px, 92svh);
+  }
+}

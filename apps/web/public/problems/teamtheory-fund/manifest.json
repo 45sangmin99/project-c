@@ -1,0 +1,64 @@
+{
+  "title": "펀드의 인재 자료로 근거가 남는 문서 만들기",
+  "client": "Team Theory",
+  "job": "풀스택 AI",
+  "request": "가상의 투자사 DAW Capital과 포트폴리오 회사 세 곳에는 이사회 자료, 인터뷰, 360도 피드백과 리더십 평가가 쌓입니다. 문서를 모아 근거를 찾고 대화로 새 문서를 만들어 다시 보관하는 제품을 구현하세요.",
+  "sourceUrl": "https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/README.md",
+  "sections": [
+    {
+      "title": "고객과 개발 환경",
+      "items": [
+        "[고객과 제품 배경](https://github.com/teamtheoryai/tt-challenges/tree/cea411c5a4b4eeb78ff3030d631962f1285bfadb/context-brain)",
+        "[펀드와 투자사 자료](https://github.com/teamtheoryai/tt-challenges/tree/cea411c5a4b4eeb78ff3030d631962f1285bfadb/data)",
+        "[기능 명세](https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/SPEC.md)",
+        "[기술 조건](https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/STACK.md)",
+        "[디자인 지침](https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/DESIGN.md)",
+        "먼저 고객이 어떤 결정을 내리는지 조사하세요. Docker 호환 환경, 여유 공간 약 4GB와 Anthropic 키가 필요합니다. 환경 변수 파일에 키를 넣고 Git에 올리지 마세요. make up으로 비어 있는 기반 서비스를 시작하세요.",
+        "React 18, Vite와 TanStack Query, Node 기반 TypeScript 또는 JavaScript HTTP 서비스, Postgres와 pgvector, MinIO와 ElasticMQ를 사용하세요. AWS SDK로 로컬 스토리지와 큐에 연결하세요. 대화와 생성은 Anthropic을 사용하며 외부 의존 서비스는 이 API만 허용합니다. 에이전트 구조와 임베딩 방식은 직접 정하세요."
+      ]
+    },
+    {
+      "title": "필수 흐름",
+      "items": [
+        "data/의 Markdown 문서를 큐를 거쳐 검색 가능한 지식 저장소에 비동기로 수집하세요. 문서별 대기·처리·준비·실패 상태를 보여 주고 파일 하나가 실패해도 나머지가 계속 처리되게 하세요.",
+        "대화에서 자료에 근거해 답하고 실제 구절을 다시 찾을 수 있는 인용을 제공하세요. 답을 찾을 수 없으면 그렇게 밝히세요.",
+        "후보자 프로필, 후보 비교, 임원 또는 투자사 브리핑 등 고객에게 가치 있는 용도 하나를 선택하세요. 대화로 생성한 문서를 지식 저장소에 영구 저장하고 문서 목록에 표시하세요.",
+        "저장된 자료, 수집 상태, 생성된 문서를 한 화면에서 파악할 수 있도록 대시보드를 만드세요."
+      ]
+    },
+    {
+      "title": "확장 범위",
+      "items": [
+        "새 파일 추가와 상태 추적, 조직별 출처가 남는 데이터 구조, 대화 맥락, 주장별 근거·메타데이터·경고와 같은 보조 정보, 새 소식과 바로 할 일이 보이는 화면을 권장합니다.",
+        "재처리, 실패 큐, 조직별 접근 제한의 완전한 적용, 스트리밍과 검색 개선, 생성한 문서를 다시 검색해 인용하는 흐름은 추가로 구현할 수 있습니다."
+      ]
+    },
+    {
+      "title": "제출과 검토",
+      "items": [
+        "2~3시간 범위에서 핵심 흐름을 먼저 완성하세요. 생략한 범위와 이유, 설계 결정과 대안, 시간이 더 있을 때 할 일을 DECISIONS.md에 기록하세요.",
+        "PROMPTS.md에 문제를 파악하려고 한 질문, 중요한 대화, 위임과 직접 검증, AI 제안을 수정하거나 기각한 내용을 기록하세요. prompts/에 세션 내보내기 원본을 넣으세요.",
+        "새로 복제한 환경에서 make up과 문서에 적은 절차로 동작해야 합니다. DECISIONS.md 상단 또는 RUNNING.md에 실행 방법을 넣으세요. 코드와 문서를 모두 커밋해 푸시하고 초대 메일에 저장소 링크로 회신하세요.",
+        "60분 리뷰를 예약하세요. 시연과 판단 근거 설명 후 본인의 환경에서 작은 변경을 함께 진행합니다.",
+        "[결정 기록 양식](https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/DECISIONS.md)",
+        "[프롬프트 기록 양식](https://github.com/teamtheoryai/tt-challenges/blob/cea411c5a4b4eeb78ff3030d631962f1285bfadb/PROMPTS.md)"
+      ]
+    }
+  ],
+  "keywords": [
+    "투자",
+    "인재",
+    "검색",
+    "문서",
+    "에이전트",
+    "인용",
+    "대화",
+    "RAG",
+    "대시보드"
+  ],
+  "submissionLinks": [
+    {
+      "label": "저장소 링크"
+    }
+  ]
+}

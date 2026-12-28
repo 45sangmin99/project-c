@@ -1,0 +1,93 @@
+{
+  "title": "보육 활동 기록 앱의 오류 수정과 교사 업무 단축 · 세트 A",
+  "client": "UniFa",
+  "job": "iOS 개발",
+  "request": "NurseryLog에서 보육교사는 아이의 식사와 낮잠 같은 활동을 바로 기록하고 나중에 다시 확인합니다. 기존 앱에서 지정된 문제를 해결하고, 보육교사의 업무 시간을 줄이는 기능을 제안해 구현하세요.",
+  "sourceUrl": "https://github.com/unifa-inc/NurseryLog-ios/blob/65df7763abf36a5c519b922746d0d7fe79876b1e/README.md",
+  "sections": [
+    {
+      "title": "프로젝트와 데이터",
+      "items": [
+        "저장소를 복제한 뒤 pod install을 실행하고 NurseryLog.xcworkspace를 열어 빌드하고 실행하세요. Swift 5.9, Xcode 16, iOS 15 이상을 사용합니다. UIKit과 Storyboard, MVVM, RxSwift와 RxCocoa, Alamofire와 RxAlamofire, RealmSwift를 사용합니다.",
+        "타임라인에서 날짜별 활동을 보고, +로 제목과 메모 등을 입력해 저장합니다. 활동을 누르면 상세 화면이 열립니다. 앱은 로컬 JSON에서 초기 데이터를 읽고 새 기록을 내부 데이터베이스에 저장합니다.",
+        "활동 ID는 자동 생성한 UUID입니다. date는 yyyy-MM-dd, time은 HH:mm, createdAt은 ISO 8601 시각입니다. category는 MEAL, NAP, OUTDOOR, INDOOR, OTHER 중 하나입니다. title은 필수이고 notes는 선택입니다.",
+        "[활동 예시 데이터](https://github.com/unifa-inc/NurseryLog-ios/blob/65df7763abf36a5c519b922746d0d7fe79876b1e/NurseryLog/Resources/SampleActivities.json)",
+        "[프로젝트 의존성](https://github.com/unifa-inc/NurseryLog-ios/blob/65df7763abf36a5c519b922746d0d7fe79876b1e/Podfile)"
+      ]
+    },
+    {
+      "title": "1. 지정된 오류 수정 · 세트 A",
+      "items": [
+        "1번. 타임라인에서 날짜를 바꾸면 화면이 하얗게 비어 있습니다. 그날 기록이 있으면 목록이, 없으면 활동이 없다는 표시가 나와야 합니다.",
+        "2번. 타임라인에서 활동을 열고 날짜와 시간을 비교하세요. 상세 화면에는 29/06/2026 10:00 PM 같은 형식으로 나옵니다. 앱에서 날짜와 시간의 표시 형식을 통일하세요.",
+        "5번. 활동 추가 화면에서 제목을 비워 두거나 공백만 입력해도 저장됩니다. 유효한 제목을 넣을 때까지 저장 버튼을 비활성화하세요.",
+        "코드와 데이터 흐름을 파악하고 근본 원인을 찾아 해당 책임이 있는 계층에서 필요한 만큼만 수정하세요. ViewModel에 Repository의 책임을 불필요하게 옮기거나 View에 비즈니스 로직을 넣지 마세요.",
+        "BUG_FIXES.md에 각 오류의 증상과 근본 원인, 수정한 내용, 수정 방침과 이유를 적으세요.",
+        "[세트 A의 사용자 제보와 재현 절차](https://github.com/unifa-inc/NurseryLog-ios/blob/65df7763abf36a5c519b922746d0d7fe79876b1e/.doc/BUG_SET_A.md)"
+      ]
+    },
+    {
+      "title": "2. 보육교사의 업무를 줄이는 기능",
+      "items": [
+        "하루 10분에서 몇 시간 정도의 업무 단축을 목표로 합니다. 단축 시간을 엄밀히 증명할 필요는 없습니다. 다음 일곱 조건을 모두 충족하세요.",
+        "신용카드 등록이나 유료 계약 없이 무료로 사용할 수 있는 외부 API를 쓰세요. 예를 들어 글 생성, 번역, 음성 읽기, 이미지나 공휴일 조회 API 등을 선택할 수 있습니다. 과제와 시연에 무료 사용량이 충분한지 설명하세요.",
+        "기존 ViewModel과 Repository 구조를 유지하고 MVVM을 지키세요.",
+        "NurseryLog/Services/에 통신 전용 Service 클래스를 추가하세요.",
+        "통신 중에는 로딩 상태를 보여 주세요.",
+        "실패하면 오류 메시지와 재시도 방법을 제공하세요.",
+        "API 키를 코드에 직접 넣지 마세요. ExampleConfig.xcconfig를 복사해 버전 관리에서 제외되는 Local.xcconfig를 만들고 Info.plist에서 참조하세요.",
+        "생성하거나 받아온 내용을 사용자가 저장하기 전에 편집할 수 있게 하세요.",
+        "[API 키 설정 예시](https://github.com/unifa-inc/NurseryLog-ios/blob/65df7763abf36a5c519b922746d0d7fe79876b1e/NurseryLog/Config/ExampleConfig.xcconfig)"
+      ]
+    },
+    {
+      "title": "FEATURE.md",
+      "items": [
+        "실제 보육 업무 중 어떤 과정을 어떻게 줄일 수 있습니까? 예상 단축 시간이 있으면 함께 쓰세요.",
+        "다른 API와 비교했을 때 선택한 API를 쓰는 이유는 무엇입니까?",
+        "이 설계와 구성을 선택한 이유는 무엇입니까? 검토한 대안이 있다면 함께 쓰세요.",
+        "의도적으로 구현하지 않은 것은 무엇이며 앞으로 무엇을 확장하고 싶습니까?"
+      ]
+    },
+    {
+      "title": "AI 도구 사용",
+      "items": [
+        "AI 도구를 사용해도 됩니다. 요청 목적을 명확히 하고 응답을 검토해 기존 설계에 맞추세요. 부적절한 제안은 기각하고 구현 내용을 직접 설명할 수 있어야 합니다. 과제 전체를 입력하고 결과를 그대로 제출하는 것은 적절하지 않습니다.",
+        "AI_USAGE.md에 사용한 도구 이름, 실제로 입력한 프롬프트 전문, 영향을 받은 코드나 문서, 채택·수정·기각한 내용과 그 이유를 기록하세요. 판단과 이유는 2~3문장 정도로 설명하세요.",
+        "문제를 분석한 방법과 판단, 설명의 명확성을 평가합니다. 면접에서는 프롬프트를 작성한 이유와 출력을 채택하거나 수정한 이유를 물을 수 있습니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "템플릿을 사용할 때는 포크하지 마세요. 오류 수정은 fix/bug-fixes 또는 오류별 브랜치로 나눌 수 있고 새 기능은 feature/[feature-name]을 사용하세요. 모든 커밋은 Conventional Commits 형식을 따르세요. 수정 커밋은 fix(scope): short description of what was fixed 형식입니다.",
+        "BUG_FIXES.md, FEATURE.md, AI_USAGE.md와 설정 및 실행 방법을 적은 README.md를 포함하세요. GitHub 또는 GitLab에 푸시하고 공개로 열람할 수 있게 하세요. 일주일 안에 저장소 주소와 소요 시간에 관한 설명을 제출하세요."
+      ]
+    },
+    {
+      "title": "소요 시간",
+      "items": [
+        "작업에 걸린 시간에 관한 설명"
+      ],
+      "collectAnswers": true
+    }
+  ],
+  "keywords": [
+    "유니파",
+    "ユニファ",
+    "UniFa",
+    "NurseryLog",
+    "iOS",
+    "Swift",
+    "오류 수정",
+    "재현",
+    "AI_USAGE.md",
+    "프롬프트",
+    "보육"
+  ],
+  "submissionLinks": [
+    {
+      "label": "공개 저장소 URL"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!gateway.mjs
+!files.mjs
+!protocol.mjs
+!ticket.mjs
+!runner.mjs

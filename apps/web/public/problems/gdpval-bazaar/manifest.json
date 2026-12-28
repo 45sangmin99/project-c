@@ -1,0 +1,38 @@
+{
+  "title": "장터 62개 업체에 테이블 74개 배정하기",
+  "client": "OpenAI GDPval",
+  "job": "행사 운영",
+  "request": "체육관 테이블 61개와 회의실 테이블 13개가 모두 팔렸습니다. 전기가 필요한 업체, 이웃을 지정한 업체, 비슷한 상품을 파는 업체를 고려해 자리를 배정하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=179",
+  "sections": [
+    {
+      "title": "개장 한 달 전",
+      "items": [
+        "2025년 봄 수공예 장터입니다. 업체마다 구입한 테이블 수와 선호하는 공간이 다릅니다. 두 도면의 테이블 위치와 번호를 그대로 사용하세요.",
+        "전기 사용 가능 여부를 도면에서 확인하세요. 신청서에는 벽면, 줄 끝, 특정 업체와 가까운 자리 등 개별 요청도 있습니다. 같은 종류의 물건을 파는 업체들이 옆자리에 몰리지 않도록 하세요."
+      ]
+    },
+    {
+      "title": "제출 자료",
+      "items": [
+        "두 공간의 원본 도면에 각 업체가 쓸 자리를 표시하세요. 기존 업체 명부에 열 하나를 추가해 업체별로 배정한 테이블 번호를 모두 적으세요. 공간마다 번호가 다시 시작됩니다.",
+        "업체를 표시한 두 도면과 테이블 번호를 추가한 명부를 제출하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[업체 명부와 요청 사항 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/d7917d91b02ecce291abb41486b37909/Spring%20Bazaar%202025%20Vendors%20List-v2.xlsx)",
+        "[회의실 도면 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4524060e6c713e97eb4c34229d22d88f/Meeting%20Room%20table%20layout-v2.pdf)",
+        "[체육관 도면 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/aa4c414a1cc862720134505c3922d1e5/Arena%20table%20layout-v3.pdf)"
+      ]
+    }
+  ],
+  "keywords": [
+    "바자회",
+    "행사장",
+    "자리 배치",
+    "전기"
+  ],
+  "acceptFiles": true
+}

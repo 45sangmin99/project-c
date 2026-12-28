@@ -1,0 +1,16 @@
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-8) var(--space-18);
+  font-size: 0.875rem;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.list svg {
+  color: var(--blue);
+}

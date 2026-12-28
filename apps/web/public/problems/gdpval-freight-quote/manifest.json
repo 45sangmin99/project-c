@@ -1,0 +1,44 @@
+{
+  "title": "400세트 납품 견적과 운송 수단 세 가지 비교",
+  "client": "OpenAI GDPval",
+  "job": "물류 기획",
+  "request": "Danish Wholesale & Co.의 영업 담당자입니다. Health NGO가 멸균 키트 400세트 구매를 확정했습니다. 대량 주문 할인을 적용하고 예산과 도착 목표를 반영해 견적을 갱신하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=204",
+  "sections": [
+    {
+      "title": "납기와 운송 조건",
+      "items": [
+        "보조금은 몇 주 뒤에 집행됩니다. 바로 배송할 필요는 없으며, 운송 기간을 포함해 약 두 달 뒤 도착이 목표입니다. 전체 화물은 5,500kg, 7.1㎥입니다.",
+        "별도 저온 포장이 필요하지 않아 항공·해상·육로를 모두 검토할 수 있습니다. 육로는 국경 지역을 지나므로 지연이나 운송 중단 가능성을 표시하세요.",
+        "내부 가격·납기표에서 확정 수량에 해당하는 단가와 납기를 찾으세요. 초기 견적의 바뀌지 않는 항목은 활용할 수 있습니다."
+      ]
+    },
+    {
+      "title": "수정 견적서",
+      "items": [
+        "Total EXW 바로 아래에 운송 방식 세 가지를 넣고 방식마다 공장 인도 금액과 운임을 합한 총액을 계산하세요. Item remarks에는 운송 기간과 각 옵션의 적합성을 짧게 설명하세요.",
+        "General remark에는 운임이 변동될 수 있고 유효기간이 14~30일로 제한되며 최종 주문 시 다시 확인해야 한다는 내용을 빨간 글씨로 적으세요.",
+        "수정한 파일을 Q9749821-revised_including_transport.xlsx로 저장하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[초기 견적서 Q9749821 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/915b365bc4f90265af6cd2930594a15f/Q9749821%20Danish%20Wholesale%20%26%20Co.%20Quotation.xlsx)",
+        "[육로 견적 LB8214498 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/0dd3a3921d045d40a74c2c9fd3728d0f/Road%20Freight%20Quote%20LB8214498%20-%20Euro%20Road%20Logistics%20Co.%20%281%29.pdf)",
+        "[항공 견적 LEB-5933010 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/981fadbb4ed22ec983fcba1b82fe604d/Airfreight%20Quote%20LEB-5933010%20-%20Euro%20Air%20Cargo%20%281%29.pdf)",
+        "[해상 견적 R39921-BEY · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/8dfe48c6a2eb7681f14a71b8a93fd050/Seafreight%20Quote%20R39921-BEY%20-%20Red%20Ocean%20Shipping%20%281%29.pdf)",
+        "[수량별 내부 가격과 납기 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2aa685f8c79c4c7bb77d4803d7288e4a/Internal%20Price%20%26%20Lead%20Time%20-%20Sterilization%20C%20kits%20%281%29.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "무역",
+    "견적",
+    "운임",
+    "EXW",
+    "엑셀",
+    "납기"
+  ],
+  "acceptFiles": true
+}

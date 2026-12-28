@@ -1,0 +1,40 @@
+{
+  "title": "충돌 시험 네 번 실패 후 공급사 교체 결정",
+  "client": "OpenAI GDPval",
+  "job": "구매 관리",
+  "request": "Banyan Crest Automotive의 전장 부품 구매 책임자입니다. Model A의 개발 초기 충돌 검증에서 Juvoxa Optics의 전조등이 네 번 연속 실패했습니다. 출시가 두 달 지연되고 설계·품질팀의 반복 요청에도 해결책이 없어 구매팀이 대응을 맡았습니다.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=19",
+  "sections": [
+    {
+      "title": "기존 공급사에 보낼 이메일",
+      "items": [
+        "Juvoxa의 CEO Colin Hartwell, 설계 책임자, 거래 담당자에게 보낼 이메일을 본인 명의로 Word 한 쪽에 작성하세요.",
+        "개발 문제, 구매 계약 위반과 사업상 영향을 설명하세요. Model A와 모든 향후 프로그램에서 공급사 지정을 해제한다는 결정을 전달하고 이미 선지급한 금형·개발비의 30%를 공식적으로 반환 요청하세요. 기존 협력 관계를 인정하되 신뢰가 저하된 점을 단호하고 전문적으로 전하세요."
+      ]
+    },
+    {
+      "title": "최고구매책임자 보고서",
+      "items": [
+        "Word 2~3쪽으로 실패 경위를 요약하고 최초 입찰에 참여한 Autonexis Lighting과 Vendrax Components를 비교하세요. 두 회사 모두 생산 기술은 갖췄습니다.",
+        "Autonexis는 해외 업체로 납기가 길고 환율 변동에 많이 노출됩니다. 국내 업체 Vendrax는 납기가 짧고 환위험이 작습니다. 제공된 견적서의 물량과 가격을 사용해 금형비, 단가, 납기 위험을 고려한 전환 영향을 계산하세요. 비용과 비교·계산은 모두 INR로 표시하세요.",
+        "비용, 위험, 일정 회복, 구매 전략을 근거로 두 곳 중 하나를 선정해 구체적인 권고로 마무리하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[Model A 업체별 견적과 물량 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/c41747c5d1641a515ac32263e9a697d6/Model%20A%20HL%20quotes_1.docx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "공급업체",
+    "납기",
+    "조달",
+    "리스크",
+    "비용",
+    "협상",
+    "의사결정"
+  ],
+  "acceptFiles": true
+}

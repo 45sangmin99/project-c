@@ -1,0 +1,367 @@
+{
+  "repository": "wodnjsv/ax-agent-war",
+  "commit": "4905eaf26aa8821e2fff08687389d377d0d131e3",
+  "directory": "01_참가자_배포용/04_원본데이터",
+  "files": [
+    {
+      "path": "00_common/Business_Process_Map.md",
+      "bytes": 8293,
+      "sha256": "672edfdb343ee1c668a511fafbb4ac51d498134340119a3069007b2b5b86a7d0"
+    },
+    {
+      "path": "00_common/approval_authority_policy.md",
+      "bytes": 3817,
+      "sha256": "889f7eb5018b455f05e9c934686c4926e97ef7624d5405975a3eedc5b107769d"
+    },
+    {
+      "path": "00_common/calculation_definitions.md",
+      "bytes": 8519,
+      "sha256": "8a62b6f6752eb2f2f1a465aa2b95028fb78f8008d5b201407c269525eaf48ece"
+    },
+    {
+      "path": "00_common/data_dictionary.md",
+      "bytes": 8339,
+      "sha256": "74c2aae386fe01e4b6f49029882d92f56644be23187bf2dcf9d778f2a0ddd677"
+    },
+    {
+      "path": "00_common/id_conventions.md",
+      "bytes": 901,
+      "sha256": "4bd5aa852deb7449b5bb8bde77a5ed8d032b27d2592372a953db8d44e1efaceb"
+    },
+    {
+      "path": "00_common/mkt_meeting_notes_ms.md",
+      "bytes": 7449,
+      "sha256": "846125247bec79ca6a927cef1c61bca31b51145fc9b4f84e002073fcf3f7517b"
+    },
+    {
+      "path": "01_corevia/docs/rfp_c201.md",
+      "bytes": 1616,
+      "sha256": "b495d4dafc23889efd3797664b49de64af584b75152ddd749b6ef0a92e060747"
+    },
+    {
+      "path": "01_corevia/financials/fin_ar_aging_cv.csv",
+      "bytes": 9574,
+      "sha256": "b5abb8731b9711096df1651c19a80a2610aff63b2034ccb464eb430ddc1c8705"
+    },
+    {
+      "path": "01_corevia/financials/fin_cash_daily_cv.csv",
+      "bytes": 35920,
+      "sha256": "dec4ad30f4d80312ea1817dcbe72b5c8b5ad4b679dd470f100a1c311c35dd792"
+    },
+    {
+      "path": "01_corevia/financials/fin_collection_history_cv.csv",
+      "bytes": 2179,
+      "sha256": "65831ca36482ce21fa59ff7883ba64c15755280745fbf6bdc83562f7898be4fa"
+    },
+    {
+      "path": "01_corevia/financials/fin_income_statement_cv.csv",
+      "bytes": 13244,
+      "sha256": "c934ec99cc41dad452ae2d1772c8c537c45e70dd768cc37e71a0b5412071e14a"
+    },
+    {
+      "path": "01_corevia/financials/sales_memo_cv.md",
+      "bytes": 454,
+      "sha256": "7f12eaccb2261cdae9a540da25e2a5747a2100ff1940421af35d6813920acf49"
+    },
+    {
+      "path": "01_corevia/master/m_agency_cv.csv",
+      "bytes": 5364,
+      "sha256": "10b959e3d1f13987c5da1d6cc81172de881f43b6f94e2d72267aa1e8a3f7bcc7"
+    },
+    {
+      "path": "01_corevia/master/m_customer_cv.csv",
+      "bytes": 740,
+      "sha256": "451944a7bf1b77863e53c31fc222b014f84c7baa36b678ab2e6b9c8bc3701bf0"
+    },
+    {
+      "path": "01_corevia/master/m_material_cv.csv",
+      "bytes": 557,
+      "sha256": "be05f5dd87eaa1443e95da0322cae5007ba89579af91aa3b3b512b5b5e6b30db"
+    },
+    {
+      "path": "01_corevia/master/m_product_cv.csv",
+      "bytes": 379,
+      "sha256": "a4c6a68ca499fcd5667b45d4b4737cc7d46d430a685267e1f6eaaf54cf496bf6"
+    },
+    {
+      "path": "01_corevia/procurement/material_lot_master_cv.csv",
+      "bytes": 15693,
+      "sha256": "af28bc7e8946b0c3135ac841b9f097095a68e453960e638dce7e3c00b5632db7"
+    },
+    {
+      "path": "01_corevia/procurement/procurement_material_purchase_cv.csv",
+      "bytes": 14263,
+      "sha256": "5ac7befd8c08a9d34c2a5fd063b1658a25e2fdb46ad727a2e54790dcaaf3f5b6"
+    },
+    {
+      "path": "01_corevia/production/prod_batch_log_cv.csv",
+      "bytes": 28889,
+      "sha256": "6c49f0268bd75c21dee53bb8e7c6cedffcf825b836f1d42c822671fb1ebab408"
+    },
+    {
+      "path": "01_corevia/production/production_material_consumption_cv.csv",
+      "bytes": 34411,
+      "sha256": "59eda3edae91a304053d8865d67dbabb266567e7fbf5c3035bbd2768fa0d84fb"
+    },
+    {
+      "path": "01_corevia/production/strat_capacity_cv.csv",
+      "bytes": 299,
+      "sha256": "d8bff0e267868a1d736dfd309dc67ae5c9a46c73d98136c406f7f9df73b99636"
+    },
+    {
+      "path": "01_corevia/production/strat_capex_plan_cv.csv",
+      "bytes": 577,
+      "sha256": "bafd2c76ee394e6d0a5bdf082c6b88a30ff636562a8ae28c5ef1baba7a277ebc"
+    },
+    {
+      "path": "01_corevia/quality/qc_claims_cv.csv",
+      "bytes": 14557,
+      "sha256": "97ab9691178f36ba5e6aae5dbe3004f767187500f2ed8ad6eb604d2e11c5b248"
+    },
+    {
+      "path": "01_corevia/quality/quality_policy_cv.md",
+      "bytes": 828,
+      "sha256": "352b77edaf66a4dd3bbb368ec9c778652898262bdc37761a70db51d401526a74"
+    },
+    {
+      "path": "01_corevia/quality/shipment_batch_link_cv.csv",
+      "bytes": 91661,
+      "sha256": "89a39a1774779ea6917ec0559007818c80067f29b68e44fb26a5d9d249afa01a"
+    },
+    {
+      "path": "01_corevia/sales/sales_customer_summary_cv.csv",
+      "bytes": 14841,
+      "sha256": "462d365af81d77de0d5962e8ab04c598b00b027c41fef3c9cfc96c8d3a0741e8"
+    },
+    {
+      "path": "01_corevia/sales/sales_meeting_notes_cv.md",
+      "bytes": 597,
+      "sha256": "83a129a2c7f8f58f6f8c63b96bec64b3224b6d1324fa533ca877aa1800ad3c0b"
+    },
+    {
+      "path": "01_corevia/sales/sales_orders_cv.csv",
+      "bytes": 1180869,
+      "sha256": "1f0d49d7aca7c4550d378fd772155e4abf213218a166902a72a71423eed26d0e"
+    },
+    {
+      "path": "01_corevia/sales/sales_rebate_payment_cv.csv",
+      "bytes": 16949,
+      "sha256": "820a4e96e2ae06b361a9b39d3de428af1c43c0a659c41e2dbd25a9b41c490ac5"
+    },
+    {
+      "path": "01_corevia/sales/sales_shipments_cv.csv",
+      "bytes": 1028062,
+      "sha256": "86553f47628b0fa550af9b532b3d9ad5f1b778cc165e696544de34ae96dfed09"
+    },
+    {
+      "path": "02_masil/financials/covenant_terms_ms.md",
+      "bytes": 1517,
+      "sha256": "2c70e53dd4638935c80e3272b54466084d56c772399d77519b4f18039faf93d5"
+    },
+    {
+      "path": "02_masil/financials/fin_ap_aging_ms.csv",
+      "bytes": 1456,
+      "sha256": "851c1d108caaad3c28a558a596f67459b520bc6828a00ca6e3bc3287017c4e11"
+    },
+    {
+      "path": "02_masil/financials/fin_ar_aging_ms.csv",
+      "bytes": 1305,
+      "sha256": "242e9d3d8805d29903fb1d6c269ea841489e7ed3d1a9ad54732732ab6bae1437"
+    },
+    {
+      "path": "02_masil/financials/fin_cash_daily_ms.csv",
+      "bytes": 45728,
+      "sha256": "6dd0d9f8ef3af047460ffaaea2d82a5eddd4a2fae74596507e7953809805129f"
+    },
+    {
+      "path": "02_masil/financials/fin_cash_forecast_ms.csv",
+      "bytes": 799,
+      "sha256": "cd123e0a442745006348a4b6026e5c168336ababf2b8434df60ef4121095eca3"
+    },
+    {
+      "path": "02_masil/financials/fin_collection_history_ms.csv",
+      "bytes": 3877,
+      "sha256": "21643d65ccced6fea3faa1b89e62c86e0f349b3607ed4eaef96335fc32c11ba5"
+    },
+    {
+      "path": "02_masil/financials/lc0001_payment_term_notice.md",
+      "bytes": 526,
+      "sha256": "a8d635b8df8a6734bdfe5806c4d61e5c752c381056b7d5a756f65ec05a6ccefd"
+    },
+    {
+      "path": "02_masil/inventory/sc_purchase_orders_ms.csv",
+      "bytes": 1106,
+      "sha256": "2686b7e51395ff487b5cb37d7fe1a6f2f20c4ff77acea8164bee5e32918ebd44"
+    },
+    {
+      "path": "02_masil/inventory/sku_inventory_ms.csv",
+      "bytes": 557,
+      "sha256": "5ee7162933b1e30d779625ce5c384b8acc1d6e51636c083f49aaa6dab02548f8"
+    },
+    {
+      "path": "02_masil/inventory/sku_weekly_sales_ms.csv",
+      "bytes": 27229,
+      "sha256": "a3fa428c227708fffaf78a52155a991b65d05075f8de04b85f944bd59cbaf54a"
+    },
+    {
+      "path": "02_masil/marketing/inf001_exclusive_contract_notice.md",
+      "bytes": 1959,
+      "sha256": "dc394fd268c80e3243ae19c64dd989b71beb2982a466ab9e99528a4ba0a19d30"
+    },
+    {
+      "path": "02_masil/marketing/mkt_ad_spend_ms.csv",
+      "bytes": 16178,
+      "sha256": "203d09a779358ad73d28631a193724313af54fb1634293f8018c3d766e36b870"
+    },
+    {
+      "path": "02_masil/marketing/mkt_budget_plan_ms.csv",
+      "bytes": 1527,
+      "sha256": "c1696151998b68e3d8fa5e38e0d4f8fa91c0b4c45bffd743e4b59fd88cbf9df5"
+    },
+    {
+      "path": "02_masil/marketing/mkt_cost_master_ms.csv",
+      "bytes": 4091,
+      "sha256": "07f5cb64341e89ec5c190e5de9c99e4a71c432d34814dc1a7d77bd5a03b35e4e"
+    },
+    {
+      "path": "02_masil/marketing/mkt_coupons_ms.csv",
+      "bytes": 195041,
+      "sha256": "d0b9806d32b859d96b6c3d18f7d30597b2993fd1068d2c3e0d2961bf1accb0b7"
+    },
+    {
+      "path": "02_masil/marketing/mkt_orders_ms.csv",
+      "bytes": 1143498,
+      "sha256": "adc5faf03f86021ffca2b9eeaada539411c3bbc88fe12fca0a7d7f86d4a8737a"
+    },
+    {
+      "path": "02_masil/marketing/mkt_repurchase_ms.csv",
+      "bytes": 430266,
+      "sha256": "ea2c732c939fb1cfa0aa628e3b0a1a850a84855015b073ebef98cdfecbc61cdd"
+    },
+    {
+      "path": "02_masil/marketing/mkt_returns_ms.csv",
+      "bytes": 104938,
+      "sha256": "45ac7d5007ccfdbe30eb409eea0e4b3ed90042ca5480f0abecff6fda9dad7bc4"
+    },
+    {
+      "path": "02_masil/marketing/mkt_traffic_inflow_ms.csv",
+      "bytes": 102463,
+      "sha256": "6d49baa51fa822f401b75bf8bf850cca99541a07fe8464c0f0b75531576591c1"
+    },
+    {
+      "path": "02_masil/master/m_campaign_ms.csv",
+      "bytes": 3066,
+      "sha256": "91425e5078416e2168452441d398e72484a9b5882dc990a7cfc88d3104b4c4ce"
+    },
+    {
+      "path": "02_masil/master/m_channel_ms.csv",
+      "bytes": 649,
+      "sha256": "a4dd2066bb0e22b8e9cb7ecd215600b0b8acd47b00510d03fc35db232b06cb1c"
+    },
+    {
+      "path": "02_masil/master/m_influencer_ms.csv",
+      "bytes": 581,
+      "sha256": "5a6eb2c4b5942ae6485f85c353b2b196ddda8ce8eee787661c7fbc8054fdc8af"
+    },
+    {
+      "path": "02_masil/master/m_sku_ms.csv",
+      "bytes": 1039,
+      "sha256": "7df809c41142d702e09be67b510a65e6c638d59f1f0c43eb2d231c934faf1c64"
+    },
+    {
+      "path": "03_aurora_group/approvals/board_minutes.md",
+      "bytes": 566,
+      "sha256": "e004bd66caead04b7ad9000d8de643941a19375ffc8d062fec481c740581a111"
+    },
+    {
+      "path": "03_aurora_group/funding/grp_available_cash.md",
+      "bytes": 310,
+      "sha256": "bc14433b84a86f5725b59b347793faa492657718f1adc1e5494bde790d8f7b2f"
+    },
+    {
+      "path": "03_aurora_group/funding/grp_investment_proposal_celtonic.md",
+      "bytes": 2329,
+      "sha256": "d67dcc1d7102a898948e406a46c76d52c1745374afea86be3dfdfd39b9551683"
+    },
+    {
+      "path": "03_aurora_group/strategy/strat_celtonic_adjustment_analysis.csv",
+      "bytes": 548,
+      "sha256": "dd8e60bce44250b49bf73ba0105df0035ae290196d36506edd91df31a59e88be"
+    },
+    {
+      "path": "04_celtonic_labs/contracts/celtonic_contract_summary.md",
+      "bytes": 616,
+      "sha256": "ead65c9778e940664259e14e0b12f397cf072710aab39c2365a29845d0982f42"
+    },
+    {
+      "path": "04_celtonic_labs/customers/celtonic_customer_composition.csv",
+      "bytes": 299,
+      "sha256": "e87422440a56774db17195c7e1cf9801a828efe319d5ec929f13fb1ee355e2cf"
+    },
+    {
+      "path": "04_celtonic_labs/customers/celtonic_revenue_by_customer.csv",
+      "bytes": 3894,
+      "sha256": "29c75e6788d795a10daea3adb2f52385d0ac992ebff909c391d95db2e7553990"
+    },
+    {
+      "path": "04_celtonic_labs/docs/celtonic_management_interview.md",
+      "bytes": 861,
+      "sha256": "2a19fdfb2ded97eff462bfc97d80cf30cc7d2a132f00f348f5f7637c040f2623"
+    },
+    {
+      "path": "04_celtonic_labs/docs/celtonic_news_clippings.md",
+      "bytes": 345,
+      "sha256": "651f68c014ea0ce0fabff218145ff827e60aa444ad452935b0c9775c219dd177"
+    },
+    {
+      "path": "04_celtonic_labs/financials/celtonic_financials_raw.csv",
+      "bytes": 614,
+      "sha256": "8595d7d0429aafd604526d884352c53f8e3eff55bc0dc575ced372d0a095cb7b"
+    },
+    {
+      "path": "04_celtonic_labs/financials/celtonic_quarterly_pl.csv",
+      "bytes": 2191,
+      "sha256": "0daedea65659a58aeb574a27d8d2bf5170470915509da99fe4acdc80310fcc07"
+    },
+    {
+      "path": "05_external/benchmark/ext_channel_benchmark.csv",
+      "bytes": 487,
+      "sha256": "4f31d30a3d9c6bbf2084d1515b84784e548a6b89cee028a2f9ec169bf3e96f57"
+    },
+    {
+      "path": "05_external/benchmark/ext_industry_benchmark.csv",
+      "bytes": 293,
+      "sha256": "a9ff826c2c1ed7f17385faba34194be5e07663eb61d31f2cb6ec2e06d9e26f23"
+    },
+    {
+      "path": "05_external/benchmark/strat_valuation_multiples.csv",
+      "bytes": 115,
+      "sha256": "1d260acf7c26df4863af93633dfbdae3f365a7156540bcb9f27b1a1946e1de41"
+    },
+    {
+      "path": "05_external/fx/ext_fx_daily.csv",
+      "bytes": 9936,
+      "sha256": "8faca1e7c6f689f7cb17ce683440384ba0f4ad11a78161f8462bae411110d416"
+    },
+    {
+      "path": "05_external/market/ext_category_growth.csv",
+      "bytes": 98,
+      "sha256": "70b6d3eeb0a2aa45a0343c7041c14d34951d436c99d57d178f4e91932eb9f413"
+    },
+    {
+      "path": "05_external/news/ext_news_competitor_bid.md",
+      "bytes": 204,
+      "sha256": "3ec6e2278866639ec6d25415dd457cf85f96accf39129a1f7961f902c4899289"
+    },
+    {
+      "path": "05_external/news/ext_news_quality_incident.md",
+      "bytes": 425,
+      "sha256": "f2bc4314362dae8574e13c5578466cbe50e434ea703f7d95a9dbd805dbd1eadd"
+    },
+    {
+      "path": "README.md",
+      "bytes": 1206,
+      "sha256": "7ccece3a0b4c3ddbbf8203c7d391410a350edde4b5a47558eb728414fdd41f12"
+    }
+  ]
+}

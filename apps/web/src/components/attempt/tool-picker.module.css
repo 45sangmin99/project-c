@@ -1,0 +1,46 @@
+.legend {
+  margin-block-end: var(--space-10);
+  color: var(--ink);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+}
+
+.options label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.options label:hover {
+  background: var(--soft);
+}
+
+.options label:has(:checked) {
+  border-color: var(--blue);
+  background: var(--blue-selected);
+}
+
+.options strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 640;
+}
+
+.options small {
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 700px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

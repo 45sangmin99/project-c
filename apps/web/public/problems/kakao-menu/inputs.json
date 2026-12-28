@@ -1,0 +1,47 @@
+{
+  "repository": "euisuk-chung/AI_TOP_100",
+  "commit": "97ba33e1c36825a02439d501c09ffc49e8f94839",
+  "directory": "source/menu/menu_challenge/menu_images",
+  "files": [
+    {
+      "path": "2024-12-30.png",
+      "bytes": 804167,
+      "sha256": "61291ec1910ca3d8b1fcb227ddb871b5763c46bfdc6c7d2a42e4c2f5af228e05"
+    },
+    {
+      "path": "2025-01-06.png",
+      "bytes": 940737,
+      "sha256": "10522e379d8bdf3b6e2a8490f45bb420711077d541e4eff28e7b6066362e7455"
+    },
+    {
+      "path": "2025-01-13.png",
+      "bytes": 950009,
+      "sha256": "3702f809ab281cf2614f8a77d43586b82f06783db40bfab02b7155e02387ceb3"
+    },
+    {
+      "path": "2025-01-20.png",
+      "bytes": 934840,
+      "sha256": "8796e1a9f0cc5d419dabb40fe9347d4f1fb369b1e393cebf6ef8c0e1fbc69e1a"
+    },
+    {
+      "path": "2025-02-03.png",
+      "bytes": 901348,
+      "sha256": "b7fa365d43b914a5e35111d14c76ee9e1105673c161a063de4cc348d958aac87"
+    },
+    {
+      "path": "2025-02-10.png",
+      "bytes": 1100323,
+      "sha256": "f5c5469b5fbfc6a2b8c9037cc27e03ea8f4ca751e234c54b7b49c01d9024ac48"
+    },
+    {
+      "path": "2025-02-17.png",
+      "bytes": 1889313,
+      "sha256": "287be1bf4b243b16da70be4ddb4a57ff04629c8314de309a5ab2824224078cf1"
+    },
+    {
+      "path": "2025-02-24.png",
+      "bytes": 1122558,
+      "sha256": "2a638360ed221e2c6d2bf7656975d47ec67d24d88570de30a5e7fabf83afd070"
+    }
+  ]
+}
