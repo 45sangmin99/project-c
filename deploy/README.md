@@ -21,12 +21,7 @@
 
 DB 파일은 PlayGround 호스트에 남아 같은 호스트에서 웹 컨테이너를 교체해도 유지된다. SQLite가 사용하는 저널 파일도 같은 볼륨에 둔다. 웹 컨테이너 복구로 이미 변경한 데이터나 스키마까지 되돌릴 수는 없다. 이전 버전과 호환되는 스키마를 유지하고, 호스트 교체나 호환되지 않는 스키마 변경 전에 별도의 일관된 백업과 복원 검증을 준비한다. DB 볼륨을 정리 대상으로 지정하지 않는다.
 
-기존 PlayGround 서버에는 **SQLite 이미지를 배포하기 전에** 검토한 [release.py](release.py)를 한 번 갱신한다. 웹 이미지 배포만으로는 호스트의 배포 프로그램이 갱신되지 않는다. 기존 systemd 서비스와 SSM 문서를 유지하며, 호스트에 별도 DB 서버나 CLI를 설치할 필요는 없다. 배포 작업이 없는 시간에 EC2로 복사한 저장소 루트에서 실행한다.
-
-```sh
-sudo install -o root -g root -m 0644 deploy/release.py /usr/local/lib/project-c/web/release.py.new
-sudo mv -f /usr/local/lib/project-c/web/release.py.new /usr/local/lib/project-c/web/release.py
-```
+웹 이미지 배포만으로는 호스트의 배포 프로그램이 갱신되지 않는다. `release.py`나 `image.py`, 서비스 파일이 바뀌면 배포 작업이 없는 시간에 [세 파일을 함께 설치한다](#서버-설정을-바꿀-때). `release.py`는 같은 버전의 `image.py`를 쓰므로 하나만 바꾸면 다음 배포가 실패한다.
 
 배포 후 호스트에서 다음 명령으로 연결된 볼륨의 이름과 저장소 응답을 확인한다. 정상이라면 `project-c-dev-sqlite`와 `ok`가 표시된다.
 
