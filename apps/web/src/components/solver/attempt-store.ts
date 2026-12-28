@@ -1,3 +1,4 @@
+import { notePractice } from './practice-activity';
 import { z } from 'zod';
 
 export async function loadValue(
@@ -23,6 +24,7 @@ export async function persist(
   try {
     if (!owner) {
       localStorage.setItem(key, JSON.stringify(value));
+      notePractice(owner, key);
       return true;
     }
     const res = await fetch('/api/attempt', {
@@ -31,6 +33,7 @@ export async function persist(
       body: JSON.stringify({ owner, key, value, expectedSubmittedAt }),
       signal: AbortSignal.timeout(12000),
     });
+    if (res.status === 204) notePractice(owner, key);
     return res.status === 204;
   } catch {
     return false;

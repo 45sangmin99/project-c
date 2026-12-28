@@ -1,16 +1,13 @@
-.featured {
-  --peek: clamp(58px, 6vw, 92px);
-}
 .carousel {
   --gap: 16px;
   position: relative;
-  margin: 24px calc(-1 * var(--page-margin)) 38px;
-  overflow: clip;
+  margin: 24px 0 38px;
 }
 .track {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding-inline: var(--peek);
+  overflow: clip;
+  border-radius: 22px;
   cursor: grab;
   touch-action: pan-y pinch-zoom;
   user-select: none;
@@ -34,8 +31,7 @@
   transition: none;
 }
 .previous,
-.next,
-.controls button {
+.next {
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -54,87 +50,46 @@
   border: 1px solid #0001;
 }
 .previous {
-  left: calc(var(--peek) - 22px);
+  left: -22px;
 }
 .next {
-  right: calc(var(--peek) - 22px);
+  right: -22px;
 }
 .previous:hover,
 .next:hover {
   background: #f5f6f8;
 }
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  position: absolute;
-  right: calc(var(--peek) + 22px);
-  bottom: 16px;
-  padding-left: 14px;
-  background: #10131dcc;
-  color: white;
-  border-radius: 30px;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-}
-.controls button {
-  width: 36px;
-  height: 34px;
-  color: inherit;
-}
-.total {
-  opacity: 0.75;
-}
-@media (max-width: 900px) {
-  .featured {
-    --peek: 38px;
-  }
-  .carousel {
-    --gap: 10px;
-  }
+@media (max-width: 1040px) {
   .previous,
   .next {
     width: 34px;
     height: 34px;
   }
   .previous {
-    left: 5px;
+    left: -17px;
   }
   .next {
-    right: 5px;
+    right: -17px;
   }
 }
 @media (max-width: 680px) {
-  .featured {
-    --peek: 24px;
-  }
   .carousel {
     --gap: 8px;
     margin-block: 14px 26px;
   }
+  .track {
+    border-radius: 16px;
+  }
   .previous,
   .next {
     width: 30px;
-    height: 34px;
-    top: 46%;
+    height: 30px;
   }
   .previous {
-    left: 1px;
+    left: -15px;
   }
   .next {
-    right: 1px;
-  }
-}
-@media (max-width: 1050px) {
-  .controls {
-    position: relative;
-    right: auto;
-    bottom: auto;
-    width: fit-content;
-    margin: 8px auto 0;
-    color: var(--ink);
-    background: var(--soft);
+    right: -15px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

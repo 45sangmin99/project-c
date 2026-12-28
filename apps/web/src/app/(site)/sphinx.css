@@ -34,7 +34,7 @@ body:has(.assessment-home, .sphinx-page) {
 
 body:has(.assessment-home, .sphinx-page) header .label-brand > img {
   width: auto;
-  height: 32px;
+  height: 28px;
 }
 
 body:has(.assessment-home, .sphinx-page) header {
@@ -155,6 +155,13 @@ body:has(.sphinx-page) {
   background: var(--marker, var(--butter));
   content: '';
   transform: rotate(-1.2deg);
+}
+
+body:has(
+  .personal-home,
+  header nav a[aria-current='page']:is([href='/problems'], [href='/community'])
+) {
+  --container: 1440px;
 }
 
 body:has(.personal-home) {
