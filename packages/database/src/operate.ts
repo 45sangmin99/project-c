@@ -1,0 +1,165 @@
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { createDatabase, type Database } from './client.js';
+import {
+  createInviteToken,
+  insertSampleCompany,
+  SAMPLE_ORGANIZATION_ID,
+} from './sample-company.js';
+import {
+  examInvites,
+  exams,
+  identityUsers,
+  memberships,
+  organizations,
+} from './schema/index.js';
+
+// 관리 화면이 생기기 전까지 운영자가 기업의 담당자와 초대를 넣는 명령어. npm run operate -- <명령>
+
+const LOCAL_DATABASE_URL =
+  'postgres://postgres:postgres@127.0.0.1:5433/project_c';
+/** 로컬 개발에서 “개발용 담당자”로 로그인하는 계정. 웹의 identity-routes.ts와 같다. */
+const DEV_REVIEWER = {
+  provider: 'github',
+  subject: 'dev:company',
+  name: '개발용 담당자',
+} as const;
+
+const USAGE = `사용법
+  sample                             예시 기업과 시험을 넣고 응시 링크를 보여 준다
+  sample --dev                       개발용 담당자도 예시 기업에 넣는다 (로컬에서만)
+  users                              로그인한 적이 있는 회원과 담당자를 보여 준다
+  add-reviewer <회원 ID> [기업 ID]    담당자로 넣는다. 기업을 빼면 예시 기업이다
+  remove-reviewer <회원 ID> [기업 ID] 담당자에서 뺀다
+  add-invite <지원자 이름> [시험 ID]  초대를 만든다. 시험을 빼면 지금 응시할 수 있는 예시 시험이다`;
+
+async function run(
+  db: Database,
+  [command, ...args]: readonly string[],
+): Promise<void> {
+  switch (command) {
+    case 'sample':
+      await insertSampleCompany(db);
+      if (args.includes('--dev')) {
+        await addDevReviewer(db);
+      }
+      return printInvites(db);
+    case 'users':
+      return printUsers(db);
+    case 'add-reviewer': {
+      const [userId, organizationId = SAMPLE_ORGANIZATION_ID] = args;
+      await db
+        .insert(memberships)
+        .values({ userId, organizationId })
+        .onConflictDoNothing();
+      return console.log('담당자로 넣었습니다.');
+    }
+    case 'remove-reviewer': {
+      const [userId, organizationId = SAMPLE_ORGANIZATION_ID] = args;
+      const removed = await db
+        .delete(memberships)
+        .where(
+          and(
+            eq(memberships.userId, userId),
+            eq(memberships.organizationId, organizationId),
+          ),
+        )
+        .returning({ userId: memberships.userId });
+      return console.log(
+        removed.length > 0 ? '담당자에서 뺐습니다.' : '담당자가 아닙니다.',
+      );
+    }
+    case 'add-invite': {
+      const [applicantName, examId = await findOpenExam(db)] = args;
+      if (!applicantName) {
+        throw new Error('지원자 이름을 넣으세요.');
+      }
+      const token = createInviteToken();
+      await db.insert(examInvites).values({ examId, applicantName, token });
+      return console.log(`${applicantName}  /invite/${token}`);
+    }
+    default:
+      console.log(USAGE);
+  }
+}
+
+async function addDevReviewer(db: Database): Promise<void> {
+  const [{ id: userId }] = await db
+    .insert(identityUsers)
+    .values(DEV_REVIEWER)
+    .onConflictDoUpdate({
+      target: [identityUsers.provider, identityUsers.subject],
+      set: { name: DEV_REVIEWER.name },
+    })
+    .returning({ id: identityUsers.id });
+  await db
+    .insert(memberships)
+    .values({ userId, organizationId: SAMPLE_ORGANIZATION_ID })
+    .onConflictDoNothing();
+}
+
+async function findOpenExam(db: Database): Promise<string> {
+  const [exam] = await db
+    .select({ id: exams.id })
+    .from(exams)
+    .where(
+      and(
+        eq(exams.organizationId, SAMPLE_ORGANIZATION_ID),
+        sql`current_date between ${exams.startsOn} and ${exams.endsOn}`,
+      ),
+    )
+    .limit(1);
+  if (!exam) {
+    throw new Error('지금 응시할 수 있는 예시 시험이 없습니다.');
+  }
+  return exam.id;
+}
+
+async function printInvites(db: Database): Promise<void> {
+  const invites = await db
+    .select({
+      exam: exams.name,
+      name: examInvites.applicantName,
+      token: examInvites.token,
+    })
+    .from(examInvites)
+    .innerJoin(exams, eq(exams.id, examInvites.examId))
+    .where(
+      and(
+        eq(exams.organizationId, SAMPLE_ORGANIZATION_ID),
+        eq(examInvites.state, 'not-started'),
+      ),
+    )
+    .orderBy(desc(exams.startsOn), asc(examInvites.applicantName));
+  for (const { exam, name, token } of invites) {
+    console.log(`${exam}  ${name}  /invite/${token}`);
+  }
+}
+
+async function printUsers(db: Database): Promise<void> {
+  const users = await db
+    .select({
+      id: identityUsers.id,
+      provider: identityUsers.provider,
+      name: identityUsers.name,
+      organization: organizations.name,
+    })
+    .from(identityUsers)
+    .leftJoin(memberships, eq(memberships.userId, identityUsers.id))
+    .leftJoin(organizations, eq(organizations.id, memberships.organizationId))
+    .orderBy(asc(identityUsers.name))
+    .limit(500);
+  for (const { id, provider, name, organization } of users) {
+    console.log(
+      `${id}  ${provider}  ${name}${organization ? `  담당자: ${organization}` : ''}`,
+    );
+  }
+}
+
+const db = createDatabase(process.env.DATABASE_URL ?? LOCAL_DATABASE_URL, {
+  max: 1,
+});
+try {
+  await run(db, process.argv.slice(2));
+} finally {
+  await db.$client.end();
+}

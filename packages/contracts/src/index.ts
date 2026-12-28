@@ -1,4 +1,6 @@
+export * from './access-token.js';
 export * from './browser-models.js';
+export * from './exams.js';
 export * from './health.js';
 export * from './proctoring-desk.js';
 export * from './proctoring-files.js';

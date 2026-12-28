@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { identityUsers } from './identity.js';
 
 /** 응시 한 번의 감독. 응시 테이블이 생기면 문제와 초대 대신 응시를 가리킨다. */
 export const proctoringSessions = pgTable(
@@ -24,6 +25,11 @@ export const proctoringSessions = pgTable(
     problemId: text('problem_id').notNull(),
     /** 연습이면 null이다. */
     inviteToken: text('invite_token'),
+    /**
+     * 응시한 회원. 로그인이 생기기 전에 만든 감독만 null이다.
+     * 회원을 지워도 함께 지우지 않는다. 이 행이 먼저 없어지면 저장소의 파일을 찾을 수 없다.
+     */
+    userId: uuid('user_id').references(() => identityUsers.id),
     /** 응시자의 쿠키에 있는 토큰의 SHA-256 해시 */
     accessTokenHash: text('access_token_hash').notNull(),
     /** QR 코드에 넣은 일회용 토큰의 해시. 휴대폰이 연결하면 null로 바꾼다. */
@@ -77,6 +83,7 @@ export const proctoringSessions = pgTable(
       sql`${table.filesDeletedAt} is null or ${table.filesDiscardReason} is not null`,
     ),
     index('proctoring_sessions_invite_token_index').on(table.inviteToken),
+    index('proctoring_sessions_user_id_index').on(table.userId),
     index('proctoring_sessions_expires_at_index').on(table.expiresAt),
     // 파일을 폐기할 감독과, 지우다 실패했거나 한 번 더 지워야 하는 감독
     index('proctoring_sessions_files_expire_at_index')
