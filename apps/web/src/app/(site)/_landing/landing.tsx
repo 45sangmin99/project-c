@@ -124,7 +124,7 @@ export function Landing({ wallpaper }: LandingProps) {
             </motion.div>
           </div>
           <a
-            className="grid size-11 place-items-center rounded-round border border-line text-muted transition-colors hover:bg-soft hover:text-ink active:bg-track"
+            className="relative z-10 grid size-11 place-items-center rounded-round border border-line text-muted transition-colors hover:bg-soft hover:text-ink active:bg-track"
             href="#request"
             onClick={(event) => {
               if (
