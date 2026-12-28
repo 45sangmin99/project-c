@@ -24,6 +24,8 @@ export const identityUsers = pgTable(
     role: text('role', { enum: ['user', 'admin'] })
       .notNull()
       .default('user'),
+    /** 처음 로그인한 시각. 이 컬럼이 생기기 전에 가입했으면 알 수 없어 null이다. */
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (user) => [
     unique().on(user.provider, user.subject),

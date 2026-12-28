@@ -50,6 +50,13 @@
       "when": 1798452104190,
       "tag": "0006_user_role",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798461392512,
+      "tag": "0007_admin",
+      "breakpoints": true
     }
   ]
 }

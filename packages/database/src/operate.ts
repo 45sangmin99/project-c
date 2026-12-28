@@ -13,7 +13,7 @@ import {
   organizations,
 } from './schema/index.js';
 
-// 관리 화면이 생기기 전까지 운영자가 기업의 담당자와 초대를 넣는 명령어. npm run operate -- <명령>
+// 운영 화면에 없는 일을 하는 명령어. 관리자는 여기서만 정하고, 첫 관리자도 이 명령어로 넣는다. npm run operate -- <명령>
 
 const LOCAL_DATABASE_URL =
   'postgres://postgres:postgres@127.0.0.1:5433/project_c';
