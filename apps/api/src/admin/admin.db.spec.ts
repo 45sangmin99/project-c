@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
+  adminMemberDetailSchema,
   adminMembersSchema,
   adminOrganizationsSchema,
   adminOverviewSchema,
@@ -12,14 +13,20 @@ import {
   createdSchema,
   type ProblemContentRecord,
 } from '@project-c/contracts';
-import { adminLogs, type Database, identityUsers } from '@project-c/database';
-import { asc, eq } from 'drizzle-orm';
+import {
+  adminLogs,
+  type Database,
+  examInvites,
+  identityUsers,
+} from '@project-c/database';
+import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
 import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
 import {
+  createInvite,
   createMember,
   type Member,
   testKeys,
@@ -90,10 +97,13 @@ const findLogs = (targetId: string) =>
     .where(eq(adminLogs.targetId, targetId))
     .orderBy(asc(adminLogs.id));
 
-async function createOrganization(): Promise<string> {
+async function createOrganization(
+  reviewerIds: readonly string[] = [],
+): Promise<string> {
   const response = await send('POST', '/admin/organizations', admin, {
     name: ` 기업 ${randomUUID()} `,
     contact: 'hr@example.com',
+    reviewerIds,
   });
   expect(response.status).toBe(201);
   return createdSchema.parse(await response.json()).id;
@@ -132,13 +142,16 @@ const findForReview = async (id: string) =>
 
 test('모든 운영 API는 관리자에게만 있고, 관리자에서 빼면 바로 막힌다', async () => {
   const id = randomUUID();
-  const organization = { name: '이름', contact: '연락처' };
+  const organization = { name: '이름', contact: '02-1234-5678' };
   const requestedAt = new Date().toISOString();
   const calls: readonly (readonly [string, string, unknown?])[] = [
     ['GET', '/admin/overview'],
     ['GET', '/admin/members'],
+    ['GET', `/admin/members/${id}`],
+    ['PUT', `/admin/members/${id}/suspension`, { reason: '이유' }],
+    ['DELETE', `/admin/members/${id}/suspension`],
     ['GET', '/admin/organizations'],
-    ['POST', '/admin/organizations', organization],
+    ['POST', '/admin/organizations', { ...organization, reviewerIds: [] }],
     ['PUT', `/admin/organizations/${id}`, organization],
     ['PUT', `/admin/organizations/${id}/reviewers/${id}`],
     ['DELETE', `/admin/organizations/${id}/reviewers/${id}`],
@@ -170,11 +183,17 @@ test('기업을 등록하고 고치고, 담당자를 넣고 빼며, 바뀐 것�
   expect(
     await getStatus('PUT', path, admin, {
       name: '새 이름',
-      contact: '새 번호',
+      contact: '채용팀 010-1234-5678',
     }),
   ).toBe(204);
   expect(
-    await getStatus('PUT', path, admin, { name: ' ', contact: '번호' }),
+    await getStatus('PUT', path, admin, { name: ' ', contact: 'a@b.co' }),
+  ).toBe(400);
+  expect(
+    await getStatus('PUT', path, admin, {
+      name: '이름',
+      contact: '문의 주세요',
+    }),
   ).toBe(400);
 
   expect((await read('/company/exams', member)) as object).toMatchObject({
@@ -191,7 +210,7 @@ test('기업을 등록하고 고치고, 담당자를 넣고 빼며, 바뀐 것�
   expect(organizations.find(({ id }) => id === organizationId)).toEqual({
     id: organizationId,
     name: '새 이름',
-    contact: '새 번호',
+    contact: '채용팀 010-1234-5678',
     examCount: 0,
     reviewers: [{ id: member.id, name: '테스터', provider: 'github' }],
   });
@@ -210,10 +229,41 @@ test('기업을 등록하고 고치고, 담당자를 넣고 빼며, 바뀐 것�
   ]);
 });
 
+test('기업을 등록하면서 담당자를 함께 넣고, 없는 회원이 있으면 아무것도 만들지 않는다', async () => {
+  const [first, second] = [await createMember(db), await createMember(db)];
+  const organizationId = await createOrganization([first.id, second.id]);
+  for (const reviewer of [first, second]) {
+    expect((await read('/company/exams', reviewer)) as object).toMatchObject({
+      organizations: [{ id: organizationId }],
+    });
+  }
+  expect((await findLogs(organizationId)).map(({ action }) => action)).toEqual([
+    'organization-created',
+    'reviewer-added',
+    'reviewer-added',
+  ]);
+
+  const name = `실패 ${randomUUID()}`;
+  const create = (reviewerIds: readonly string[]) =>
+    getStatus('POST', '/admin/organizations', admin, {
+      name,
+      contact: 'hr@example.com',
+      reviewerIds,
+    });
+  expect(await create([first.id, randomUUID()])).toBe(400);
+  expect(await create([first.id, first.id])).toBe(400);
+  const { organizations } = adminOrganizationsSchema.parse(
+    await read('/admin/organizations', admin),
+  );
+  expect(organizations.map((organization) => organization.name)).not.toContain(
+    name,
+  );
+});
+
 test('없는 기업이나 회원은 404로 답하고 기록하지 않는다', async () => {
   const organizationId = await createOrganization();
   const missing = randomUUID();
-  const organization = { name: '이름', contact: '연락처' };
+  const organization = { name: '이름', contact: '02-1234-5678' };
   for (const [path, body] of [
     [`/admin/organizations/${missing}`, organization],
     [`/admin/organizations/${missing}/reviewers/${member.id}`, undefined],
@@ -247,11 +297,136 @@ test('회원을 최근 가입순으로 보여 주고, 이름의 %와 _는 글자
       provider: 'github',
       isAdmin: false,
       joinedAt: '2026-12-01T00:00:00.000Z',
+      isSuspended: false,
       organizations: [],
     },
     expect.objectContaining({ id: first.id, joinedAt: null }),
   ]);
   expect((await find(`${mark} 100%`)).map(({ id }) => id)).toEqual([first.id]);
+});
+
+test('회원을 구분, 로그인 방식, 기업으로 거르고 조건을 함께 쓴다', async () => {
+  const mark = randomUUID();
+  const organizationId = await createOrganization();
+  const [manager, reviewer, both, plain] = await Promise.all(
+    Array.from({ length: 4 }, () => createMember(db)),
+  );
+  for (const { id } of [manager, reviewer, both, plain]) {
+    await db
+      .update(identityUsers)
+      .set({ name: mark })
+      .where(eq(identityUsers.id, id));
+  }
+  await setRole(manager, 'admin');
+  await setRole(both, 'admin');
+  await db
+    .update(identityUsers)
+    .set({ provider: 'google' })
+    .where(eq(identityUsers.id, plain.id));
+  for (const { id } of [reviewer, both]) {
+    const path = `/admin/organizations/${organizationId}/reviewers/${id}`;
+    expect(await getStatus('PUT', path, admin)).toBe(204);
+  }
+
+  const find = async (filter: Record<string, string>) => {
+    const query = new URLSearchParams({ q: mark, ...filter });
+    const found = await read(`/admin/members?${query}`, admin);
+    return adminMembersSchema
+      .parse(found)
+      .members.map(({ id }) => id)
+      .toSorted();
+  };
+  const ids = (...members: readonly Member[]) =>
+    members.map(({ id }) => id).toSorted();
+  expect(await find({})).toEqual(ids(manager, reviewer, both, plain));
+  expect(await find({ kind: 'admin' })).toEqual(ids(manager, both));
+  expect(await find({ kind: 'reviewer' })).toEqual(ids(reviewer, both));
+  expect(await find({ kind: 'member' })).toEqual(ids(plain));
+  expect(await find({ provider: 'google' })).toEqual(ids(plain));
+  expect(await find({ organizationId })).toEqual(ids(reviewer, both));
+  expect(await find({ organizationId, kind: 'admin' })).toEqual(ids(both));
+  expect(await find({ organizationId: randomUUID() })).toEqual([]);
+  expect(await getStatus('GET', '/admin/members?kind=owner', admin)).toBe(400);
+});
+
+const findMember = async (id: string) =>
+  adminMemberDetailSchema.parse(await read(`/admin/members/${id}`, admin));
+
+test('회원 상세에 신청한 문제만 나오고, 작성 중인 문제는 수만 나온다', async () => {
+  const author = await createMember(db);
+  await createProblem(author, { ...CONTENT, title: '작성 중인 제목' });
+  const id = await createProblem(author);
+  await send('POST', `/authored-problems/${id}/request`, author, CONTENT);
+  await createInvite(db, author);
+
+  const detail = await read(`/admin/members/${author.id}`, admin);
+  // 응시한 시험처럼 형식에 없는 값이 하나라도 있으면 실패한다.
+  expect(adminMemberDetailSchema.strict().parse(detail)).toMatchObject({
+    id: author.id,
+    suspension: null,
+    draftCount: 1,
+    problems: [{ id, title: CONTENT.title, state: 'waiting' }],
+  });
+  expect(JSON.stringify(detail)).not.toMatch(/작성 중인 제목|테스트 시험/);
+  expect(await getStatus('GET', `/admin/members/${randomUUID()}`, admin)).toBe(
+    404,
+  );
+});
+
+test('이유를 적어 정지하고 풀며, 관리자와 이미 정지한 회원은 거절한다', async () => {
+  const target = await createMember(db);
+  const path = `/admin/members/${target.id}/suspension`;
+  const suspend = (reason: string, to = path) =>
+    getStatus('PUT', to, admin, { reason });
+  expect(await suspend(' ')).toBe(400);
+  expect(await suspend('도배')).toBe(204);
+  expect(await suspend('도배')).toBe(409);
+  expect(await suspend('실수', `/admin/members/${admin.id}/suspension`)).toBe(
+    409,
+  );
+  const { suspension } = await findMember(target.id);
+  expect(suspension).toMatchObject({ reason: '도배' });
+  expect(suspension?.effectiveAt).toBe(suspension?.suspendedAt);
+
+  const findIds = async (status: string) =>
+    adminMembersSchema
+      .parse(await read(`/admin/members?status=${status}`, admin))
+      .members.map(({ id }) => id);
+  expect(await findIds('suspended')).toContain(target.id);
+  expect(await findIds('active')).not.toContain(target.id);
+
+  expect(await getStatus('DELETE', path, admin)).toBe(204);
+  expect(await getStatus('DELETE', path, admin)).toBe(204);
+  expect((await findMember(target.id)).suspension).toBeNull();
+  expect((await findLogs(target.id)).map(({ action }) => action)).toEqual([
+    'member-suspended',
+    'member-restored',
+  ]);
+});
+
+test('응시 중이면 시험이 끝날 때부터 정지하고, 오래 두고 끝내지 않은 시험은 기다리지 않는다', async () => {
+  const suspendAfter = async (startedMinutesAgo: number) => {
+    const target = await createMember(db);
+    const token = await createInvite(db, target, { timeLimitMinutes: 90 });
+    await db
+      .update(examInvites)
+      .set({
+        state: 'in-progress',
+        startedAt: sql`now() - make_interval(mins => ${startedMinutesAgo}::int)`,
+      })
+      .where(eq(examInvites.token, token));
+    await send('PUT', `/admin/members/${target.id}/suspension`, admin, {
+      reason: '이유',
+    });
+    const { suspension } = await findMember(target.id);
+    const { effectiveAt = '', suspendedAt = '' } = suspension ?? {};
+    return Math.round(
+      (Date.parse(effectiveAt) - Date.parse(suspendedAt)) / 6e4,
+    );
+  };
+  // 풀이 90분과 여유 30분 가운데 20분이 지났다.
+  expect(await suspendAfter(20)).toBe(100);
+  expect(await suspendAfter(60 * 24)).toBe(0);
 });
 
 test('현황에는 수만 있고 지원자를 알 수 있는 값은 없다', async () => {

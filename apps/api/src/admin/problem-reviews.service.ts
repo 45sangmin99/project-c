@@ -22,6 +22,7 @@ import {
 } from '@project-c/database';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { type ReviewRow, toReviewSummary } from './review-summary.js';
 
 const MAX_WAITING = 200;
 const MAX_DECIDED = 30;
@@ -63,8 +64,8 @@ export class ProblemReviewsService {
         .limit(MAX_DECIDED),
     ]);
     return {
-      waiting: waiting.map(toSummary),
-      decided: decided.map(toSummary),
+      waiting: waiting.map(toAuthoredSummary),
+      decided: decided.map(toAuthoredSummary),
     };
   }
 
@@ -87,7 +88,7 @@ export class ProblemReviewsService {
       throw new NotFoundException('없는 문제입니다.');
     }
     return {
-      ...toSummary(row),
+      ...toAuthoredSummary(row),
       content: problemContentSchema.parse(row.content),
       notes: [...row.notes],
     };
@@ -178,27 +179,9 @@ function toReviewNotes(
   });
 }
 
-interface SummaryRow {
-  readonly id: string;
-  readonly title: string;
-  readonly authorName: string;
-  readonly state: (typeof authoredProblems.$inferSelect)['state'];
-  readonly requestedAt: Date | null;
-  readonly decidedAt: Date | null;
-}
-
-function toSummary(row: SummaryRow): AdminProblemSummary {
-  const { id, title, authorName, state, requestedAt, decidedAt } = row;
-  if (state === 'draft' || requestedAt === null) {
-    throw new Error(`신청하지 않은 문제를 읽었습니다: ${id}`);
-  }
-  return {
-    id,
-    title,
-    authorName,
-    state,
-    requestedAt: requestedAt.toISOString(),
-    // 다시 신청했으면 지난번에 돌려보낸 시각이 남아 있다.
-    decidedAt: state === 'waiting' ? null : (decidedAt?.toISOString() ?? null),
-  };
+function toAuthoredSummary({
+  authorName,
+  ...row
+}: ReviewRow & { readonly authorName: string }): AdminProblemSummary {
+  return { ...toReviewSummary(row), authorName };
 }

@@ -1,9 +1,14 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type {
-  AdminMembers,
   AdminOrganizations,
   AdminOverview,
   Created,
+  CreateOrganization,
   OrganizationInput,
 } from '@project-c/contracts';
 import {
@@ -15,11 +20,10 @@ import {
   memberships,
   organizations,
 } from '@project-c/database';
-import { and, asc, count, eq, ilike, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { isOpenToday } from '../exams/korean-date.js';
 
-const MAX_MEMBERS = 100;
 const MAX_ORGANIZATIONS = 500;
 
 interface Reviewer {
@@ -75,67 +79,6 @@ export class AdminService {
     };
   }
 
-  async findMembers(name: string): Promise<AdminMembers> {
-    const rows = await this.db
-      .select({
-        id: identityUsers.id,
-        name: identityUsers.name,
-        provider: identityUsers.provider,
-        role: identityUsers.role,
-        createdAt: identityUsers.createdAt,
-      })
-      .from(identityUsers)
-      .where(
-        name === ''
-          ? undefined
-          : ilike(identityUsers.name, `%${escapeLike(name)}%`),
-      )
-      .orderBy(
-        sql`${identityUsers.createdAt} desc nulls last`,
-        asc(identityUsers.name),
-        asc(identityUsers.id),
-      )
-      .limit(MAX_MEMBERS + 1);
-    const members = rows.slice(0, MAX_MEMBERS);
-    const joined =
-      members.length === 0
-        ? []
-        : await this.db
-            .select({
-              userId: memberships.userId,
-              id: organizations.id,
-              name: organizations.name,
-            })
-            .from(memberships)
-            .innerJoin(
-              organizations,
-              eq(organizations.id, memberships.organizationId),
-            )
-            .where(
-              inArray(
-                memberships.userId,
-                members.map(({ id }) => id),
-              ),
-            )
-            .orderBy(asc(organizations.name), asc(organizations.id));
-    return {
-      members: members.map(({ role, createdAt, ...member }) => ({
-        id: member.id,
-        name: member.name,
-        provider: member.provider,
-        isAdmin: role === 'admin',
-        joinedAt: createdAt?.toISOString() ?? null,
-        organizations: joined
-          .filter(({ userId }) => userId === member.id)
-          .map((organization) => ({
-            id: organization.id,
-            name: organization.name,
-          })),
-      })),
-      hasMore: rows.length > MAX_MEMBERS,
-    };
-  }
-
   async findOrganizations(): Promise<AdminOrganizations> {
     const [found, reviewers] = await Promise.all([
       this.db
@@ -178,11 +121,19 @@ export class AdminService {
     };
   }
 
+  /** 담당자 가운데 없는 회원이 있으면 기업도 만들지 않는다. */
   createOrganization(
     adminId: string,
-    { name, contact }: OrganizationInput,
+    { name, contact, reviewerIds }: CreateOrganization,
   ): Promise<Created> {
     return this.db.transaction(async (tx) => {
+      const found = await tx
+        .select({ id: identityUsers.id })
+        .from(identityUsers)
+        .where(inArray(identityUsers.id, reviewerIds));
+      if (found.length !== reviewerIds.length) {
+        throw new BadRequestException('없는 회원이 있습니다.');
+      }
       const [{ id }] = await tx
         .insert(organizations)
         .values({ name, contact })
@@ -193,6 +144,21 @@ export class AdminService {
         targetId: id,
         detail: { name, contact },
       });
+      if (reviewerIds.length > 0) {
+        await tx
+          .insert(memberships)
+          .values(
+            reviewerIds.map((userId) => ({ organizationId: id, userId })),
+          );
+        await tx.insert(adminLogs).values(
+          reviewerIds.map((userId) => ({
+            adminId,
+            action: 'reviewer-added' as const,
+            targetId: id,
+            userId,
+          })),
+        );
+      }
       return { id };
     });
   }
@@ -280,9 +246,4 @@ export class AdminService {
 
 function countWhere(condition: ReturnType<typeof sql>) {
   return sql`count(*) filter (where ${condition})`.mapWith(Number);
-}
-
-/** 검색어의 %와 _가 아무 글자나 뜻하지 않게 한다. */
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, '\\$&');
 }

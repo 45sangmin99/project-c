@@ -7,7 +7,6 @@ import {
   Param,
   Post,
   Put,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,16 +17,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
-  type AdminMemberQuery,
-  adminMemberQuerySchema,
-  type AdminMembers,
-  adminMembersSchema,
   type AdminOrganizations,
   adminOrganizationsSchema,
   type AdminOverview,
   adminOverviewSchema,
   type Created,
   createdSchema,
+  type CreateOrganization,
+  createOrganizationSchema,
   type OrganizationInput,
   organizationInputSchema,
 } from '@project-c/contracts';
@@ -52,15 +49,6 @@ export class AdminController {
     return this.admin.findOverview();
   }
 
-  @Get('members')
-  @ApiOperation({ summary: '최근에 가입한 회원부터. 이름으로 찾을 수 있다' })
-  @ApiOkResponse({ standardSchema: adminMembersSchema })
-  findMembers(
-    @Query({ schema: adminMemberQuerySchema }) { q }: AdminMemberQuery,
-  ): Promise<AdminMembers> {
-    return this.admin.findMembers(q);
-  }
-
   @Get('organizations')
   @ApiOperation({ summary: '기업과 담당자' })
   @ApiOkResponse({ standardSchema: adminOrganizationsSchema })
@@ -69,10 +57,10 @@ export class AdminController {
   }
 
   @Post('organizations')
-  @ApiOperation({ summary: '기업을 등록한다' })
+  @ApiOperation({ summary: '기업을 등록하고 고른 회원을 담당자로 넣는다' })
   @ApiCreatedResponse({ standardSchema: createdSchema })
   createOrganization(
-    @Body({ schema: organizationInputSchema }) input: OrganizationInput,
+    @Body({ schema: createOrganizationSchema }) input: CreateOrganization,
     @User() admin: CurrentUser,
   ): Promise<Created> {
     return this.admin.createOrganization(admin.id, input);
