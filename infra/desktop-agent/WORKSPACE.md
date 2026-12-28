@@ -32,6 +32,17 @@ Next.js /problems/<problem>/solve
 
 루트에서 `npm ci` 및 `npm run prepare`로 의존성과 공유 패키지를 준비한다. 적용 대상 DB를 확인한 후 별도 승인 단계에서 `npm run db:migrate`로 관리자용 `0007`·`0008` 다음에 `0009_workspaces`를 반영한다. 웹은 `npm run dev:web`, API는 `npm run dev:api`로 시작할 수 있다. 새 설정을 켜기 전에 네트워크, 서명 키, DB, 태스크, 저장소를 갖춰야 한다. API 프로세스에 포함된 작업자가 미완료 응시를 재개한다.
 
+### DB 권한
+
+API 계정 이름이 `sphinx_api`인 경우, 관리자 마이그레이션까지 적용된 DB에 `0009_workspaces`를 적용한 후 다음 권한을 부여한다. 웹은 기존 인증 정보와 API로만 접근한다. 회원·관리자 테이블 권한과 계정 역할은 바꾸지 않는다. 회원별 동의 행을 잠그고 진행 중인 응시 하나만 허용하는 고유 인덱스로 중복 생성을 막는다.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON public.workspace_consents, public.workspaces, public.workspace_tasks TO sphinx_api;
+GRANT SELECT, INSERT, DELETE ON public.workspace_tickets TO sphinx_api;
+GRANT SELECT, INSERT ON public.workspace_requests, public.workspace_batches TO sphinx_api;
+GRANT DELETE ON public.workspace_tasks, public.workspace_batches TO sphinx_api;
+```
+
 ### 문제별 자료
 
 예를 들어 공개 목록에 있는 `game-ops`를 허용하려면 다음 모양의 JSON을 두 서버의 `WORKSPACE_PROBLEMS`에 지정한다. 시간은 형식 예시다. 실제 문제와 일치하는 값과 새로운 자료 버전 경로를 사용한다.

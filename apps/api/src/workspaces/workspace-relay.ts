@@ -111,7 +111,7 @@ export class WorkspaceRelay
     id: string,
     raw: string,
   ): Promise<void> {
-    const user = await this.verifier.findUser(request);
+    const user = await this.verifier.findSession(request);
     const auth = workspaceAuth.safeParse(JSON.parse(raw));
     if (!user || !auth.success) {
       deny(browser, 'AUTH', false);
@@ -131,6 +131,11 @@ export class WorkspaceRelay
     }
     let connected = false;
     let lastAlive = Date.now();
+    // 재접속은 웹의 쿠키 갱신과 새 일회용 접속권 발급을 거친다.
+    const renew = setTimeout(
+      () => browser.close(1012, 'REAUTHENTICATE'),
+      Math.max(0, user.expiresAt - Date.now()),
+    );
     const heartbeat = setInterval(() => {
       if (Date.now() - lastAlive > 45000) {
         browser.terminate();
@@ -142,14 +147,23 @@ export class WorkspaceRelay
       lastAlive = Date.now();
     });
     browser.once('close', () => {
+      clearTimeout(renew);
       clearInterval(heartbeat);
       gateway.close();
       if (connected) void this.store.presence(a, false).catch(() => undefined);
     });
     gateway.on('error', () => deny(browser, 'RECONNECT', true));
     gateway.on('close', (code) => {
-      if (code === 4409) deny(browser, 'DUPLICATE', false);
-      else if (browser.readyState === WebSocket.OPEN)
+      if (code === 4409 && browser.readyState === WebSocket.OPEN) {
+        browser.send(
+          JSON.stringify({
+            type: 'error',
+            code: 'DUPLICATE',
+            retryable: false,
+          }),
+        );
+        browser.close(4409, 'DUPLICATE');
+      } else if (browser.readyState === WebSocket.OPEN)
         browser.close(1012, 'RECONNECT');
     });
     gateway.on('message', (data, binary) => {
@@ -180,7 +194,13 @@ export class WorkspaceRelay
       queue = queue
         .then(async () => {
           const msg = workspaceInput.safeParse(JSON.parse(data.toString()));
-          if (!msg.success || gateway.readyState !== WebSocket.OPEN) return;
+          if (
+            !msg.success ||
+            gateway.readyState !== WebSocket.OPEN ||
+            browser.readyState !== WebSocket.OPEN ||
+            user.expiresAt <= Date.now()
+          )
+            return;
           const latest = await this.store.owned(user.id, id);
           if (latest.taskId !== a.taskId || !allowed(latest, msg.data)) {
             if (browser.readyState === WebSocket.OPEN)

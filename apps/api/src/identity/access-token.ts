@@ -37,6 +37,14 @@ export class AccessTokenVerifier {
    * 공개 키를 받지 못하면 로그인이 풀린 것으로 보이지 않게 503으로 실패한다.
    */
   async findUser(request: IncomingMessage): Promise<CurrentUser | null> {
+    const session = await this.findSession(request);
+    return session ? { id: session.id } : null;
+  }
+
+  /** 장시간 열린 연결도 웹의 로그인 갱신과 이용 정지를 따르도록 만료 시각을 함께 전달한다. */
+  async findSession(
+    request: IncomingMessage,
+  ): Promise<(CurrentUser & { expiresAt: number }) | null> {
     const token = readToken(request);
     if (token === undefined) {
       return null;
@@ -49,7 +57,9 @@ export class AccessTokenVerifier {
         requiredClaims: ['exp', 'sub'],
       });
       const claims = accessTokenClaimsSchema.safeParse(payload);
-      return claims.success ? { id: claims.data.sub } : null;
+      return claims.success && payload.exp !== undefined
+        ? { id: claims.data.sub, expiresAt: payload.exp * 1000 }
+        : null;
     } catch (error) {
       if (isInvalidToken(error)) {
         return null;

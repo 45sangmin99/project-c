@@ -8,7 +8,6 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import {
-  identityUsers,
   workspaces as w,
   workspaceConsents as consent,
   workspaceRequests as r,
@@ -117,12 +116,14 @@ export class WorkspaceService {
   ): Promise<Receipt> {
     const request = signature(key, ['create', problemId]);
     return this.store.db.transaction(async (tx) => {
-      const [user] = await tx
-        .select({ id: identityUsers.id })
-        .from(identityUsers)
-        .where(eq(identityUsers.id, userId))
+      // 동의 행은 회원별로 하나다. 회원 테이블에 UPDATE 권한을 주지 않고 생성과 철회를 직렬화한다.
+      const [choice] = await tx
+        .select()
+        .from(consent)
+        .where(eq(consent.userId, userId))
         .for('update');
-      assertOwner(user);
+      if (!choice || choice.version !== workspaceConsentVersion)
+        fail('CONSENT', '기록 항목을 확인하고 동의해 주세요.', 403);
       const prior = await this.cached(tx, userId, request);
       if (prior) return prior;
       const [active] = await tx
@@ -132,13 +133,6 @@ export class WorkspaceService {
         .limit(1);
       let result = active;
       if (!result) {
-        const [choice] = await tx
-          .select()
-          .from(consent)
-          .where(eq(consent.userId, userId))
-          .for('update');
-        if (!choice || choice.version !== workspaceConsentVersion)
-          fail('CONSENT', '기록 항목을 확인하고 동의해 주세요.', 403);
         const [created] = await tx
           .insert(w)
           .values({

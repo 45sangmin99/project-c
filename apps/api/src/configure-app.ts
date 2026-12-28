@@ -22,7 +22,16 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
       next();
     },
   );
-  app.use('/internal/v1/attempts', json({ limit: '16mb' }));
+  // Nest는 jsonParser라는 이름이 이미 있으면 기본 파서를 앱 전체에서 생략한다.
+  // 수집 경로만 별도 함수로 감싸고 나머지 API에는 기존 본문 제한을 유지한다.
+  if (process.env.WORKSPACES_ENABLED === 'true') {
+    const parseCollector = json({ limit: '16mb' });
+    app.use(
+      '/internal/v1/attempts',
+      (req: Request, res: Response, next: NextFunction) =>
+        parseCollector(req, res, next),
+    );
+  }
   // 이 파이프가 없으면 @Body({ schema })는 문서만 만들고 검증하지 않는다.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(new QueryErrorFilter(app.getHttpAdapter()));
