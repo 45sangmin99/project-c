@@ -1,0 +1,82 @@
+import { createPrivateKey } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { workspaceProblem } from '@project-c/contracts';
+import { z } from 'zod';
+import { fail } from './workspace-policy.js';
+
+const problem = z.object({
+  durationSeconds: z.int().positive().max(2147483647),
+  submissionLimit: z
+    .int()
+    .positive()
+    .max(1073741824)
+    .default(100 * 1024 * 1024),
+  // 운영자가 등록한 응시용 목록만 허용한다. 채점 버킷 키를 요청에서 받지 않는다.
+  materialsKey: z.string().regex(/^practice-materials\/[a-zA-Z0-9_/-]+\.json$/),
+});
+const catalog = z.record(workspaceProblem, problem);
+const launch = z.object({
+  cluster: z.string().min(1),
+  definition: z.string().regex(/:\d+$/),
+  subnet: z.string().regex(/^subnet-[a-f0-9]+$/),
+  securityGroup: z.string().regex(/^sg-[a-f0-9]+$/),
+});
+@Injectable()
+export class WorkspaceConfig {
+  readonly enabled = process.env.WORKSPACES_ENABLED === 'true';
+  // WEB_ORIGIN은 컨테이너 간 로그인 검증에 쓰는 내부 주소일 수 있다.
+  readonly origin = new URL(
+    process.env.WORKSPACE_WEB_ORIGIN ??
+      process.env.WEB_ORIGIN ??
+      'http://127.0.0.1:3000',
+  ).origin;
+  readonly maxActive = z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .parse(process.env.WORKSPACE_MAX_ACTIVE);
+  readonly redisUrl = process.env.WORKSPACE_REDIS_URL;
+  readonly bucket = process.env.WORKSPACE_PRIVATE_BUCKET ?? '';
+  readonly signingKey =
+    process.env.WORKSPACE_SIGNING_KEY?.replaceAll('\\n', '\n') ?? '';
+  readonly port = 8787;
+  readonly region = process.env.AWS_REGION ?? 'ap-northeast-2';
+
+  ensureEnabled(): void {
+    if (!this.enabled || !this.signingKey || !this.bucket) {
+      fail('DISABLED', '개인 연습 환경 설정이 필요합니다.', 503);
+    }
+  }
+  settings(): z.infer<typeof launch> {
+    this.ensureEnabled();
+    try {
+      if (
+        !this.signingKey.startsWith('-----BEGIN PRIVATE KEY-----') ||
+        createPrivateKey(this.signingKey).asymmetricKeyDetails?.namedCurve !==
+          'prime256v1'
+      ) {
+        throw new Error('Invalid key');
+      }
+    } catch {
+      fail('CONFIG', '중계 서버의 ES256 서명 키가 올바르지 않습니다.', 503);
+    }
+    const parsed = launch.safeParse({
+      cluster: process.env.WORKSPACE_CLUSTER,
+      definition: process.env.WORKSPACE_DEFINITION,
+      subnet: process.env.WORKSPACE_PUBLIC_SUBNET,
+      securityGroup: process.env.WORKSPACE_TASK_SG,
+    });
+    if (!parsed.success) fail('CONFIG', '실행 환경 설정을 확인해 주세요.', 503);
+    return parsed.data;
+  }
+  problem(id: string): z.infer<typeof problem> {
+    this.ensureEnabled();
+    const items = catalog.parse(
+      JSON.parse(process.env.WORKSPACE_PROBLEMS ?? '{}'),
+    );
+    if (!Object.hasOwn(items, id))
+      fail('NOT_AVAILABLE', '개인 연습에 등록된 문제만 열 수 있습니다.', 403);
+    return items[id];
+  }
+}

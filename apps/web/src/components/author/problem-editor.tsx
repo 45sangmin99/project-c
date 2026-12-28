@@ -1,12 +1,19 @@
 'use client';
 
 import {
+  createdSchema,
+  MAX_HIDDEN_FILES,
+  MAX_STARTER_FILES,
+} from '@project-c/contracts';
+import {
   IconEye,
   IconEyeOff,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
+import { formatKoreanDay, formatKoreanTime } from '@/lib/korean-time';
+import { sendJson } from '@/lib/send-json';
 import { Button } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
@@ -23,8 +30,10 @@ import { checkContent, markStale, NEW_CHECKS } from './content-checks';
 import { EditorSummary } from './editor-summary';
 import { focusField } from './focus-field';
 import {
+  FIELD_IDS,
   findMissingFields,
   getAddFileId,
+  getPlaceFieldId,
   HIDDEN_FILE_KINDS,
 } from './missing-fields';
 import { ProblemFiles } from './problem-files';
@@ -69,6 +78,9 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
   const [savedAt, setSavedAt] = useState(
     problem?.state === 'draft' ? problem.savedAt : null,
   );
+  /** 한 번도 저장하지 않은 새 문제면 null이다. */
+  const [problemId, setProblemId] = useState(problem?.id ?? null);
+  const [isSending, setIsSending] = useState(false);
   const [checks, setChecks] = useState(problem?.checks ?? NEW_CHECKS);
   /** 운영자의 승인을 기다리는 중이면 공개를 신청한 날 */
   const [requestedAt, setRequestedAt] = useState(
@@ -79,12 +91,13 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
   const [isConfirming, setIsConfirming] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const isReadOnly = requestedAt !== null;
+  const isReadOnly = requestedAt !== null || problem?.state === 'approved';
   const isDirty = !isSameContent(content, savedContent);
   const missingFields = findMissingFields(content);
   const missingIds = new Set(
     showsMissing ? missingFields.map(({ fieldId }) => fieldId) : [],
   );
+  const asks = collectAsks(problem);
   const failedCheck = checks.find(({ failure }) => failure !== null);
   const unexecutedCount = checks.filter(
     ({ status }) => status === 'unexecuted',
@@ -123,7 +136,12 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
       path: `${folder}${file.name}`,
       description: formatFileNote(file),
     }));
-    changeContent({ hiddenFiles: mergeFiles(content.hiddenFiles, added) });
+    const hiddenFiles = mergeFiles(content.hiddenFiles, added);
+    if (hiddenFiles.length > MAX_HIDDEN_FILES) {
+      notifyTooManyFiles(MAX_HIDDEN_FILES);
+      return;
+    }
+    changeContent({ hiddenFiles });
     notifyFilesAdded();
   }
 
@@ -132,8 +150,17 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
       path: `data/${file.name}`,
       description: formatFileNote(file),
     }));
-    changeContent({ starterFiles: mergeFiles(content.starterFiles, added) });
+    const starterFiles = mergeFiles(content.starterFiles, added);
+    if (starterFiles.length > MAX_STARTER_FILES) {
+      notifyTooManyFiles(MAX_STARTER_FILES);
+      return;
+    }
+    changeContent({ starterFiles });
     notifyFilesAdded();
+  }
+
+  function notifyTooManyFiles(limit: number): void {
+    setToast({ text: `파일은 ${limit}개까지 넣을 수 있어요.`, tone: 'info' });
   }
 
   // 파일을 올리는 API가 생기면 여기서 부르고, 올렸다고 알린다.
@@ -144,23 +171,53 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
     });
   }
 
-  // 저장 API가 생기면 여기서 부른다. 지금은 이 화면을 떠나면 사라진다.
-  function saveContent(): void {
+  /** 저장한 문제의 ID를 돌려준다. 저장하지 못했으면 이유를 알리고 null을 돌려준다. */
+  async function saveContent(): Promise<string | null> {
+    if (problemId !== null && !isDirty) {
+      return problemId;
+    }
+    const response = await (problemId === null
+      ? sendJson('POST', '/authored-problems', content)
+      : sendJson('PUT', `/authored-problems/${problemId}`, content));
+    if (!response?.ok) {
+      setToast({ text: describeSaveFailure(response), tone: 'info' });
+      return null;
+    }
+    let savedId = problemId;
+    if (savedId === null) {
+      savedId = createdSchema.parse(await response.json()).id;
+      setProblemId(savedId);
+      // 새로고침해도 저장한 문제가 열리게 한다. 적고 있던 화면은 그대로 둔다.
+      window.history.replaceState(null, '', `/author/${savedId}`);
+    }
     setSavedContent(content);
-    setSavedAt(
-      new Date().toLocaleTimeString('ko-KR', {
-        hour: 'numeric',
-        minute: '2-digit',
-      }),
-    );
+    setSavedAt(formatKoreanTime(new Date().toISOString()));
+    return savedId;
   }
 
-  function saveDraft(): void {
-    saveContent();
-    setToast({
-      text: '초안을 저장했어요. 운영자에게는 보내지 않았어요.',
-      tone: 'success',
-    });
+  /** 보내는 동안 다시 누르지 못하게 한다. */
+  async function sendOnce(send: () => Promise<void>): Promise<void> {
+    if (isSending) {
+      return;
+    }
+    setIsSending(true);
+    try {
+      await send();
+    } catch (error) {
+      reportError(error);
+      setToast({ text: describeSaveFailure(null), tone: 'info' });
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function saveDraft(): Promise<void> {
+    if ((await saveContent()) !== null) {
+      setToast({
+        text: '초안을 저장했어요. 운영자에게는 보내지 않았어요.',
+        tone: 'success',
+      });
+    }
   }
 
   /** 고친 뒤에 확인하지 않은 항목만 다시 본다. */
@@ -198,15 +255,22 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
     );
   }
 
-  function requestPublish(): void {
-    saveContent();
-    setRequestedAt(
-      new Date().toLocaleDateString('ko-KR', {
-        month: 'long',
-        day: 'numeric',
-      }),
-    );
+  async function requestPublish(): Promise<void> {
+    const savedId = await saveContent();
     setIsConfirming(false);
+    if (savedId === null) {
+      return;
+    }
+    const response = await sendJson(
+      'POST',
+      `/authored-problems/${savedId}/request`,
+      content,
+    );
+    if (!response?.ok) {
+      setToast({ text: describeSaveFailure(response), tone: 'info' });
+      return;
+    }
+    setRequestedAt(formatKoreanDay(new Date().toISOString()));
     setToast({ text: '공개를 신청했어요.', tone: 'success' });
     window.scrollTo({ top: 0 });
   }
@@ -218,13 +282,11 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
           <div>
             <BackLink href="/author">내 문제 목록</BackLink>
             <h1 className="sphinx-title mt-3">
-              <span className="home-highlight">
-                {isReadOnly
-                  ? '문제 확인'
-                  : problem
-                    ? '문제 수정'
-                    : '새 문제 만들기'}
-              </span>
+              {isReadOnly
+                ? '문제 확인'
+                : problem
+                  ? '문제 수정'
+                  : '새 문제 만들기'}
             </h1>
           </div>
           {!isReadOnly && (
@@ -234,7 +296,12 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
                   ? '저장하지 않은 내용이 있습니다'
                   : savedAt && `${savedAt}에 저장함`}
               </span>
-              <Button onClick={saveDraft}>임시 저장</Button>
+              <Button
+                disabled={isSending}
+                onClick={() => void sendOnce(saveDraft)}
+              >
+                임시 저장
+              </Button>
             </div>
           )}
         </div>
@@ -246,7 +313,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
         {problem?.state === 'returned' && !isReadOnly && (
           <section aria-labelledby="notes-title" className="mt-8">
             <h2 id="notes-title" className="title-part">
-              운영자가 표시한 곳
+              운영자가 고쳐 달라고 한 곳
             </h2>
             <p className="text-cell mt-[3px] mb-3.5 leading-[1.65]">
               {problem.returnedAt}에 돌려보낼 때의 원고입니다.
@@ -269,6 +336,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             content={content}
             onChange={changeContent}
             missingIds={missingIds}
+            asks={asks}
             isReadOnly={isReadOnly}
           />
         </Pane>
@@ -277,6 +345,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             title="시작 파일"
             description="응시자의 작업 공간에 그대로 들어갑니다."
             files={content.starterFiles}
+            ask={asks.get(FIELD_IDS.addStarterFile)}
             onRemove={(file) =>
               changeContent({
                 starterFiles: content.starterFiles.filter(
@@ -286,7 +355,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             }
             adders={[
               {
-                id: 'add-starter-file',
+                id: FIELD_IDS.addStarterFile,
                 label: '파일 추가',
                 onAdd: addStarterFiles,
               },
@@ -305,6 +374,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             conditions={content.conditions}
             onChange={(conditions) => changeContent({ conditions })}
             missingIds={missingIds}
+            asks={asks}
             failure={failedCheck?.failure}
             isFailureStale={failedCheck?.status === 'stale'}
             onRetry={runChecks}
@@ -316,6 +386,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             title="숨긴 데이터와 예시"
             description="제출물을 채점하고 채점기를 확인할 때만 씁니다."
             files={content.hiddenFiles}
+            ask={asks.get(getAddFileId('data'))}
             onRemove={(file) =>
               changeContent({
                 hiddenFiles: content.hiddenFiles.filter(
@@ -363,7 +434,11 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
         )}
         <ActionRow>
           <Button onClick={() => setIsConfirming(false)}>취소</Button>
-          <Button variant="primary" onClick={requestPublish}>
+          <Button
+            variant="primary"
+            disabled={isSending}
+            onClick={() => void sendOnce(requestPublish)}
+          >
             공개 신청하기
           </Button>
         </ActionRow>
@@ -371,6 +446,33 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
       <Toast message={toast} onHide={() => setToast(null)} />
     </>
   );
+}
+
+/** 운영자가 적은 것을 입력의 id로 찾는다. 돌려받은 문제가 아니면 비어 있다. */
+function collectAsks(
+  problem: AuthoredProblem | null,
+): ReadonlyMap<string, string> {
+  const asks = new Map<string, string>();
+  if (problem?.state === 'returned') {
+    for (const { place, ask } of problem.notes) {
+      const fieldId = getPlaceFieldId(place);
+      if (fieldId !== undefined) {
+        asks.set(fieldId, ask);
+      }
+    }
+  }
+  return asks;
+}
+
+function describeSaveFailure(response: Response | null): string {
+  switch (response?.status) {
+    case 401:
+      return '로그인이 풀렸어요. 다른 탭에서 로그인한 뒤 다시 저장해 주세요.';
+    case 409:
+      return '지금은 저장할 수 없는 문제예요. 새로고침해서 상태를 확인해 주세요.';
+    default:
+      return '저장하지 못했어요. 잠시 뒤에 다시 시도해 주세요.';
+  }
 }
 
 function getSummaryAction(

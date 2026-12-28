@@ -210,6 +210,13 @@ export async function listProblems(query = ''): Promise<CatalogEntry[]> {
   const words = query.trim().toLowerCase().split(/\s+/);
   return entries
     .filter(({ id, manifest }) => {
+      // 과거 풀이와 리포트는 ID로 계속 열되, 새 문제 선택에는 기업 원문만 노출한다.
+      if (
+        manifest.review.basis !== '기업 공개 과제' ||
+        (!manifest.originalMarkdown && manifest.sourceUrl !== TOSS_CHALLENGE)
+      ) {
+        return false;
+      }
       const { title, client, job, request, review, keywords = [] } = manifest;
       const terms = [
         id,

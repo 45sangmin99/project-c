@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { AnswerSession } from '@/components/attempt/answer-session';
+import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
 
 export const metadata: Metadata = { title: '제출 후 질문' };
 
@@ -21,13 +22,15 @@ export default async function QuestionsPage({
     redirect(`/problems/${problem.id}/result`);
   }
   return (
-    <AnswerSession
-      key={problem.id}
-      problemId={problem.id}
-      isSample={!problem.practice}
-      problemTitle={problem.title}
-      questions={problem.practice?.questions ?? getSampleQuestions(problemId)}
-      secondsLeft={SAMPLE_SECONDS_LEFT}
-    />
+    <ProctoringGate>
+      <AnswerSession
+        key={problem.id}
+        problemId={problem.id}
+        isSample={!problem.practice}
+        problemTitle={problem.title}
+        questions={problem.practice?.questions ?? getSampleQuestions(problemId)}
+        secondsLeft={SAMPLE_SECONDS_LEFT}
+      />
+    </ProctoringGate>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from '@project-c/database';
 import { currentUser } from '../../../lib/server/identity';
 import { createStudio } from '../../../components/solver/solver';
+import { createSigningKey } from '../../../lib/server/signing-key.fixture';
 import { GET, POST } from './route';
 
 vi.mock('server-only', () => ({}));
@@ -26,6 +27,7 @@ const ORIGIN = 'https://example.org';
 const owner = randomUUID();
 const key = 'project-c:solver:practice:abc';
 const value = {
+  version: 4,
   studio: createStudio(),
   remaining: 10,
   submitted: false,
@@ -35,6 +37,7 @@ const value = {
 
 beforeEach(() => {
   vi.stubEnv('AUTH_ENABLED', 'true');
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', createSigningKey());
   vi.stubEnv('AUTH_URL', ORIGIN);
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
   vi.stubEnv('AUTH_GITHUB_ID', 'test');
@@ -104,6 +107,28 @@ test('상태 목록은 본문을 가져오지 않고, 초안은 파일 버전을
       value: submission,
     },
   );
+});
+
+test('제한 시간이나 질문이 없는 문제도 풀이 화면이 보내는 그대로 저장한다', async () => {
+  const studio = createStudio();
+  const draft = { version: 4, studio, remaining: null, deadline: null };
+  expect(
+    (await write({ owner, key, value: { ...draft, submitted: false } })).status,
+  ).toBe(204);
+  const value = {
+    studio,
+    submittedAt: 1,
+    usedSeconds: null,
+    implementation: { languages: ['Python'], missing: ['README.md'] },
+    answers: [],
+  };
+  const body = { owner, key: 'project-c:submission:abc', value };
+  expect((await write({ ...body, expectedSubmittedAt: 1 })).status).toBe(204);
+  expect(saveAttempt).toHaveBeenLastCalledWith(
+    {},
+    { userId: owner, key: body.key, state: 'completed', value },
+  );
+  expect(completeAttempt).not.toHaveBeenCalled();
 });
 
 test('답변은 같은 제출 시각의 미완료 기록에 한 번만 반영한다', async () => {

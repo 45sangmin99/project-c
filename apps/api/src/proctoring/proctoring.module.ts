@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { ExamsModule } from '../exams/exams.module.js';
+import { ExpiredSessionCleaner } from './expired-session-cleaner.js';
+import { FileRetentionService } from './file-retention.service.js';
+import { PhoneController } from './phone.controller.js';
+import { PhoneService } from './phone.service.js';
+import { ProctoringController } from './proctoring.controller.js';
+import { ProctoringService } from './proctoring.service.js';
+import { ReviewerAccess } from './reviewer/reviewer-access.js';
+import { RecordingStorage } from './recording-storage.js';
+import { StatusService } from './status/status.service.js';
+
+@Module({
+  imports: [ExamsModule],
+  controllers: [ProctoringController, PhoneController],
+  providers: [
+    ProctoringService,
+    PhoneService,
+    RecordingStorage,
+    FileRetentionService,
+    ReviewerAccess,
+    ExpiredSessionCleaner,
+    StatusService,
+  ],
+  exports: [
+    ProctoringService,
+    PhoneService,
+    RecordingStorage,
+    ReviewerAccess,
+    StatusService,
+  ],
+})
+export class ProctoringModule {}

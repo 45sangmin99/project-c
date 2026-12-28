@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_CONDITIONS, PROBLEM_TEXT_LIMITS } from '@project-c/contracts';
 import { IconCircleX, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
@@ -9,6 +10,7 @@ import { TextArea, TextInput } from '../ui/fields';
 import { Icon } from '../ui/icon';
 import { ActionRow } from '../ui/layout';
 import type { CheckFailure, ConditionDraft } from './authored-problem';
+import { FieldNote } from './field-note';
 import { focusField } from './focus-field';
 import { FIELD_IDS, getAnswerId, getTopicId } from './missing-fields';
 import { getMissingTextId, MissingText } from './missing-text';
@@ -21,6 +23,8 @@ interface ConditionFieldsProps {
   readonly onChange: (conditions: readonly ConditionDraft[]) => void;
   /** 비어 있다고 표시할 입력의 id */
   readonly missingIds?: ReadonlySet<string>;
+  /** 관련 주제 입력의 id마다 운영자가 고쳐 달라고 적은 것 */
+  readonly asks?: ReadonlyMap<string, string>;
   /** 마지막 확인에서 통과하지 못한 조건 */
   readonly failure?: CheckFailure | null;
   /** 통과하지 못한 뒤에 내용을 고쳤는지 */
@@ -33,6 +37,7 @@ export function ConditionFields({
   conditions,
   onChange,
   missingIds = new Set(),
+  asks = new Map(),
   failure = null,
   isFailureStale = false,
   onRetry,
@@ -96,6 +101,7 @@ export function ConditionFields({
             onChange={changeCondition}
             onDelete={() => requestDelete(condition)}
             missingIds={missingIds}
+            ask={asks.get(getTopicId(condition.id))}
             failure={failure?.conditionId === condition.id ? failure : null}
             isFailureStale={isFailureStale}
             onRetry={onRetry}
@@ -112,6 +118,7 @@ export function ConditionFields({
             id={FIELD_IDS.addCondition}
             size="small"
             onClick={addCondition}
+            disabled={conditions.length >= MAX_CONDITIONS}
           >
             <Icon icon={IconPlus} size={16} />
             조건 추가
@@ -152,6 +159,7 @@ interface ConditionRowProps {
   readonly onChange: (condition: ConditionDraft) => void;
   readonly onDelete: () => void;
   readonly missingIds: ReadonlySet<string>;
+  readonly ask: string | undefined;
   readonly failure: CheckFailure | null;
   readonly isFailureStale: boolean;
   readonly onRetry: (() => void) | undefined;
@@ -164,6 +172,7 @@ function ConditionRow({
   onChange,
   onDelete,
   missingIds,
+  ask,
   failure,
   isFailureStale,
   onRetry,
@@ -195,6 +204,7 @@ function ConditionRow({
             onChange={(event) =>
               onChange({ ...condition, topic: event.target.value })
             }
+            maxLength={PROBLEM_TEXT_LIMITS.topic}
             readOnly={isReadOnly}
             autoComplete="off"
             className="aria-invalid:border-red! aria-invalid:shadow-[inset_0_0_0_1px_var(--red)]!"
@@ -216,6 +226,7 @@ function ConditionRow({
             onChange={(event) =>
               onChange({ ...condition, answer: event.target.value })
             }
+            maxLength={PROBLEM_TEXT_LIMITS.answer}
             readOnly={isReadOnly}
             rows={2}
             className="aria-invalid:border-red!"
@@ -236,6 +247,7 @@ function ConditionRow({
           </IconButton>
         )}
       </div>
+      {ask !== undefined && <FieldNote>{ask}</FieldNote>}
       {failure && (
         <FailureNote
           id={failureId}

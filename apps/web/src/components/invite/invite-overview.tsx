@@ -1,3 +1,4 @@
+import { FILE_RETENTION_DAYS } from '@project-c/contracts';
 import type { ReactNode } from 'react';
 import { formatMonthDay, getWeekday } from '../company/exam-dates';
 import { ExamCalendar } from './exam-calendar';
@@ -64,7 +65,8 @@ interface ScheduleProps extends InviteOverviewProps {
 }
 
 function Schedule({ invite, phase, totalMinutes }: ScheduleProps) {
-  const { startsOn, endsOn, company, finishedOn, retentionDays } = invite;
+  const { startsOn, endsOn, company, finishedOn, isProctored, retentionDays } =
+    invite;
   switch (phase) {
     case 'open':
       return (
@@ -122,8 +124,12 @@ function Schedule({ invite, phase, totalMinutes }: ScheduleProps) {
           }
         >
           <Lead>응시는 한 번만 할 수 있습니다.</Lead> 이 링크로 시험을 다시
-          시작할 수 없습니다. 응시 기록은 {retentionDays}일 동안 보관한 뒤
-          삭제합니다. 결과와 다음 절차는 {company}의 채용 담당자에게 문의하세요.
+          시작할 수 없습니다.{' '}
+          {isProctored &&
+            `감독 영상과 사진은 시작한 때부터 ${FILE_RETENTION_DAYS}일이 지나거나 담당자가 검토를 마치면 폐기합니다. `}
+          {isProctored ? '그 밖의 응시 기록' : '응시 기록'}은 {retentionDays}일
+          동안 보관한 뒤 삭제합니다. 결과와 다음 절차는 {company}의 채용
+          담당자에게 문의하세요.
         </ScheduleSection>
       );
     default:

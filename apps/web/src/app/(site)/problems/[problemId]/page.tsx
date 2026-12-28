@@ -1,4 +1,5 @@
 import { PracticeDetail } from '@/components/problems/practice-detail';
+import { usesWorkspace } from '@/lib/server/practice-environment';
 import {
   IconFileCode,
   IconFileText,
@@ -8,7 +9,7 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getProblem, getProblemWithStatement } from '@/lib/practice-catalog';
+import { getProblem } from '@/lib/practice-catalog';
 import { AttemptConditions } from '@/components/problems/attempt-conditions';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { TimePlan } from '@/components/problems/time-plan';
@@ -57,12 +58,19 @@ export async function generateMetadata({
 
 export default async function ProblemPage({ params }: ProblemPageProps) {
   const { problemId } = await params;
-  const problem = await getProblemWithStatement(problemId);
+  const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
   }
+  const workspace = await usesWorkspace(problem.id);
   if (problem.practice) {
-    return <PracticeDetail id={problem.id} practice={problem.practice} />;
+    return (
+      <PracticeDetail
+        id={problem.id}
+        practice={problem.practice}
+        workspace={workspace}
+      />
+    );
   }
   return (
     <main className="sphinx-page pt-9 max-md:pt-6">
@@ -70,7 +78,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
         <BackLink href="/problems">문제 목록</BackLink>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">
           <ProblemRequest problem={problem} />
-          <AttemptConditions problem={problem} />
+          <AttemptConditions problem={problem} workspace={workspace} />
         </div>
       </div>
       <div className="mt-12 max-md:mt-8">

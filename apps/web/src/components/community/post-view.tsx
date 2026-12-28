@@ -51,6 +51,7 @@ export function PostView({ post, attemptState, viewerName }: PostViewProps) {
   return (
     <article className="mx-auto max-w-[700px]">
       <p className="label-button font-semibold text-blue-hover">
+        {post.company && `${post.company} · `}
         {post.category}
       </p>
       <h2 className="mt-2 mb-4 text-[1.875rem] leading-[1.35] font-[750] tracking-[-0.035em] max-md:text-[1.5rem]">

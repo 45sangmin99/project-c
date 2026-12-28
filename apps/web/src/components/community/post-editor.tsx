@@ -3,7 +3,13 @@ import { Button, ButtonLink } from '../ui/button';
 import { Field, Select, TextArea, TextInput } from '../ui/fields';
 import { ActionRow } from '../ui/layout';
 import { Tabs } from '../ui/tabs';
-import type { PostCategory, PostDetails } from './post';
+import { findCompany } from './board';
+import {
+  COMPANIES,
+  type Company,
+  type PostCategory,
+  type PostDetails,
+} from './post';
 
 const CATEGORIES = [
   { value: '질문', label: '질문' },
@@ -11,6 +17,7 @@ const CATEGORIES = [
 ] as const;
 
 interface PostEditorProps {
+  readonly initialCompany: Company | undefined;
   readonly viewerName: string;
   readonly id: string;
   readonly problems: readonly { readonly id: string; readonly title: string }[];
@@ -19,12 +26,14 @@ interface PostEditorProps {
 
 /** 글과 답글은 현재 데모에서만 유지한다. 서버에는 보내지 않는다. */
 export function PostEditor({
+  initialCompany,
   viewerName,
   id,
   problems,
   onPublish,
 }: PostEditorProps) {
   const [category, setCategory] = useState<PostCategory>('질문');
+  const [company, setCompany] = useState(initialCompany);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [problemId, setProblemId] = useState('');
@@ -38,6 +47,7 @@ export function PostEditor({
     const problem = problems.find((option) => option.id === problemId);
     onPublish({
       id,
+      company,
       category,
       title: title.trim(),
       author: viewerName,
@@ -61,6 +71,19 @@ export function PostEditor({
         value={category}
         onChange={setCategory}
       />
+      <Field label="기업별 커뮤니티">
+        <Select
+          value={company ?? ''}
+          onChange={(event) => setCompany(findCompany(event.target.value))}
+        >
+          <option value="">기업 선택 안 함</option>
+          {COMPANIES.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <Field label="관련 문제">
         <Select
           value={problemId}

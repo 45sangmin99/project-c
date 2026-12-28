@@ -1,0 +1,448 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import {
+  workspaceConsentVersion,
+  type WorkspaceConsent,
+  type WorkspaceStart,
+  type WorkspaceSubmit,
+  type WorkspaceStatus,
+} from '@project-c/contracts';
+import {
+  workspaces as w,
+  workspaceConsents as consent,
+  workspaceRequests as r,
+  workspaceTasks as tasks,
+  workspaceTickets as tickets,
+} from '@project-c/database';
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { GatewayLink } from './gateway-link.js';
+import { WorkspaceConfig } from './workspace-config.js';
+import {
+  assertOwner,
+  canConnect,
+  expired,
+  fail,
+  hash,
+  isWorking,
+  loginExpired,
+  loginWindow,
+  required,
+  resumedDeadline,
+  status,
+  ticketLifetime,
+} from './workspace-policy.js';
+import { WorkspaceStorage } from './workspace-storage.js';
+import {
+  WorkspaceStore,
+  type Transaction,
+  current,
+} from './workspace-store.js';
+
+type Receipt = (typeof r.$inferSelect)['result'];
+function signature(
+  key: string | undefined,
+  body: unknown,
+): { key: string; digest: string } {
+  if (!key || !/^[\w.-]{1,128}$/.test(key))
+    fail('IDEMPOTENCY_KEY', '요청 식별자가 필요합니다.', 400);
+  return { key, digest: hash(JSON.stringify(body)) };
+}
+
+@Injectable()
+export class WorkspaceService {
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly config: WorkspaceConfig,
+    private readonly gateway: GatewayLink,
+    private readonly files: WorkspaceStorage,
+  ) {}
+
+  async consent(userId: string) {
+    const [saved] = await this.store.db
+      .select()
+      .from(consent)
+      .where(eq(consent.userId, userId));
+    return {
+      required: saved?.version !== workspaceConsentVersion,
+      training: saved?.training ?? false,
+      acceptedAt: saved?.acceptedAt.toISOString() ?? null,
+    };
+  }
+  async agree(userId: string, body: WorkspaceConsent) {
+    const choice = {
+      training: body.training,
+      version: body.version,
+      acceptedAt: new Date(),
+      revokedAt: null,
+    };
+    await this.store.db
+      .insert(consent)
+      .values({ userId, ...choice })
+      .onConflictDoUpdate({
+        target: consent.userId,
+        set: choice,
+        setWhere: sql`${consent.version}<>${body.version}`,
+      });
+    return this.consent(userId);
+  }
+  async withdraw(userId: string) {
+    await this.store.db.transaction(async (tx) => {
+      await tx
+        .update(consent)
+        .set({ training: false, revokedAt: new Date(), erasePending: true })
+        .where(and(eq(consent.userId, userId), eq(consent.training, true)));
+      await tx.update(w).set({ training: false }).where(eq(w.userId, userId));
+    });
+    return this.consent(userId);
+  }
+
+  private async cached(
+    tx: Transaction,
+    userId: string,
+    request: { key: string; digest: string },
+  ): Promise<Receipt | undefined> {
+    const [prior] = await tx
+      .select()
+      .from(r)
+      .where(and(eq(r.userId, userId), eq(r.key, request.key)));
+    if (prior && prior.digest !== request.digest)
+      fail('KEY_CONFLICT', '같은 요청 식별자에 다른 요청이 있습니다.');
+    return prior?.result;
+  }
+  async create(
+    userId: string,
+    problemId: string,
+    key: string | undefined,
+  ): Promise<Receipt> {
+    const request = signature(key, ['create', problemId]);
+    return this.store.db.transaction(async (tx) => {
+      // 동의 행은 회원별로 하나다. 회원 테이블에 UPDATE 권한을 주지 않고 생성과 철회를 직렬화한다.
+      const [choice] = await tx
+        .select()
+        .from(consent)
+        .where(eq(consent.userId, userId))
+        .for('update');
+      if (!choice || choice.version !== workspaceConsentVersion)
+        fail('CONSENT', '기록 항목을 확인하고 동의해 주세요.', 403);
+      const prior = await this.cached(tx, userId, request);
+      if (prior) return prior;
+      const problem = this.config.problem(problemId);
+      const [active] = await tx
+        .select({ attemptId: w.id, state: w.state })
+        .from(w)
+        .where(and(eq(w.userId, userId), isNull(w.endedAt)))
+        .limit(1);
+      let result = active;
+      if (!result) {
+        if (this.config.maxActive !== undefined) {
+          // 여러 API 인스턴스에서도 새 응시의 정원 확인과 생성을 한 번에 처리한다.
+          // 자리를 비웠거나 태스크 회수가 끝나지 않은 응시도 포함한다.
+          await tx.execute(sql`select pg_advisory_xact_lock(1397770328, 1)`);
+          const [occupied] = await tx
+            .select({ total: count() })
+            .from(w)
+            .where(isNull(w.cleanedAt));
+          if (occupied.total >= this.config.maxActive)
+            fail(
+              'CAPACITY',
+              '지금 다른 응시 환경을 사용 중입니다. 잠시 후 다시 시도해 주세요.',
+              409,
+            );
+        }
+        const [created] = await tx
+          .insert(w)
+          .values({
+            userId,
+            problemId,
+            state: 'PREPARING',
+            ...problem,
+            consentAt: choice.acceptedAt,
+            consentVersion: choice.version,
+            training: choice.training,
+          })
+          .returning({ attemptId: w.id, state: w.state });
+        await tx.insert(tasks).values({
+          attemptId: created.attemptId,
+          generation: 1,
+          ...this.config.settings(),
+        });
+        result = created;
+      }
+      await tx
+        .insert(r)
+        .values({ userId, ...request, attemptId: result.attemptId, result });
+      return result;
+    });
+  }
+  async latest(
+    userId: string,
+    problemId: string,
+  ): Promise<WorkspaceStatus | null> {
+    const [a] = await this.store.db
+      .select()
+      .from(w)
+      .where(and(eq(w.userId, userId), eq(w.problemId, problemId)))
+      .orderBy(desc(w.createdAt))
+      .limit(1);
+    return a ? status(a) : null;
+  }
+  async get(userId: string, id: string): Promise<WorkspaceStatus> {
+    return status(await this.store.owned(userId, id));
+  }
+
+  async ticket(userId: string, id: string) {
+    const a = await this.store.owned(userId, id);
+    if (
+      !canConnect(a) ||
+      (a.state === 'READY' && loginExpired(a)) ||
+      (a.state === 'RUNNING' && !a.pausedAt && expired(a.deadlineAt))
+    ) {
+      fail('NOT_READY', '아직 연결할 수 없는 상태입니다.');
+    }
+    const ticket = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + ticketLifetime);
+    await this.store.db.insert(tickets).values({
+      attemptId: id,
+      generation: a.generation,
+      hash: hash(ticket),
+      expiresAt,
+    });
+    const url = new URL('/ws/v1/attempts/' + id, this.config.origin);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    return {
+      wsUrl: url.toString(),
+      ticket,
+      expiresAt: expiresAt.toISOString(),
+    };
+  }
+  async extend(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (
+      a.state !== 'READY' ||
+      a.startedAt ||
+      a.extended ||
+      !expired(a.prepareUntil) ||
+      loginExpired(a)
+    ) {
+      fail('EXTENSION', '선택 시간에 한 번만 연장할 수 있습니다.');
+    }
+    const [updated] = await this.store.db
+      .update(w)
+      .set({ extended: true, prepareUntil: new Date(Date.now() + loginWindow) })
+      .where(and(current(a), eq(w.extended, false)))
+      .returning();
+    return status(required(updated));
+  }
+  async start(
+    userId: string,
+    id: string,
+    body: WorkspaceStart,
+  ): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (a.model && (a.model !== body.model || a.provider !== body.provider))
+      fail('FIXED', '처음 선택한 AI와 모델로만 재개할 수 있습니다.');
+    if (a.state === 'RUNNING') return status(a);
+    if (a.state !== 'READY' || expired(a.prepareUntil))
+      fail('NOT_READY', '시작 가능 시간을 확인해 주세요.');
+    const check = await this.gateway.check(a);
+    if (!check.loginReady)
+      fail('LOGIN_REQUIRED', 'Antigravity 로그인이 필요합니다.');
+    if (!check.models.includes(body.model))
+      fail('MODEL', '계정에서 사용 가능한 모델을 선택해 주세요.');
+    await this.gateway.command(a, 'select', { model: body.model }, 30000);
+    const now = Date.now();
+    if (expired(a.prepareUntil, now))
+      fail('TIMEOUT', '준비 시간이 만료됐습니다.');
+    const deadlineAt =
+      resumedDeadline(a, now) ?? new Date(now + a.durationSeconds * 1000);
+    if (expired(deadlineAt)) fail('TIMEOUT', '풀이 시간이 끝났습니다.');
+    // 자료를 내려받을 권한은 서버의 시작 확정 이후에만 생긴다.
+    const [running] = await this.store.db
+      .update(w)
+      .set({
+        state: 'RUNNING',
+        ...body,
+        startedAt: a.startedAt ?? new Date(now),
+        deadlineAt,
+        prepareUntil: null,
+        pausedAt: null,
+        faultAt: null,
+        loginReady: true,
+        notice: null,
+        disconnectedAt: null,
+        wakeAt: new Date(),
+      })
+      .where(and(current(a), eq(w.taskId, required(a.taskId))))
+      .returning();
+    if (!running) fail('CHANGED', '이미 상태가 변경됐습니다.');
+    try {
+      await this.gateway.command(
+        running,
+        'start',
+        {
+          model: body.model,
+          deadlineAt: deadlineAt.toISOString(),
+          restore: !!a.startedAt,
+        },
+        60000,
+      );
+      return status(running);
+    } catch {
+      const [recovering] = await this.store.db
+        .update(w)
+        .set({
+          state: 'RECOVERING',
+          faultAt: new Date(),
+          pausedAt: new Date(now),
+          notice: '자료 준비에 실패해 시간을 멈추고 복구 중입니다.',
+          wakeAt: new Date(),
+        })
+        .where(current(running))
+        .returning();
+      return status(required(recovering));
+    }
+  }
+  async resume(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (a.state !== 'AWAY') {
+      if (a.endedAt) fail('ENDED', '종료된 응시입니다.');
+      return status(a);
+    }
+    if (expired(a.deadlineAt)) fail('TIMEOUT', '풀이 시간이 끝났습니다.');
+    if (a.taskId)
+      fail(
+        'RETIRING',
+        '기존 환경을 정리하고 있습니다. 잠시 후 재입장해 주세요.',
+        503,
+      );
+    return this.store.db.transaction(async (tx) => {
+      const [next] = await tx
+        .update(w)
+        .set({
+          generation: a.generation + 1,
+          state: 'PREPARING',
+          taskId: null,
+          loginReady: false,
+          disconnectedAt: null,
+          heartbeatAt: null,
+          backupErrorAt: null,
+          wakeAt: new Date(),
+          notice: '저장한 파일을 복원합니다.',
+        })
+        .where(current(a))
+        .returning();
+      if (!next) fail('CHANGED', '이미 복원을 시작했습니다.');
+      await tx.insert(tasks).values({
+        attemptId: id,
+        generation: next.generation,
+        ...this.config.settings(),
+      });
+      return status(next);
+    });
+  }
+  async leave(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (a.state === 'SAVING' || a.state === 'AWAY') return status(a);
+    if (!isWorking(a))
+      fail('NOT_RUNNING', '풀이 중에만 임시로 나갈 수 있습니다.');
+    return status(
+      await this.store.update(
+        { ...a, lease: null },
+        {
+          state: 'SAVING',
+          wakeAt: new Date(),
+          notice: '작업 파일과 대화를 저장하고 있습니다.',
+        },
+      ),
+    );
+  }
+  async abandon(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (a.state === 'ABANDONED') return status(a);
+    if (a.endedAt || a.state === 'SUBMITTING')
+      fail('ENDED', '제출 처리 중이거나 종료된 응시입니다.');
+    return status(
+      await this.store.update(
+        { ...a, lease: null },
+        {
+          state: 'ABANDONED',
+          endedAt: new Date(),
+          wakeAt: new Date(),
+          notice: '응시를 포기했습니다.',
+        },
+      ),
+    );
+  }
+  async submit(
+    userId: string,
+    id: string,
+    body: WorkspaceSubmit,
+    key: string | undefined,
+  ): Promise<Receipt> {
+    const request = signature(key, ['submit', id, body]);
+    const prior = await this.store.db.transaction((tx) =>
+      this.cached(tx, userId, request),
+    );
+    if (prior) return prior;
+    const a = await this.store.owned(userId, id);
+    if (!isWorking(a))
+      fail('NOT_RUNNING', '진행 중인 응시만 제출할 수 있습니다.');
+    const info = await this.gateway.check(a);
+    if (info.bytes > a.submissionLimit)
+      fail('OVERSIZE', '제출 용량을 초과했습니다. 파일을 삭제해 주세요.', 413);
+    if (info.busy && !body.stopActiveRun)
+      fail('BUSY', 'AI가 작업 중입니다. 작업을 중단하고 제출할까요?');
+    if (info.warnings.length && !body.confirmWarnings)
+      fail('README', info.warnings.join(' '));
+    await this.gateway.command(a, 'freeze', { manual: true, ...body });
+    try {
+      return await this.store.db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ id: w.id })
+          .from(w)
+          .where(and(eq(w.id, id), eq(w.userId, userId)))
+          .for('update');
+        assertOwner(locked);
+        const retry = await this.cached(tx, userId, request);
+        if (retry) return retry;
+        const submissionId = randomUUID();
+        const [changed] = await tx
+          .update(w)
+          .set({
+            state: 'SUBMITTING',
+            submissionId,
+            submittingAt: new Date(),
+            wakeAt: new Date(),
+            notice: '제출 파일과 기록을 저장하고 있습니다.',
+          })
+          .where(current(a))
+          .returning({ attemptId: w.id, state: w.state });
+        if (!changed) fail('CHANGED', '제출 상태를 확인해 주세요.');
+        const result = { ...changed, submissionId };
+        await tx
+          .insert(r)
+          .values({ userId, ...request, attemptId: id, result });
+        return result;
+      });
+    } catch (error) {
+      // DB 응답이 유실됐다면 다시 읽어서 확정 전이라고 확인되는 경우만 편집을 재개한다.
+      const fresh = await this.store.owned(userId, id).catch(() => null);
+      if (fresh && fresh.taskId === a.taskId && isWorking(fresh)) {
+        await this.gateway
+          .command(fresh, 'reopen', {
+            deadlineAt: fresh.deadlineAt?.toISOString(),
+          })
+          .catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+  async submission(userId: string, id: string, path?: string) {
+    const a = await this.store.owned(userId, id);
+    if (a.state !== 'SUBMITTED' || !a.submissionRef)
+      fail('PENDING', '저장을 마친 제출본만 열 수 있습니다.');
+    if (path) return this.files.open(a, path);
+    const list = await this.files.manifest(a.submissionRef);
+    return { files: list.files.map(({ path, size }) => ({ path, size })) };
+  }
+}

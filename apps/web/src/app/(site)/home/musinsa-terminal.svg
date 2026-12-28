@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 350">
+  <defs>
+    <linearGradient id="case" x2=".3" y2="1">
+      <stop stop-color="#fffced"/><stop offset="1" stop-color="#c5c1af"/>
+    </linearGradient>
+    <radialGradient id="glass">
+      <stop stop-color="#1c4931"/><stop offset=".8" stop-color="#0c261c"/><stop offset="1" stop-color="#061711"/>
+    </radialGradient>
+    <pattern id="scan" width="3" height="3" patternUnits="userSpaceOnUse">
+      <path stroke="#9cfcba" stroke-opacity=".1" d="M0 0h3"/>
+    </pattern>
+    <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <g id="type" fill="none" stroke="#afffbb" stroke-width="4.5" stroke-linejoin="bevel">
+      <path d="M0 22V0h2l6 12 6-12h2v22M24 0v19l2 1h10l2-1V0M60 2H47v8h13v10H46M69 0v22M79 22V0l15 22V0M116 2h-13v8h13v10h-14M124 22V7l5-5h6l4 5v15m-15-9h15"/>
+    </g>
+  </defs>
+  <ellipse cx="350" cy="336" rx="150" ry="11" fill="#000" opacity=".55"/>
+  <g transform="translate(5 2)">
+    <path fill="#050706" stroke="#345141" stroke-width="2" d="M241 141Q227 82 251 12Q254 4 263 10L309 36Q345 28 382 36L427 10Q436 4 439 13Q464 82 449 141Z"/>
+    <path d="M239 93 C246 5 441 5 451 93" fill="none" stroke="#939598" stroke-width="14"/>
+    <path d="M243 75 C267 10 421 10 447 75" fill="none" stroke="#dedfe0" stroke-width="2.5"/>
+    <g fill="#85878a" stroke="#3c3e41" stroke-width="3">
+      <rect x="218" y="68" width="37" height="52" rx="18"/>
+      <rect x="435" y="68" width="37" height="52" rx="18"/>
+    </g>
+    <g fill="white">
+      <ellipse cx="306" cy="80" rx="26" ry="29"/>
+      <ellipse cx="384" cy="80" rx="26" ry="29"/>
+    </g>
+    <g fill="#050706">
+      <ellipse cx="314" cy="87" rx="12" ry="17"/>
+      <ellipse cx="376" cy="87" rx="12" ry="17"/>
+    </g>
+    <path d="M330 113q7 10 15 0 8 10 15 0" stroke="#f1fff7" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    <path d="M283 107l-39-6m40 15-39 5m162-14 39-6m-40 15 39 5" stroke="#8ed6b2" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(136 105)">
+    <rect x="113" y="216" width="202" height="15" rx="5" fill="#888678"/>
+    <rect x="89" y="31" width="250" height="193" rx="11" fill="#aaa695"/>
+    <rect x="89" y="28" width="250" height="192" rx="11" fill="url(#case)" stroke="#f6f1df" stroke-width="2"/>
+    <rect x="104" y="42" width="220" height="145" rx="13" fill="#69675d"/>
+    <path d="M105 57v119q0 11 12 11h196l-13-16H121Z" fill="#f2eddb"/>
+    <rect x="111" y="49" width="206" height="132" rx="16" fill="url(#glass)" stroke="#34362f" stroke-width="3"/>
+    <path d="M121 83V67q0-9 10-9h161" fill="none" stroke="#d5ffe6" opacity=".13" stroke-width="3"/>
+    <use href="#type" x="144" y="86" filter="url(#glow)"/>
+    <use href="#type" x="144" y="86"/>
+    <text x="214" y="137" font-family="monospace" font-size="15" letter-spacing="2" font-weight="bold" text-anchor="middle" fill="#adffbc">AI ROOKIE 2</text>
+    <path d="m195 148 5 4-5 4m9 0h10" stroke="#a2ffb9" stroke-width="2" fill="none"/>
+    <rect x="111" y="49" width="206" height="132" rx="16" fill="url(#scan)"/>
+    <rect x="111" y="196" width="41" height="10" rx="1" fill="#2c2a26"/>
+    <text x="131" y="203.5" font-size="7" font-weight="900" text-anchor="middle" fill="white" font-family="Arial,sans-serif">MUSINSA</text>
+    <rect x="284" y="198" width="9" height="4" fill="#64fb88" stroke="#656a58"/>
+    <rect x="301" y="194" width="14" height="12" rx="2" fill="#b1ad9f" stroke="#817f70"/>
+  </g>
+  <!-- Paws curl over the top edge, in front of the bezel. -->
+  <g transform="translate(21 29)">
+    <g id="paw">
+      <ellipse cx="254" cy="117" rx="31" ry="10" fill="#4b453e" opacity=".38"/>
+      <path d="M227 110C227 81 280 80 280 108Q280 122 268 121Q262 123 254 121Q247 124 240 121Q226 123 227 110" fill="#050706" stroke="#476456" stroke-width="2"/>
+      <path d="M242 120q-2-6 1-11m17 12q-2-7 0-12" stroke="#74877c" fill="none" stroke-linecap="round" stroke-width="2.6"/>
+    </g>
+    <use href="#paw" x="150"/>
+  </g>
+</svg>

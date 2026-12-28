@@ -1,0 +1,520 @@
+'use client';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  workspaceCreated,
+  workspaceStatus,
+  type WorkspaceStatus,
+  type WorkspaceSubmit,
+} from '@project-c/contracts';
+import { Button } from '../../ui/button';
+import { Desktop } from '../desktop';
+import { useWindows } from '../mac-desktop/use-windows';
+import { AgentWindow, Dialogue } from './conversation';
+import { Editor, FilesWindow, Preview } from './file-panes';
+import { api, describe, formatBytes, formatTime, PracticeFailure } from './api';
+import { usePracticeLink, type FileData } from './use-practice-link';
+import type { PracticeProps } from './practice-workspace';
+
+interface Props {
+  readonly problem: PracticeProps;
+  readonly attempt: WorkspaceStatus;
+  readonly adopt: (next: WorkspaceStatus) => void;
+  readonly offset: number;
+  readonly serverNotice: string;
+}
+type Modal =
+  'exit' | 'abandon' | 'submit' | 'warning' | 'oversize' | 'discard' | null;
+const blank = { path: '', text: '' };
+function Dialog({
+  heading,
+  children,
+  cancel,
+}: {
+  readonly heading: string;
+  readonly children: ReactNode;
+  readonly cancel?: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="work-prompt"
+      className="m-auto w-[min(92vw,29rem)] rounded-panel bg-(--paper) p-6 text-ink shadow-toast backdrop:bg-black/40"
+      onCancel={(e) => {
+        e.preventDefault();
+        cancel?.();
+      }}
+    >
+      <h2 id="work-prompt" className="title-dialog">
+        {heading}
+      </h2>
+      <div className="text-reading mt-4 grid gap-4">{children}</div>
+    </dialog>
+  );
+}
+
+export function WorkDesktop({
+  problem,
+  attempt,
+  adopt,
+  offset,
+  serverNotice,
+}: Props) {
+  const ready = attempt.state === 'READY';
+  const windows = useWindows('orca');
+  const link = usePracticeLink(attempt);
+  const { send, current, notice, setNotice, connected } = link;
+  const base = '/' + attempt.attemptId;
+  const [now, setNow] = useState(() => Date.now());
+  const [selected, setSelected] = useState('');
+  const [modal, setModal] = useState<Modal>(null);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<FileData>(blank);
+  const [lastSaved, setLastSaved] = useState<FileData>(blank);
+  const [preview, setPreview] = useState<FileData | null>(null);
+  const [warning, setWarning] = useState('');
+  const [flags, setFlags] = useState<WorkspaceSubmit>({
+    stopActiveRun: false,
+    confirmWarnings: false,
+  });
+  const submitting = useRef<{ key: string; body: string } | null>(null);
+  const pending = useRef<{ id: string; data: FileData } | null>(null);
+  const opening = useRef<{ id: string; preview: boolean } | null>(null);
+  const nextFile = useRef<string | undefined>(undefined);
+  const previous = useRef(attempt.state);
+  const dirty = draft.path !== lastSaved.path || draft.text !== lastSaved.text;
+  const time =
+    attempt.pausedAt && !ready ? Date.parse(attempt.pausedAt) : now + offset;
+  const until = ready ? attempt.prepareUntil : attempt.deadlineAt;
+  const remaining = until ? Date.parse(until) - time : 0;
+  const choosing =
+    ready && remaining <= 0 && !attempt.extended && !attempt.model;
+  const model =
+    attempt.model ??
+    (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
+  const blocked =
+    !connected || busy || remaining <= 0 || (!ready && !!attempt.pausedAt);
+  const canStart =
+    !blocked && current.loginReady && current.models.includes(model);
+  const bytes = link.files.reduce((n, f) => n + f.size, 0);
+  const feedback = serverNotice || notice || attempt.notice || link.warnings[0];
+  const close = () => {
+    if (!busy) setModal(null);
+  };
+  const problemWindow = () => {
+    windows.open(ready ? 'orca' : 'slack');
+    if (!ready) send({ type: 'web.action', data: { action: 'staff.open' } });
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (previous.current === 'READY' && !ready) {
+      windows.open('slack');
+      send({ type: 'file.list' });
+    }
+    previous.current = attempt.state;
+  }, [attempt.state, ready, windows, send]);
+  useEffect(() => {
+    if (ready) return;
+    const report = (
+      action:
+        'fullscreen.exit' | 'tab.hidden' | 'focus.lost' | 'focus.returned',
+    ) => send({ type: 'web.action', data: { action } });
+    const screen = () => {
+      if (!document.fullscreenElement) {
+        report('fullscreen.exit');
+        setNotice('전체화면이 해제됐습니다. 풀이 시간은 계속 흐릅니다.');
+      }
+    };
+    const visibility = () => {
+      if (document.hidden) {
+        report('tab.hidden');
+        setNotice(
+          '다른 탭으로 이동했거나 창을 최소화했습니다. 풀이 시간은 계속 흐릅니다.',
+        );
+      }
+    };
+    const blur = () => report('focus.lost'),
+      focus = () => report('focus.returned');
+    window.addEventListener('blur', blur);
+    window.addEventListener('focus', focus);
+    document.addEventListener('fullscreenchange', screen);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('focus', focus);
+      document.removeEventListener('fullscreenchange', screen);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, [ready, send, setNotice]);
+
+  useEffect(() => {
+    if (!link.opened || opening.current?.id !== link.opened.requestId) return;
+    const loaded = { path: link.opened.path, text: link.opened.text };
+    if (opening.current.preview) {
+      setPreview(loaded);
+      windows.open('browser');
+      send({ type: 'web.action', data: { action: 'preview' } });
+    } else {
+      setDraft(loaded);
+      setLastSaved(loaded);
+      windows.open('vsc');
+    }
+    opening.current = null;
+  }, [link.opened, windows, send]);
+  useEffect(() => {
+    if (!link.saved) return;
+    if (pending.current?.id === link.saved.requestId) {
+      setLastSaved(pending.current.data);
+      pending.current = null;
+    }
+  }, [link.saved]);
+  const save = useCallback(() => {
+    if (!draft.path.trim() || blocked) return;
+    const id = crypto.randomUUID();
+    if (send({ type: 'file.write', requestId: id, data: draft }))
+      pending.current = { id, data: draft };
+  }, [draft, blocked, send]);
+  function read(path?: string, showPreview = false, discard = false) {
+    if (dirty && !showPreview && !discard) {
+      nextFile.current = path;
+      setModal('discard');
+      return;
+    }
+    if (!path) {
+      setDraft(blank);
+      setLastSaved(blank);
+      windows.open('vsc');
+      return;
+    }
+    const id = crypto.randomUUID();
+    opening.current = { id, preview: showPreview };
+    send({ type: 'file.read', requestId: id, data: { path } });
+  }
+  async function action(name: string, body: unknown = {}) {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      const result = await api(base + '/' + name, workspaceStatus, body);
+      adopt(result);
+      setModal(null);
+    } catch (error) {
+      setNotice(describe(error));
+      setModal(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function start() {
+    if (!canStart) return;
+    if (!document.fullscreenElement) {
+      void document.documentElement
+        .requestFullscreen?.()
+        .catch(() => setNotice('브라우저가 전체화면을 허용하지 않았습니다.'));
+    }
+    void action('start', { provider: 'antigravity', model });
+  }
+  function askSubmit() {
+    if (ready) {
+      start();
+      return;
+    }
+    setFlags({ stopActiveRun: false, confirmWarnings: false });
+    setWarning('');
+    if (bytes > attempt.submissionLimit) {
+      setModal('oversize');
+      return;
+    }
+    setModal('submit');
+  }
+  async function submit(choice: WorkspaceSubmit) {
+    if (busy) return;
+    setBusy(true);
+    const body = JSON.stringify(choice);
+    if (!submitting.current || submitting.current.body !== body)
+      submitting.current = { key: crypto.randomUUID(), body };
+    try {
+      await api(
+        base + '/submit',
+        workspaceCreated,
+        choice,
+        submitting.current.key,
+      );
+      setModal(null);
+      adopt(await api(base, workspaceStatus));
+    } catch (error) {
+      if (
+        error instanceof PracticeFailure &&
+        (error.code === 'BUSY' || error.code === 'README')
+      ) {
+        setWarning(error.message);
+        setFlags({
+          ...choice,
+          ...(error.code === 'BUSY'
+            ? { stopActiveRun: true }
+            : { confirmWarnings: true }),
+        });
+        setModal('warning');
+      } else if (error instanceof PracticeFailure && error.code === 'OVERSIZE')
+        setModal('oversize');
+      else {
+        setNotice(describe(error));
+        setModal(null);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  const cancel = (
+    <Button disabled={busy} onClick={close}>
+      계속 작업하기
+    </Button>
+  );
+  const title = ready ? 'Antigravity에 로그인하세요' : problem.title;
+  return (
+    <div
+      className="h-dvh overflow-hidden"
+      onDragOver={(e) => e.preventDefault()}
+      onDropCapture={(e) => e.preventDefault()}
+    >
+      <Desktop
+        windows={windows}
+        title={title}
+        hasError={false}
+        onExit={() => setModal('exit')}
+        onSubmit={askSubmit}
+        onProblem={problemWindow}
+        practice={{
+          preparing: ready,
+          disabled: ready ? !canStart : blocked,
+          notice: !connected
+            ? '연결 중…'
+            : ready
+              ? '로그인 준비 시간'
+              : dirty
+                ? '저장하지 않은 변경 사항'
+                : undefined,
+        }}
+        clock={formatTime(remaining)}
+        contents={{
+          orca: (
+            <AgentWindow
+              link={link}
+              attempt={attempt}
+              model={model}
+              onModel={setSelected}
+              onStart={start}
+              disabled={blocked}
+            />
+          ),
+          slack: (
+            <Dialogue
+              link={link}
+              staff={{ client: problem.client, request: problem.request }}
+            />
+          ),
+          files: (
+            <FilesWindow
+              link={link}
+              limit={attempt.submissionLimit}
+              open={read}
+            />
+          ),
+          vsc: (
+            <Editor
+              link={link}
+              draft={draft}
+              update={setDraft}
+              preview={(path) => read(path, true)}
+              save={save}
+              dirty={dirty}
+            />
+          ),
+          browser: <Preview file={preview} />,
+        }}
+      />
+      {feedback && !link.blocked && (
+        <aside
+          role="alert"
+          className="text-cell fixed inset-x-3 top-14 z-50 mx-auto flex w-fit max-w-xl flex-wrap items-center gap-3 rounded-panel bg-ink px-4 py-3 text-on-fill"
+        >
+          <span>{feedback}</span>
+          {notice && notice.includes('전체화면') && (
+            <button
+              className="underline"
+              onClick={() =>
+                void document.documentElement
+                  .requestFullscreen?.()
+                  .then(() => setNotice(''))
+                  .catch(() => undefined)
+              }
+            >
+              전체화면으로
+            </button>
+          )}
+          {notice && (
+            <button className="underline" onClick={() => setNotice('')}>
+              닫기
+            </button>
+          )}
+        </aside>
+      )}
+      {choosing ? (
+        <Dialog heading="로그인 시간을 연장할까요?">
+          <p>
+            한 번만 5분 더 쓸 수 있어요. {formatTime(remaining + 30000)} 안에
+            선택하지 않으면 종료됩니다.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy}
+              variant="primary"
+              onClick={() => void action('extend')}
+            >
+              5분 연장
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void action('abandon', { confirm: true })}
+            >
+              나가기
+            </Button>
+          </div>
+        </Dialog>
+      ) : link.blocked ? (
+        <Dialog heading="연결이 종료됐습니다">
+          <p>{notice}</p>
+          <Button onClick={link.reconnect}>다시 연결</Button>
+        </Dialog>
+      ) : !ready && attempt.pausedAt ? (
+        <Dialog heading="풀이 시간이 멈췄어요">
+          <p>{attempt.notice}</p>
+        </Dialog>
+      ) : null}
+      {!choosing &&
+        !link.blocked &&
+        !attempt.pausedAt &&
+        modal === 'discard' && (
+          <Dialog heading="저장하지 않은 내용을 닫을까요?" cancel={close}>
+            <p>편집기에서 변경한 내용이 사라집니다.</p>
+            <div className="flex flex-wrap gap-2">
+              {cancel}
+              <Button
+                onClick={() => {
+                  setModal(null);
+                  read(nextFile.current, false, true);
+                }}
+              >
+                변경 사항 버리기
+              </Button>
+            </div>
+          </Dialog>
+        )}
+      {!choosing && modal === 'exit' && (
+        <Dialog heading="작업 공간에서 나갈까요?" cancel={close}>
+          <p>
+            {ready && !attempt.model
+              ? '준비를 종료하면 새로 응시할 수 있습니다.'
+              : '임시로 나가면 저장한 파일과 대화를 보관합니다. 풀이 시간은 계속 흐르고 다시 로그인해야 합니다.'}
+          </p>
+          {dirty && <p>저장하지 않은 편집 내용은 보관되지 않습니다.</p>}
+          <div className="flex flex-wrap gap-2">
+            {!ready && (
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void action('leave')}
+              >
+                임시 나가기
+              </Button>
+            )}
+            <Button disabled={busy} onClick={() => setModal('abandon')}>
+              {ready && !attempt.model ? '준비 종료' : '응시 포기'}
+            </Button>
+            <Button variant="subtle" onClick={close}>
+              취소
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {modal === 'abandon' && (
+        <Dialog heading="응시를 포기할까요?" cancel={close}>
+          <p>
+            파일과 대화, 행동 기록이 삭제됩니다. 이 응시는 이어서 풀 수
+            없습니다.
+          </p>
+          <div className="flex gap-2">
+            {cancel}
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => void action('abandon', { confirm: true })}
+            >
+              포기하고 삭제
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {modal === 'oversize' && (
+        <Dialog heading="제출할 파일을 줄여 주세요" cancel={close}>
+          <p>
+            전체 {formatBytes(attempt.submissionLimit)}, 파일당 100MB까지 제출할
+            수 있어요. 마감되면 한도 안에 저장된 마지막 사본을 사용합니다.
+          </p>
+          <Button
+            onClick={() => {
+              close();
+              windows.open('files');
+            }}
+          >
+            파일 크기 확인
+          </Button>
+        </Dialog>
+      )}
+      {(modal === 'submit' || modal === 'warning') && (
+        <Dialog heading="저장한 파일을 제출할까요?" cancel={close}>
+          <p>
+            작업 폴더에 저장된 파일 {link.files.length}개 · {formatBytes(bytes)}
+          </p>
+          <p>
+            {warning || '제출하면 파일과 대화를 더 이상 수정할 수 없습니다.'}
+          </p>
+          {dirty && (
+            <p>편집기에서 아직 저장하지 않은 변경 사항은 제출되지 않습니다.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {cancel}
+            <Button
+              disabled={busy}
+              variant="primary"
+              onClick={() => void submit(flags)}
+            >
+              {busy
+                ? '확인 중…'
+                : flags.stopActiveRun
+                  ? '작업 중단 후 제출'
+                  : flags.confirmWarnings
+                    ? '그대로 제출'
+                    : '제출하기'}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

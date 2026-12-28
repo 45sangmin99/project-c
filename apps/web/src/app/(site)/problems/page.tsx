@@ -14,19 +14,12 @@ export default async function ProblemsPage({
   const query = typeof q === 'string' ? q.trim() : '';
   const problems = await listProblems(query);
   return (
-    <main className="container pt-10 pb-18">
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <h1 className="sphinx-title">
-            어떤 <span className="home-highlight">문제</span>를 풀어볼까요?
-          </h1>
-          <p className="sphinx-lede">
-            AI와 함께 요구사항을 파악하고, 자료로 검증한 결과물을 만들어 보세요.
-          </p>
-        </div>
+    <main className="container pt-6 pb-18">
+      <h1 className="visually-hidden">실무 문제</h1>
+      <div className="flex justify-end">
         <ProblemSearch query={query} />
       </div>
-      <section className="mt-9" aria-label="문제 목록">
+      <section className="mt-5" aria-label="문제 목록">
         {query && (
           <div className="mb-5 flex flex-wrap items-center gap-5">
             <h2 className="title-list">‘{query}’ 검색 결과</h2>

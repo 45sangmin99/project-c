@@ -3,7 +3,15 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { currentUser } from './identity';
 import { getReturnPath } from './identity-config';
-import { callback, login, logout, status } from './identity-routes';
+import {
+  callback,
+  jwks,
+  login,
+  loginForDevelopment,
+  logout,
+  status,
+} from './identity-routes';
+import { createSigningKey } from './signing-key.fixture';
 import {
   createDatabase,
   issueIdentitySession,
@@ -26,6 +34,7 @@ beforeEach(() => {
   vi.stubEnv('SPHINX_SQLITE_PATH', undefined);
   vi.stubEnv('AUTH_ENABLED', 'true');
   vi.stubEnv('AUTH_URL', ORIGIN);
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', createSigningKey());
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/example');
   vi.stubEnv('AUTH_GITHUB_ID', 'github-id');
   vi.stubEnv('AUTH_GITHUB_SECRET', 'github-secret');
@@ -50,7 +59,12 @@ function post(origin: string) {
 test('기본 비활성화와 미설정 상태에서 데이터베이스에 연결하지 않는다', async () => {
   vi.stubEnv('AUTH_ENABLED', undefined);
   expect(await currentUser()).toBeNull();
-  expect(await (await status()).json()).toEqual({ providers: [], user: null });
+  expect(await (await status()).json()).toEqual({
+    isEnabled: false,
+    providers: [],
+    user: null,
+    isAdmin: false,
+  });
   expect((await login(post(ORIGIN), 'github')).status).toBe(404);
   vi.stubEnv('AUTH_ENABLED', 'true');
   vi.stubEnv('AUTH_URL', 'http://example.org');
@@ -61,8 +75,10 @@ test('기본 비활성화와 미설정 상태에서 데이터베이스에 연결
 test('설정이 완성된 제공자만 반환하고 외부 출처 로그인·로그아웃을 차단한다', async () => {
   vi.stubEnv('AUTH_GOOGLE_SECRET', '');
   expect(await (await status()).json()).toEqual({
+    isEnabled: true,
     providers: ['github'],
     user: null,
+    isAdmin: false,
   });
   expect((await login(post(ORIGIN), 'google')).status).toBe(404);
   expect((await login(post('https://outside.example'), 'github')).status).toBe(
@@ -74,6 +90,7 @@ test('설정이 완성된 제공자만 반환하고 외부 출처 로그인·로
   expect(done.status).toBe(204);
   expect(revokeIdentitySession).toHaveBeenCalledWith({}, 't'.repeat(43));
   expect(done.cookies.get('__Host-sphinx-session')?.maxAge).toBe(0);
+  expect(done.cookies.get('__Host-sphinx-access')?.maxAge).toBe(0);
 });
 
 test('외부 사이트와 경로 정규화 우회를 로그인 후 이동 경로에서 제외한다', () => {
@@ -139,7 +156,10 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
     );
   const finish = await callback(
     new NextRequest(
-      ORIGIN + '/?code=test&state=' + url.searchParams.get('state'),
+      // GitHub은 자기 이름을 iss로 함께 보낸다(RFC 9207).
+      ORIGIN +
+        '/?code=test&iss=https%3A%2F%2Fgithub.com%2Flogin%2Foauth&state=' +
+        url.searchParams.get('state'),
       { headers: { cookie: flow.name + '=' + flow.value } },
     ),
     'github',
@@ -157,9 +177,73 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
     value: 's'.repeat(43),
     httpOnly: true,
     secure: true,
-    maxAge: 14400,
+    maxAge: 14 * 24 * 60 * 60,
   });
+  // 앞서 로그인한 계정의 토큰을 이어 쓰지 않는다.
+  expect(finish.cookies.get('__Host-sphinx-access')?.maxAge).toBe(0);
   expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
+
+test('이용이 정지된 회원은 세션 없이 로그인 화면으로 보내고 이유를 알린다', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('AUTH_URL', 'http://127.0.0.1:3000');
+  vi.mocked(issueIdentitySession).mockResolvedValueOnce(null);
+  const response = await loginForDevelopment(
+    new NextRequest('http://127.0.0.1:3000/api/auth/login/dev?as=applicant', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:3000' },
+    }),
+  );
+  expect(response.headers.get('location')).toBe(
+    'http://127.0.0.1:3000/login?error=suspended',
+  );
+  expect(response.cookies.get('sphinx-session')).toMatchObject({
+    value: '',
+    maxAge: 0,
+  });
+});
+
+test('로그인에 실패하면 인증 코드와 토큰 없이 이유만 기록한다', async () => {
+  const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+  const attempt = async (query: string) => {
+    const start = await login(post(ORIGIN), 'github');
+    const state = new URL(start.headers.get('location')!).searchParams.get(
+      'state',
+    );
+    const flow = start.cookies.get('__Host-sphinx-oauth')!;
+    await callback(
+      new NextRequest(`${ORIGIN}/?state=${state}&${query}`, {
+        headers: { cookie: flow.name + '=' + flow.value },
+      }),
+      'github',
+    );
+    return String(log.mock.lastCall?.[0]);
+  };
+
+  expect(
+    await attempt('code=secret-code&iss=https%3A%2F%2Foutside.example'),
+  ).toContain('"iss"');
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ error: 'incorrect_client_credentials' }, { status: 400 }),
+  );
+  expect(await attempt('code=secret-code')).toContain(
+    'incorrect_client_credentials',
+  );
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({ access_token: 'provider-token', token_type: 'bearer' }),
+    )
+    .mockResolvedValueOnce(Response.json({ id: 123, login: 'tester' }));
+  vi.mocked(issueIdentitySession).mockRejectedValueOnce(
+    new Error('Failed query: params: secret-name', {
+      cause: Object.assign(new Error('거절'), { code: '42501' }),
+    }),
+  );
+  expect(await attempt('code=secret-code')).toContain('42501');
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(
+    /secret-code|provider-token|secret-name|github-secret/,
+  );
+  log.mockRestore();
 });
 
 test('Google 공개 키로 서명을 검증하고 이름과 sub만 저장한다', async () => {
@@ -216,4 +300,39 @@ test('Google 공개 키로 서명을 검증하고 이름과 sub만 저장한다'
     }),
   );
   expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
+
+test('공개 키만 내보내고, 로그인을 켜지 않았으면 404다', async () => {
+  const { keys } = await jwks().json();
+  expect(keys).toHaveLength(1);
+  expect(Object.keys(keys[0]).toSorted()).toEqual(
+    ['alg', 'crv', 'kty', 'use', 'x', 'y'].toSorted(),
+  );
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', '{"kty":"EC"}');
+  expect(jwks().status).toBe(404);
+});
+
+test('개발용 계정은 배포 빌드에서 쓸 수 없고, 로컬에서도 정해 둔 계정과 같은 출처만 받는다', async () => {
+  const enter = (role: string, origin: string) =>
+    loginForDevelopment(
+      new NextRequest(
+        `${origin}/api/auth/login/dev?as=${role}&returnTo=//outside.example`,
+        { method: 'POST', headers: { origin } },
+      ),
+    );
+  for (const mode of ['production', 'test']) {
+    vi.stubEnv('NODE_ENV', mode);
+    expect((await enter('applicant', ORIGIN)).status).toBe(404);
+  }
+  expect(issueIdentitySession).not.toHaveBeenCalled();
+
+  vi.stubEnv('NODE_ENV', 'development');
+  expect((await enter('grader', ORIGIN)).status).toBe(404);
+  expect((await enter('constructor', ORIGIN)).status).toBe(404);
+  expect((await enter('applicant', 'https://outside.example')).status).toBe(
+    403,
+  );
+  const done = await enter('applicant', ORIGIN);
+  expect(done.headers.get('location')).toBe(`${ORIGIN}/`);
+  expect(issueIdentitySession).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 # Sphinx 로그인과 개인 풀이 저장
 
-**기본값은 데모 모드다.** PlayGround에서는 SQLite를 사용하고, 정식 환경에서는 PostgreSQL로 전환할 수 있다. [배포 서비스](../deploy/README.md)가 갱신된 서버에서만 전용 SQLite 볼륨이 연결된다. 인증 제공자는 별도 설정이 필요하다. 로그인하지 않은 데모의 연습 기록은 브라우저에 남는다.
+**배포한 서버의 기본값은 데모 모드다.** `npm run dev`로 켠 로컬 서버는 키 없이도 로그인이 켜지고, [개발용 계정](#로컬에서-로그인하기)을 쓸 수 있다. 기업 시험은 PostgreSQL이 있어야 한다. 배포 서버에 `/etc/project-c/web.env`가 없으면 웹은 SQLite를 쓴다. [배포 서비스](../deploy/README.md)가 갱신된 서버에서만 전용 SQLite 볼륨이 연결된다. 인증 제공자는 별도 설정이 필요하다. 로그인하지 않은 데모의 연습 기록은 브라우저에 남는다.
 
 ## 서버 설정
 
@@ -14,6 +14,10 @@
 | `DATABASE_URL` | SQLite 경로를 설정하지 않았을 때 사용하는 웹 전용 PostgreSQL 연결 URL. 운영 TLS 설정은 아래 참고 |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google 웹 애플리케이션의 클라이언트 설정 |
 | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | GitHub OAuth App의 클라이언트 설정 |
+| `AUTH_JWT_PRIVATE_KEY` | 액세스 토큰에 서명하는 P-256 개인 키. `node deploy/create-auth-key.mjs`가 출력한 JWK 한 줄 |
+| `API_ORIGIN` | 웹 서버가 시험과 초대를 읽을 API 주소. 로컬 기본값은 `http://127.0.0.1:4000` |
+
+API 서버는 `WEB_ORIGIN`(로컬 기본값 `http://127.0.0.1:3000`)의 `/api/auth/jwks`에서 공개 키를 받아 토큰을 확인한다. 개인 키는 웹에만 둔다.
 
 한 제공자만 설정해도 된다. 각 제공자 콘솔에 `AUTH_URL` 뒤에 각각 `/api/auth/callback/google`, `/api/auth/callback/github`를 붙인 주소를 정확히 등록한다. 필수 설정이 없거나 완성된 제공자가 없으면 데모 화면을 유지하고 개인 저장 API는 거부한다.
 
@@ -21,8 +25,45 @@
 
 - `/login`에서 같은 출처의 `POST /api/auth/login/{provider}`로 시작한다. [Google](https://developers.google.com/identity/openid-connect/openid-connect)과 [GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)는 state와 PKCE를 사용한다. 로그인 준비 쿠키는 10분간 유효하다. Google ID 토큰은 서명과 발급자, 대상, nonce를 확인한다.
 - 제공자와 고유 사용자 번호의 조합으로 계정을 찾는다. 이메일로 계정을 합치지 않는다. 제공자 토큰은 로그인 처리 후 저장하지 않는다. AI 도구의 개인 로그인과 Sphinx 로그인은 독립적이다.
-- 웹 세션은 4시간 후 만료한다. HTTPS에서는 `Secure`, `HttpOnly`, `SameSite=Lax` 쿠키에 임의 세션 값을 보관하고 DB에는 해시만 저장한다. `POST /api/auth/logout`은 세션을 폐기하고 쿠키를 지운다.
+- 로그인하면 두 쿠키를 쓴다. HTTPS에서는 모두 `Secure`, `HttpOnly`, `SameSite=Lax`다.
+
+    | 쿠키 | 수명 | 내용 |
+    | --- | --- | --- |
+    | `session` | 14일 | 리프레시 토큰. 임의의 값이고 `identity_sessions`에는 해시만 저장한다 |
+    | `access` | 15분 | ES256으로 서명한 JWT. 회원 ID와 이름만 넣는다. 웹과 API는 이 토큰만 보고 DB를 읽지 않는다 |
+
+- 액세스 토큰은 [proxy.ts](../apps/web/src/proxy.ts) 한 곳에서만 만든다. 화면이나 API로 가는 요청의 토큰이 만료됐으면 리프레시 토큰을 DB에서 확인하고, 새 토큰을 그 요청부터 쓴다. 여러 탭이 동시에 요청해도 서로 로그아웃시키지 않도록 리프레시 토큰은 쓸 때마다 바꾸지 않는다.
+- `POST /api/auth/logout`은 리프레시 토큰을 폐기하고 쿠키를 지운다. **밖으로 새어 나간 액세스 토큰은 로그아웃한 뒤에도 최대 15분 동안 쓸 수 있다.**
 - `/api/attempt`는 로그인한 소유자의 초안과 제출물만 읽고 쓴다. 값은 최대 2 MiB다. 파일과 대화 내용은 저장 대상이므로 개인 키나 토큰을 붙여 넣지 않는다. 계정 파일 일부를 차단해도 자유 입력 내용 전체에서 비밀을 찾아내지는 못한다.
+
+## 시험과 연결
+
+- 문제 목록과 초대 화면은 누구나 본다. 응시 준비와 풀이 화면은 로그인을 요구하고, 로그인하면 원래 주소로 돌아온다. 로그인을 켜지 않은 서버에서는 연습을 막지 않는다.
+- 초대는 처음 동의한 계정에 묶인다(`exam_invites.user_id`). 다른 계정은 403으로 거절한다. 동의한 항목과 안내의 버전은 `exam_consents`에 남는다. 안내 문구를 바꾸면 `packages/contracts`의 `CONSENT_NOTICE_VERSION`도 바꾼다.
+- 감독을 시작하면 초대는 진행 중이 되고, 끝내면 완료가 되어 다시 쓸 수 없다. 시작하고 끝내지 않은 시험은 같은 계정으로 이어서 볼 수 있다.
+- 감독 쿠키는 영상과 사건을 올리고 상태를 확인하는 데만 쓴다. 시작, 기록 보기, 삭제에는 로그인도 필요하다. 그래서 시험 중에 로그인이 풀려도 녹화는 이어지고, 같은 컴퓨터를 쓰는 다음 사람은 기록을 볼 수 없다.
+- 기업의 담당자는 `memberships`로 구별한다. 속한 기업의 시험, 영상, 현황만 볼 수 있고, 다른 기업의 것은 있는지도 알리지 않고 404로 답한다. 소속은 요청마다 DB에서 확인하므로 담당자에서 빼면 다음 요청부터 막힌다. 이미 열어 둔 현황판은 최대 30분 뒤에 끊긴다.
+- 서비스 관리자는 `identity_users.role`로 구별하고 `/operator` 화면을 연다. 역할은 토큰에 넣지 않고 화면을 열거나 운영 API를 부를 때마다 DB에서 확인한다. 관리자가 아니면 404로 답한다. 관리자는 `add-admin`과 `remove-admin` 명령으로만 정하며, 웹과 API의 DB 계정에는 이 컬럼을 쓸 권한을 주지 않는다.
+- 관리자는 회원과 기업을 보고, 기업을 등록하고, 담당자를 넣고 빼고, 출제한 문제를 승인하거나 돌려보내고, 회원의 이용을 정지한다. 바꾼 사람과 내용은 `admin_logs`에 남는다. 기업을 지우는 기능은 없다.
+- 정지한 회원(`identity_suspensions`)은 로그인을 연장할 수 없어 최대 15분 안에 로그아웃되고, 다시 로그인할 수도 없다. 기업 시험에 응시하고 있으면 제한 시간에 30분을 더한 때부터 적용한다. 관리자는 정지할 수 없다. 로그인할 때마다 이 테이블을 읽으므로 **웹 계정에 읽기 권한이 없으면 아무도 로그인할 수 없다.**
+- 관리자라도 기업의 지원자는 볼 수 없다. 현황 화면에는 응시한 수만 나온다. 지원자는 그 기업의 구성원이 본다고 안내받고 동의했기 때문이다.
+- 로그인한 회원은 누구나 문제를 출제하고 자기 문제만 본다. 승인된 문제도 아직 문제 목록에는 나오지 않는다. 파일은 이름만 저장하고, 채점기와 AI 고객으로 확인하지 않는다.
+
+## 로컬에서 로그인하기
+
+```sh
+npm run db:up
+npm run db:migrate
+npm run operate -- sample --dev   # 예시 기업과 시험을 넣고 응시 링크를 보여 준다
+npm run dev:api
+npm run dev
+```
+
+`/login`에서 개발용 지원자, 담당자, 관리자로 들어간다. 이 버튼과 주소는 `next build`로 만든 서버에는 없다. 서명 키는 `apps/web/.local/auth-key.json`에 저절로 만들어진다.
+
+3000번이 아닌 포트나 휴대폰 확인용 임시 주소를 쓰면 `AUTH_URL`에 브라우저에서 보는 주소를 넣는다. 임시 주소를 켠 동안에는 주소를 아는 사람이 개발용 계정으로 들어올 수 있다.
+
+운영자 명령은 `npm run operate`로 본다. 관리자(`add-admin`, `remove-admin`)는 여기서만 정한다. 담당자(`add-reviewer`, `remove-reviewer`)도 넣고 빼거나 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
 
 ## PlayGround 저장소와 전환
 
@@ -40,10 +81,34 @@ NestJS가 배포되지 않은 동안 인증과 풀이 저장은 Next.js 서버 �
 ```sql
 GRANT CONNECT ON DATABASE project_c TO sphinx_web;
 GRANT USAGE ON SCHEMA public TO sphinx_web;
-GRANT SELECT, INSERT, UPDATE (name) ON public.identity_users TO sphinx_web;
+GRANT SELECT, INSERT (provider, subject, name), UPDATE (name) ON public.identity_users TO sphinx_web;
 GRANT SELECT, INSERT, DELETE ON public.identity_sessions TO sphinx_web;
+GRANT SELECT (user_id, effective_at) ON public.identity_suspensions TO sphinx_web;
 GRANT SELECT, INSERT, UPDATE (value, state, updated_at)
   ON public.attempt_snapshots TO sphinx_web;
+```
+
+   API 계정이 `sphinx_api`인 경우다. 시험은 읽기만 하고, 초대는 계정과 상태만 바꾼다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다.
+
+```sql
+GRANT CONNECT ON DATABASE project_c TO sphinx_api;
+GRANT USAGE ON SCHEMA public TO sphinx_api;
+GRANT SELECT ON public.organizations, public.memberships, public.exams TO sphinx_api;
+GRANT SELECT (id, provider, name, role, created_at) ON public.identity_users TO sphinx_api;
+GRANT INSERT, UPDATE (name, contact) ON public.organizations TO sphinx_api;
+GRANT INSERT, DELETE ON public.memberships TO sphinx_api;
+GRANT SELECT, INSERT, DELETE ON public.identity_suspensions TO sphinx_api;
+GRANT INSERT ON public.admin_logs TO sphinx_api;
+GRANT SELECT, INSERT, DELETE,
+  UPDATE (content, state, notes, requested_at, decided_at, saved_at)
+  ON public.authored_problems TO sphinx_api;
+GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at)
+  ON public.exam_invites TO sphinx_api;
+GRANT SELECT, INSERT ON public.exam_consents TO sphinx_api;
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON public.proctoring_sessions, public.proctoring_phones, public.proctoring_segments,
+     public.proctoring_events, public.proctoring_verdicts, public.proctoring_photos,
+     public.proctoring_statuses TO sphinx_api;
 ```
 
 3. RDS에서는 [AWS가 제공하는 CA 번들](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)을 읽기 전용으로 제공한다. DB 호스트에 RDS 엔드포인트 이름을 쓰고 [연결 URL](https://node-postgres.com/features/ssl)에 `sslmode=verify-full&sslrootcert=/run/certs/rds-bundle.pem`을 지정한다. 실제 마운트 경로에 맞춘다. 웹과 마이그레이션 모두 인증서 체인과 호스트 이름을 검증해야 한다. 이 설정은 운영자가 지정해야 한다.

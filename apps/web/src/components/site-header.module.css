@@ -3,6 +3,12 @@
   background: var(--surface);
 }
 
+.header[data-area='personal'] {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+}
+
 .bar {
   display: flex;
   align-items: center;

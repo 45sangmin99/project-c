@@ -29,6 +29,7 @@ export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
   const exam = workspace?.assessments.find((item) => item.id === examId);
   const person = exam?.applicants.find((item) => item.id === applicantId);
   const back = new URLSearchParams(params);
+  back.set('mode', 'trial');
   back.set('exam', examId);
   const fromComparison = back.get('from') === 'compare';
   back.delete('from');
@@ -52,7 +53,7 @@ export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
   if (!exam || exam.status === 'draft' || !person) {
     return (
       <main className="container py-8">
-        <BackLink href="/company/exams">평가 목록</BackLink>
+        <BackLink href="/company/exams?mode=trial">평가 목록</BackLink>
         <EmptyState
           title="응시 정보를 찾지 못했습니다"
           description="평가를 만든 브라우저에서 열어 주세요."

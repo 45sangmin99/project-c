@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
-import { sampleGraderAccount } from '../sample-account';
+import { requireAdmin } from '@/lib/server/require-admin';
 
 interface OperatorLayoutProps {
   readonly children: ReactNode;
 }
 
-export default function OperatorLayout({ children }: OperatorLayoutProps) {
+export default async function OperatorLayout({
+  children,
+}: OperatorLayoutProps) {
+  await requireAdmin('/operator/overview');
   return (
     <>
-      <SiteHeader area="operator" account={sampleGraderAccount} alerts={[]} />
+      <SiteHeader area="operator" account={null} alerts={[]} />
       {children}
       <SiteFooter />
     </>

@@ -43,24 +43,24 @@
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  color: var(--muted);
+  gap: var(--space-8);
+  color: var(--body);
 }
 
 .chips button {
-  padding: 6px 12px;
-  border-radius: var(--radius-control);
-  font-size: 0.875rem;
-  font-weight: 550;
+  padding: 9px 18px;
+  border-radius: 24px;
+  background: var(--soft);
+  font-size: var(--type-base);
+  font-weight: 650;
 }
 
 .chips button:hover {
-  background: var(--soft);
-  color: var(--ink);
+  background: var(--blue-hover);
+  color: var(--on-fill);
 }
 
 .chips button[aria-pressed='true'] {
-  background: var(--type-on-bg);
-  color: var(--blue-hover);
-  font-weight: 680;
+  background: var(--ink);
+  color: var(--on-fill);
 }

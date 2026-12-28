@@ -1,6 +1,7 @@
 import {
   IconEdit,
   IconHelpCircle,
+  IconHome,
   IconUser,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
@@ -14,16 +15,18 @@ interface AreaMenu {
   readonly sections: readonly string[];
 }
 
+export interface ProfileLink {
+  readonly href: string;
+  readonly label: string;
+  readonly icon: TablerIcon;
+  readonly sections?: readonly string[];
+}
+
 interface AreaView {
   /** 로고 옆에 붙는 이름. 개인 화면에는 붙이지 않는다. */
   readonly badge: string | null;
   readonly menus: readonly AreaMenu[];
-  readonly profileLinks: readonly {
-    readonly href: string;
-    readonly label: string;
-    readonly icon: TablerIcon;
-    readonly sections?: readonly string[];
-  }[];
+  readonly profileLinks: readonly ProfileLink[];
 }
 
 export function isSectionActive(
@@ -35,10 +38,11 @@ export function isSectionActive(
   );
 }
 
-const GUIDE_LINK = {
+const GUIDE_LINK: ProfileLink = {
   href: '/guide',
   label: '이용 가이드',
   icon: IconHelpCircle,
+  sections: ['/guide'],
 };
 
 export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
@@ -81,26 +85,26 @@ export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
     badge: '운영',
     menus: [
       {
+        href: '/operator/overview',
+        label: '현황',
+        sections: ['/operator/overview'],
+      },
+      {
+        href: '/operator/members',
+        label: '회원',
+        sections: ['/operator/members'],
+      },
+      {
+        href: '/operator/organizations',
+        label: '기업',
+        sections: ['/operator/organizations'],
+      },
+      {
         href: '/operator/reviews',
         label: '문제 승인',
         sections: ['/operator/reviews'],
       },
-      {
-        href: '/operator/grading',
-        label: '채점',
-        sections: ['/operator/grading'],
-      },
-      {
-        href: '/operator/agreement',
-        label: '일치도',
-        sections: ['/operator/agreement'],
-      },
-      {
-        href: '/operator/workspaces',
-        label: '작업 공간',
-        sections: ['/operator/workspaces'],
-      },
     ],
-    profileLinks: [GUIDE_LINK],
+    profileLinks: [{ href: '/home', label: '내 홈', icon: IconHome }],
   },
 };

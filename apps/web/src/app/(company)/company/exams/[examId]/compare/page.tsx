@@ -5,7 +5,6 @@ import {
   findSamplePairSummary,
   getSampleResults,
 } from '@/app/sample-applicant-results';
-import { findSampleExam } from '@/app/sample-exams';
 import { findSampleProblem } from '@/app/sample-problems';
 import { CandidateComparison } from '@/components/company/assessment/candidate-comparison';
 import { ApplicantPicker } from '@/components/company/applicant-picker';
@@ -21,6 +20,8 @@ import { UnscoredRecords } from '@/components/company/unscored-records';
 import { WeightedTotals } from '@/components/company/weighted-totals';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
+import { findCompanyExam } from '@/lib/server/exams';
+import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '지원자 역량 비교' };
 
@@ -29,10 +30,11 @@ export default async function ComparePage({
   searchParams,
 }: PageProps<'/company/exams/[examId]/compare'>) {
   const { examId } = await params;
+  await requireLogin(`/company/exams/${examId}/compare`);
   if (examId.startsWith('local-') || examId.startsWith('sample-')) {
     return <CandidateComparison examId={examId} />;
   }
-  const exam = findSampleExam(examId);
+  const exam = await findCompanyExam(examId);
   if (!exam) {
     notFound();
   }

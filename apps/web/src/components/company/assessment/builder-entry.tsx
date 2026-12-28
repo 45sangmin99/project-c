@@ -22,7 +22,7 @@ export function BuilderEntry({ draftId, sourceId }: BuilderEntryProps) {
   function commit(assessment: Assessment) {
     if (save((current) => saveAssessment(current, assessment))) {
       router.replace(
-        '/company/exams?' +
+        '/company/exams?mode=trial&' +
           new URLSearchParams(
             assessment.status === 'draft'
               ? { tab: 'draft' }
@@ -34,7 +34,7 @@ export function BuilderEntry({ draftId, sourceId }: BuilderEntryProps) {
   return (
     <main className="container py-8">
       <div className="mb-4">
-        <BackLink href="/company/exams">평가 목록</BackLink>
+        <BackLink href="/company/exams?mode=trial">평가 목록</BackLink>
       </div>
       {error && (
         <p role="alert" className="my-3 text-red">

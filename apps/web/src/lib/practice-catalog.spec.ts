@@ -34,18 +34,18 @@ afterEach(() => {
 
 test('기업 과제의 공개 출처를 확인하고 모든 실습 파일을 고유한 경로로 연다', async () => {
   vi.stubEnv('PROBLEM_BASE_URL', '');
-  const catalog = await listProblems();
+  const ids: string[] = JSON.parse(
+    await readFile('public/problems/index.json', 'utf8'),
+  );
   const folders = (await readdir('public/problems', { withFileTypes: true }))
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
     .map((entry) => entry.name);
-  const ids = catalog.map((entry) => entry.id);
+
   expect(ids).toContain('game-ops');
   expect(ids.toSorted()).toEqual([...practiceReviews.keys()].toSorted());
-  expect(ids).toEqual(
-    JSON.parse(await readFile('public/problems/index.json', 'utf8')),
-  );
+  expect(new Set(ids).size).toBe(ids.length);
   expect(ids.toSorted()).toEqual(folders.toSorted());
-  for (const { id } of catalog) {
+  for (const id of ids) {
     const problem = await getProblem(id, true);
     if (!problem?.practice) {
       throw new Error(id);
@@ -134,24 +134,31 @@ test('지문에 지정한 참고 자료만 외부 링크로 연다', () => {
   expect(parsePracticeLink('[자료](javascript:alert(1))')).toBeNull();
 });
 
+test('공개 목록에는 원문을 연결한 기업 과제만 표시한다', async () => {
+  vi.stubEnv('PROBLEM_BASE_URL', '');
+  const catalog = await listProblems();
+  expect(catalog.map(({ id }) => id)).toEqual(
+    expect.arrayContaining(['musinsa', 'toss-scheduling', 'artinus-ocr']),
+  );
+  for (const { id, basis } of catalog) {
+    expect(basis).toBe('기업 공개 과제');
+    const problem = await getProblem(id);
+    if (id !== 'toss-scheduling')
+      expect(problem?.practice?.originalMarkdown).toBe(true);
+  }
+});
+
 test('검색은 회사명과 직무, 공백과 영문 대소문자를 처리한다', async () => {
   vi.stubEnv('PROBLEM_BASE_URL', '');
   expect((await listProblems('무신사 수강 신청')).map((p) => p.id)).toEqual([
     'musinsa',
   ]);
-  expect((await listProblems('tRackSuit 데이터')).map((p) => p.id)).toContain(
-    'tracksuit',
-  );
-  expect((await listProblems('올리브영 코파프로브')).map((p) => p.id)).toEqual([
-    'oliveyoung-wellness',
+  expect((await listProblems('pOsT-mAtH 백엔드')).map((p) => p.id)).toEqual([
+    'postmath-meetup',
   ]);
-  expect((await listProblems('하이닉스 버스노선')).map((p) => p.id)).toEqual([
-    'sk-shuttle',
-  ]);
-  expect((await listProblems('공용 Cofa Probe')).map((p) => p.id)).toEqual([
-    'oliveyoung-wellness',
-    'krafton-interview',
-  ]);
+  expect(await listProblems('올리브영 코파프로브')).toEqual([]);
+  expect(await listProblems('하이닉스 버스노선')).toEqual([]);
+  expect(await listProblems('GDPval')).toEqual([]);
   expect(await listProblems('고객센터의 대기 시간')).toEqual([]);
 });
 
@@ -370,7 +377,11 @@ test('추천 대상과 출처는 목록과 상세에서 확인하고 풀이 지�
     const found = (await listProblems(audience)).find(
       (entry) => entry.id === id,
     );
-    expect(found).toMatchObject({ audience, basis });
+    if (basis === '기업 공개 과제') {
+      expect(found).toMatchObject({ audience, basis });
+    } else {
+      expect(found).toBeUndefined();
+    }
     const problem = await getProblem(id);
     if (!problem?.practice?.sourceUrl) throw Error(id);
     expect(problem.practice.review).toMatchObject({ audience, basis });

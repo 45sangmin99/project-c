@@ -43,6 +43,14 @@ export function getProgress(source: ProgressSource): EditorProgress {
       blockedReason: '이미 공개를 신청했습니다.',
     };
   }
+  if (problem?.state === 'approved') {
+    return {
+      ...rest,
+      title: '운영자가 승인한 문제입니다',
+      text: `${problem.approvedAt}에 승인됐습니다. 문제 목록에 공개하는 기능은 준비하고 있습니다. 승인된 문제는 고칠 수 없습니다.`,
+      blockedReason: '이미 승인됐습니다.',
+    };
+  }
   if (missingFields.length > 0) {
     return {
       ...rest,
@@ -56,7 +64,7 @@ export function getProgress(source: ProgressSource): EditorProgress {
   if (failedChecks.length > 0) {
     return describeFailure(failedChecks, source);
   }
-  if (isUnchanged && problem?.state === 'returned') {
+  if (isUnchanged && problem?.state === 'returned' && !problem.hasEdits) {
     return {
       ...rest,
       title: `운영자가 ${countPlaces(problem.notes.length)}을 고쳐 달라고 했습니다`,
@@ -64,15 +72,6 @@ export function getProgress(source: ProgressSource): EditorProgress {
       blockedReason: '표시된 곳을 고쳐야 공개를 다시 신청할 수 있습니다.',
     };
   }
-  if (isUnchanged && problem?.state === 'published') {
-    return {
-      ...rest,
-      title: `버전 ${problem.versions[0].number + 1} 만들기`,
-      text: '고치면 새 버전이 됩니다. 이전 응시는 그때 푼 버전에 그대로 연결됩니다.',
-      blockedReason: '고친 내용이 있어야 새 버전의 공개를 신청할 수 있습니다.',
-    };
-  }
-
   const staleCount = checks.filter(({ status }) => status === 'stale').length;
   if (staleCount > 0) {
     return {

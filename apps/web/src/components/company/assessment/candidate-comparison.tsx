@@ -33,6 +33,7 @@ export function CandidateComparison({ examId }: { readonly examId: string }) {
     (item) => item.id === examId && item.status !== 'draft',
   );
   const back = new URLSearchParams(params);
+  back.set('mode', 'trial');
   back.set('exam', examId);
   return (
     <main className="container pt-8 pb-18">

@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { HttpException } from '@nestjs/common';
+import type { WorkspaceStatus } from '@project-c/contracts';
+import type { workspaces, workspaceTasks } from '@project-c/database';
+
+export type Attempt = typeof workspaces.$inferSelect;
+export type Task = typeof workspaceTasks.$inferSelect;
+export const minute = 60_000;
+export const loginWindow = 5 * minute;
+export const choiceWindow = 30_000;
+export const disconnectWindow = 10 * minute;
+export const recoveryWindow = 10 * minute;
+export const ticketLifetime = 30_000;
+
+export function fail(code: string, message: string, status = 409): never {
+  throw new HttpException({ code, message, retryable: status === 503 }, status);
+}
+export function hash(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+export function expired(at: Date | null, now = Date.now()): boolean {
+  return !!at && at.getTime() <= now;
+}
+export function elapsed(at: Date | null, now = Date.now()): number {
+  return at ? Math.max(0, now - at.getTime()) : 0;
+}
+export function canConnect(w: Attempt): boolean {
+  return (
+    !w.endedAt && !!w.taskId && (w.state === 'READY' || w.state === 'RUNNING')
+  );
+}
+export function isWorking(w: Attempt): boolean {
+  return w.state === 'RUNNING' && !w.pausedAt && !expired(w.deadlineAt);
+}
+export function loginExpired(w: Attempt, now = Date.now()): boolean {
+  return (
+    !!w.prepareUntil &&
+    w.prepareUntil.getTime() + (w.extended || w.startedAt ? 0 : choiceWindow) <=
+      now
+  );
+}
+export function resumedDeadline(w: Attempt, now = Date.now()): Date | null {
+  return w.deadlineAt
+    ? new Date(w.deadlineAt.getTime() + elapsed(w.pausedAt, now))
+    : null;
+}
+export function status(w: Attempt): WorkspaceStatus {
+  return {
+    attemptId: w.id,
+    problemId: w.problemId,
+    state: w.state,
+    loginReady: w.loginReady,
+    prepareUntil: w.prepareUntil?.toISOString() ?? null,
+    extended: w.extended,
+    serverTime: new Date().toISOString(),
+    deadlineAt: w.deadlineAt?.toISOString() ?? null,
+    pausedAt: w.pausedAt?.toISOString() ?? null,
+    faultAt: w.faultAt?.toISOString() ?? null,
+    provider: w.provider,
+    model: w.model,
+    submissionId: w.submissionId,
+    fallbackAt: w.fallbackAt?.toISOString() ?? null,
+    logsIncomplete: w.logsIncomplete,
+    notice: w.notice,
+    submissionLimit: w.submissionLimit,
+    generation: w.generation,
+  };
+}
+export function required<T>(value: T | undefined | null): T {
+  return (
+    value ??
+    fail(
+      'UNAVAILABLE',
+      '작업 환경을 확인하고 있습니다. 잠시 후 다시 시도해 주세요.',
+      503,
+    )
+  );
+}
+export function assertOwner<T>(value: T | undefined | null): T {
+  return value ?? fail('FORBIDDEN', '본인 응시만 열 수 있습니다.', 403);
+}

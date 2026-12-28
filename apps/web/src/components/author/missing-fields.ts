@@ -9,6 +9,7 @@ export const FIELD_IDS = {
   timeLimit: 'problem-time-limit',
   difficulty: 'problem-difficulty',
   addCondition: 'add-condition',
+  addStarterFile: 'add-starter-file',
 } as const;
 
 export const HIDDEN_FILE_KINDS: readonly {
@@ -32,6 +33,25 @@ export function getAnswerId(conditionId: number): string {
 export function getAddFileId(kind: HiddenFileKind): string {
   return `add-${kind}-file`;
 }
+
+/** 운영자가 고쳐 달라고 고른 항목(listReviewPlaces)의 입력. 옮겨 갈 수 있는 요소의 id다. */
+export function getPlaceFieldId(place: string): string | undefined {
+  const conditionId = /^condition-(\d+)$/.exec(place)?.[1];
+  return conditionId === undefined
+    ? PLACE_FIELD_IDS.get(place)
+    : getTopicId(Number(conditionId));
+}
+
+const PLACE_FIELD_IDS: ReadonlyMap<string, string> = new Map([
+  ['title', FIELD_IDS.title],
+  ['client', FIELD_IDS.client],
+  ['scene', FIELD_IDS.scene],
+  ['request', FIELD_IDS.request],
+  ['time-limit', FIELD_IDS.timeLimit],
+  ['difficulty', FIELD_IDS.difficulty],
+  ['starter-files', FIELD_IDS.addStarterFile],
+  ['hidden-files', getAddFileId('data')],
+]);
 
 export interface MissingField {
   /** 채울 입력이나 버튼의 id */

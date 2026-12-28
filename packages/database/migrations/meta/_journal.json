@@ -15,6 +15,62 @@
       "when": 1798369477444,
       "tag": "0001_amusing_warbound",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798437035483,
+      "tag": "0002_proctoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798444064347,
+      "tag": "0003_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798448881231,
+      "tag": "0004_head_yaws",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798451223609,
+      "tag": "0005_members_and_exams",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798452104190,
+      "tag": "0006_user_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798461392512,
+      "tag": "0007_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798465161996,
+      "tag": "0008_suspensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798466677197,
+      "tag": "0009_workspaces",
+      "breakpoints": true
     }
   ]
 }
