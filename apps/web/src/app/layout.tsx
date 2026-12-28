@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import { FontBody } from './font-body';
 import './globals.css';
 
 const pretendard = localFont({
   src: './fonts/pretendard-variable.woff2',
   weight: '45 920',
-  display: 'swap',
+  display: 'block',
   variable: '--font-pretendard',
 });
 
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="ko" className={pretendard.variable}>
-      <body>{children}</body>
+      <FontBody family={pretendard.style.fontFamily.split(',')[0]}>
+        {children}
+      </FontBody>
     </html>
   );
 }
