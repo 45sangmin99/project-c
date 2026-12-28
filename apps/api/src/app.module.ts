@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { AdminModule } from './admin/admin.module.js';
+import { AuthoringModule } from './authoring/authoring.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExamsModule } from './exams/exams.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -14,6 +16,8 @@ import { VisionModule } from './vision/vision.module.js';
     DatabaseModule,
     IdentityModule,
     ExamsModule,
+    AuthoringModule,
+    AdminModule,
     ProctoringModule,
     FlagsModule,
     MonitorModule,

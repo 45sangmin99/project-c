@@ -26,15 +26,16 @@ export class UserGuard implements CanActivate {
   }
 }
 
+/** UserGuard가 먼저 통과시킨 요청의 회원 */
+export function getUser(context: ExecutionContext): CurrentUser {
+  const user = usersByRequest.get(context.switchToHttp().getRequest<Request>());
+  if (!user) {
+    throw new Error('UserGuard 없이 회원을 찾았습니다.');
+  }
+  return user;
+}
+
 /** UserGuard를 붙인 핸들러에서만 쓴다. */
 export const User = createParamDecorator(
-  (_: unknown, context: ExecutionContext): CurrentUser => {
-    const user = usersByRequest.get(
-      context.switchToHttp().getRequest<Request>(),
-    );
-    if (!user) {
-      throw new Error('UserGuard 없이 @User()를 썼습니다.');
-    }
-    return user;
-  },
+  (_: unknown, context: ExecutionContext): CurrentUser => getUser(context),
 );
