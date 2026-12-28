@@ -43,6 +43,8 @@
 
   /* 글자 크기는 tokens.css의 title-page, text-caption 같은 글자 스타일을 쓴다. */
   --text-*: initial;
+  --text-display: var(--type-display);
+  --text-feature: var(--type-feature);
 
   --font-*: initial;
   --font-sans: var(--font-sans);
@@ -58,12 +60,14 @@
   --radius-small: var(--radius-small);
   --radius-control: var(--radius-control);
   --radius-panel: var(--radius-panel);
+  --radius-window: var(--radius-window);
   --radius-round: var(--radius-round);
 
   --shadow-*: initial;
   --shadow-menu: var(--shadow-menu);
   --shadow-toast: var(--shadow-toast);
   --shadow-dialog: var(--shadow-dialog);
+  --shadow-window: var(--shadow-window);
 
   --container-*: initial;
   --container-page: var(--container);
@@ -76,6 +80,13 @@
   --spacing-control: var(--control);
   --spacing-control-sm: var(--control-sm);
   --spacing-control-lg: var(--control-lg);
+
+  --spacing-page-margin: var(--page-margin);
+  --spacing-icon-md: var(--icon-md);
+  --spacing-icon-lg: var(--icon-lg);
+  --spacing-icon-xl: var(--icon-xl);
+  --spacing-icon-button: var(--icon-button);
+  --spacing-avatar-profile: var(--avatar-profile);
 
   /* CSS Modules에서 쓰는 max-width 700px, 1040px과 같은 자리에서 나뉜다. */
   --breakpoint-*: initial;

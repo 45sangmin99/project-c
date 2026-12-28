@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { sampleAccount, sampleAlerts } from '../sample-account';
+import { FooterSlot } from './footer-slot';
 import './sphinx.css';
 
 interface SiteLayoutProps {
@@ -14,7 +15,9 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
     <>
       <SiteHeader account={sampleAccount} alerts={sampleAlerts} />
       {children}
-      <SiteFooter />
+      <FooterSlot>
+        <SiteFooter />
+      </FooterSlot>
     </>
   );
 }

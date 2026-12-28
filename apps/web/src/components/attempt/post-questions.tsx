@@ -41,7 +41,8 @@ interface PostQuestionsProps {
   readonly questions: readonly string[];
   /** 답의 순서는 questions와 같다. 답하지 않은 질문은 빈 문자열이다. */
   readonly answers: readonly string[];
-  readonly onChange: (answers: readonly string[]) => void;
+  readonly initialCurrent?: number;
+  readonly onChange: (answers: readonly string[], current: number) => void;
   readonly onSubmit: () => void;
 }
 
@@ -52,28 +53,30 @@ interface PostQuestionsProps {
 export function PostQuestions({
   questions,
   answers,
+  initialCurrent = 0,
   onChange,
   onSubmit,
 }: PostQuestionsProps) {
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useState(initialCurrent);
   const [hasMoved, setHasMoved] = useState(false);
 
   function select(index: number): void {
     setCurrent(index);
+    onChange(answers, index);
     setHasMoved(true);
   }
 
   return (
-    <div className="grid grid-cols-[380px_minmax(0,1fr)] items-start gap-x-24 gap-y-8 max-lg:grid-cols-1">
+    <div className="grid grid-cols-[minmax(0,30%)_minmax(0,1fr)] items-start gap-x-24 gap-y-8 max-lg:grid-cols-1">
       <div>
         <h2 className="title-page">제출한 결과물에 대한 질문</h2>
-        <p className="mt-1.5 mb-[26px] leading-[1.7]">
+        <p className="mt-1.5 mb-6.5 leading-[1.7]">
           10분 동안 {questions.length}개의 질문에 답합니다. 답변은 이해도 평가에
           쓰입니다.
         </p>
         <ul className="divide-y divide-line border-t border-b border-t-ink border-b-line">
           {RULES.map(({ title, description }) => (
-            <li key={title} className="py-[15px]">
+            <li key={title} className="py-4">
               <h3 className="label-field">{title}</h3>
               <p className="text-chat mt-0.5">{description}</p>
             </li>
@@ -91,7 +94,9 @@ export function PostQuestions({
               isCurrent={index === current}
               shouldFocus={hasMoved}
               onSelect={() => select(index)}
-              onChange={(answer) => onChange(answers.with(index, answer))}
+              onChange={(answer) =>
+                onChange(answers.with(index, answer), index)
+              }
               onPrevious={index > 0 ? () => select(index - 1) : undefined}
               onNext={
                 index < questions.length - 1
@@ -101,7 +106,7 @@ export function PostQuestions({
             />
           ))}
         </ol>
-        <div className="mt-[26px] flex flex-wrap items-center justify-between gap-x-7 gap-y-4">
+        <div className="mt-6.5 flex flex-wrap items-center justify-between gap-x-7 gap-y-4">
           <p className="text-chat font-semibold text-ink">
             {describeUnanswered(answers)}
           </p>
@@ -152,7 +157,7 @@ function Question({
         <button
           type="button"
           onClick={onSelect}
-          className="group grid w-full grid-cols-[28px_minmax(0,1fr)_auto] gap-x-4 py-[17px] text-start max-md:gap-x-3"
+          className="group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] gap-x-4 py-4 text-start max-md:gap-x-3"
         >
           <QuestionNumber
             number={number}
@@ -170,7 +175,7 @@ function Question({
           </span>
           <span
             className={joinClassNames(
-              'text-cell pt-[3px] font-medium',
+              'text-cell pt-1 font-medium',
               isDone && 'text-pass-ink',
             )}
           >
@@ -181,8 +186,8 @@ function Question({
     );
   }
   return (
-    <li aria-current="step" className="pt-6 pb-[26px]">
-      <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-4 max-md:gap-x-3">
+    <li aria-current="step" className="pt-6 pb-6.5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 max-md:gap-x-3">
         <QuestionNumber
           number={number}
           className="mt-0.5 bg-blue-hover text-on-fill"
@@ -191,7 +196,7 @@ function Question({
           {question}
         </h3>
       </div>
-      <div className="mt-[17px] ps-11 max-lg:ps-0">
+      <div className="mt-4 ps-11 max-lg:ps-0">
         <TextArea
           // 이동 버튼이 사라지면서 잃은 초점을 새 답변 칸으로 옮긴다.
           autoFocus={shouldFocus}
@@ -201,7 +206,7 @@ function Question({
           value={answer}
           onChange={(event) => onChange(event.target.value)}
         />
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
           {onPrevious && (
             <Button onClick={onPrevious}>
               <Icon icon={IconArrowLeft} size={16} />
@@ -229,7 +234,7 @@ function QuestionNumber({ number, className }: QuestionNumberProps) {
   return (
     <span
       className={joinClassNames(
-        'grid size-7 place-items-center rounded-control text-[0.875rem] font-bold tabular-nums',
+        'grid size-7 place-items-center rounded-control text-cell font-bold tabular-nums',
         className,
       )}
     >

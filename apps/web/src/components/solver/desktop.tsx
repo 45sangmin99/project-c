@@ -1,92 +1,28 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Rnd } from 'react-rnd';
-import {
-  Clock3,
-  FileText,
-  LogOut,
-  Maximize2,
-  Minus,
-  Monitor,
-  X,
-} from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Clock3, FileText, LogOut, LayoutGrid } from 'lucide-react';
 import { AppIcon } from './desktop-art';
 import {
   APP_NAMES,
   DOCK,
-  MIN_HEIGHT,
-  MIN_WIDTH,
-  bringToFront,
+  MAIN_APPS,
+  OTHER_APPS,
   windowBounds,
   type AppId,
-  type Bounds,
   type Size,
 } from './windows';
-import styles from './desktop.module.css';
-
-export function useWindows(initial?: AppId) {
-  const [stack, setStack] = useState<AppId[]>(initial ? [initial] : []);
-  const [minimized, setMinimized] = useState<AppId[]>([]);
-  const [positions, setPositions] = useState<Partial<Record<AppId, Bounds>>>(
-    {},
-  );
-  const [maximized, setMaximized] = useState<AppId[]>([]);
-  const [hidden, setHidden] = useState(false);
-  const [unread, setUnread] = useState(true);
-  const active = hidden ? undefined : stack.at(-1);
-  function open(app: AppId) {
-    if (app === 'slack') setUnread(false);
-    if (hidden) {
-      setMinimized((prev) => [...prev, ...stack].filter((id) => id !== app));
-      setStack([app]);
-      setHidden(false);
-      return;
-    }
-    setStack((prev) => bringToFront(prev, app));
-    setMinimized((prev) =>
-      prev.includes(app) ? prev.filter((id) => id !== app) : prev,
-    );
-  }
-  function close(app: AppId, minimize = false) {
-    setStack((prev) => prev.filter((id) => id !== app));
-    if (minimize) {
-      setMinimized((prev) => bringToFront(prev, app));
-    } else {
-      setMaximized((prev) => prev.filter((id) => id !== app));
-      setPositions((prev) => ({ ...prev, [app]: undefined }));
-    }
-  }
-  function maximize(app: AppId) {
-    setMaximized((prev) =>
-      prev.includes(app) ? prev.filter((id) => id !== app) : [...prev, app],
-    );
-  }
-  function place(app: AppId, box: Bounds) {
-    setPositions((prev) => ({ ...prev, [app]: box }));
-  }
-  function reset() {
-    setPositions({});
-    setMaximized([]);
-  }
-  return {
-    stack,
-    minimized,
-    maximized,
-    positions,
-    hidden,
-    active,
-    unread,
-    open,
-    close,
-    maximize,
-    place,
-    reset,
-    showDesktop: () => setHidden((current) => !current && stack.length > 0),
-  };
-}
+import { AppFrame, type AppFrameProps } from './mac-desktop/app-frame';
+import { Dock } from './mac-desktop/dock';
+import { DockItem } from './mac-desktop/dock-item';
+import { Surface, useDesktopMotion } from './mac-desktop/surface';
+import { tileWindows } from './mac-desktop/tiles';
+import { useCompact } from './mac-desktop/use-compact';
+import { useGenie } from './mac-desktop/use-genie';
+import type { Windows } from './mac-desktop/use-windows';
+import './mac-desktop/solver.css';
 
 type DesktopProps = {
-  readonly windows: ReturnType<typeof useWindows>;
-  readonly contents: Record<AppId, ReactNode>;
+  readonly windows: Windows;
+  readonly contents: Record<AppId, AppFrameProps['children']>;
   readonly title: string;
   readonly clock: string | null;
   readonly onExit?: () => void;
@@ -106,191 +42,276 @@ export function Desktop({
 }: DesktopProps) {
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
-  const {
-    stack,
-    minimized,
-    maximized,
-    positions,
-    open,
-    close,
-    maximize,
-    place,
-    active,
-    hidden,
-  } = windows;
-  const compact = area.width < 520 || area.height < MIN_HEIGHT;
+  const compact = useCompact();
+  const reduced = useDesktopMotion();
+  const { stack, minimized, maximized, positions, active, hidden, open } =
+    windows;
+  const tiled = windows.tiled && !compact;
+  const enlarged =
+    !compact && active && maximized.includes(active) ? active : undefined;
+  const slots = tiled && !enlarged ? tileWindows(stack, area) : {};
+  const overflowRef = useRef<HTMLDivElement>(null);
+  const genie = useGenie(areaRef, reduced, stack, hidden);
+
   useLayoutEffect(() => {
     const element = areaRef.current;
-    if (!element) return;
+    if (!element) {
+      return;
+    }
     const observer = new ResizeObserver(() =>
       setArea({ width: element.clientWidth, height: element.clientHeight }),
     );
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const element = areaRef.current;
+    if (!element) {
+      return;
+    }
+    if (!tiled || enlarged) {
+      element.scrollTop = 0;
+      return;
+    }
+    const box = active && slots[active];
+    if (
+      box &&
+      (box.y < element.scrollTop ||
+        box.y + box.height > element.scrollTop + element.clientHeight)
+    ) {
+      element.scrollTop = box.y;
+    }
+  }, [tiled, enlarged, active, area, stack]);
+
+  function close(app: AppId, minimize: boolean) {
+    genie.close(app);
+    windows.close(app, minimize);
+  }
+
+  function openFromDock(app: AppId) {
+    overflowRef.current?.hidePopover();
+    open(app);
+    requestAnimationFrame(() => {
+      areaRef.current
+        ?.querySelector<HTMLElement>(`[data-window="${app}"]:not([inert])`)
+        ?.focus({ preventScroll: true });
+    });
+  }
+
   function renderWindow(app: AppId) {
     const layer = stack.indexOf(app);
-    if (!area.width || !area.height || (layer < 0 && !minimized.includes(app)))
+    if (
+      !area.width ||
+      !area.height ||
+      (layer < 0 && !minimized.includes(app))
+    ) {
       return null;
-    const fixed = compact || maximized.includes(app);
-    const rect = fixed
-      ? { ...area, x: 0, y: 0 }
-      : windowBounds(app, area, positions[app]);
-    const visible = !hidden && layer >= 0 && (!compact || app === active);
-    const label = APP_NAMES[app];
+    }
+    const content = contents[app];
+    const visible =
+      !hidden && layer >= 0 && (!(compact || enlarged) || app === active);
+    const placement =
+      compact || enlarged === app
+        ? { ...area, x: 0, y: 0 }
+        : (slots[app] ?? windowBounds(app, area, positions[app]));
     return (
-      <Rnd
+      <AppFrame
         key={app}
-        bounds="parent"
-        style={{
-          zIndex: layer + 1,
-          visibility: visible ? 'visible' : 'hidden',
-          pointerEvents: visible ? 'auto' : 'none',
-        }}
-        position={{ x: rect.x, y: rect.y }}
-        size={{ width: rect.width, height: rect.height }}
-        minWidth={Math.min(MIN_WIDTH, area.width)}
-        minHeight={Math.min(MIN_HEIGHT, area.height)}
-        disableDragging={fixed}
-        enableResizing={!fixed}
-        dragHandleClassName={styles.bar}
-        cancel="button,input,textarea"
-        onDragStart={() => open(app)}
-        onResizeStart={() => open(app)}
-        onDragStop={(_, point) =>
-          place(app, { ...rect, x: point.x, y: point.y })
-        }
-        onResizeStop={(_, direction, element, delta, pos) =>
-          place(app, {
-            ...pos,
-            width: element.offsetWidth,
-            height: element.offsetHeight,
-          })
-        }
-      >
-        <section
-          aria-label={label}
-          inert={!visible}
-          className={styles.window}
-          data-app={app}
-          data-fixed={fixed}
-          data-active={active === app}
-          onPointerDownCapture={() => open(app)}
-          onFocusCapture={() => open(app)}
-        >
-          <div
-            className={styles.bar}
-            onDoubleClick={(event) => {
-              if (!compact && event.target === event.currentTarget)
-                maximize(app);
-            }}
-          >
-            <div className={styles.lights}>
-              <button
-                title="닫기"
-                aria-label={label + ' 닫기'}
-                onClick={() => close(app)}
-              >
-                <X />
-              </button>
-              <button
-                title="최소화"
-                aria-label={label + ' 최소화'}
-                onClick={() => close(app, true)}
-              >
-                <Minus />
-              </button>
-              {!compact && (
-                <button
-                  title="확대 또는 복원"
-                  aria-label={label + ' 확대 또는 복원'}
-                  aria-pressed={fixed}
-                  onClick={() => maximize(app)}
-                >
-                  <Maximize2 />
-                </button>
-              )}
-            </div>
-            {app !== 'kakao' && app !== 'vsc' && app !== 'files' && (
-              <span>
-                <AppIcon app={app} size={17} />
-                {label}
+        area={areaRef}
+        app={app}
+        title={APP_NAMES[app]}
+        caption={
+          app !== 'vsc' && (
+            <>
+              <span className="yl-art size-icon-xl">
+                <AppIcon app={app} size={24} />
               </span>
-            )}
+              {APP_NAMES[app]}
+            </>
+          )
+        }
+        hasCustomTools={app === 'orca' || app === 'vsc'}
+        compact={compact}
+        tile={tiled ? 'grid' : undefined}
+        sidebarInTiles
+        placement={placement}
+        layer={visible ? layer : -1}
+        active={active === app}
+        enlarged={enlarged === app}
+        reduced={reduced}
+        onPlace={(bounds) => windows.place(app, bounds)}
+        onClose={(minimize) => close(app, minimize)}
+        onFocus={() => {
+          if (active !== app) {
+            open(app);
+          }
+        }}
+        onZoom={() => {
+          open(app);
+          windows.maximize(app);
+        }}
+      >
+        {typeof content === 'function' ? (
+          content
+        ) : (
+          <div
+            className="mac-content flex min-h-0 flex-1 flex-col overflow-hidden"
+            data-app={app}
+          >
+            {content}
           </div>
-          {contents[app]}
-        </section>
-      </Rnd>
+        )}
+      </AppFrame>
     );
   }
   return (
-    <div className={styles.desktop}>
-      <header className={styles.system}>
+    <Surface className="mac-desktop flex flex-col" reduced={reduced}>
+      <header className="mac-menu label-button flex shrink-0 items-center gap-2 px-2 md:gap-4 md:px-5">
         {onExit && (
           <button
+            type="button"
+            className="grid size-icon-button shrink-0 place-items-center rounded-panel"
             aria-label="저장 후 나가기"
             title="저장 후 나가기"
             onClick={onExit}
           >
-            <LogOut size={16} />
+            <LogOut size={18} />
           </button>
         )}
-        <button title={title + ' · 문제 설명 열기'} onClick={onProblem}>
-          <FileText size={15} />
-          <span>{title}</span>
-        </button>
+        <h1 className="min-w-0">
+          <button
+            type="button"
+            className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
+            title={title + ' · 문제 설명 열기'}
+            onClick={onProblem}
+          >
+            <FileText className="shrink-0" size={16} />
+            <span className="truncate">{title}</span>
+          </button>
+        </h1>
         {clock !== null && (
-          <time title="남은 시간">
-            <Clock3 size={14} />
-            {clock}
+          <time
+            className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums"
+            title="남은 시간"
+          >
+            <Clock3 size={16} /> {clock}
           </time>
         )}
-        <button onClick={onSubmit} className={styles.submit}>
+        <button
+          type="button"
+          className={
+            (clock === null ? 'ml-auto ' : '') +
+            'min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill'
+          }
+          aria-haspopup="dialog"
+          onClick={onSubmit}
+        >
           제출하기
         </button>
-        <button
-          aria-label={hidden ? '창 복원' : '바탕화면 보기'}
-          title={hidden ? '창 복원' : '바탕화면 보기'}
-          onClick={windows.showDesktop}
-        >
-          <Monitor size={17} />
-        </button>
       </header>
-      <div className={styles.area} ref={areaRef}>
-        <div className={styles.folders}>
-          <button onClick={() => open('files')}>
-            <AppIcon app="files" size={70} />
-            프로젝트
-          </button>
-          <button onClick={onSubmit}>
-            <AppIcon app="submit" size={60} />
-            제출하기
-          </button>
-        </div>
-        {[...DOCK, 'files' as const].map(renderWindow)}
+      <div
+        ref={areaRef}
+        className="mac-area relative isolate min-h-0 flex-1"
+        data-layout={compact ? 'compact' : tiled ? 'tiled' : 'free'}
+        data-scroll={Object.values(slots).some(
+          (box) => box.y + box.height > area.height + 0.5,
+        )}
+        inert={hidden}
+      >
+        {DOCK.map(renderWindow)}
       </div>
-      <div className={styles.dock} role="group" aria-label="Dock">
-        {DOCK.map((app) => (
-          <button
-            key={app}
-            aria-label={APP_NAMES[app]}
-            aria-pressed={active === app}
-            data-app={app}
-            data-running={stack.includes(app) || minimized.includes(app)}
-            onClick={() => (active === app ? close(app, true) : open(app))}
-          >
-            <AppIcon app={app} size={54} />
+      <Dock
+        apps={compact ? MAIN_APPS : DOCK}
+        titles={APP_NAMES}
+        shortLabels={compact ? { files: '파일' } : undefined}
+        unread={windows.unread ? 'slack' : undefined}
+        artwork={(app) => (
+          <>
+            <AppIcon app={app} />
             {app === 'slack' && windows.unread && (
-              <b aria-label="읽지 않은 메시지 1개">1</b>
+              <span
+                className="mac-badge absolute grid size-4.5 place-items-center rounded-round bg-red-hover text-on-fill"
+                aria-hidden="true"
+              >
+                1
+              </span>
             )}
-          </button>
-        ))}
-      </div>
+          </>
+        )}
+        stack={stack}
+        minimized={minimized}
+        reduced={reduced}
+        hidden={hidden}
+        tiled={tiled}
+        onTile={compact ? undefined : windows.toggleTiles}
+        onDesktop={() => {
+          if (!hidden) {
+            genie.hide();
+          }
+          windows.showDesktop();
+        }}
+        onReview={compact ? undefined : onSubmit}
+        onOpen={openFromDock}
+        onMinimize={(app) => close(app, true)}
+        extraTool={(props) =>
+          compact && (
+            <DockItem
+              {...props}
+              label="다른 앱"
+              shortLabel="앱"
+              popoverTarget="solver-more-apps"
+            >
+              <span className="yl-tile-icon grid size-full place-items-center text-on-fill">
+                <LayoutGrid className="size-3/5" aria-hidden="true" />
+              </span>
+            </DockItem>
+          )
+        }
+      />
+      {compact && (
+        <div
+          id="solver-more-apps"
+          popover="auto"
+          ref={overflowRef}
+          className="mac-more p-2 text-ink"
+          aria-label="다른 앱"
+        >
+          {OTHER_APPS.map((app) => (
+            <button
+              type="button"
+              key={app}
+              className="label-button flex min-h-control w-full items-center gap-3 rounded-panel px-3 hover:bg-row-hover"
+              aria-pressed={app === active}
+              onClick={() => {
+                if (app === active) {
+                  overflowRef.current?.hidePopover();
+                  close(app, true);
+                } else {
+                  openFromDock(app);
+                }
+              }}
+            >
+              <AppIcon app={app} size={24} />
+              {APP_NAMES[app]}
+              {(stack.includes(app) || minimized.includes(app)) && (
+                <span
+                  className="ml-auto size-1.5 rounded-round bg-blue"
+                  aria-label="실행 중"
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
       {hasError && (
-        <div className={styles.error} role="alert">
+        <div
+          className="text-caption absolute inset-x-3 top-14 z-30 mx-auto w-fit rounded-panel bg-ink px-3 py-2 text-on-fill shadow-toast"
+          role="alert"
+        >
           저장하지 못한 변경 사항이 있어요. 연결과 저장 공간을 확인하세요.
         </div>
       )}
-    </div>
+    </Surface>
   );
 }

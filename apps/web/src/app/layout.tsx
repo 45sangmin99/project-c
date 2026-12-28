@@ -7,7 +7,7 @@ import './globals.css';
 const pretendard = localFont({
   src: './fonts/pretendard-variable.woff2',
   weight: '45 920',
-  display: 'swap',
+  display: 'block',
   variable: '--font-pretendard',
 });
 

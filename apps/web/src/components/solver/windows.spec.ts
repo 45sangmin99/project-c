@@ -12,7 +12,7 @@ test('창을 전환하거나 다시 열어도 같은 앱이 중복되지 않는�
 
 test('창은 바탕화면 안에 배치되고 작업 영역을 벗어나지 않는다', () => {
   for (const width of [520, 721, 960, 1440, 1920]) {
-    for (const app of [...DOCK, 'files'] as const) {
+    for (const app of DOCK) {
       const box = windowBounds(app, { width, height: 620 });
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.y).toBeGreaterThanOrEqual(0);
