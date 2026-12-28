@@ -1,6 +1,9 @@
 # Build from apps/web after npm run build:apps on Linux x86_64.
 FROM node:24-bookworm-slim
 WORKDIR /app
+# RDS의 인증서를 확인할 때 쓴다. DATABASE_URL에 sslmode=verify-full&sslrootcert=/etc/ssl/rds.pem을 넣는다.
+ADD https://truststore.pki.rds.amazonaws.com/ap-northeast-2/ap-northeast-2-bundle.pem /etc/ssl/rds.pem
+RUN chmod 0644 /etc/ssl/rds.pem && test -s /etc/ssl/rds.pem
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --chown=node:node .next/standalone/ ./
 WORKDIR /app/apps/web
