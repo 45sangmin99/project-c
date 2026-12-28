@@ -1,5 +1,6 @@
 export * from './access-token.js';
 export * from './admin.js';
+export * from './assessment.js';
 export * from './authoring.js';
 export * from './browser-models.js';
 export * from './exams.js';

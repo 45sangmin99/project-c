@@ -36,9 +36,6 @@ export default async function ProblemsPage({
           />
         )}
       </section>
-      <div className="mt-6 flex justify-end">
-        <TextLink href="/company/interviewer">기업용 면접관 화면</TextLink>
-      </div>
     </main>
   );
 }

@@ -4,6 +4,7 @@ import { useId, type ReactNode } from 'react';
 import { findSampleResult } from '@/app/sample-applicant-results';
 import { AttemptStatus } from '@/components/attempt/attempt-status';
 import type { ApplicantResult } from '@/components/company/applicant-result';
+import { AttemptEntry } from '@/components/company/assessment/attempt-entry';
 import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
 import type { CompanyExam, ExamApplicant } from '@/components/company/exam';
 import { formatMonthDay } from '@/components/company/exam-dates';
@@ -39,6 +40,9 @@ async function findEntry(
 ): Promise<ExamEntry | null> {
   const { examId, applicantId } = await params;
   await requireLogin(`/company/exams/${examId}/applicants/${applicantId}`);
+  if (examId.startsWith('local-') || examId.startsWith('sample-')) {
+    return null;
+  }
   const exam = await findCompanyExam(examId);
   const applicant = exam?.applicants.find(({ id }) => id === applicantId);
   return exam && applicant ? { exam, applicant } : null;
@@ -52,7 +56,11 @@ export async function generateMetadata({
 }
 
 export default async function ApplicantPage({ params }: ApplicantPageProps) {
+  const ids = await params;
   const entry = await findEntry(params);
+  if (ids.examId.startsWith('local-') || ids.examId.startsWith('sample-')) {
+    return <AttemptEntry mode="report" {...ids} />;
+  }
   if (!entry) {
     notFound();
   }

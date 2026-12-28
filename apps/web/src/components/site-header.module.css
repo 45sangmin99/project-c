@@ -12,14 +12,14 @@
 .bar {
   display: flex;
   align-items: center;
-  gap: 54px;
+  gap: var(--space-52);
   min-height: var(--header);
 }
 
 .nav {
   display: flex;
   align-self: stretch;
-  gap: 36px;
+  gap: var(--space-36);
   margin-inline-end: auto;
   color: var(--nav-ink);
 }
@@ -27,11 +27,12 @@
 .nav a {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--space-44);
   white-space: nowrap;
 }
 
-.nav a:hover {
+.nav a:hover,
+.companyLink:hover {
   color: var(--blue-hover);
 }
 
@@ -41,76 +42,37 @@
   box-shadow: inset 0 -3px 0 var(--blue);
 }
 
-@media (max-width: 1040px) {
-  .bar {
-    gap: var(--space-24);
-  }
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-20);
+}
 
+.companyLink {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-44);
+  color: var(--nav-ink);
+  white-space: nowrap;
+}
+
+@media (max-width: 1040px) {
+  .bar,
   .nav {
     gap: var(--space-24);
   }
-}
 
-/* 개인용 헤더는 좁은 화면에서도 한 줄을 유지한다. */
-@media (max-width: 700px) {
-  .header[data-area='personal'] .bar {
-    flex-wrap: nowrap;
-    padding-block: 0;
-    gap: 18px;
-  }
-
-  .header[data-area='personal'] .nav {
-    width: auto;
-    order: 0;
-    gap: 16px;
-    font-size: 0.875rem;
+  .actions {
+    gap: var(--space-12);
   }
 }
 
-@media (max-width: 460px) {
-  .header[data-area='personal'] .bar {
-    gap: 10px;
-  }
-
-  .header[data-area='personal'] .nav {
-    gap: 12px;
-    margin-inline: auto;
-  }
-
-  .header[data-area='personal'] .bar > a {
-    gap: 5px;
-  }
-
-  .header[data-area='personal'] .bar > a > span {
-    font-size: 1.3125rem;
-  }
-
-  .header[data-area='personal'] .bar > a > img {
-    width: 30px;
-    height: 25px;
-  }
-}
-
-@media (max-width: 345px) {
-  .header[data-area='personal'] .bar {
-    gap: 8px;
-  }
-
-  .header[data-area='personal'] .bar > a > span {
-    font-size: 1.1875rem;
-  }
-
-  .header[data-area='personal'] .nav {
-    gap: 9px;
-  }
-}
-
-/* 기업과 운영 화면에서는 좁은 화면의 메뉴를 둘째 줄로 내린다. */
+/* 기업 서비스와 계정은 첫 줄에 두고 주요 메뉴를 둘째 줄로 내린다. */
 @media (max-width: 700px) {
   .bar {
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 0 var(--space-18);
+    gap: 0 var(--space-6);
     padding-block-start: var(--space-10);
   }
 
@@ -119,25 +81,26 @@
     gap: var(--space-18);
     width: 100%;
   }
-}
 
-@media (max-width: 390px) {
-  .header[data-area='personal'] .nav {
-    font-size: 13px;
-    gap: 9px;
+  .actions {
+    margin-inline-start: auto;
+    gap: var(--space-6);
   }
-  .header[data-area='personal'] .bar {
-    gap: 6px;
+
+  .companyLink {
+    font-size: var(--type-caption);
   }
-  .header[data-area='personal'] .bar > a > span {
-    font-size: 1.125rem;
+
+  .header:not([data-area='operator']) .bar > a {
+    gap: var(--space-4);
   }
-}
-@media (max-width: 355px) {
-  .header[data-area='personal'] .bar > a > span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    overflow: hidden;
+
+  .header:not([data-area='operator']) .bar > a > span:first-of-type {
+    font-size: var(--type-post);
+  }
+
+  .header:not([data-area='operator']) .bar > a > img {
+    width: var(--space-28);
+    height: auto;
   }
 }

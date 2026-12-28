@@ -87,7 +87,11 @@ export function ExamOverview({
             {companyName} 구성원만 시험과 결과를 볼 수 있습니다.
           </p>
         </div>
-        <ButtonLink href="/company/exams/new" variant="primary" size="large">
+        <ButtonLink
+          href="/company/exams/new?mode=company"
+          variant="primary"
+          size="large"
+        >
           <Icon icon={IconPlus} size={17} />
           시험 만들기
         </ButtonLink>

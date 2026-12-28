@@ -188,6 +188,7 @@
   --hairline: 1px;
   --row: 60px;
   --row-head: 44px;
+  --progress-height: 6px;
 
   /* 쌓는 순서 */
   --z-menu: 5;
