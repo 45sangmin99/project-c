@@ -1,12 +1,6 @@
-import { IconBrandGithub, IconBrandGoogle } from '@tabler/icons-react';
 import type { Provider } from '@/lib/server/identity-config';
 import { Button } from '../ui/button';
-import { Icon } from '../ui/icon';
-
-const PROVIDERS = {
-  google: { label: 'Google', icon: IconBrandGoogle },
-  github: { label: 'GitHub', icon: IconBrandGithub },
-};
+import { SocialLoginButton } from './social-login-button';
 
 interface SocialLoginProps {
   readonly providers: readonly Provider[];
@@ -47,30 +41,15 @@ export function SocialLogin({
             로그인을 완료하지 못했습니다. 계정을 확인하고 다시 시도해 주세요.
           </p>
         )}
-        {providers.map((provider) => {
-          const { label, icon } = PROVIDERS[provider];
-          return (
-            <form
-              key={provider}
-              method="post"
-              action={
-                '/api/auth/login/' +
-                provider +
-                '?returnTo=' +
-                encodeURIComponent(nextHref)
-              }
-            >
-              <Button
-                type="submit"
-                variant="secondary"
-                size="large"
-                className="w-full"
-              >
-                <Icon icon={icon} size={20} /> {label}로 계속하기
-              </Button>
-            </form>
-          );
-        })}
+        {providers.map((provider) => (
+          <form
+            key={provider}
+            method="post"
+            action={`/api/auth/login/${provider}?${new URLSearchParams({ returnTo: nextHref })}`}
+          >
+            <SocialLoginButton provider={provider} />
+          </form>
+        ))}
         {providers.length > 1 && (
           <p className="text-cell text-muted">
             Google과 GitHub는 별도 계정입니다. 이전에 사용한 방법으로 로그인해
