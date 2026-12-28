@@ -1,6 +1,7 @@
 import { IconArrowRight, IconBriefcase } from '@tabler/icons-react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/icon';
+import { HomeIntro } from './_intro/home-intro';
 import { CompanyStrip } from './company-strip';
 import { HiringSurvey } from './hiring-survey';
 import { PracticePreview } from './practice-preview';
@@ -133,6 +134,7 @@ function PracticeIntro() {
 export default function Home() {
   return (
     <main className="assessment-home">
+      <HomeIntro />
       <div className="home-hero container grid grid-cols-2 items-center gap-x-12 gap-y-10 max-lg:gap-x-6 max-md:grid-cols-1 max-md:content-center">
         <div className="max-md:text-center">
           <h1 className="text-[clamp(3.25rem,7.1vw,6rem)] leading-[1.1] font-[800] tracking-[-0.04em] max-md:text-[clamp(2.75rem,14.2vw,4rem)]">

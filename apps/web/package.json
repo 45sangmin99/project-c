@@ -19,6 +19,7 @@
     "fflate": "0.8.4",
     "lucide-react": "0.539.0",
     "markdown-to-jsx": "9.12.1",
+    "motion": "15.0.3",
     "next": "16.5.3",
     "oauth4webapi": "3.8.9",
     "node-html-parser": "7.0.1",
