@@ -7,9 +7,10 @@
     "dev": "nest start --watch --env-file dev.env --exec \"node --env-file-if-exists=.env.local\"",
     "build": "nest build",
     "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p load",
     "test": "vitest run --exclude '**/*.db.spec.ts'",
-    "test:db": "vitest run db.spec"
+    "test:db": "vitest run db.spec",
+    "load": "node load/run.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",
