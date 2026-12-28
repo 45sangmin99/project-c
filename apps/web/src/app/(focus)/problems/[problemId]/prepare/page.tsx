@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { SAMPLE_TODAY } from '@/app/sample-exams';
-import { findSampleInvite } from '@/app/sample-invites';
 import { getProblem } from '@/lib/practice-catalog';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
+import { findInvite } from '@/lib/server/exams';
+import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '응시 준비' };
 
@@ -22,20 +22,28 @@ export default async function PreparePage({
   if (problem.practice) {
     redirect(`/problems/${problem.id}`);
   }
-  // 초대 API가 생기면 동의한 기록이 있는지 서버에서 확인한다.
   const { invite: token } = await searchParams;
-  const invite =
-    typeof token === 'string' ? findSampleInvite(token) : undefined;
-  const isInvited =
-    invite?.problemId === problemId &&
-    getInvitePhase(invite, SAMPLE_TODAY) === 'open';
+  const path = `/problems/${problem.id}/prepare`;
+  await requireLogin(
+    typeof token === 'string'
+      ? `${path}?${new URLSearchParams({ invite: token })}`
+      : path,
+  );
+  const invite = typeof token === 'string' ? await findInvite(token) : null;
+  if (typeof token === 'string' && invite?.problemId !== problemId) {
+    notFound();
+  }
+  // 내 초대가 아니거나, 동의하지 않았거나, 기간이 아니면 초대 화면에서 이유를 보여 준다.
+  if (invite && !(invite.hasConsented && getInvitePhase(invite) === 'open')) {
+    redirect(`/invite/${invite.token}`);
+  }
   return (
     <>
       <BrandBar />
       <AttemptPreparation
         problem={problem}
         canProctor={isProctoringEnabled()}
-        invite={isInvited ? invite : undefined}
+        invite={invite ?? undefined}
       />
     </>
   );

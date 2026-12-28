@@ -20,6 +20,13 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  createInvite,
+  createMember,
+  type Member,
+  testKeys,
+} from '../identity/members.fixture.js';
 import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
 
@@ -30,17 +37,23 @@ const VIDEO = Buffer.from('영상 대신 쓰는 내용');
 let app: INestApplication;
 let baseUrl: string;
 let db: Database;
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
   db = app.get<Database>(DATABASE);
+  member = await createMember(db);
 });
 
 afterAll(async () => {
@@ -55,16 +68,23 @@ interface Device {
   send(method: string, path: string, body?: unknown): Promise<Response>;
 }
 
-function post(path: string, body: unknown): Promise<Response> {
+function post(path: string, body: unknown, cookie = ''): Promise<Response> {
   return fetch(`${baseUrl}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { cookie, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
-function createDevice(sessionId: string, setCookie: string): Device {
-  const cookie = setCookie.split(';')[0];
+/** 휴대폰에서는 로그인하지 않으므로 컴퓨터에만 로그인한 쿠키를 넣는다. */
+function createDevice(
+  sessionId: string,
+  setCookie: string,
+  memberCookie?: string,
+): Device {
+  const cookie = [setCookie.split(';')[0], memberCookie]
+    .filter((part) => part !== undefined)
+    .join('; ');
   return {
     sessionId,
     cookie,
@@ -88,13 +108,16 @@ async function readDevice(response: Response): Promise<Device> {
 }
 
 async function createComputer(
-  input: CreateProctoringSession = {
+  input?: CreateProctoringSession,
+): Promise<Device> {
+  const exam: CreateProctoringSession = input ?? {
     mode: 'exam',
     problemId: '1003',
-    inviteToken: `test-${randomUUID()}`,
-  },
-): Promise<Device> {
-  return readDevice(await post('/sessions', input));
+    inviteToken: await createInvite(db, member),
+  };
+  const response = await post('/sessions', exam, member.cookie);
+  const { sessionId, setCookie } = await readDevice(response);
+  return createDevice(sessionId, setCookie, member.cookie);
 }
 
 async function createToken(computer: Device): Promise<string> {
@@ -316,9 +339,10 @@ test('휴대폰은 시작, 끝, 삭제, 기록 보기를 할 수 없다', async 
 
   const endedAt = new Date().toISOString();
   expect((await phone.send('POST', '/end', { endedAt })).status).toBe(404);
-  expect((await phone.send('DELETE', '')).status).toBe(404);
+  // 휴대폰에서는 로그인하지 않으므로 로그인이 필요한 주소는 401이다.
+  expect((await phone.send('DELETE', '')).status).toBe(401);
   expect((await phone.send('GET', '')).status).toBe(404);
-  expect((await phone.send('GET', '/record')).status).toBe(404);
+  expect((await phone.send('GET', '/record')).status).toBe(401);
   const video = `/segments/${segmentId}/video`;
   expect((await phone.send('GET', video)).status).toBe(404);
   expect((await computer.send('GET', video)).status).toBe(302);
@@ -366,7 +390,7 @@ test('다시 연결하면 이전 휴대폰은 바꾸기 전에 찍은 영상만 
   const record = proctoringRecordSchema.parse(await response.json());
   expect(record.segments.map(({ id }) => id)).toEqual([kept, late.id]);
   // 그 밖의 권한은 없다.
-  expect((await previous.send('GET', '/record')).status).toBe(404);
+  expect((await previous.send('GET', '/record')).status).toBe(401);
   expect((await previous.send('POST', '/phone/pairing')).status).toBe(404);
 });
 
@@ -416,11 +440,7 @@ test('휴대폰의 소식으로 촬영, 카메라 꺼짐, 끊김을 구별한다
 });
 
 test('기업 시험은 휴대폰이 촬영하고 있어야 시작한다', async () => {
-  const computer = await createComputer({
-    mode: 'exam',
-    problemId: '1003',
-    inviteToken: `test-${randomUUID()}`,
-  });
+  const computer = await createComputer();
   await pretendPreparation(db, computer.sessionId);
   expect((await computer.send('POST', '/start')).status).toBe(409);
   const phone = await connectPhone(computer);

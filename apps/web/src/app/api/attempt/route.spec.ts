@@ -8,6 +8,7 @@ import {
 } from '@project-c/database';
 import { currentUser } from '../../../lib/server/identity';
 import { createStudio } from '../../../components/solver/solver';
+import { createSigningKey } from '../../../lib/server/signing-key.fixture';
 import { GET, POST } from './route';
 
 vi.mock('server-only', () => ({}));
@@ -35,6 +36,7 @@ const value = {
 
 beforeEach(() => {
   vi.stubEnv('AUTH_ENABLED', 'true');
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', createSigningKey());
   vi.stubEnv('AUTH_URL', ORIGIN);
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
   vi.stubEnv('AUTH_GITHUB_ID', 'test');

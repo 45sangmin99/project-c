@@ -20,8 +20,14 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../../identity/access-token.js';
+import {
+  testKeys,
+  createReviewer,
+  type Reviewer,
+  registerInvite,
+} from '../../identity/members.fixture.js';
 import { FlagSummaryService } from '../flags/flag-summary.service.js';
-import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 import { StatusService } from '../status/status.service.js';
 import {
   createSeparateTables,
@@ -34,7 +40,7 @@ let app: INestApplication;
 let db: Database;
 let tables: SeparateTables;
 let baseUrl: string;
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -42,12 +48,14 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
     .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
+  reviewer = await createReviewer(db);
 });
 
 afterAll(async () => {
@@ -61,6 +69,7 @@ async function createSession(
   inviteToken: string,
   { startedAt, endedAt }: { startedAt: Date | null; endedAt?: Date },
 ): Promise<string> {
+  await registerInvite(db, reviewer, inviteToken);
   const [{ id }] = await db
     .insert(proctoringSessions)
     .values({
@@ -110,7 +119,7 @@ const addPhone = (sessionId: string, seenAt: Date | null) =>
 const watch = (inviteTokens: string[], signal?: AbortSignal) =>
   fetch(`${baseUrl}/monitor/stream`, {
     method: 'POST',
-    headers: { ...reviewer, 'content-type': 'application/json' },
+    headers: { cookie: reviewer.cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ inviteTokens }),
     signal,
   });
@@ -154,6 +163,7 @@ test('준비, 응시, 나감, 끝남을 구별하고 연 적이 없는 초대는
   await createSession('나감', { startedAt: ago(3600) });
   await createSession('끝남', { startedAt: ago(3600), endedAt: ago(60) });
 
+  await registerInvite(db, reviewer, '없음');
   const board = await openBoard(['준비', '응시', '나감', '끝남', '없음']);
   board.close();
 

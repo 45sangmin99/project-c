@@ -1,0 +1,22 @@
+import 'server-only';
+import type { IdentityUser } from '@project-c/database';
+import { redirect } from 'next/navigation';
+import { currentUser } from './identity';
+import { getIdentityConfig } from './identity-config';
+
+/**
+ * 로그인하지 않았으면 로그인한 다음 returnTo로 돌아오게 한다.
+ * 로그인을 켜지 않은 서버에서는 막지 않고 null을 돌려준다. 그 서버의 연습은 브라우저에만 남는다.
+ */
+export async function requireLogin(
+  returnTo: string,
+): Promise<IdentityUser | null> {
+  if (!getIdentityConfig()) {
+    return null;
+  }
+  return (await currentUser()) ?? redirect(createLoginHref(returnTo));
+}
+
+export function createLoginHref(returnTo: string): string {
+  return `/login?${new URLSearchParams({ next: returnTo })}`;
+}

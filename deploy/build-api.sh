@@ -21,7 +21,7 @@ run=(--network "$name" --read-only --cap-drop=ALL --security-opt no-new-privileg
   -e DATABASE_URL=postgres://postgres:test@db:5432/test)
 docker run -d --name "$name-api" "${run[@]}" --memory 320m \
   --tmpfs /var/lib/project-c/models:rw,noexec,nosuid,nodev,size=64m,uid=1000,gid=1000,mode=0700 \
-  -e S3_BUCKET=test -e AWS_REGION=ap-northeast-2 -e REVIEWER_PASSWORD=test \
+  -e S3_BUCKET=test -e AWS_REGION=ap-northeast-2 \
   -p 127.0.0.1::4000 "$image" >/dev/null
 base="http://$(docker port "$name-api" 4000/tcp)"
 if ! curl -fsS --max-time 5 --retry 16 --retry-all-errors --retry-delay 1 --retry-max-time 25 "$base/api/health"; then

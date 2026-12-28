@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { currentUser } from '../../../lib/server/identity';
 import { terminalSchema } from '../../../lib/desktop';
+import { createSigningKey } from '../../../lib/server/signing-key.fixture';
 import { GET, POST } from './route';
 
 vi.mock('server-only', () => ({}));
@@ -24,6 +25,7 @@ const request = {
 
 beforeEach(() => {
   vi.stubEnv('AUTH_ENABLED', 'true');
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', createSigningKey());
   vi.stubEnv('AUTH_URL', site);
   vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
   vi.stubEnv('AUTH_GITHUB_ID', 'test');

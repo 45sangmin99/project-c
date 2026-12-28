@@ -14,7 +14,9 @@ class ReleaseTest(unittest.TestCase):
         self.sqlite_label = ""
         self.networks = ["bridge"]
         self.has_env = False
-        exists = patch("release.os.path.exists", side_effect=lambda path: self.has_env)
+        self.has_web_env = False
+        exists = patch("release.os.path.exists", side_effect=lambda path: (
+            self.has_web_env if path == release.WEB_ENV else self.has_env))
         exists.start()
         self.addCleanup(exists.stop)
         self.volume = 'local:local:default:"1"'
@@ -75,8 +77,8 @@ class ReleaseTest(unittest.TestCase):
     def test_release(self):
         release.deploy(SHA)
         self.assertEqual(self.state, {release.LIVE: "app", release.BACKUP: "original"})
-        self.assertEqual(self.check.call_args_list, [unittest.mock.call(33123, SHA, sqlite=False, api=False),
-                                                    unittest.mock.call(80, SHA, sqlite=False, api=False)])
+        self.assertEqual(self.check.call_args_list, [unittest.mock.call(33123, SHA, sqlite=False, api=False, login=False),
+                                                    unittest.mock.call(80, SHA, sqlite=False, api=False, login=False)])
         self.assertEqual(self.head.call_count, 2)
         self.cleanup.assert_called_once_with(SHA)
 
@@ -94,8 +96,8 @@ class ReleaseTest(unittest.TestCase):
     def test_sqlite_probe_is_isolated_and_only_live_receives_the_named_volume(self):
         self.sqlite_label = '"1"'
         release.deploy(SHA)
-        self.assertEqual(self.check.call_args_list, [unittest.mock.call(33123, SHA, sqlite=True, api=False),
-                                                    unittest.mock.call(80, SHA, sqlite=True, api=False)])
+        self.assertEqual(self.check.call_args_list, [unittest.mock.call(33123, SHA, sqlite=True, api=False, login=False),
+                                                    unittest.mock.call(80, SHA, sqlite=True, api=False, login=False)])
         probe, live = self.launches[release.PROBE], self.launches[release.LIVE]
         for args in (probe, live):
             self.assertEqual(args[args.index("--user") + 1], "1000:1000")
@@ -219,7 +221,21 @@ class ReleaseTest(unittest.TestCase):
         for name in (release.PROBE, release.LIVE):
             self.assertIn("PROCTORING=on", self.launches[name])
             self.assertNotIn("--env-file", self.launches[name])
-        self.assertEqual(self.check.call_args, unittest.mock.call(80, SHA, sqlite=False, api=True))
+        self.assertEqual(self.check.call_args, unittest.mock.call(80, SHA, sqlite=False, api=True, login=False))
+
+    def test_login_uses_postgres_instead_of_the_sqlite_volume(self):
+        self.has_env = self.has_web_env = True
+        self.sqlite_label = '"1"'
+        release.deploy(SHA)
+        for name in (release.PROBE, release.LIVE):
+            args = self.launches[name]
+            self.assertEqual(args[args.index("--env-file") + 1], "/etc/project-c/web.env")
+            self.assertIn("API_ORIGIN=http://api:4000", args)
+            self.assertNotIn("SPHINX_SQLITE_PATH", " ".join(args))
+            self.assertNotIn(release.SQLITE_VOLUME, " ".join(args))
+        self.assertIn("WEB_ORIGIN=http://web-test:3000", self.launches[release.API_LIVE])
+        self.assertEqual(self.check.call_args,
+                         unittest.mock.call(80, SHA, sqlite=False, api=True, login=True))
 
     def test_bad_api_probe_changes_nothing(self):
         self.use_api()
@@ -263,6 +279,17 @@ class ReleaseTest(unittest.TestCase):
 
 
 class ReadinessTest(unittest.TestCase):
+    @patch("release.time.sleep")
+    @patch("release.time.monotonic", side_effect=[0, 20])
+    @patch("release.read_url")
+    def test_broken_login_settings_fail_the_check(self, read, *_):
+        read.side_effect = [SHA.encode(), b"ok", b"home", OSError("404")]
+        with self.assertRaisesRegex(RuntimeError, "HTTP checks failed"):
+            release.wait_ready(80, SHA, login=True)
+        read.side_effect = [SHA.encode(), b"ok", b"home", b'{"keys":[{"kty":"EC"']
+        with patch("release.time.monotonic", return_value=0):
+            release.wait_ready(80, SHA, login=True)
+
     @patch("release.read_url")
     def test_storage_readiness_only_for_opt_in_images(self, read):
         for sqlite in (False, True):

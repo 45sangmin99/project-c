@@ -20,6 +20,9 @@ SQLITE_DIR = "/var/lib/sphinx"
 SQLITE_HEALTH = "/api/storage/health"
 # The API runs only on a host where an operator has created this file. See deploy/api.env.example.
 API_ENV = "/etc/project-c/api.env"
+# Social login is on only where an operator has created this file. See deploy/web.env.example.
+WEB_ENV = "/etc/project-c/web.env"
+LOGIN_KEYS = "/api/auth/jwks"
 API_LIVE = "project-c-dev-api"
 API_BACKUP = "project-c-dev-api-previous"
 API_PROBE = "project-c-dev-api-check"
@@ -72,11 +75,13 @@ def wait_until(check, failure):
         time.sleep(0.5)
 
 
-def wait_ready(port, sha, sqlite=False, api=False):
+def wait_ready(port, sha, sqlite=False, api=False, login=False):
     def check():
         return (read_url(port, "/version.txt") == sha.encode()
                 and read_url(port, "/health.txt") == b"ok" and read_url(port, "/")
                 and (not sqlite or read_url(port, SQLITE_HEALTH) == b"ok")
+                # The public key is served only when every login setting is valid.
+                and (not login or read_url(port, LOGIN_KEYS).startswith(b'{"keys":[{'))
                 # The web server must reach the API through its own /api rewrite.
                 and (not api or read_url(port, API_HEALTH) == API_OK))
     wait_until(check, f"HTTP checks failed on port {port}")
@@ -111,7 +116,7 @@ def ensure_sqlite_volume():
         raise ValueError("Refusing an unexpected SQLite volume")
 
 
-def run_web(name, image, sha, probe=False, sqlite=False, api=False):
+def run_web(name, image, sha, probe=False, sqlite=False, api=False, login=False):
     binding = "127.0.0.1::3000" if probe else "80:3000"
     storage = []
     if sqlite:
@@ -121,14 +126,16 @@ def run_web(name, image, sha, probe=False, sqlite=False, api=False):
         else:
             storage += ["--mount", f"type=volume,source={SQLITE_VOLUME},target={SQLITE_DIR}"]
     # Pages offer proctoring only when there is an API to record it.
-    backend = ["--network", NETWORK, "--env", "PROCTORING=on"] if api else []
+    backend = ["--network", NETWORK, "--env", "PROCTORING=on",
+               "--env", "API_ORIGIN=http://api:4000"] if api else []
+    accounts = ["--env-file", WEB_ENV] if login else []
     docker("run", "--detach", "--name", name, "--publish", binding,
            "--restart", "no" if probe else "unless-stopped",
            "--label", f"{LABEL}={sha}", "--user", "1000:1000" if sqlite else "node",
            "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
            "--pids-limit", "128", "--memory", "320m",
            "--log-opt", "max-size=5m", "--log-opt", "max-file=2",
-           "--env", "NODE_OPTIONS=--max-old-space-size=192", *storage, *backend, image)
+           "--env", "NODE_OPTIONS=--max-old-space-size=192", *storage, *backend, *accounts, image)
 
 
 def run_api(name, image, sha, probe=False):
@@ -142,7 +149,9 @@ def run_api(name, image, sha, probe=False):
            "--pids-limit", "128", "--memory", "256m",
            "--log-opt", "max-size=5m", "--log-opt", "max-file=2",
            "--mount", f"type=volume,source={MODELS_VOLUME},target=/var/lib/project-c/models",
-           "--env-file", API_ENV, "--env", "NODE_OPTIONS=--max-old-space-size=160", image)
+           "--env-file", API_ENV, "--env", "NODE_OPTIONS=--max-old-space-size=160",
+           # The API checks logins with the public key that the live web container serves.
+           "--env", f"WEB_ORIGIN=http://{LIVE}:3000", image)
 
 
 def ensure_network():
@@ -198,16 +207,19 @@ def deploy_api(image, sha):
 
 
 def deploy_web(image, sha, api):
-    sqlite = uses_sqlite(image)
-    probe(PROBE, lambda: run_web(PROBE, image, sha, probe=True, sqlite=sqlite, api=api),
-          lambda: wait_ready(published_port(PROBE, 3000), sha, sqlite=sqlite, api=api))
+    login = os.path.exists(WEB_ENV)
+    # Accounts live in PostgreSQL once login is configured, together with the exams.
+    sqlite = not login and uses_sqlite(image)
+    options = {"sqlite": sqlite, "api": api, "login": login}
+    probe(PROBE, lambda: run_web(PROBE, image, sha, probe=True, **options),
+          lambda: wait_ready(published_port(PROBE, 3000), sha, **options))
     require_dev_head(sha)
     if sqlite:
         ensure_sqlite_volume()
 
     def start():
-        run_web(LIVE, image, sha, sqlite=sqlite, api=api)
-        wait_ready(80, sha, sqlite=sqlite, api=api)
+        run_web(LIVE, image, sha, **options)
+        wait_ready(80, sha, **options)
 
     replace(LIVE, BACKUP, start)
 

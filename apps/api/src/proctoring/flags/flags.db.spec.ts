@@ -18,6 +18,15 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../../identity/access-token.js';
+import {
+  createMember,
+  type Member,
+  testKeys,
+  createReviewer,
+  type Reviewer,
+  registerInvite,
+} from '../../identity/members.fixture.js';
 import { RecordingStorage } from '../recording-storage.js';
 import {
   createSeparateTables,
@@ -28,7 +37,6 @@ import {
   getAccessCookieName,
   hashAccessToken,
 } from '../session-access.js';
-import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -40,7 +48,9 @@ let db: Database;
 let tables: SeparateTables;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -48,13 +58,16 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
     .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
+  member = await createMember(db);
+  reviewer = await createReviewer(db);
 });
 
 afterAll(async () => {
@@ -78,12 +91,16 @@ async function createAttempt({
 } = {}): Promise<Attempt> {
   const accessToken = createAccessToken();
   const inviteToken = mode === 'exam' ? `test-${randomUUID()}` : null;
+  if (inviteToken !== null) {
+    await registerInvite(db, reviewer, inviteToken);
+  }
   const [{ id }] = await db
     .insert(proctoringSessions)
     .values({
       mode,
       problemId: '1003',
       inviteToken,
+      userId: member.id,
       accessTokenHash: hashAccessToken(accessToken),
       startedAt: at(0),
       endedAt,
@@ -98,7 +115,7 @@ async function createAttempt({
       fetch(`${baseUrl}/sessions/${id}${path}`, {
         method,
         headers: {
-          cookie: `${getAccessCookieName(id)}=${accessToken}`,
+          cookie: `${getAccessCookieName(id)}=${accessToken}; ${member.cookie}`,
           'content-type': 'application/json',
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -137,7 +154,7 @@ async function readForReviewer({
   inviteToken,
 }: Attempt): Promise<ProctoringRecord> {
   const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
-    headers: reviewer,
+    headers: { cookie: reviewer.cookie },
   });
   return proctoringRecordSchema.parse(await response.json());
 }
@@ -147,7 +164,7 @@ function judge(sessionId: string, flagKey: string, verdict: string) {
     `${baseUrl}/sessions/${sessionId}/flags/${encodeURIComponent(flagKey)}/verdict`,
     {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', ...reviewer },
+      headers: { 'content-type': 'application/json', cookie: reviewer.cookie },
       body: JSON.stringify({ verdict }),
     },
   );
@@ -267,7 +284,7 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
       ]);
   const countNoFace = async () => {
     const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
-      headers: reviewer,
+      headers: { cookie: reviewer.cookie },
     });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     const rate = rates.find(({ type }) => type === 'no-face');
@@ -302,7 +319,7 @@ test('녹화가 끊긴 장면의 앞부분 영상이 늦게 와도 판단과 오
   };
   const countGaps = async () => {
     const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
-      headers: reviewer,
+      headers: { cookie: reviewer.cookie },
     });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return rates.find(({ type }) => type === 'recording-gap')?.judgedCount ?? 0;
@@ -322,13 +339,14 @@ test('연습의 장면은 판단하지 않는다', async () => {
   const attempt = await createAttempt({ mode: 'practice' });
   await attempt.send('POST', '/events', createEvent(10, 15));
   const key = `window-left:${at(10).toISOString()}`;
-  expect((await judge(attempt.id, key, 'ok')).status).toBe(403);
+  // 연습은 초대가 없어 어느 기업의 담당자도 볼 수 없다.
+  expect((await judge(attempt.id, key, 'ok')).status).toBe(404);
 });
 
 test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다', async () => {
   const readRates = async () => {
     const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
-      headers: reviewer,
+      headers: { cookie: reviewer.cookie },
     });
     const { rates } = falsePositiveRatesSchema.parse(await response.json());
     return new Map(rates.map((rate) => [rate.type, rate]));
@@ -367,7 +385,7 @@ test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다'
 test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 판단은 더 바꿀 수 없다', async () => {
   const readRates = async () => {
     const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
-      headers: reviewer,
+      headers: { cookie: reviewer.cookie },
     });
     return falsePositiveRatesSchema.parse(await response.json());
   };
@@ -399,7 +417,7 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
 
   const completed = await fetch(
     `${baseUrl}/sessions/${attempt.id}/complete-review`,
-    { method: 'POST', headers: reviewer },
+    { method: 'POST', headers: { cookie: reviewer.cookie } },
   );
   expect(completed.status).toBe(204);
 

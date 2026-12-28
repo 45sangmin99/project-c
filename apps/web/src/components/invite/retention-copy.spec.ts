@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import type { Invite } from './invite';
+import { InviteConsent } from './invite-consent';
 import { InviteOverview } from './invite-overview';
 import { RecordingNotice } from './recording-notice';
 
@@ -21,7 +22,12 @@ const renderNotice = (isProctored: boolean) =>
         company: '회사',
         retentionDays: 60,
         isProctored,
-        prepareHref: '/prepare',
+        children: createElement(InviteConsent, {
+          inviteToken: 'token',
+          isProctored,
+          retentionDays: 60,
+          prepareHref: '/prepare',
+        }),
       }),
     ),
   );
@@ -57,8 +63,11 @@ test('시험을 마친 초대에도 같은 기간을 적는다', () => {
     startsOn: '2027-01-04',
     endsOn: '2027-01-17',
     retentionDays: 60,
-    state: 'submitted',
+    state: 'completed',
     finishedOn: '2027-01-05',
+    owner: 'mine',
+    hasConsented: true,
+    today: '2027-01-12',
   };
   const render = (isProctored: boolean) =>
     readText(

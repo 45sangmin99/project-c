@@ -7,7 +7,6 @@ import {
   HIDDEN_ON_ALL,
   HIDDEN_ON_DRIVER,
 } from '../proctoring/identity/id-card-layout';
-import { InviteConsent } from './invite-consent';
 
 const RECORDED = [
   '고객과 나눈 대화',
@@ -20,15 +19,16 @@ interface RecordingNoticeProps {
   readonly company: string;
   readonly retentionDays: number;
   readonly isProctored: boolean;
-  readonly prepareHref: string;
+  /** 안내 아래에 놓는 로그인이나 동의 */
+  readonly children: ReactNode;
 }
 
-/** 무엇을 누가 얼마나 보는지 알린 다음 동의를 받는다. */
+/** 무엇을 누가 얼마나 보는지 알린다. 문구를 바꾸면 contracts의 CONSENT_NOTICE_VERSION도 바꾼다. */
 export function RecordingNotice({
   company,
   retentionDays,
   isProctored,
-  prepareHref,
+  children,
 }: RecordingNoticeProps) {
   return (
     <section aria-labelledby="recording-title" className="mt-18">
@@ -129,11 +129,7 @@ export function RecordingNotice({
           </Term>
         </dl>
       </div>
-      <InviteConsent
-        isProctored={isProctored}
-        retentionDays={retentionDays}
-        prepareHref={prepareHref}
-      />
+      {children}
     </section>
   );
 }

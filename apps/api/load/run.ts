@@ -9,7 +9,6 @@
  * 개발 중인 DB와 저장소는 쓰지 않는다. PostgreSQL 17 컨테이너와 가짜 저장소, API를 따로 켜고 끝나면 지운다.
  */
 import { execFile, fork, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
@@ -31,15 +30,16 @@ import {
   planIncidents,
   sleepUntil,
 } from './plan.ts';
+import { createReviewer, startKeyServer } from './reviewer-login.ts';
 import { watchBoard } from './reviewers.ts';
 import { seedApplicants } from './seed.ts';
 
 const DB_PORT = 5497;
 const STORAGE_PORT = 9197;
 const API_PORT = 4097;
+const KEY_PORT = 3097;
 const API_URL = `http://127.0.0.1:${API_PORT}`;
 const CONTAINER = `project-c-load-${process.pid}`;
-const PASSWORD = randomBytes(16).toString('hex');
 const API_DIR = path.join(import.meta.dirname, '..');
 const ROOT = path.join(API_DIR, '../..');
 const DATABASE_URL = `postgres://postgres:load@127.0.0.1:${DB_PORT}/load`;
@@ -62,6 +62,8 @@ async function main(): Promise<void> {
   await startDatabase();
   const storage = await startFakeStorage(STORAGE_PORT);
   cleanups.push(() => storage.close());
+  const keyServer = await startKeyServer(KEY_PORT);
+  cleanups.push(() => keyServer.close());
   const apiPid = await startApi();
   const results = [];
   for (const count of counts) {
@@ -143,7 +145,7 @@ async function startApi(): Promise<number> {
       NODE_ENV: 'production',
       PORT: String(API_PORT),
       DATABASE_URL,
-      REVIEWER_PASSWORD: PASSWORD,
+      WEB_ORIGIN: `http://127.0.0.1:${KEY_PORT}`,
       MODELS_DIR: path.join(API_DIR, '.local', 'models'),
       S3_BUCKET: 'load',
       AWS_ENDPOINT_URL_S3: `http://127.0.0.1:${STORAGE_PORT}`,
@@ -176,13 +178,16 @@ async function measure(
   const db = createDatabase(DATABASE_URL, { max: 1 });
   const startsAt = Date.now() + 15_000 + count * SEED_MS_PER_APPLICANT;
   const applicants = await seedApplicants(db, count, startsAt);
+  const cookie = await createReviewer(
+    db,
+    applicants.map(({ inviteToken }) => inviteToken),
+  );
   await db.$client.end();
   if (Date.now() > startsAt - 1000) {
     throw new Error(
       '기록을 채우는 데 너무 오래 걸려 제때 시작하지 못했습니다.',
     );
   }
-  const cookie = await login();
   const tracker = new IncidentTracker();
   const stopped = new AbortController();
   const openedMs: number[] = [];
@@ -234,19 +239,6 @@ async function measure(
     heavyQueries,
     measurerLoopDelayP99Ms: Math.round(loopDelay.percentile(99) / 1e6),
   };
-}
-
-async function login(): Promise<string> {
-  const response = await fetch(`${API_URL}/api/proctoring/reviewer/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ password: PASSWORD }),
-  });
-  const cookie = response.headers.get('set-cookie')?.split(';')[0];
-  if (!cookie) {
-    throw new Error(`담당자로 로그인하지 못했습니다. ${response.status}`);
-  }
-  return cookie;
 }
 
 function runApplicants(

@@ -49,12 +49,15 @@ export function ExamOverview({
   const isEmpty =
     openExams.length + closedExams.length + allDrafts.length === 0;
 
-  // 시험 API가 생기면 서버가 발급한 링크를 쓴다. 지금은 예시 초대의 주소를 따른다.
-  async function copyLink(
-    examId: string,
-    { id, name }: ExamApplicant,
-  ): Promise<void> {
-    const link = `${location.origin}/invite/${examId}-${id}`;
+  async function copyLink({ inviteToken, name }: ExamApplicant): Promise<void> {
+    if (inviteToken === null) {
+      setCopyToast({
+        text: '이 화면에서 만든 시험은 아직 저장되지 않아 링크가 없어요.',
+        tone: 'info',
+      });
+      return;
+    }
+    const link = `${location.origin}/invite/${inviteToken}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopyToast({
@@ -102,7 +105,7 @@ export function ExamOverview({
           today={today}
           // 방금 만든 시험은 이 브라우저에만 있어 현황 화면을 열 수 없다.
           canMonitor={canProctor && exam.isProctored && exams.includes(exam)}
-          onCopyLink={(applicant) => copyLink(exam.id, applicant)}
+          onCopyLink={copyLink}
         />
       ))}
       {allDrafts.length > 0 && <DraftList drafts={allDrafts} />}

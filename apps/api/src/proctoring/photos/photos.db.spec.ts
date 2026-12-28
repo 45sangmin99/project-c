@@ -25,9 +25,17 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../../identity/access-token.js';
+import {
+  createInvite,
+  createMember,
+  type Member,
+  testKeys,
+  createReviewer,
+  type Reviewer,
+} from '../../identity/members.fixture.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { RecordingStorage } from '../recording-storage.js';
-import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -36,20 +44,26 @@ const IMAGE = Buffer.from('사진 대신 쓰는 내용');
 let app: INestApplication;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
 let db: Database;
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
   db = app.get<Database>(DATABASE);
+  member = await createMember(db);
+  reviewer = await createReviewer(db);
 });
 
 afterAll(async () => {
@@ -81,7 +95,10 @@ async function readDevice(
   photosPath: Device['photosPath'],
 ): Promise<Device> {
   const { id } = proctoringSessionSchema.parse(await response.json());
-  const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const ownCookie = response.headers.get('set-cookie')?.split(';')[0] ?? '';
+  // 휴대폰에서는 로그인하지 않는다.
+  const cookie =
+    photosPath === '/photos' ? `${ownCookie}; ${member.cookie}` : ownCookie;
   return {
     sessionId: id,
     photosPath,
@@ -96,18 +113,23 @@ const practice: CreateProctoringSession = {
   inviteToken: null,
 };
 
-function createExam(): CreateProctoringSession {
+async function createExam(): Promise<CreateProctoringSession> {
   return {
     mode: 'exam',
     problemId: '1003',
-    inviteToken: `test-${randomUUID()}`,
+    inviteToken: await createInvite(db, member, {
+      organizationId: reviewer.organizationId,
+    }),
   };
 }
 
 async function createComputer(
-  input: CreateProctoringSession = createExam(),
+  input?: CreateProctoringSession,
 ): Promise<Device> {
-  const response = await request('POST', '/sessions', { body: input });
+  const response = await request('POST', '/sessions', {
+    body: input ?? (await createExam()),
+    headers: { cookie: member.cookie },
+  });
   return readDevice(response, '/photos');
 }
 
@@ -458,7 +480,7 @@ test('바꾼 휴대폰은 신분증을 올릴 수 없다', async () => {
 });
 
 test('신분증을 치우기 전이라 촬영 중이 아니면 준비를 모두 마쳐도 기업 시험을 시작하지 않는다', async () => {
-  const computer = await createComputer(createExam());
+  const computer = await createComputer(await createExam());
   const phone = await connectPhone(computer);
   const beat = (isActive: boolean) =>
     phone.send('POST', '/phone/heartbeat', { isActive });
@@ -475,7 +497,7 @@ test('신분증을 치우기 전이라 촬영 중이 아니면 준비를 모두 
 });
 
 test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 책상, 주변, 배치가 모두 있어야 시작한다', async () => {
-  const computer = await createComputer(createExam());
+  const computer = await createComputer(await createExam());
   const phone = await connectPhone(computer);
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
   const start = async () => (await computer.send('POST', '/start')).status;
@@ -504,7 +526,7 @@ test('기업 시험은 얼굴 사진, 신분증, 책상을 치웠다는 확인, 
 });
 
 test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인해야 시작한다', async () => {
-  const computer = await createComputer(createExam());
+  const computer = await createComputer(await createExam());
   const previous = await connectPhone(computer);
   await addPhoto(computer, 'face');
   await addPhoto(previous, 'id-card');
@@ -684,7 +706,7 @@ async function startNow({ sessionId }: Device): Promise<void> {
 }
 
 async function prepareExam(): Promise<{ computer: Device; phone: Device }> {
-  const computer = await createComputer(createExam());
+  const computer = await createComputer(await createExam());
   const phone = await connectPhone(computer);
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
   await addPhoto(computer, 'face');
@@ -732,9 +754,10 @@ test('휴대폰을 바꾸는 중에 시작하면, 촬영하지 않는 새 휴대
 });
 
 test('담당자는 초대로 마지막 응시의 사진을 보고, 로그인하지 않으면 볼 수 없다', async () => {
-  const exam = createExam();
+  const exam = await createExam();
   const path = `/invites/${exam.inviteToken}/photos`;
-  const findAsReviewer = () => request('GET', path, { headers: reviewer });
+  const findAsReviewer = () =>
+    request('GET', path, { headers: { cookie: reviewer.cookie } });
   const startExam = async () => {
     const computer = await createComputer(exam);
     const phone = await connectPhone(computer);
@@ -765,7 +788,9 @@ test('담당자는 초대로 마지막 응시의 사진을 보고, 로그인하�
   );
   expect(found.deskClearedAt).not.toBeNull();
   const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
-  const viewed = await request('GET', image, { headers: reviewer });
+  const viewed = await request('GET', image, {
+    headers: { cookie: reviewer.cookie },
+  });
   expect(viewed.status).toBe(302);
   expect((await request('GET', path)).status).toBe(401);
   expect((await request('GET', image)).status).toBe(404);
@@ -783,7 +808,7 @@ test('보관 기간이 지나면 사진도 볼 수 없고, 감독과 함께 지�
     .where(eq(proctoringSessions.id, computer.sessionId));
 
   const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
-  const asReviewer = { headers: reviewer };
+  const asReviewer = { headers: { cookie: reviewer.cookie } };
   expect((await request('GET', image, asReviewer)).status).toBe(404);
 
   await app.get(ProctoringService).deleteExpiredSessions();

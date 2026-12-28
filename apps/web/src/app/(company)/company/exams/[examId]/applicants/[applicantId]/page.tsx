@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { useId, type ReactNode } from 'react';
 import { findSampleResult } from '@/app/sample-applicant-results';
-import { findSampleExam } from '@/app/sample-exams';
 import { AttemptStatus } from '@/components/attempt/attempt-status';
 import type { ApplicantResult } from '@/components/company/applicant-result';
 import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
@@ -24,6 +23,8 @@ import { calculateTotal, SKILLS } from '@/components/report/skills';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
+import { findCompanyExam } from '@/lib/server/exams';
+import { requireLogin } from '@/lib/server/require-login';
 
 type ApplicantPageProps =
   PageProps<'/company/exams/[examId]/applicants/[applicantId]'>;
@@ -37,7 +38,8 @@ async function findEntry(
   params: ApplicantPageProps['params'],
 ): Promise<ExamEntry | null> {
   const { examId, applicantId } = await params;
-  const exam = findSampleExam(examId);
+  await requireLogin(`/company/exams/${examId}/applicants/${applicantId}`);
+  const exam = await findCompanyExam(examId);
   const applicant = exam?.applicants.find(({ id }) => id === applicantId);
   return exam && applicant ? { exam, applicant } : null;
 }
@@ -55,6 +57,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
     notFound();
   }
   const { exam, applicant } = entry;
+  const { inviteToken } = applicant;
   const result = findSampleResult(exam, applicant);
   return (
     <main className="container pt-[30px] pb-18">
@@ -87,24 +90,24 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
             />
           </div>
         )}
-        {exam.isProctored && isProctoringEnabled() && (
+        {exam.isProctored && inviteToken !== null && isProctoringEnabled() && (
           <ReviewerGate>
             <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
               아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다.
               사진과 영상을 직접 보고 판단해 주세요.
             </p>
             <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
-              <IdentityReview inviteToken={`${exam.id}-${applicant.id}`} />
+              <IdentityReview inviteToken={inviteToken} />
             </ResultSection>
             <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
-              <DeskReview inviteToken={`${exam.id}-${applicant.id}`} />
+              <DeskReview inviteToken={inviteToken} />
             </ResultSection>
             <ResultSection
               id={RECORDING_ANCHOR}
               title="감독 기록"
               aside="점수에 넣지 않습니다"
             >
-              <RecordingReview inviteToken={`${exam.id}-${applicant.id}`} />
+              <RecordingReview inviteToken={inviteToken} />
             </ResultSection>
           </ReviewerGate>
         )}

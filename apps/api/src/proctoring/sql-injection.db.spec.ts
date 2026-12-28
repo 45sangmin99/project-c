@@ -11,7 +11,13 @@ import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
-import { createReviewerHeaders } from './reviewer/reviewer-headers.fixture.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  testKeys,
+  createReviewer,
+  type Reviewer,
+  registerInvite,
+} from '../identity/members.fixture.js';
 import {
   createSeparateTables,
   type SeparateTables,
@@ -35,7 +41,7 @@ let app: INestApplication;
 let db: Database;
 let tables: SeparateTables;
 let baseUrl: string;
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -43,12 +49,14 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
     .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
+  reviewer = await createReviewer(db);
 });
 
 afterAll(async () => {
@@ -57,6 +65,7 @@ afterAll(async () => {
 });
 
 async function createSession(inviteToken: string): Promise<string> {
+  await registerInvite(db, reviewer, inviteToken);
   const [{ id }] = await db
     .insert(proctoringSessions)
     .values({
@@ -101,6 +110,14 @@ async function readTokens(inviteTokens: string[]): Promise<string[]> {
 
 test('초대 토큰에 넣은 SQL은 글자로만 비교해, 다른 응시자를 보여 주거나 지우지 않는다', async () => {
   await createSession('비밀');
+  // 권한이 없는 초대의 목록은 문법으로 해석되어 통과하지 않는다.
+  const denied = await send('POST', '/monitor/stream', reviewer.cookie, {
+    inviteTokens: ATTACKS,
+  });
+  expect(denied.status).toBe(404);
+  for (const attack of ATTACKS) {
+    await registerInvite(db, reviewer, attack);
+  }
   expect(await readTokens(ATTACKS)).toEqual([]);
   for (const attack of ATTACKS) {
     const token = encodeURIComponent(attack);
@@ -152,6 +169,7 @@ test('감독의 ID, 신호, 사건, 장면의 이름에 넣은 SQL도 실행하�
 test('쿼리가 실패해도 넣은 값을 응답이나 서버 기록에 남기지 않는다', async () => {
   const log = vi.spyOn(Logger.prototype, 'error').mockReturnValue(undefined);
   const secret = `secret-${randomUUID()}`;
+  await registerInvite(db, reviewer, secret);
   await db.execute(
     sql`alter table proctoring_sessions rename column invite_token to moved`,
   );

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
@@ -6,17 +7,24 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { watchAttemptsSchema } from '@project-c/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { AccessTokenVerifier } from '../identity/access-token.js';
 import { type Phone, PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
-import { ReviewerAuth } from './reviewer/reviewer-auth.js';
+import { ReviewerAccess } from './reviewer/reviewer-access.js';
 import { readAccessToken, readPhoneToken } from './session-access.js';
 
 // 가드는 매개변수를 검증하는 파이프보다 먼저 실행되므로 주소의 ID를 직접 확인한다.
 const sessionIdSchema = z.uuid();
+const inviteTokenSchema = z.string().max(200);
 
-/** 감독을 시작한 브라우저만 통과시킨다. 다른 사람에게는 감독이 있는지도 알리지 않는다. */
+/**
+ * 감독을 준비한 브라우저만 통과시킨다. 다른 사람에게는 감독이 있는지도 알리지 않는다.
+ * 로그인은 보지 않는다. 시험 중에 로그인이 풀려도 녹화를 계속 올려야 하기 때문이다. 기록을 보거나 지우는 주소에는
+ * SessionUserGuard를 쓴다.
+ */
 @Injectable()
 export class SessionOwnerGuard implements CanActivate {
   constructor(private readonly proctoring: ProctoringService) {}
@@ -24,6 +32,29 @@ export class SessionOwnerGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     if (await isSessionOwner(this.proctoring, request)) {
+      return true;
+    }
+    throw new NotFoundException();
+  }
+}
+
+/**
+ * 이 감독으로 응시한 회원만 통과시킨다. 같은 컴퓨터를 쓰는 다음 사람은 감독의 쿠키가 남아 있어도 볼 수 없다.
+ */
+@Injectable()
+export class SessionUserGuard implements CanActivate {
+  constructor(
+    private readonly proctoring: ProctoringService,
+    private readonly tokens: AccessTokenVerifier,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request>();
+    const user = await this.tokens.findUser(request);
+    if (!user) {
+      throw new UnauthorizedException('로그인해야 합니다.');
+    }
+    if (await isSessionUser(this.proctoring, request, user.id)) {
       return true;
     }
     throw new NotFoundException();
@@ -57,17 +88,46 @@ export class ConnectedPhoneGuard implements CanActivate {
   }
 }
 
-/** 로그인한 담당자만 통과시킨다. 401로 알려 비밀번호를 묻게 한다. */
+/**
+ * 주소의 감독이나 초대, 본문의 초대 목록이 자기 기업의 것인 담당자만 통과시킨다.
+ * 로그인하지 않았으면 401, 다른 기업의 것이면 있는지도 알리지 않고 404다.
+ */
 @Injectable()
 export class ReviewerGuard implements CanActivate {
-  constructor(private readonly reviewer: ReviewerAuth) {}
+  constructor(
+    private readonly reviewers: ReviewerAccess,
+    private readonly tokens: AccessTokenVerifier,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    if (await this.reviewer.isReviewer(request)) {
+    const user = await this.tokens.findUser(request);
+    if (!user) {
+      throw new UnauthorizedException('로그인해야 합니다.');
+    }
+    if (await this.canReview(user.id, request)) {
       return true;
     }
-    throw new UnauthorizedException('담당자로 로그인해야 합니다.');
+    throw new NotFoundException();
+  }
+
+  private canReview(userId: string, request: Request): Promise<boolean> {
+    const { sessionId, inviteToken } = request.params;
+    if (sessionId !== undefined) {
+      return canReviewSession(this.reviewers, request, userId);
+    }
+    if (inviteToken !== undefined) {
+      const token = inviteTokenSchema.safeParse(inviteToken);
+      if (!token.success) {
+        throw new BadRequestException();
+      }
+      return this.reviewers.canReviewInvites(userId, [token.data]);
+    }
+    const body = watchAttemptsSchema.safeParse(request.body);
+    if (!body.success) {
+      throw new BadRequestException();
+    }
+    return this.reviewers.canReviewInvites(userId, body.data.inviteTokens);
   }
 }
 
@@ -76,14 +136,17 @@ export class ReviewerGuard implements CanActivate {
 export class RecordViewerGuard implements CanActivate {
   constructor(
     private readonly proctoring: ProctoringService,
-    private readonly reviewer: ReviewerAuth,
+    private readonly reviewers: ReviewerAccess,
+    private readonly tokens: AccessTokenVerifier,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
+    const user = await this.tokens.findUser(request);
     if (
-      (await this.reviewer.isReviewer(request)) ||
-      (await isSessionOwner(this.proctoring, request))
+      user &&
+      ((await isSessionUser(this.proctoring, request, user.id)) ||
+        (await canReviewSession(this.reviewers, request, user.id)))
     ) {
       return true;
     }
@@ -99,6 +162,26 @@ async function isSessionOwner(
   return (
     sessionId.success &&
     proctoring.isOwner(sessionId.data, readAccessToken(request, sessionId.data))
+  );
+}
+
+async function isSessionUser(
+  proctoring: ProctoringService,
+  request: Request,
+  userId: string,
+): Promise<boolean> {
+  const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
+  return sessionId.success && proctoring.isUserSession(sessionId.data, userId);
+}
+
+async function canReviewSession(
+  reviewers: ReviewerAccess,
+  request: Request,
+  userId: string,
+): Promise<boolean> {
+  const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
+  return (
+    sessionId.success && reviewers.canReviewSession(userId, sessionId.data)
   );
 }
 

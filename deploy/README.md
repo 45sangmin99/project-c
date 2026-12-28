@@ -57,6 +57,16 @@ sudo docker run --rm --env-file /etc/project-c/migrate.env project-c-dev-api:<�
 
 감독을 끄려면 `api.env`를 지우고 다시 배포한 뒤 `sudo docker rm -f project-c-dev-api`를 실행한다.
 
+## 소셜 로그인
+
+서버에 `/etc/project-c/web.env`가 있으면 다음 배포부터 로그인을 켜고, 웹도 SQLite 대신 RDS를 쓴다. 회원과 시험을 외래 키로 연결하므로 `api.env`와 같은 DB를 가리켜야 한다.
+
+1. Google과 GitHub에 앱을 등록한다. 콜백 주소는 `https://<배포한 주소>/api/auth/callback/google`과 `/github`다.
+2. [web.env.example](web.env.example)을 `/etc/project-c/web.env`로 복사해 값을 채운다. 소유자는 root, 권한은 `0600`이다. 서명 키는 `node deploy/create-auth-key.mjs`로 만든다.
+3. 마이그레이션을 적용한 다음 배포한다. 설정이 하나라도 틀리면 `/api/auth/jwks`가 404가 되어 배포가 실패하고 이전 웹이 그대로 남는다.
+
+로그인을 끄려면 `web.env`를 지우고 다시 배포한다. 기존 SQLite 볼륨은 지우지 않는다.
+
 ## 확인과 복구
 
 - Actions에서 `verify`와 `deploy`를 확인한다. 서버의 `/version.txt`는 배포된 40자리 커밋이고 `/health.txt`는 `ok`다.

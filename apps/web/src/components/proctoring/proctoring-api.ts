@@ -57,24 +57,6 @@ async function send(
   return response;
 }
 
-/** 담당자로 로그인했는지 */
-export async function checkReviewer(): Promise<boolean> {
-  try {
-    await send('/reviewer');
-    return true;
-  } catch (error) {
-    if (error instanceof RequestError && error.status === 401) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-/** 비밀번호가 틀리면 401로, 1분에 다섯 번 틀리면 429로 실패한다. */
-export async function loginReviewer(password: string): Promise<void> {
-  await send('/reviewer/login', 'POST', { password });
-}
-
 /** 담당자가 부른다. */
 /** 담당자가 부른다. 응시자들의 현황을 이어서 받는다. */
 export async function openMonitorStream(

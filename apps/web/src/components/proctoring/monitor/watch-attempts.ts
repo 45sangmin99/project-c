@@ -33,7 +33,7 @@ export function watchAttempts(
         });
       } catch (error) {
         if (error instanceof RequestError && error.status === 401) {
-          // ReviewerGate가 비밀번호를 다시 묻고, 로그인하면 이 화면을 새로 연다.
+          // ReviewerGate가 다시 로그인하게 하고, 로그인하면 이 화면을 새로 연다.
           return;
         }
       }
