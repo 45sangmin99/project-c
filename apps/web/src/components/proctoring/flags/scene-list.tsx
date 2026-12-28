@@ -37,8 +37,6 @@ const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
 interface SceneListProps {
   readonly sessionId: string;
   readonly playback: Playback;
-  /** 담당자가 볼 때만 장면마다 고른 판단을 보여 준다. */
-  readonly canJudge: boolean;
   /** 지금 보고 있는 장면 */
   readonly currentKey?: string;
   /** 영상을 폐기했으면 없다. 영상을 볼 수 없으므로 판단도 바꿀 수 없다. */
@@ -48,7 +46,6 @@ interface SceneListProps {
 export function SceneList({
   sessionId,
   playback: { scenes, uncheckedFaces, comparedFaceCount },
-  canJudge,
   currentKey,
   onPlay,
 }: SceneListProps) {
@@ -92,12 +89,9 @@ export function SceneList({
       <p className="text-chat mt-1">
         {scenes.length === 0
           ? '기준에 걸린 장면이 없습니다.'
-          : canJudge
-            ? `${scenes.length}개 중 ${judgedCount}개를 판단했습니다.`
-            : `자동으로 찾은 장면 ${scenes.length}개입니다.`}
+          : `${scenes.length}개 중 ${judgedCount}개를 판단했습니다.`}
         {scenes.length > 0 && ' 부정행위라는 뜻은 아닙니다.'}
-        {canJudge &&
-          !onPlay &&
+        {!onPlay &&
           scenes.length > 0 &&
           ' 영상을 볼 수 없어 판단을 더 바꿀 수 없습니다.'}
       </p>
@@ -111,8 +105,8 @@ export function SceneList({
           {onPlay && '장면을 누르면 5초 전부터 재생합니다. '}
           {comparedFaceCount > 0 &&
             `웹캠의 얼굴을 시작 전 얼굴 사진과 ${comparedFaceCount}번 비교했습니다. `}
-          {canJudge &&
-            '얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수 있습니다.'}
+          얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수
+          있습니다.
         </MoreDetails>
       )}
       {scenes.length > 0 && (
@@ -131,8 +125,8 @@ export function SceneList({
                 scene={scene}
                 onPlay={onPlay && (() => onPlay(scene.startMs, scene.key))}
               />
-              {canJudge && !onPlay && <VerdictLabel verdict={scene.verdict} />}
-              {canJudge && onPlay && (
+              {!onPlay && <VerdictLabel verdict={scene.verdict} />}
+              {onPlay && (
                 <VerdictButtons
                   sessionId={sessionId}
                   scene={scene}

@@ -401,7 +401,7 @@ test('신분증을 올려도 치웠다고 누르기 전에는 촬영 중이라�
   // 서버는 촬영 중인 휴대폰이 없으면 기업 시험을 시작하지 않는다.
   expect(lastBeat()).toEqual({ isActive: false });
 
-  // 그래도 시작되었으면(연습) 녹화를 미룬다.
+  // 그래도 시작되었으면 녹화를 미룬다.
   session = { ...session, startedAt: session.serverTime };
   await vi.advanceTimersByTimeAsync(20_000);
   expect(ChannelRecorder).not.toHaveBeenCalled();
@@ -495,16 +495,22 @@ test('남은 단계만 열고, 확인을 마치면 다음 단계로 넘어간다
   expect(phone.usePhone().isPlacementOpen).toBe(false);
 });
 
-test('연습에서는 주변을 찍지 않는다', async () => {
+test('연습에서도 모든 단계를 하고, 시작하면 촬영 중이라고 알리지만 녹화하지 않는다', async () => {
   uploaded = [];
   session = { ...session, mode: 'practice' };
   const phone = await openPage('#token');
   await phone.turnOnCamera();
-
   expect(phone.usePhone()).toMatchObject({
     isDeskOpen: true,
-    isSurroundingsOpen: false,
+    isSurroundingsOpen: true,
+    isPlacementOpen: true,
   });
+
+  session = { ...session, startedAt: session.serverTime };
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(lastBeat()).toEqual({ isActive: true });
+  expect(ChannelRecorder).not.toHaveBeenCalled();
 });
 
 test('배치를 마친 뒤에 책상이나 신분증을 다시 찍으면 배치를 다시 보여 준다', async () => {

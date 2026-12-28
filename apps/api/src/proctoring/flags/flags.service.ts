@@ -42,6 +42,9 @@ export class FlagsService {
    */
   async saveEvent(sessionId: string, event: ProctoringEvent): Promise<void> {
     const session = await this.proctoring.findSession(sessionId);
+    if (session.mode === 'practice') {
+      throw new GoneException('연습은 기록하지 않습니다.');
+    }
     if (session.startedAt === null) {
       throw new ConflictException('시작하지 않은 감독입니다.');
     }

@@ -80,6 +80,12 @@ const practice: CreateProctoringSession = {
   inviteToken: null,
 };
 
+const createExam = (): CreateProctoringSession => ({
+  mode: 'exam',
+  problemId: '1003',
+  inviteToken: `test-${randomUUID()}`,
+});
+
 function createSegment(startedAt: string, durationMs = 10_000) {
   return {
     id: randomUUID(),
@@ -91,7 +97,10 @@ function createSegment(startedAt: string, durationMs = 10_000) {
   };
 }
 
+/** 기업 시험은 준비를 모두 마친 것으로 만들고 시작한다. */
 async function start(client: Client): Promise<string> {
+  await pretendPhoneIsActive(client);
+  await pretendPreparation(app.get<Database>(DATABASE), client.sessionId);
   const response = await client.send('POST', '/start');
   const { startedAt } = proctoringSessionSchema.parse(await response.json());
   if (startedAt === null) {
@@ -126,7 +135,7 @@ function upload(url: string | null, body: Buffer): Promise<Response> {
 }
 
 test('조각을 올리고 확인하면 기록에서 볼 수 있다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const segment = createSegment(await start(client));
 
   const url = await reserve(client, segment);
@@ -152,7 +161,7 @@ test('조각을 올리고 확인하면 기록에서 볼 수 있다', async () =>
 });
 
 test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장하고, 화면 영상이나 틀린 값은 받지 않는다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const segment = createSegment(await start(client));
   const faceCounts = [1, 1, null, 0, 2];
   await reserve(client, { ...segment, faceCounts, faceSimilarity: 0.5 });
@@ -192,7 +201,7 @@ test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장
 });
 
 test('신고한 크기와 다른 파일은 받지 않는다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const segment = createSegment(await start(client));
   const url = await reserve(client, segment);
 
@@ -202,7 +211,7 @@ test('신고한 크기와 다른 파일은 받지 않는다', async () => {
 });
 
 test('이미 올린 파일은 같은 주소로 바꿀 수 없다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const segment = createSegment(await start(client));
   const url = await reserve(client, segment);
   expect((await upload(url, VIDEO)).status).toBe(200);
@@ -219,8 +228,8 @@ test('이미 올린 파일은 같은 주소로 바꿀 수 없다', async () => {
 });
 
 test('쿠키가 없거나 다른 감독의 쿠키면 거절한다', async () => {
-  const client = await createClient(practice);
-  const other = await createClient(practice);
+  const client = await createClient(createExam());
+  const other = await createClient(createExam());
   const segment = createSegment(await start(client));
   await reserve(client, segment);
 
@@ -232,7 +241,7 @@ test('쿠키가 없거나 다른 감독의 쿠키면 거절한다', async () => 
 });
 
 test('시작하지 않으면 조각을 받지 않는다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const segment = createSegment(new Date().toISOString());
 
   expect((await client.send('POST', '/segments', segment)).status).toBe(409);
@@ -242,12 +251,8 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   const inviteToken = `test-${randomUUID()}`;
   const input = { mode: 'exam', problemId: '1003', inviteToken } as const;
   const first = await createClient(input);
-  await pretendPhoneIsActive(first);
-  await pretendPreparation(app.get<Database>(DATABASE), first.sessionId);
   await start(first);
   const client = await createClient(input);
-  await pretendPhoneIsActive(client);
-  await pretendPreparation(app.get<Database>(DATABASE), client.sessionId);
   const startedAt = await start(client);
   const segment = createSegment(startedAt);
   await upload(await reserve(client, segment), VIDEO);
@@ -267,25 +272,44 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   expect((await client.send('DELETE', '')).status).toBe(403);
 });
 
-test('연습 기록을 지우면 파일도 사라진다', async () => {
+test('연습은 영상과 사건을 받지 않고, 시작해도 하루만 두며, 본인이 바로 지울 수 있다', async () => {
   const client = await createClient(practice);
-  const segment = createSegment(await start(client));
-  await upload(await reserve(client, segment), VIDEO);
-  await client.send('POST', `/segments/${segment.id}/confirm`);
-  const video = await client.send('GET', `/segments/${segment.id}/video`);
-  const fileUrl = video.headers.get('location') ?? '';
-  expect((await fetch(fileUrl)).status).toBe(200);
+  const response = await client.send('POST', '/start');
+  const { startedAt } = proctoringSessionSchema.parse(await response.json());
+  const segment = createSegment(startedAt ?? '');
+
+  // 410이면 브라우저가 다시 보내지 않는다.
+  expect((await client.send('POST', '/segments', segment)).status).toBe(410);
+  const event = {
+    id: randomUUID(),
+    type: 'window-left',
+    startedAt,
+    endedAt: null,
+  };
+  expect((await client.send('POST', '/events', event)).status).toBe(410);
+  const [saved] = await app
+    .get<Database>(DATABASE)
+    .select({
+      hoursLeft: sql<number>`extract(epoch from ${proctoringSessions.expiresAt} - now())::int / 3600`,
+    })
+    .from(proctoringSessions)
+    .where(eq(proctoringSessions.id, client.sessionId));
+  expect(saved.hoursLeft).toBeLessThanOrEqual(24);
 
   expect((await client.send('DELETE', '')).status).toBe(204);
-
-  expect((await fetch(fileUrl)).status).toBe(404);
   expect((await client.send('GET', '')).status).toBe(404);
+  // 행도 남지 않는다.
+  expect(
+    await app
+      .get<Database>(DATABASE)
+      .$count(proctoringSessions, eq(proctoringSessions.id, client.sessionId)),
+  ).toBe(0);
 });
 
 test('보관 기간이 지난 감독만 지운다', async () => {
   const db = app.get<Database>(DATABASE);
-  const expired = await createClient(practice);
-  const kept = await createClient(practice);
+  const expired = await createClient(createExam());
+  const kept = await createClient(createExam());
   const segment = createSegment(await start(expired));
   await upload(await reserve(expired, segment), VIDEO);
   await db
@@ -300,7 +324,7 @@ test('보관 기간이 지난 감독만 지운다', async () => {
 });
 
 test('보관 기간이 지나면 지우기 전에도 권한이 없다', async () => {
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   await app
     .get<Database>(DATABASE)
     .update(proctoringSessions)
@@ -319,7 +343,7 @@ test('시작하지 않은 감독은 하루만, 시작한 감독은 90일 보관�
       .where(eq(proctoringSessions.id, sessionId));
     return Math.round((+session.expiresAt - Date.now()) / 86_400_000);
   };
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   expect(await findDaysLeft(client)).toBe(1);
 
   await start(client);
@@ -336,7 +360,7 @@ test('시작하기 전에만 준비를 취소할 수 있다', async () => {
   expect((await exam.send('GET', '')).status).toBe(404);
 
   // 시작 응답을 받지 못한 브라우저가 취소해도 기록은 남는다.
-  const started = await createClient(practice);
+  const started = await createClient(createExam());
   await start(started);
   expect((await started.send('DELETE', '/preparation')).status).toBe(409);
   expect((await started.send('GET', '')).status).toBe(200);
@@ -344,7 +368,7 @@ test('시작하기 전에만 준비를 취소할 수 있다', async () => {
 
 test('끝난 뒤에 찍은 영상은 받지 않고, 먼저 받은 것도 지운다', async () => {
   const db = app.get<Database>(DATABASE);
-  const client = await createClient(practice);
+  const client = await createClient(createExam());
   const endedAt = Date.parse(await start(client)) - 20_000;
   const at = (ms: number) => new Date(endedAt + ms).toISOString();
   // 1분 전에 시작한 것으로 바꿔, 끝난 시각을 지난 시각으로 알린다.

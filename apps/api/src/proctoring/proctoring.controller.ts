@@ -169,7 +169,7 @@ export class ProctoringController {
   @Delete('sessions/:sessionId')
   @HttpCode(204)
   @UseGuards(SessionOwnerGuard)
-  @ApiOperation({ summary: '내 연습 감독 기록 삭제' })
+  @ApiOperation({ summary: '내 연습 감독 삭제. 휴대폰의 연결도 끝난다' })
   @ApiNoContentResponse()
   delete(
     @Param('sessionId', { schema: idSchema }) sessionId: string,

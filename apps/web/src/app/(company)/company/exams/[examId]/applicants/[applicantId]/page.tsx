@@ -104,9 +104,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
               title="감독 기록"
               aside="점수에 넣지 않습니다"
             >
-              <RecordingReview
-                source={{ type: 'invite', token: `${exam.id}-${applicant.id}` }}
-              />
+              <RecordingReview inviteToken={`${exam.id}-${applicant.id}`} />
             </ResultSection>
           </ReviewerGate>
         )}

@@ -149,6 +149,7 @@ export async function cancelPreparation(sessionId: string): Promise<void> {
   await send(`/sessions/${sessionId}/preparation`, 'DELETE');
 }
 
+/** 연습을 마쳤을 때 부른다. 기업 시험은 지울 수 없다. */
 export async function deleteSession(sessionId: string): Promise<void> {
   await send(`/sessions/${sessionId}`, 'DELETE');
 }
@@ -164,10 +165,6 @@ export async function createPhonePairing(
 export async function findPhoneStatus(sessionId: string): Promise<PhoneStatus> {
   const response = await send(`/sessions/${sessionId}/phone`);
   return phoneConnectionSchema.parse(await response.json()).status;
-}
-
-export async function disconnectPhone(sessionId: string): Promise<void> {
-  await send(`/sessions/${sessionId}/phone`, 'DELETE');
 }
 
 /** 휴대폰에서 부른다. 토큰은 한 번만 쓸 수 있다. */
@@ -225,15 +222,13 @@ export async function uploadSegment(
   await send(`${path}/${segment.id}/confirm`, 'POST');
 }
 
-/** 감독 기록이 없거나 볼 수 없으면 null을 돌려준다. */
+/** 담당자가 부른다. 감독 기록이 없거나 볼 수 없으면 null을 돌려준다. */
 export async function findRecord(
-  source: RecordSource,
+  inviteToken: string,
 ): Promise<ProctoringRecord | null> {
   try {
     const response = await send(
-      source.type === 'invite'
-        ? `/invites/${encodeURIComponent(source.token)}/record`
-        : `/sessions/${source.id}/record`,
+      `/invites/${encodeURIComponent(inviteToken)}/record`,
     );
     return proctoringRecordSchema.parse(await response.json());
   } catch (error) {
@@ -243,10 +238,6 @@ export async function findRecord(
     throw error;
   }
 }
-
-export type RecordSource =
-  | { readonly type: 'invite'; readonly token: string }
-  | { readonly type: 'session'; readonly id: string };
 
 export function createVideoUrl(sessionId: string, segmentId: string): string {
   return `${BASE_URL}/sessions/${sessionId}/segments/${segmentId}/video`;

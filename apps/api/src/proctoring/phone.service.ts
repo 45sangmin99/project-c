@@ -128,31 +128,6 @@ export class PhoneService {
     });
   }
 
-  /** 휴대폰 없이 연습할 때 쓴다. 시작한 뒤에 끊으면 빈 구간이 기록에서 사라지므로 막는다. */
-  async disconnect(sessionId: string): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const updated = await tx
-        .update(proctoringSessions)
-        .set({ phonePairingHash: null, phonePairingExpiresAt: null })
-        .where(
-          and(
-            eq(proctoringSessions.id, sessionId),
-            eq(proctoringSessions.mode, 'practice'),
-            isNull(proctoringSessions.startedAt),
-          ),
-        )
-        .returning({ id: proctoringSessions.id });
-      if (updated.length === 0) {
-        throw new ConflictException(
-          '시작하지 않은 연습에서만 끊을 수 있습니다.',
-        );
-      }
-      await tx
-        .delete(proctoringPhones)
-        .where(eq(proctoringPhones.sessionId, sessionId));
-    });
-  }
-
   /** 연결한 적이 있는 휴대폰을 찾는다. 다른 휴대폰으로 바꿨어도 찾는다. */
   async findPhone(
     sessionId: string,

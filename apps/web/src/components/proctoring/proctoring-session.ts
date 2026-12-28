@@ -27,7 +27,6 @@ import {
   cancelPreparation,
   createSession,
   deleteSession,
-  disconnectPhone,
   findPhoneStatus,
   findSession,
   RequestError,
@@ -42,6 +41,8 @@ import { FaceCounter, type FaceSample } from './vision/face-counter';
 
 // 화면을 옮겨도 카메라와 화면 공유가 이어지도록 React 밖에 둔다. 새로고침하면 연결은 끊기고
 // 진행 중인 감독의 정보만 남아, 다시 연결하면 같은 감독으로 이어진다.
+// 연습은 이 탭에서 지켜보고 알리기만 한다. 영상, 사건, 사진을 보내거나 저장하지 않는다. 휴대폰을 연결할 때만 서버에
+// 감독을 만들어 연결과 마친 단계를 주고받고, 끝나면 바로 지운다.
 
 const CHANNELS: readonly ComputerChannel[] = ['screen', 'camera'];
 const VIDEO_BITS_PER_SECOND: Readonly<Record<ComputerChannel, number>> = {
@@ -58,7 +59,6 @@ const PHOTO_RETRY_MS = 10_000;
 
 const PREPARED_KEY = 'project-c:proctoring:prepared';
 const ACTIVE_KEY = 'project-c:proctoring';
-const LAST_PRACTICE_KEY = 'project-c:proctoring:last-practice';
 
 const preparedSessionSchema = z.object({
   id: z.uuid(),
@@ -69,9 +69,12 @@ const preparedSessionSchema = z.object({
 export type PreparedSession = z.infer<typeof preparedSessionSchema>;
 
 const activeSessionSchema = z.object({
+  /** 휴대폰 없이 연습하면 이 탭에서만 쓰는 값이다. */
   id: z.uuid(),
   mode: proctoringModeSchema,
   problemId: z.string(),
+  /** 휴대폰을 연결하느라 서버에 감독을 만들었는지. 기업 시험은 항상 만든다. */
+  hasPhone: z.boolean().default(true),
   /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값 */
   clockOffsetMs: z.number(),
   /** 끝냈지만 아직 디스크에 다 적지 못했을 때만 있다. 새로고침하면 이 시각으로 마저 끝낸다. */
@@ -84,7 +87,7 @@ interface ProctoringState {
   readonly isLoaded: boolean;
   /** 준비 화면에서 만들고 아직 시작하지 않은 감독 */
   readonly prepared: PreparedSession | null;
-  /** 녹화하는 중인 감독 */
+  /** 녹화하는 중인 시험이나 지켜보는 중인 연습 */
   readonly active: ActiveSession | null;
   /** 준비하거나 녹화하는 중인 감독의 휴대폰. 아직 모르면 null이다. */
   readonly phone: PhoneStatus | null;
@@ -97,8 +100,6 @@ interface ProctoringState {
   readonly upload: UploadStatus;
   /** 화면 구석에 잠깐 보여 주는 알림 */
   readonly notices: readonly Notice[];
-  /** 방금 마친 연습의 감독 */
-  readonly lastPracticeId: string | null;
 }
 
 const INITIAL_STATE: ProctoringState = {
@@ -112,7 +113,6 @@ const INITIAL_STATE: ProctoringState = {
   isFaceAway: false,
   upload: { pendingCount: 0, isComplete: true, isRetrying: false },
   notices: [],
-  lastPracticeId: null,
 };
 
 let state = INITIAL_STATE;
@@ -135,6 +135,8 @@ let eventTracker: EventTracker | null = null;
 /** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */
 let faceCounter: FaceCounter | null = null;
 let faceWatcher = new FaceWatcher();
+/** 연습에서 찍은 얼굴 사진. 이 탭의 메모리에만 두고, 끝나면 버린다. */
+let practiceFace: Blob | null = null;
 /** 시험 중에 전체 화면을 풀고 아직 돌아오지 않았는지 */
 let hasLeftFullscreen = false;
 const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -168,7 +170,6 @@ export function resumeProctoring(): void {
   updateState({
     isLoaded: true,
     active: stored?.endedAt === undefined ? stored : null,
-    lastPracticeId: readStored('sessionStorage', LAST_PRACTICE_KEY, z.string()),
   });
   if (stored) {
     eventTracker = createEventTracker(stored);
@@ -237,11 +238,12 @@ function releaseStreams(): void {
 }
 
 /**
- * 준비만 하고 나가거나 연습에서 감독을 껐을 때 카메라와 화면 공유를 끄고 감독을 지운다.
+ * 준비만 하고 나가거나 연습에서 감독을 껐을 때 카메라와 화면 공유를 끈다. 준비하던 시험이 있으면 그 감독도 지운다.
  * 감독을 지우면 연결한 휴대폰의 카메라도 꺼진다.
  */
 export function leavePreparation(): void {
   releaseStreams();
+  practiceFace = null;
   if (state.prepared) {
     updateState({ prepared: null });
   }
@@ -337,15 +339,20 @@ function isMissing(error: unknown): boolean {
   return error instanceof RequestError && error.status === 404;
 }
 
+/** 연습에서 휴대폰 없이 하기로 했다. 연결한 화면과 웹캠은 그대로 쓴다. */
+export function cancelPhone(): void {
+  updateState({ prepared: null });
+  runInOrder(discardPreparation).catch(reportError);
+}
+
+/** 연습에서 찍은 얼굴 사진을 시험처럼 웹캠의 얼굴과 비교하는 데만 쓴다. */
+export function keepPracticeFace(photo: Blob | null): void {
+  practiceFace = photo;
+}
+
 function forgetPreparation(): void {
   removeStored('sessionStorage', PREPARED_KEY);
   updateState({ prepared: null });
-}
-
-/** 연습에서 휴대폰 없이 시작한다. 아직 쓰지 않은 QR 코드도 쓸 수 없게 된다. */
-export async function skipPhone(sessionId: string): Promise<void> {
-  await disconnectPhone(sessionId);
-  updateState({ phone: 'unpaired' });
 }
 
 /** 휴대폰의 상태를 되풀이해서 묻는다. 그만둘 때 부를 함수를 돌려준다. */
@@ -381,6 +388,7 @@ export function watchPhone(sessionId: string): () => void {
   };
 }
 
+/** 준비한 기업 시험이나, 휴대폰까지 연결한 연습을 시작한다. */
 export async function startProctoring(
   input: CreateProctoringSession,
 ): Promise<void> {
@@ -392,11 +400,26 @@ export async function startProctoring(
   const { clockOffsetMs } = await startOrForget(id);
   // 시작하지 못하면 앞의 시험을 그대로 이어 간다. 끝내는 것은 되돌릴 수 없다.
   await finishPrevious();
-  const active: ActiveSession = { id, mode, problemId, clockOffsetMs };
+  activate({ id, mode, problemId, hasPhone: true, clockOffsetMs });
+  forgetPreparation();
+}
+
+/** 휴대폰 없이 연습을 시작한다. 서버에 아무것도 보내지 않는다. */
+export async function startPractice(problemId: string): Promise<void> {
+  await finishPrevious();
+  activate({
+    id: crypto.randomUUID(),
+    mode: 'practice',
+    problemId,
+    hasPhone: false,
+    clockOffsetMs: 0,
+  });
+}
+
+function activate(active: ActiveSession): void {
   writeStored('sessionStorage', ACTIVE_KEY, active);
-  removeStored('sessionStorage', PREPARED_KEY);
   eventTracker = createEventTracker(active);
-  updateState({ active, prepared: null });
+  updateState({ active });
   recordConnectedChannels();
 }
 
@@ -447,6 +470,16 @@ async function finish(): Promise<void> {
 
 async function end(active: ActiveSession): Promise<void> {
   const endedAt = new Date(getServerNow(active)).toISOString();
+  if (active.mode === 'practice') {
+    finishEvents(endedAt);
+    removeStored('sessionStorage', ACTIVE_KEY);
+    practiceFace = null;
+    if (active.hasPhone) {
+      // 지우면 휴대폰의 카메라도 꺼진다. 지우지 못해도 서버가 하루 안에 지운다.
+      deleteSession(active.id).catch(reportError);
+    }
+    return;
+  }
   // 디스크에 다 적기 전에 새로고침해도 끝난 시각을 잃지 않게 먼저 남긴다.
   writeStored('sessionStorage', ACTIVE_KEY, { ...active, endedAt });
   finishEvents(endedAt);
@@ -457,30 +490,13 @@ async function end(active: ActiveSession): Promise<void> {
 
 /** 마지막 조각과 끝난 시각을 디스크에 적은 다음에 진행 중인 감독을 잊는다. */
 async function completeEnding(
-  { id, mode }: ActiveSession,
+  { id }: ActiveSession,
   endedAt: string,
 ): Promise<void> {
   await uploader.waitForSaves();
   if (await uploader.addEnding({ sessionId: id, endedAt })) {
     removeStored('sessionStorage', ACTIVE_KEY);
   }
-  if (mode === 'practice') {
-    writeStored('sessionStorage', LAST_PRACTICE_KEY, id);
-    updateState({ lastPracticeId: id });
-  }
-}
-
-export async function deleteLastPractice(id: string): Promise<void> {
-  try {
-    await deleteSession(id);
-  } catch (error) {
-    // 지난번에 응답을 받지 못했거나 파일을 다 지우지 못했어도, 서버가 이미 막았고 남은 파일은 마저 지운다.
-    if (!isMissing(error)) {
-      throw error;
-    }
-  }
-  removeStored('sessionStorage', LAST_PRACTICE_KEY);
-  updateState({ lastPracticeId: null });
 }
 
 /**
@@ -528,7 +544,9 @@ function createEventTracker(active: ActiveSession): EventTracker {
     sessionId: active.id,
     getNow: () => getServerNow(active),
     onChange: (event) => {
-      uploader.addEvent({ id: event.id, sessionId: active.id, event });
+      if (active.mode === 'exam') {
+        uploader.addEvent({ id: event.id, sessionId: active.id, event });
+      }
       const notice = createEventNotice(event);
       if (notice) {
         showNotice(notice);
@@ -577,7 +595,10 @@ function hideNotice(noticeId: Notice['id']): void {
 
 function recordConnectedChannels(): void {
   const { active, streams } = state;
-  if (!active) {
+  if (active?.mode === 'practice' && practiceFace) {
+    faceCounter?.compareWith(practiceFace);
+  }
+  if (active?.mode !== 'exam') {
     return;
   }
   for (const channel of CHANNELS) {

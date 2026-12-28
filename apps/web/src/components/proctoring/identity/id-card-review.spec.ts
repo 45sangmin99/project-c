@@ -13,6 +13,7 @@ test('무엇이 가려져야 하는지 보여 주고, 확인했다고 눌러야 
     createElement(IdCardReview, {
       photo: {} as HTMLCanvasElement,
       kind: 'driver',
+      isPractice: false,
       isUploading: false,
       matchMessage: '비교한 결과',
       errorMessage: null,

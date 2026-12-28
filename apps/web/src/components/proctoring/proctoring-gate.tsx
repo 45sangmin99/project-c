@@ -34,7 +34,7 @@ export function ProctoringGate({
   const proctoring = useProctoring();
   const { active, isLoaded, streams, phone } = proctoring;
 
-  // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 사진과 책상 정리 없이도 시작한다.
+  // 연습이나 다른 문제의 감독으로는 풀 수 없다. 연습은 녹화하지 않는다.
   if (
     requiredExam &&
     !(active?.mode === 'exam' && active.problemId === requiredExam.problemId)
@@ -51,7 +51,7 @@ export function ProctoringGate({
             href={requiredExam.prepareHref}
             variant="primary"
             onClick={() => {
-              // 연습의 녹화가 시험의 감독과 섞이지 않게 먼저 끝낸다.
+              // 연습하며 켠 화면과 웹캠을 먼저 끈다.
               if (active?.mode === 'practice') {
                 finishProctoring().catch(reportError);
               }
@@ -69,7 +69,11 @@ export function ProctoringGate({
   return (
     <div className={isFullHeight ? 'flex h-dvh flex-col' : 'contents'}>
       {active && !isBlocked && (phone === 'lost' || phone === 'camera-off') && (
-        <PhoneAlert sessionId={active.id} status={phone} />
+        <PhoneAlert
+          sessionId={active.id}
+          status={phone}
+          isPractice={active.mode === 'practice'}
+        />
       )}
       <NoticeBar />
       {/* 화면을 가려도 남은 시간은 그대로 흘러야 하므로 풀이 화면을 지우지 않는다. */}
@@ -108,7 +112,13 @@ export function ProctoringGate({
         </Cover>
       )}
       {coverReason === 'disconnected' && (
-        <Cover title="감독 녹화가 끊겼습니다">
+        <Cover
+          title={
+            active?.mode === 'practice'
+              ? '화면이나 웹캠 연결이 끊겼습니다'
+              : '감독 녹화가 끊겼습니다'
+          }
+        >
           <p className="mt-2 leading-[1.7]">
             모두 다시 연결하면 이어서 풀 수 있습니다.
           </p>

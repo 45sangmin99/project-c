@@ -191,6 +191,7 @@ export class ProctoringService {
   /**
    * 다시 불러도 처음 시작한 시각이 바뀌지 않는다.
    * 기업 시험은 휴대폰이 촬영하고 있고 사진과 책상 정리, 배치를 모두 마쳐야 시작한다. 연습은 모두 없어도 시작한다.
+   * 연습은 저장한 것이 없으므로 시작해도 하루만 둔다. 마치면 브라우저가 바로 지운다.
    */
   startSession(sessionId: string): Promise<SessionState> {
     return this.db.transaction(async (tx) => {
@@ -211,8 +212,12 @@ export class ProctoringService {
         .update(proctoringSessions)
         .set({
           startedAt: sql`now()`,
-          expiresAt: sql`now() + make_interval(days => ${RECORD_RETENTION_DAYS})`,
-          filesExpireAt: sql`now() + make_interval(days => ${FILE_RETENTION_DAYS})`,
+          ...(session.mode === 'exam'
+            ? {
+                expiresAt: sql`now() + make_interval(days => ${RECORD_RETENTION_DAYS})`,
+                filesExpireAt: sql`now() + make_interval(days => ${FILE_RETENTION_DAYS})`,
+              }
+            : { filesExpireAt: sql`${proctoringSessions.expiresAt}` }),
         })
         .where(
           and(
@@ -348,7 +353,10 @@ export class ProctoringService {
       faceSimilarity: null,
     },
   ): Promise<string | null> {
-    const { startedAt, endedAt } = await this.findSession(sessionId);
+    const { mode, startedAt, endedAt } = await this.findSession(sessionId);
+    if (mode === 'practice') {
+      throw new GoneException('연습은 녹화하지 않습니다.');
+    }
     if (startedAt === null) {
       throw new ConflictException('시작하지 않은 감독입니다.');
     }
@@ -512,8 +520,7 @@ export class ProctoringService {
   }
 
   /**
-   * 기업 시험의 기록은 응시자가 지울 수 없다.
-   * 먼저 만료시켜 업로드와 조회를 막는다. 파일을 지우지 못해도 정리 작업이 다시 지운다.
+   * 기업 시험의 기록은 응시자가 지울 수 없다. 연습은 파일을 받지 않아 늦게 올라올 것이 없으므로 행까지 바로 지운다.
    */
   async deletePracticeSession(sessionId: string): Promise<void> {
     const { mode } = await this.findSession(sessionId);
@@ -521,10 +528,8 @@ export class ProctoringService {
       throw new ForbiddenException('기업 시험의 기록은 지울 수 없습니다.');
     }
     await this.db
-      .update(proctoringSessions)
-      .set({ expiresAt: sql`now()` })
+      .delete(proctoringSessions)
       .where(eq(proctoringSessions.id, sessionId));
-    await this.deleteExpiredSession(sessionId);
   }
 
   /**

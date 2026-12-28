@@ -38,6 +38,7 @@ import { keepScreenOn, letScreenTurnOff } from './screen-wake-lock';
 
 // 휴대폰 화면의 상태. 감독이 시작하고 끝난 것은 소식을 보낼 때마다 받는 응답으로 안다.
 // 휴대폰은 언제든 다른 앱으로 넘어가므로, 상태가 바뀔 때마다 syncRecorder로 녹화를 켜고 끈다.
+// 연습에서는 카메라만 켜 두고 녹화하지 않는다. 사진은 서버가 올릴 주소를 주지 않아 이 휴대폰을 떠나지 않는다.
 
 const VIDEO_BITS_PER_SECOND = 300_000;
 /** 시작한 것은 빨리 알아야 앞부분이 비지 않는다. */
@@ -90,7 +91,7 @@ export interface PhoneState {
   readonly photos: ProctoringPhotos | null;
   /** 책상을 치우고 찍는 화면을 열어 두었는지 */
   readonly isDeskOpen: boolean;
-  /** 기업 시험에서 주변을 찍는 화면을 열어 두었는지 */
+  /** 주변을 찍는 화면을 열어 두었는지 */
   readonly isSurroundingsOpen: boolean;
   /** 휴대폰의 자리를 맞추는 화면을 열어 두었는지 */
   readonly isPlacementOpen: boolean;
@@ -443,8 +444,7 @@ async function checkPreparation(sender: PhoneLink): Promise<void> {
       idCard: hasIdCard ? 'uploaded' : 'missing',
       isIdCardOpen: !hasIdCard,
       isDeskOpen: !hasFinishedDesk(photos),
-      isSurroundingsOpen:
-        state.session.mode === 'exam' && !hasFinishedSurroundings(photos),
+      isSurroundingsOpen: !hasFinishedSurroundings(photos),
       isPlacementOpen: !hasFinishedPlacement(photos),
     });
   }
@@ -657,7 +657,8 @@ function syncRecorder(): void {
   if (session?.endedAt) {
     finish().catch(reportError);
   } else if (
-    session?.startedAt &&
+    session?.mode === 'exam' &&
+    session.startedAt &&
     stream &&
     isCameraLive &&
     !hasRecorderFailed &&

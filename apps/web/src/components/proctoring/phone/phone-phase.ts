@@ -6,11 +6,12 @@ import type { PhoneState } from './phone-session';
  * - unsupported: 카메라를 쓸 수 없는 브라우저
  * - no-code: QR 코드 없이 열었거나, 이미 쓴 코드
  * - replaced: 다른 휴대폰을 연결했다. 그 전에 찍은 영상은 계속 보낸다
- * - revoked: 응시 준비를 취소했거나 감독이 지워졌다
+ * - revoked: 연습을 마쳤거나 응시 준비를 취소해 감독이 지워졌다
+ * - recording: 시험을 보는 옆모습을 찍는다. 연습에서는 녹화하지 않는다
  * - id-card: 신분증을 찍고 가린다. 시작한 뒤에 연결하면 나오지 않는다
  * - id-card-out: 신분증을 꺼낸 뒤 아직 치웠다고 하지 않았다. 시험이 시작되어도 녹화하지 않는다
  * - desk: 책상을 치우고 사진을 찍는다. 신분증을 꺼낸 채로 오면 책상과 함께 치웠는지 먼저 묻는다
- * - surroundings: 기업 시험에서 방을 둘러보며 찍는다
+ * - surroundings: 방을 둘러보며 찍는다
  * - placement: 휴대폰을 옆에 세우고 자리를 맞춘다
  * - sending: 촬영을 마치고 남은 영상을 보내는 중
  */

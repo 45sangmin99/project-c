@@ -52,11 +52,10 @@ const record: ProctoringRecord = {
   comparedFaceCount: 12,
 };
 
-const render = (canJudge: boolean) =>
-  renderToStaticMarkup(createElement(DiscardedRecording, { record, canJudge }));
-
 test('폐기한 때와 이유, 장면의 시각과 판단을 보여 주고 재생하거나 판단할 수 없다', () => {
-  const page = render(true);
+  const page = renderToStaticMarkup(
+    createElement(DiscardedRecording, { record }),
+  );
 
   expect(page).toContain(
     '2027년 1월 2일에 폐기했습니다. 담당자가 검토를 완료했습니다.',
@@ -74,13 +73,6 @@ test('폐기한 때와 이유, 장면의 시각과 판단을 보여 주고 재�
   expect(page).toContain('12번 비교했습니다');
   expect(page).toContain('확인하지 못함');
   expect(page).not.toContain('직접 봐 주세요');
-});
-
-test('연습에서 본인이 볼 때는 판단을 적지 않는다', () => {
-  const page = render(false);
-
-  expect(page).toContain('0:10~0:15');
-  expect(page).not.toContain('판단');
 });
 
 test('폐기하기 전에 판단하지 않은 장면의 수와, 지우는 것과 남는 것을 알린다', () => {

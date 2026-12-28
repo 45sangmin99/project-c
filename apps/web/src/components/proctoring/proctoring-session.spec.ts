@@ -106,21 +106,22 @@ vi.mock('./media-connection', () => ({
   stopStream: vi.fn(),
 }));
 
+const PREPARED_KEY = 'project-c:proctoring:prepared';
 const FIRST_ID = '019b5a00-0000-7000-8000-000000000001';
 const SECOND_ID = '019b5a00-0000-7000-8000-000000000002';
-const practice: CreateProctoringSession = {
-  mode: 'practice',
-  problemId: '1003',
-  inviteToken: null,
-};
 const exam: CreateProctoringSession = {
   mode: 'exam',
   problemId: '1003',
   inviteToken: '1-c',
 };
+const practice: CreateProctoringSession = {
+  mode: 'practice',
+  problemId: '1003',
+  inviteToken: null,
+};
 const createResponse = (id: string) => ({
   id,
-  mode: 'practice' as const,
+  mode: 'exam' as const,
   startedAt: null,
   endedAt: null,
   serverTime: '2026-12-26T09:00:00.000Z',
@@ -162,8 +163,8 @@ test('동시에 여러 번 준비해도 감독을 하나만 만든다', async ()
   const proctoring = await reload();
 
   await Promise.all([
-    proctoring.prepareProctoring(practice),
-    proctoring.prepareProctoring(practice),
+    proctoring.prepareProctoring(exam),
+    proctoring.prepareProctoring(exam),
   ]);
 
   expect(createSession).toHaveBeenCalledOnce();
@@ -171,46 +172,45 @@ test('동시에 여러 번 준비해도 감독을 하나만 만든다', async ()
 });
 
 test('준비 화면을 새로고침해도 같은 감독을 이어 쓴다', async () => {
-  await (await reload()).prepareProctoring(practice);
+  await (await reload()).prepareProctoring(exam);
 
   const proctoring = await reload();
-  expect(proctoring.hasPreparation(practice)).toBe(true);
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
 
   expect(proctoring.useProctoring().prepared?.id).toBe(FIRST_ID);
   expect(createSession).toHaveBeenCalledOnce();
 });
 
 test('준비하던 감독이 지워졌거나 다른 문제면 새로 만든다', async () => {
-  await (await reload()).prepareProctoring(practice);
+  await (await reload()).prepareProctoring(exam);
   vi.mocked(findSession).mockRejectedValueOnce(new RequestError(404));
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
   expect(proctoring.useProctoring().prepared?.id).toBe(SECOND_ID);
   expect(cancelPreparation).not.toHaveBeenCalled();
 
   vi.mocked(createSession).mockResolvedValueOnce(createResponse(FIRST_ID));
-  await proctoring.prepareProctoring({ ...practice, problemId: '1005' });
+  await proctoring.prepareProctoring({ ...exam, problemId: '1005' });
   expect(proctoring.useProctoring().prepared?.id).toBe(FIRST_ID);
   expect(cancelPreparation).toHaveBeenCalledExactlyOnceWith(SECOND_ID);
 });
 
 test('준비한 감독을 시작하고, 지워졌으면 다시 준비하게 한다', async () => {
   const proctoring = await reload();
-  await expect(proctoring.startProctoring(practice)).rejects.toThrow();
-  await proctoring.prepareProctoring(practice);
+  await expect(proctoring.startProctoring(exam)).rejects.toThrow();
+  await proctoring.prepareProctoring(exam);
   vi.mocked(startSession).mockRejectedValueOnce(new RequestError(404));
-  await expect(proctoring.startProctoring(practice)).rejects.toThrow();
+  await expect(proctoring.startProctoring(exam)).rejects.toThrow();
   expect(proctoring.useProctoring().prepared).toBeNull();
 
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
   vi.mocked(startSession).mockResolvedValueOnce(createResponse(SECOND_ID));
-  await proctoring.startProctoring(practice);
+  await proctoring.startProctoring(exam);
 
   const { active, prepared } = proctoring.useProctoring();
   expect(active?.id).toBe(SECOND_ID);
   expect(prepared).toBeNull();
-  expect(proctoring.hasPreparation(practice)).toBe(false);
+  expect(sessionStorage.getItem(PREPARED_KEY)).toBeNull();
 });
 
 test('이 컴퓨터의 네트워크가 끊긴 것을 휴대폰이 끊긴 것으로 보지 않는다', async () => {
@@ -238,7 +238,7 @@ test('이 컴퓨터의 네트워크가 끊긴 것을 휴대폰이 끊긴 것으�
 
 test('준비 화면을 나가면 감독을 취소하고, 뒤늦게 켜진 카메라도 끈다', async () => {
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
   const stream = {
     getTracks: () => [],
     getVideoTracks: () => [{}],
@@ -258,16 +258,16 @@ test('준비 화면을 나가면 감독을 취소하고, 뒤늦게 켜진 카메
   expect(stopStream).toHaveBeenCalledExactlyOnceWith(stream);
   expect(proctoring.useProctoring().streams.camera).toBeNull();
   expect(cancelPreparation).toHaveBeenCalledExactlyOnceWith(FIRST_ID);
-  expect(proctoring.hasPreparation(practice)).toBe(false);
+  expect(sessionStorage.getItem(PREPARED_KEY)).toBeNull();
 });
 
 test('이미 시작한 감독이라 취소하지 못하면 잊지 않고 이어 간다', async () => {
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
   vi.mocked(cancelPreparation).mockRejectedValueOnce(new RequestError(409));
 
   proctoring.leavePreparation();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
 
   expect(proctoring.useProctoring().prepared?.id).toBe(FIRST_ID);
   expect(createSession).toHaveBeenCalledOnce();
@@ -277,9 +277,9 @@ test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으�
   // 다시 보내려고 기다리는 타이머가 테스트가 끝난 뒤에 돌지 않게 한다.
   vi.useFakeTimers();
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
+  await proctoring.prepareProctoring(exam);
   vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
-  await proctoring.startProctoring(practice);
+  await proctoring.startProctoring(exam);
   vi.mocked(endSession).mockRejectedValue(new TypeError('네트워크 끊김'));
   // 디스크에 적는 일이 끝나지 않은 채 새로고침한다.
   vi.mocked(saveEnding).mockReturnValueOnce(new Promise(() => undefined));
@@ -293,19 +293,18 @@ test('끝낼 때 디스크에 적기 전에 새로고침해도 같은 시각으�
 
   expect(vi.mocked(saveEnding).mock.lastCall).toEqual([first]);
   expect(reloaded.useProctoring().active).toBeNull();
-  expect(reloaded.useProctoring().lastPracticeId).toBe(FIRST_ID);
 });
 
 /** 두 영상을 연결하고 감독을 시작한다. */
-async function startRecording(input = practice) {
+async function startRecording() {
   const proctoring = await reload();
-  await proctoring.prepareProctoring(input);
+  await proctoring.prepareProctoring(exam);
   await connectAll(proctoring);
   vi.mocked(startSession).mockResolvedValueOnce({
     ...createResponse(FIRST_ID),
     serverTime: new Date().toISOString(),
   });
-  await proctoring.startProctoring(input);
+  await proctoring.startProctoring(exam);
   return proctoring;
 }
 
@@ -410,7 +409,7 @@ test('녹화가 끊겨 화면을 가린 동안은 벗어난 것으로 보지 않
 
 test('시험에서 전체 화면을 풀면 돌아올 때까지 이탈로 세고, 다시 공유하느라 풀린 것은 세지 않는다', async () => {
   vi.useFakeTimers();
-  const proctoring = await startRecording(exam);
+  const proctoring = await startRecording();
   track(proctoring, true, true);
   track(proctoring, true, false);
   await vi.advanceTimersByTimeAsync(4000);
@@ -433,7 +432,7 @@ test('시험에서 전체 화면을 풀면 돌아올 때까지 이탈로 세고,
 
 test('시험에서 얼굴이 3초 동안 없으면 자리를 벗어난 것으로 보고, 돌아오거나 더 세지 못하면 푼다', async () => {
   vi.useFakeTimers();
-  const proctoring = await startRecording(exam);
+  const proctoring = await startRecording();
   const see = (count: number) => {
     counters[0].sample({ takenAt: Date.now(), count, similarity: null });
     vi.advanceTimersByTime(1000);
@@ -495,7 +494,7 @@ test('새 시험을 시작하면 앞의 시험을 끝내고, 새 녹화기의 �
   vi.useFakeTimers();
   const proctoring = await startRecording();
   const [oldScreen, oldCamera] = recorders;
-  const next = { ...practice, problemId: '1005' };
+  const next = { ...exam, problemId: '1005' };
   await proctoring.prepareProctoring(next);
   vi.mocked(startSession).mockImplementationOnce(async () => {
     // 서버의 답을 기다리는 동안에는 앞의 시험을 계속 녹화한다.
@@ -536,7 +535,7 @@ test('새 시험을 시작하면 앞의 시험을 끝내고, 새 녹화기의 �
 test('새 시험을 시작하지 못하면 앞의 시험을 끝내지 않고 계속 녹화한다', async () => {
   vi.useFakeTimers();
   const proctoring = await startRecording();
-  const next = { ...practice, problemId: '1005' };
+  const next = { ...exam, problemId: '1005' };
   await proctoring.prepareProctoring(next);
   vi.mocked(startSession).mockRejectedValueOnce(new RequestError(409));
 
@@ -549,20 +548,113 @@ test('새 시험을 시작하지 못하면 앞의 시험을 끝내지 않고 계
   expect(recorders.map(({ isStopped }) => isStopped)).toEqual([false, false]);
 });
 
-test('연습 기록을 지우지 못하면 남기고, 다시 눌렀을 때 이미 지워졌으면 화면에서 뺀다', async () => {
+test('연습은 알리기만 하고, 녹화하거나 서버에 보내거나 디스크에 적지 않는다', async () => {
   vi.useFakeTimers();
-  const proctoring = await startRecording();
+  const proctoring = await reload();
+  await connectAll(proctoring);
+  await proctoring.startPractice('1003');
+  expect(proctoring.useProctoring().active).toMatchObject({
+    mode: 'practice',
+    problemId: '1003',
+  });
+
+  track(proctoring, false);
+  await vi.advanceTimersByTimeAsync(4000);
+  track(proctoring, true);
+  for (let second = 0; second <= 10; second++) {
+    counters[0].sample({ takenAt: Date.now(), count: 0, similarity: null });
+    vi.advanceTimersByTime(1000);
+  }
+  expect(proctoring.useProctoring().notices.map(({ id }) => id)).toEqual(
+    expect.arrayContaining(['no-face']),
+  );
+
+  // 새로고침해도 이어 가고, 끝내면 카메라를 끄고 아무것도 남기지 않는다.
+  const reloaded = await reload();
+  reloaded.resumeProctoring();
+  expect(reloaded.useProctoring().active?.mode).toBe('practice');
   await proctoring.finishProctoring();
-  expect(proctoring.useProctoring().lastPracticeId).toBe(FIRST_ID);
 
-  vi.mocked(deleteSession).mockRejectedValueOnce(new RequestError(500));
-  await expect(proctoring.deleteLastPractice(FIRST_ID)).rejects.toThrow();
-  expect(proctoring.useProctoring().lastPracticeId).toBe(FIRST_ID);
+  expect(proctoring.useProctoring().active).toBeNull();
+  expect(proctoring.useProctoring().streams.camera).toBeNull();
+  expect(sessionStorage.getItem('project-c:proctoring')).toBeNull();
+  expect(recorders).toEqual([]);
+  for (const request of [
+    createSession,
+    startSession,
+    endSession,
+    findOwnFacePhoto,
+    saveEvent,
+    saveSegment,
+    saveEnding,
+  ]) {
+    expect(request).not.toHaveBeenCalled();
+  }
+});
 
-  // 서버는 파일을 다 지우지 못했어도 만료시켰으므로 없는 감독으로 답한다.
-  vi.mocked(deleteSession).mockRejectedValueOnce(new RequestError(404));
-  await proctoring.deleteLastPractice(FIRST_ID);
-  expect(proctoring.useProctoring().lastPracticeId).toBeNull();
+test('휴대폰까지 연결한 연습도 저장하지 않고, 얼굴 사진은 이 탭에서만 비교하고, 끝나면 서버의 감독을 지운다', async () => {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  await connectAll(proctoring);
+  const face = new Blob(['얼굴']);
+  proctoring.keepPracticeFace(face);
+  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
+  await proctoring.startProctoring(practice);
+
+  expect(proctoring.useProctoring().active).toMatchObject({
+    id: FIRST_ID,
+    mode: 'practice',
+    hasPhone: true,
+  });
+  expect(counters[0].photo).toBe(face);
+  track(proctoring, false);
+  track(proctoring, true);
+  await proctoring.finishProctoring();
+
+  expect(deleteSession).toHaveBeenCalledExactlyOnceWith(FIRST_ID);
+  expect(recorders).toEqual([]);
+  for (const request of [
+    endSession,
+    findOwnFacePhoto,
+    saveEvent,
+    saveSegment,
+    saveEnding,
+  ]) {
+    expect(request).not.toHaveBeenCalled();
+  }
+});
+
+test('연습에서 휴대폰을 빼면 서버의 감독만 지우고 연결한 화면과 웹캠은 이어 쓴다', async () => {
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(practice);
+  await connectAll(proctoring);
+
+  proctoring.cancelPhone();
+  await vi.waitFor(() =>
+    expect(cancelPreparation).toHaveBeenCalledExactlyOnceWith(FIRST_ID),
+  );
+
+  const { prepared, streams } = proctoring.useProctoring();
+  expect(prepared).toBeNull();
+  expect(streams.screen && streams.camera).toBeTruthy();
+});
+
+test('연습하다가 시험을 시작하면 시험만 녹화한다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await reload();
+  await connectAll(proctoring);
+  await proctoring.startPractice('1003');
+  await proctoring.prepareProctoring(exam);
+  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
+
+  await proctoring.startProctoring(exam);
+
+  expect(proctoring.useProctoring().active).toMatchObject({
+    id: FIRST_ID,
+    mode: 'exam',
+  });
+  expect(recorders).toHaveLength(2);
+  expect(saveEnding).not.toHaveBeenCalled();
 });
 
 test('웹캠이 연결된 동안 센 얼굴 수를 웹캠 조각에만 넣고, 끝내면 그만 센다', async () => {
@@ -592,10 +684,9 @@ test('웹캠이 연결된 동안 센 얼굴 수를 웹캠 조각에만 넣고, �
   expect(counters[0].isClosed).toBe(true);
 });
 
-test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준비할 때는 알리지 않는다', async () => {
+test('연습하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준비할 때는 알리지 않는다', async () => {
   vi.useFakeTimers();
   const proctoring = await reload();
-  await proctoring.prepareProctoring(practice);
   await connectAll(proctoring);
   const leave = () => {
     for (let second = 0; second <= 10; second++) {
@@ -612,8 +703,7 @@ test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
   leave();
   expect(readNotices()).toEqual([]);
 
-  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
-  await proctoring.startProctoring(practice);
+  await proctoring.startPractice('1003');
   leave();
   expect(readNotices()).toEqual(['no-face']);
   // 돌아오면 바로 지운다.

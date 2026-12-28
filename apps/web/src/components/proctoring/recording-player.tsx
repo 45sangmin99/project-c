@@ -28,11 +28,9 @@ type Rate = (typeof RATES)[number];
 
 interface RecordingPlayerProps {
   readonly record: ProctoringRecord;
-  /** 담당자가 볼 때만 장면마다 판단을 고를 수 있다. */
-  readonly canJudge: boolean;
 }
 
-export function RecordingPlayer({ record, canJudge }: RecordingPlayerProps) {
+export function RecordingPlayer({ record }: RecordingPlayerProps) {
   const playback = createPlayback(record);
   const { durationMs, segments } = playback;
   const videosRef = useRef<HTMLDivElement>(null);
@@ -146,7 +144,6 @@ export function RecordingPlayer({ record, canJudge }: RecordingPlayerProps) {
             <SceneList
               sessionId={record.id}
               playback={playback}
-              canJudge={canJudge}
               currentKey={currentKey}
               onPlay={playFrom}
             />

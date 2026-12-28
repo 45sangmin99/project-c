@@ -40,6 +40,8 @@ interface TakenCard {
 
 interface IdCardStepProps {
   readonly sessionId: string;
+  /** 연습이면 찍은 것이 이 휴대폰을 떠나지 않는다. */
+  readonly isPractice: boolean;
   /** 카메라를 다시 여는 동안에는 null이다. */
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
@@ -59,6 +61,7 @@ interface IdCardStepProps {
  */
 export function IdCardStep({
   sessionId,
+  isPractice,
   stream,
   isCameraLive,
   cameraControls,
@@ -107,7 +110,10 @@ export function IdCardStep({
   }, [photo, isUploading]);
 
   function show(masked: HTMLCanvasElement, kind: IdCardKind): void {
-    const comparing = compareWithFacePhoto(sessionId, masked);
+    // 연습에서는 컴퓨터에서 찍은 얼굴 사진이 이 휴대폰으로 오지 않는다.
+    const comparing = isPractice
+      ? Promise.resolve(null)
+      : compareWithFacePhoto(sessionId, masked);
     comparingRef.current = comparing;
     setMessage(null);
     setMatch(undefined);
@@ -139,7 +145,7 @@ export function IdCardStep({
       reportError(error);
       setIsUploading(false);
       setMessage(
-        '신분증을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+        '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
       );
       return;
     }
@@ -166,8 +172,13 @@ export function IdCardStep({
       <IdCardReview
         photo={taken.photo}
         kind={taken.kind}
+        isPractice={isPractice}
         isUploading={isUploading}
-        matchMessage={describeMatchToApplicant(match)}
+        matchMessage={
+          isPractice
+            ? '연습에서는 얼굴 사진과 비교하지 않습니다. 확인하면 이 사진을 버립니다.'
+            : describeMatchToApplicant(match)
+        }
         errorMessage={message}
         extraButtons={
           <>
@@ -312,8 +323,9 @@ export function IdCardStep({
           <li>모두 가리는 것: {HIDDEN_ON_ALL.join(', ')}</li>
           <li>운전면허증에서 더 가리는 것: {HIDDEN_ON_DRIVER.join(', ')}</li>
           <li>
-            이 휴대폰이 신분증의 사진과 시작 전 얼굴 사진을 비교하고, 같은
-            사람인지는 담당자가 직접 보고 판단합니다.
+            {isPractice && '실제 시험에서는 '}이 휴대폰이 신분증의 사진과 시작
+            전 얼굴 사진을 비교하고, 같은 사람인지는 담당자가 직접 보고
+            판단합니다.
           </li>
         </ul>
       </MoreDetails>

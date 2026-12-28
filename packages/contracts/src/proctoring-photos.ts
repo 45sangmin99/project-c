@@ -8,7 +8,7 @@ const MAX_FOUND_COUNT = 300;
 
 /**
  * 시작하기 전에 찍은 사진. id-card는 휴대폰에서 가린 이미지만 보낸다. surroundings는 방을 둘러보며 찍은 소리 없는
- * 영상이고, 기업 시험에만 있다.
+ * 영상이다.
  */
 export const photoKindSchema = z.enum([
   'face',
@@ -90,7 +90,7 @@ export const phoneFacePhotoSchema = z.object({
 export type PhoneFacePhoto = z.infer<typeof phoneFacePhotoSchema>;
 
 export const photoUploadSchema = z.object({
-  /** 이미 받은 사진이면 null이다. */
+  /** 이미 받은 사진이거나, 사진을 받지 않는 연습이면 null이다. */
   uploadUrl: z.url().nullable(),
 });
 export type PhotoUpload = z.infer<typeof photoUploadSchema>;

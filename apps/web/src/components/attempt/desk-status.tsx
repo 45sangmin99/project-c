@@ -6,9 +6,10 @@ import { describeNextStep } from './desk-guide';
 
 interface DeskStatusProps {
   readonly found: ProctoringPhotos | null;
-  /** 기업 시험이면 주변 영상까지 찍어야 마친 것이다. */
+  /** 주변 영상까지 찍어야 마친 것이다. */
   readonly isDone: boolean;
-  readonly canSkip: boolean;
+  /** 연습에서는 건너뛸 수 있고, 사진이 휴대폰에만 있다. */
+  readonly isPractice: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
 }
@@ -17,7 +18,7 @@ interface DeskStatusProps {
 export function DeskStatus({
   found,
   isDone,
-  canSkip,
+  isPractice,
   isSkipped,
   onSkipChange,
 }: DeskStatusProps) {
@@ -46,7 +47,7 @@ export function DeskStatus({
       <p role="status" className="leading-[1.7] font-semibold text-ink">
         {describeNextStep(found)}
       </p>
-      {canSkip && (
+      {isPractice && (
         <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button onClick={() => onSkipChange(true)}>
             책상 확인 없이 연습하기

@@ -21,7 +21,7 @@ import {
   proctoringSessions,
 } from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
@@ -105,7 +105,7 @@ function createExam(): CreateProctoringSession {
 }
 
 async function createComputer(
-  input: CreateProctoringSession = practice,
+  input: CreateProctoringSession = createExam(),
 ): Promise<Device> {
   const response = await request('POST', '/sessions', { body: input });
   return readDevice(response, '/photos');
@@ -510,6 +510,43 @@ test('휴대폰을 바꾸면 자리가 달라지므로 배치를 다시 확인�
   expect(placement?.acceptedAt).not.toBeNull();
 });
 
+test('연습은 사진을 올릴 주소를 주지 않고, 어느 단계까지 마쳤는지만 적는다', async () => {
+  const createUploadUrl = vi.spyOn(
+    app.get(RecordingStorage),
+    'createUploadUrl',
+  );
+  const computer = await createComputer(practice);
+  const phone = await connectPhone(computer);
+  const objects = [
+    { name: 'book', score: 0.9, box: { x: 0, y: 0, width: 0.5, height: 0.5 } },
+  ];
+  for (const [kind, foundObjects] of [
+    ['id-card', null],
+    ['desk', []],
+    ['surroundings', []],
+    ['placement', objects],
+  ] as const) {
+    const photo = createPhoto(kind, { foundObjects });
+    expect(await reserve(phone, photo)).toBeNull();
+    expect((await confirm(phone, photo.id)).status).toBe(204);
+  }
+
+  expect(createUploadUrl).not.toHaveBeenCalled();
+  createUploadUrl.mockRestore();
+  const photos = await readPhotos(computer);
+  expect(photos.map(({ kind }) => kind).toSorted()).toEqual([
+    'desk',
+    'id-card',
+    'placement',
+    'surroundings',
+  ]);
+  const placement = photos.find(({ kind }) => kind === 'placement');
+  expect(placement?.check?.objects).toEqual(objects);
+  // 모두 마치지 않아도 시작한다.
+  expect((await computer.send('POST', '/start')).status).toBe(200);
+  expect((await computer.send('DELETE', '')).status).toBe(204);
+});
+
 test('주변만 영상으로 받고 나머지는 사진으로 받는다', async () => {
   const phone = await connectPhone(await createComputer());
   const send = async (kind: PhotoKind, mimeType: string) => {
@@ -529,7 +566,7 @@ test('시작한 뒤에는 넘어갈 수 없고, 컴퓨터는 책상을 대신 �
   expect((await accept(computer, deskId)).status).toBe(404);
   expect((await confirmDeskCleared(computer)).status).toBe(404);
 
-  expect((await computer.send('POST', '/start')).status).toBe(200);
+  await startNow(computer);
 
   expect((await confirmDeskCleared(phone)).status).toBe(409);
   expect((await accept(phone, deskId)).status).toBe(409);
@@ -547,8 +584,7 @@ test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다'
   const pending = createPhoto('face');
   await upload(await reserve(computer, pending));
 
-  // 연습은 신분증 없이도 시작한다.
-  expect((await computer.send('POST', '/start')).status).toBe(200);
+  await startNow(computer);
 
   expect((await confirm(computer, pending.id)).status).toBe(409);
   const next = await computer.send('POST', '/photos', createPhoto('face'));
@@ -563,8 +599,10 @@ test('시작한 뒤에는 컴퓨터도 휴대폰도 사진을 올릴 수 없다'
 });
 
 test('사진을 확인하는 중에 시작해도 순서가 정해져, 시작한 뒤에 사진이 바뀌지 않는다', async () => {
-  const computer = await createComputer();
-  const firstId = await addPhoto(computer, 'face');
+  const { computer } = await prepareExam();
+  const findFace = async () =>
+    (await findPhotos(computer)).find(([kind]) => kind === 'face')?.[1];
+  const firstId = await findFace();
   const next = createPhoto('face');
   await upload(await reserve(computer, next));
   let confirming: Promise<Response> | undefined;
@@ -589,9 +627,7 @@ test('사진을 확인하는 중에 시작해도 순서가 정해져, 시작한 
 
   expect((await starting)?.status).toBe(200);
   expect((await confirming)?.status).toBe(isStartedFirst ? 409 : 204);
-  expect(await findPhotos(computer)).toEqual([
-    ['face', isStartedFirst ? firstId : next.id],
-  ]);
+  expect(await findFace()).toBe(isStartedFirst ? firstId : next.id);
 });
 
 /** 감독의 행을 잠근 요청이 멈춰 있는 동안 시작을 누르고, 두 응답을 돌려준다. */
@@ -614,6 +650,14 @@ async function startDuring(
     changed: (await changing)?.status ?? 0,
     started: (await starting)?.status ?? 0,
   };
+}
+
+/** 준비를 확인하지 않고 바로 시작한 것으로 만든다. */
+async function startNow({ sessionId }: Device): Promise<void> {
+  await db
+    .update(proctoringSessions)
+    .set({ startedAt: sql`now()`, filesExpireAt: sql`expires_at` })
+    .where(eq(proctoringSessions.id, sessionId));
 }
 
 async function prepareExam(): Promise<{ computer: Device; phone: Device }> {

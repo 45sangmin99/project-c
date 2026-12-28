@@ -37,6 +37,8 @@ interface TakenPhoto {
 
 interface PlacementStepProps {
   readonly sessionId: string;
+  /** 연습이면 찍은 것이 이 휴대폰을 떠나지 않는다. */
+  readonly isPractice: boolean;
   /** 카메라를 다시 여는 동안에는 null이다. */
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
@@ -56,6 +58,7 @@ interface PlacementStepProps {
  */
 export function PlacementStep({
   sessionId,
+  isPractice,
   stream,
   isCameraLive,
   shotId,
@@ -101,7 +104,7 @@ export function PlacementStep({
     } catch (error) {
       reportError(error);
       setMessage(
-        '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 찍어 주세요.',
+        '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 찍어 주세요.',
       );
     } finally {
       setIsBusy(false);
@@ -147,8 +150,8 @@ export function PlacementStep({
           <h1 className="title-page">휴대폰을 옆에 세워 주세요</h1>
           <p className="mt-2 leading-[1.7]">
             모니터, 상반신, 손이 함께 나오게 세우거나 눕히고 충전기를 연결해
-            주세요. 컴퓨터 화면의 버튼으로도 찍을 수 있고, 찍으면 바로
-            올라갑니다.
+            주세요. 컴퓨터 화면의 버튼으로도 찍을 수
+            {isPractice ? ' 있습니다.' : ' 있고, 찍으면 바로 올라갑니다.'}
           </p>
         </>
       }
@@ -178,7 +181,7 @@ export function PlacementStep({
         onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
       >
         {isBusy
-          ? '사진을 확인하고 올리는 중'
+          ? '사진을 확인하는 중'
           : isCounting
             ? '그만 찍기'
             : `${TIMER_SECONDS}초 뒤에 찍기`}

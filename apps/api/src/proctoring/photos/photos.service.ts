@@ -69,7 +69,10 @@ export class PhotosService {
     private readonly storage: RecordingStorage,
   ) {}
 
-  /** 업로드할 주소를 준다. 이미 받은 사진이면 null을 돌려준다. results는 휴대폰이 사진을 확인한 결과다. */
+  /**
+   * 업로드할 주소를 준다. 이미 받은 사진이면 null을 돌려준다. results는 휴대폰이 사진을 확인한 결과다.
+   * 연습은 사진을 받지 않는다. 주소를 주지 않고, 어느 단계까지 마쳤는지만 적는다.
+   */
   async reservePhoto(
     sessionId: string,
     photo: ReservePhoto,
@@ -95,7 +98,7 @@ export class PhotosService {
     });
     // 다른 감독이나 다른 종류의 사진과 ID가 같으면 그 파일을 덮어쓰지 못하게 한다.
     const saved = await this.findPhoto(sessionId, photo.id, [photo.kind]);
-    if (saved.uploadedAt !== null) {
+    if (saved.uploadedAt !== null || saved.mode === 'practice') {
       return null;
     }
     return this.storage.createUploadUrl({
@@ -106,7 +109,7 @@ export class PhotosService {
   }
 
   /**
-   * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다.
+   * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다. 연습은 파일 없이 마친 것으로 적는다.
    * 확인하는 사이에 시작하거나 휴대폰을 바꿀 수 있다. 시작과 휴대폰 연결도 감독의 행을 고치므로,
    * 그 행을 잠근 다음 상태와 권한을 다시 본다.
    */
@@ -122,11 +125,13 @@ export class PhotosService {
     const kinds = KINDS_BY_DEVICE[device];
     const photo = await this.findPhoto(sessionId, photoId, kinds);
     if (photo.uploadedAt === null) {
-      const byteSize = await this.storage.findByteSize(
-        getPhotoKey(sessionId, photoId),
-      );
-      if (byteSize !== photo.byteSize) {
-        throw new ConflictException('저장소에 사진이 없습니다.');
+      if (photo.mode === 'exam') {
+        const byteSize = await this.storage.findByteSize(
+          getPhotoKey(sessionId, photoId),
+        );
+        if (byteSize !== photo.byteSize) {
+          throw new ConflictException('저장소에 사진이 없습니다.');
+        }
       }
       const confirmed = await this.db.transaction(async (tx) => {
         await lockUnstartedSession(tx, sessionId);
@@ -354,8 +359,13 @@ export class PhotosService {
         mimeType: proctoringPhotos.mimeType,
         byteSize: proctoringPhotos.byteSize,
         uploadedAt: proctoringPhotos.uploadedAt,
+        mode: proctoringSessions.mode,
       })
       .from(proctoringPhotos)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringPhotos.sessionId),
+      )
       .where(
         and(
           eq(proctoringPhotos.id, photoId),

@@ -4,15 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { CameraPreview } from '../camera-preview';
 import { takeFacePhoto } from './face-frame';
-import { createPhotoUrl, uploadPhoto } from './photo-api';
 
 interface FacePhotoProps {
   readonly stream: MediaStream;
-  /** 아직 감독을 만들고 있으면 undefined다. */
-  readonly sessionId: string | undefined;
-  /** 이미 올린 사진. 없으면 undefined다. */
-  readonly photoId: string | undefined;
-  readonly onUploaded: () => Promise<unknown>;
+  /** 이미 고른 사진의 주소. 없으면 undefined다. */
+  readonly chosenSrc: string | undefined;
+  /** 아직 감독을 만들고 있어 사진을 받을 수 없으면 undefined다. */
+  readonly onChoose: ((image: Blob) => Promise<void>) | undefined;
   /** 연습에서만 넣는다. 사진 없이 다음 단계로 넘어간다. */
   readonly onSkip?: () => void;
   readonly hasPrepareFailed: boolean;
@@ -24,12 +22,11 @@ interface TakenPhoto {
   readonly url: string;
 }
 
-/** 웹캠으로 얼굴을 찍고, 확인한 사진만 올린다. */
+/** 웹캠으로 얼굴을 찍고, 확인한 사진만 쓴다. 기업 시험은 올리고, 연습은 이 탭에만 둔다. */
 export function FacePhoto({
   stream,
-  sessionId,
-  photoId,
-  onUploaded,
+  chosenSrc,
+  onChoose,
   onSkip,
   hasPrepareFailed,
   onRetryPrepare,
@@ -78,17 +75,11 @@ export function FacePhoto({
       setTaken({ image, url });
     }, '사진을 찍지 못했습니다. 다시 눌러 주세요.');
 
-  const upload = (id: string, image: Blob) =>
+  const choose = (image: Blob) =>
     run(async () => {
-      await uploadPhoto({
-        device: 'computer',
-        sessionId: id,
-        kind: 'face',
-        image,
-      });
-      await onUploaded();
+      await onChoose?.(image);
       discard();
-    }, '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
+    }, '사진을 쓰지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
 
   if (hasPrepareFailed) {
     return (
@@ -111,7 +102,7 @@ export function FacePhoto({
     return (
       <>
         <p role="status" className="mt-2 leading-[1.7]">
-          얼굴이 또렷하게 나왔으면 올려 주세요.
+          얼굴이 또렷하게 나왔으면 이 사진을 써 주세요.
         </p>
         <div className="mt-5 max-w-[640px]">
           <Photo src={taken.url} label="방금 찍은 얼굴 사진" />
@@ -120,14 +111,12 @@ export function FacePhoto({
           <Button
             variant="primary"
             size="large"
-            disabled={isBusy || sessionId === undefined}
+            disabled={isBusy || onChoose === undefined}
             onClick={() => {
-              if (sessionId !== undefined) {
-                upload(sessionId, taken.image).catch(reportError);
-              }
+              choose(taken.image).catch(reportError);
             }}
           >
-            {isBusy ? '올리는 중' : '이 사진 쓰기'}
+            {isBusy ? '확인하는 중' : '이 사진 쓰기'}
           </Button>
           <Button size="large" disabled={isBusy} onClick={discard}>
             다시 찍기
@@ -137,22 +126,18 @@ export function FacePhoto({
       </>
     );
   }
-  const hasUploaded = photoId !== undefined && sessionId !== undefined;
   return (
     <>
       <p role="status" className="mt-2 leading-[1.7]">
-        {hasUploaded
-          ? '왼쪽은 지금 모습, 오른쪽은 올린 사진입니다.'
+        {chosenSrc !== undefined
+          ? '왼쪽은 지금 모습, 오른쪽은 고른 사진입니다.'
           : '정면을 보고 찍어 주세요. 말할 때 마이크 막대가 움직이는지도 봐 주세요.'}
       </p>
-      {hasUploaded ? (
+      {chosenSrc !== undefined ? (
         <div className="grid max-w-[640px] grid-cols-2 items-start gap-3">
           <CameraPreview stream={stream} />
           <div className="mt-5">
-            <Photo
-              src={createPhotoUrl(sessionId, photoId)}
-              label="올린 얼굴 사진"
-            />
+            <Photo src={chosenSrc} label="고른 얼굴 사진" />
           </div>
         </div>
       ) : (
@@ -160,16 +145,16 @@ export function FacePhoto({
       )}
       <div className="mt-5 flex flex-wrap gap-2.5">
         <Button
-          variant={hasUploaded ? 'secondary' : 'primary'}
+          variant={chosenSrc !== undefined ? 'secondary' : 'primary'}
           size="large"
           disabled={isBusy}
           onClick={() => {
             take().catch(reportError);
           }}
         >
-          {hasUploaded ? '얼굴 사진 다시 찍기' : '얼굴 사진 찍기'}
+          {chosenSrc !== undefined ? '얼굴 사진 다시 찍기' : '얼굴 사진 찍기'}
         </Button>
-        {!hasUploaded && onSkip && (
+        {chosenSrc === undefined && onSkip && (
           <Button size="large" disabled={isBusy} onClick={onSkip}>
             얼굴 사진 없이 연습하기
           </Button>

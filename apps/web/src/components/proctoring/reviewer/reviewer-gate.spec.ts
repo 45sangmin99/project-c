@@ -47,12 +47,12 @@ test('보고 있는 동안 로그인이 만료되면 비밀번호를 다시 묻�
   const stop = onLocked(lock);
 
   respond(401);
-  await expect(findRecord({ type: 'invite', token: '1-c' })).rejects.toThrow();
+  await expect(findRecord('1-c')).rejects.toThrow();
   await expect(findPhotosByInvite('1-c')).rejects.toThrow();
   expect(lock).toHaveBeenCalledTimes(2);
 
   respond(404);
-  await findRecord({ type: 'invite', token: '1-c' });
+  await findRecord('1-c');
   stop();
   respond(401);
   await expect(loginReviewer('틀림')).rejects.toThrow();

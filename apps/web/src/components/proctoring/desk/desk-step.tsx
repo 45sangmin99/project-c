@@ -10,6 +10,8 @@ import { useRaisedResolution } from './step-camera';
 
 interface DeskStepProps {
   readonly sessionId: string;
+  /** 연습이면 찍은 것이 이 휴대폰을 떠나지 않는다. */
+  readonly isPractice: boolean;
   /** 카메라를 다시 여는 동안에는 null이다. */
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
@@ -28,6 +30,7 @@ interface DeskStepProps {
 /** 책상을 치운 다음 사진을 찍는다. 신분증이 찍히지 않도록, 꺼냈으면 다시 찍으러 왔을 때도 치웠는지부터 묻는다. */
 export function DeskStep({
   sessionId,
+  isPractice,
   stream,
   isCameraLive,
   photos,
@@ -66,6 +69,7 @@ export function DeskStep({
   return (
     <DeskPhoto
       sessionId={sessionId}
+      isPractice={isPractice}
       stream={stream}
       isCameraLive={isCameraLive}
       controls={controls}

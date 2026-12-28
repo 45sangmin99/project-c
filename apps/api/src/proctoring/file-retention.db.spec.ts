@@ -44,6 +44,7 @@ import {
   type SeparateTables,
 } from './separate-tables.fixture.js';
 import { getSessionPrefix } from './session-files.js';
+import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { createReviewerHeaders } from './reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
@@ -258,13 +259,19 @@ test('영상과 사진은 시작한 때부터 14일, 기록은 90일 보관한�
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      mode: 'practice',
+      mode: 'exam',
       problemId: '1003',
-      inviteToken: null,
+      inviteToken: `test-${randomUUID()}`,
     }),
   });
   const { id } = (await created.json()) as { id: string };
   sessionIds.push(id);
+  await db.insert(proctoringPhones).values({
+    sessionId: id,
+    accessTokenHash: randomUUID(),
+    seenAt: sql`now()`,
+  });
+  await pretendPreparation(db, id);
   const cookie = created.headers.get('set-cookie')?.split(';')[0] ?? '';
   await fetch(`${baseUrl}/sessions/${id}/start`, {
     method: 'POST',
@@ -542,18 +549,6 @@ test('한 감독의 파일을 지우지 못해도 다른 감독은 폐기한다'
   expect(await hasSegmentFile(other, segment.id)).toBe(false);
 });
 
-test('폐기한 뒤에도 연습 기록은 본인이 모두 지울 수 있다', async () => {
-  const practice = await createAttempt({ mode: 'practice', inviteToken: null });
-  await change(practice, { filesExpireAt: sql`now() - interval '1 second'` });
-  await retention.discardFiles();
-  const response = await practice.send('GET', '/record');
-  const { files } = proctoringRecordSchema.parse(await response.json());
-  expect(files).toMatchObject({ status: 'deleted', reason: 'expired' });
-
-  expect((await practice.send('DELETE', '')).status).toBe(204);
-  expect((await practice.send('GET', '/record')).status).toBe(404);
-});
-
 test('검토를 완료하면 같은 초대의 앞선 응시와 준비만 한 감독의 파일까지 지운다', async () => {
   const latest = await createAttempt();
   const { inviteToken } = latest;
@@ -699,15 +694,12 @@ test('기간이 지나 폐기하던 감독의 검토를 완료해도 폐기한 �
   });
 });
 
-test.each([
-  ['연습을 지운', { mode: 'practice', inviteToken: null } as const, ''],
-  [
-    '준비를 취소한',
-    { startedAt: null, endedAt: null, filesExpireAt: null },
-    '/preparation',
-  ],
-])('%s 뒤에 늦게 올라온 파일도 지운다', async (_, changes, path) => {
-  const attempt = await createAttempt(changes);
+test('준비를 취소한 뒤에 늦게 올라온 파일도 지운다', async () => {
+  const attempt = await createAttempt({
+    startedAt: null,
+    endedAt: null,
+    filesExpireAt: null,
+  });
   await addPhoto(attempt);
   const lateId = randomUUID();
   const url = await storage.createUploadUrl({
@@ -720,7 +712,7 @@ test.each([
   const countSessions = () =>
     db.$count(proctoringSessions, eq(proctoringSessions.id, attempt.id));
 
-  expect((await attempt.send('DELETE', path)).status).toBe(204);
+  expect((await attempt.send('DELETE', '/preparation')).status).toBe(204);
 
   // 기록은 바로 지우고, 늦게 온 파일을 찾을 행만 잠시 남긴다. 누구도 볼 수 없다.
   expect((await attempt.send('GET', '')).status).toBe(404);

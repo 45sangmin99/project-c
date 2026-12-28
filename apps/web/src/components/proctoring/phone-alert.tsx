@@ -10,13 +10,14 @@ import { PhoneQrCode } from './phone-qr-code';
 interface PhoneAlertProps {
   readonly sessionId: string;
   readonly status: Extract<PhoneStatus, 'lost' | 'camera-off'>;
+  readonly isPractice: boolean;
 }
 
 /**
  * 휴대폰이 끊겨도 계속 풀 수 있게 한 줄로만 알린다. 내용 위에 띄우면 제출 버튼을 덮으므로 자리를 차지하게 둔다.
  * 직접 펼친 QR 코드만 내용 위에 겹친다.
  */
-export function PhoneAlert({ sessionId, status }: PhoneAlertProps) {
+export function PhoneAlert({ sessionId, status, isPractice }: PhoneAlertProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
 
@@ -33,7 +34,9 @@ export function PhoneAlert({ sessionId, status }: PhoneAlertProps) {
               ? '휴대폰 연결이 끊겼습니다.'
               : '휴대폰 카메라가 꺼졌습니다.'}
           </strong>{' '}
-          계속 풀 수 있지만 끊긴 시간은 기록에 남습니다.
+          {isPractice
+            ? '실제 시험에서는 끊긴 시간이 기록에 남습니다.'
+            : '계속 풀 수 있지만 끊긴 시간은 기록에 남습니다.'}
         </p>
         <Button
           size="small"

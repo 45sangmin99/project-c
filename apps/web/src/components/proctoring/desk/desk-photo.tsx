@@ -21,6 +21,8 @@ interface CheckedPhoto {
 
 interface DeskPhotoProps {
   readonly sessionId: string;
+  /** 연습이면 찍은 것이 이 휴대폰을 떠나지 않는다. */
+  readonly isPractice: boolean;
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
   readonly controls: ReactNode;
@@ -30,6 +32,7 @@ interface DeskPhotoProps {
 /** 책상 전체를 한 장 찍는다. 치울 물건이 있으면 자리를 보여 주고 다시 찍게 하고, 없으면 저절로 올리고 넘어간다. */
 export function DeskPhoto({
   sessionId,
+  isPractice,
   stream,
   isCameraLive,
   controls,
@@ -83,7 +86,7 @@ export function DeskPhoto({
       await acceptPhoto(sessionId, id);
       await onAccepted();
       setUnsent(null);
-    }, '사진을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
+    }, '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.');
 
   if (cluttered) {
     return (
@@ -103,10 +106,12 @@ export function DeskPhoto({
           <h1 className="title-page">책상 사진을 찍어 주세요</h1>
           <p className="mt-2 leading-[1.7]">
             조금 물러나 책상 전체가 한 장에 나오게 찍어 주세요.{' '}
-            <strong className="font-semibold text-ink">
-              찍으면 바로 올라가니 신분증 같은 개인정보는 보이지 않는 곳에
-              두세요.
-            </strong>
+            {!isPractice && (
+              <strong className="font-semibold text-ink">
+                찍으면 바로 올라가니 신분증 같은 개인정보는 보이지 않는 곳에
+                두세요.
+              </strong>
+            )}
           </p>
         </>
       }
@@ -128,7 +133,7 @@ export function DeskPhoto({
           }
         }}
       >
-        {isBusy ? '확인하고 올리는 중' : unsent ? '다시 올리기' : '책상 찍기'}
+        {isBusy ? '사진을 확인하는 중' : unsent ? '다시 시도하기' : '책상 찍기'}
       </Button>
       <p role="status" className="text-chat mt-3 empty:hidden">
         {isBusy &&

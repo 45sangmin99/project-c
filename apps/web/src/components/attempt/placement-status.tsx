@@ -25,7 +25,8 @@ interface PlacementStatusProps {
   /** 아직 감독을 만들고 있으면 undefined다. */
   readonly sessionId: string | undefined;
   readonly found: ProctoringPhotos | null;
-  readonly canSkip: boolean;
+  /** 연습에서는 건너뛸 수 있고, 사진이 휴대폰에만 있다. */
+  readonly isPractice: boolean;
   readonly isSkipped: boolean;
   readonly onSkipChange: (isSkipped: boolean) => void;
 }
@@ -34,7 +35,7 @@ interface PlacementStatusProps {
 export function PlacementStatus({
   sessionId,
   found,
-  canSkip,
+  isPractice,
   isSkipped,
   onSkipChange,
 }: PlacementStatusProps) {
@@ -119,12 +120,23 @@ export function PlacementStatus({
       </p>
     </>
   );
+  const skipButton = isPractice && (
+    <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <Button onClick={() => onSkipChange(true)}>
+        배치 확인 없이 연습하기
+      </Button>
+      <p className="text-chat">
+        휴대폰에서 건너뛰었으면 여기에서도 눌러 주세요.
+      </p>
+    </div>
+  );
   if (hasFinishedPlacement(found)) {
     return (
       <>
         <div className="mt-[3px] flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-chat">
-            배치 사진을 올렸어요. 손까지 보이는 자리면 휴대폰을 그대로 두세요.
+            {isPractice ? '배치를 확인했어요.' : '배치 사진을 올렸어요.'} 손까지
+            보이는 자리면 휴대폰을 그대로 두세요.
           </p>
           {shootButton('배치 다시 찍기', false)}
         </div>
@@ -153,15 +165,25 @@ export function PlacementStatus({
             ),
           )}
         </div>
-        <div className="mb-4 max-w-[640px]">
-          <PhotoWithBoxes
-            src={createPhotoUrl(sessionId, photo.id)}
-            label="치울 것을 표시한 배치 사진"
-            objects={clutter}
-          />
-        </div>
+        {isPractice ? (
+          clutter.length > 0 && (
+            <p className="text-chat mb-4">
+              치울 것의 자리는 휴대폰 화면에 표시했습니다. 보고 치운 다음 다시
+              찍어 주세요.
+            </p>
+          )
+        ) : (
+          <div className="mb-4 max-w-[640px]">
+            <PhotoWithBoxes
+              src={createPhotoUrl(sessionId, photo.id)}
+              label="치울 것을 표시한 배치 사진"
+              objects={clutter}
+            />
+          </div>
+        )}
         {shootButton('배치 다시 찍기', true)}
         {notice}
+        {skipButton}
       </>
     );
   }
@@ -173,16 +195,7 @@ export function PlacementStatus({
       </p>
       {shootButton('배치 사진 찍기', true)}
       {notice}
-      {canSkip && (
-        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button onClick={() => onSkipChange(true)}>
-            배치 확인 없이 연습하기
-          </Button>
-          <p className="text-chat">
-            휴대폰에서 건너뛰었으면 여기에서도 눌러 주세요.
-          </p>
-        </div>
-      )}
+      {skipButton}
     </>
   );
 }

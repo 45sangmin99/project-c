@@ -3,7 +3,7 @@ import type { ActiveSession, PreparedSession } from './proctoring-session';
 /**
  * 화면을 옮겼을 때 감독을 어떻게 할지 정한다.
  * - keep: 그대로 둔다
- * - finish: 녹화를 끝낸다
+ * - finish: 시험의 녹화나 연습에서 지켜보는 것을 끝낸다
  * - release: 준비하며 켠 카메라와 화면 공유를 끈다
  */
 export function decideOnPath(
@@ -28,10 +28,11 @@ export function decideOnPath(
 export function pickWatchedId(
   pathname: string,
   prepared: Pick<PreparedSession, 'id'> | null,
-  active: Pick<ActiveSession, 'id'> | null,
+  active: Pick<ActiveSession, 'id' | 'hasPhone'> | null,
 ): string | undefined {
+  const connected = active?.hasPhone ? active : null;
   const watched = pathname.endsWith('/prepare')
-    ? (prepared ?? active)
-    : (active ?? prepared);
+    ? (prepared ?? connected)
+    : (connected ?? prepared);
   return watched?.id;
 }

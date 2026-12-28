@@ -3,7 +3,7 @@
 import type { ProctoringRecord } from '@project-c/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { DiscardedRecording } from './discarded-recording';
-import { findRecord, type RecordSource } from './proctoring-api';
+import { findRecord } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
 import { RECORDING_ANCHOR } from './recording-anchor';
 import { RecordingPlayer } from './recording-player';
@@ -22,20 +22,18 @@ const MESSAGES = {
 } as const;
 
 interface RecordingReviewProps {
-  readonly source: RecordSource;
+  readonly inviteToken: string;
 }
 
-export function RecordingReview({ source }: RecordingReviewProps) {
+export function RecordingReview({ inviteToken }: RecordingReviewProps) {
   const [state, setState] = useState<ReviewState>({ status: 'loading' });
-  const { type } = source;
-  const key = source.type === 'invite' ? source.token : source.id;
   const [discardCount, setDiscardCount] = useState(0);
 
   useEffect(() => onDiscard(() => setDiscardCount((count) => count + 1)), []);
 
   useEffect(() => {
     let isCurrent = true;
-    findRecord(type === 'invite' ? { type, token: key } : { type, id: key })
+    findRecord(inviteToken)
       .then((record): ReviewState =>
         record ? { status: 'ready', record } : { status: 'missing' },
       )
@@ -51,7 +49,7 @@ export function RecordingReview({ source }: RecordingReviewProps) {
     return () => {
       isCurrent = false;
     };
-  }, [type, key, discardCount]);
+  }, [inviteToken, discardCount]);
 
   const record = state.status === 'ready' ? state.record : null;
   const isLoading = state.status === 'loading';
@@ -81,7 +79,7 @@ export function RecordingReview({ source }: RecordingReviewProps) {
     let isCurrent = true;
     let timer = setTimeout(refresh, RECORD_REFRESH_MS);
     function refresh(): void {
-      findRecord(type === 'invite' ? { type, token: key } : { type, id: key })
+      findRecord(inviteToken)
         .catch(() => null)
         .then((next) => {
           if (!isCurrent) {
@@ -100,10 +98,10 @@ export function RecordingReview({ source }: RecordingReviewProps) {
       isCurrent = false;
       clearTimeout(timer);
     };
-  }, [record, type, key]);
+  }, [record, inviteToken]);
 
   async function refreshNow(): Promise<ProctoringRecord | null> {
-    const next = await findRecord(source).catch((error: unknown) => {
+    const next = await findRecord(inviteToken).catch((error: unknown) => {
       reportError(error);
       return null;
     });
@@ -120,19 +118,16 @@ export function RecordingReview({ source }: RecordingReviewProps) {
       </p>
     );
   }
-  const canJudge = type === 'invite';
   if (state.record.files.status !== 'kept') {
-    return <DiscardedRecording record={state.record} canJudge={canJudge} />;
+    return <DiscardedRecording record={state.record} />;
   }
   return (
     <>
-      <p className={canJudge ? 'text-chat' : 'text-chat mt-4'}>
+      <p className="text-chat">
         {describeFiles(state.record.files, Date.now())}
       </p>
-      <RecordingPlayer record={state.record} canJudge={canJudge} />
-      {canJudge && (
-        <CompleteReview record={state.record} onRefresh={refreshNow} />
-      )}
+      <RecordingPlayer record={state.record} />
+      <CompleteReview record={state.record} onRefresh={refreshNow} />
     </>
   );
 }

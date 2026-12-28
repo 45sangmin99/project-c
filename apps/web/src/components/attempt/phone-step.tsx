@@ -3,7 +3,6 @@
 import type { PhoneStatus } from '@project-c/contracts';
 import { useState } from 'react';
 import { PhoneQrCode } from '../proctoring/phone-qr-code';
-import { skipPhone } from '../proctoring/proctoring-session';
 import { Button } from '../ui/button';
 import { describePhoneWait, type IdCardProgress } from './phone-guide';
 
@@ -13,7 +12,7 @@ interface PhoneStepProps {
   /** 아직 모르면 null이다. */
   readonly status: PhoneStatus | null;
   readonly idCard: IdCardProgress;
-  /** 연습에서만 넣는다. 휴대폰을 끊은 다음 부른다. */
+  /** 연습에서만 넣는다. */
   readonly onSkip?: () => void;
   readonly hasPrepareFailed: boolean;
   readonly onRetryPrepare: () => void;
@@ -27,8 +26,6 @@ export function PhoneStep({
   hasPrepareFailed,
   onRetryPrepare,
 }: PhoneStepProps) {
-  const [skipError, setSkipError] = useState<string | null>(null);
-
   if (status === 'active') {
     return (
       <p className="text-chat mt-[3px]">
@@ -56,22 +53,12 @@ export function PhoneStep({
     );
   }
 
-  async function skip(id: string): Promise<void> {
-    setSkipError(null);
-    try {
-      await skipPhone(id);
-      onSkip?.();
-    } catch (error) {
-      reportError(error);
-      setSkipError('건너뛰지 못했습니다. 다시 눌러 주세요.');
-    }
-  }
-
   return (
     <>
       <p className="mt-2 mb-6 leading-[1.7]">
-        시험을 보는 옆모습을 녹화합니다. 앱은 설치하지 않고, 휴대폰의 소리는
-        녹음하지 않습니다.
+        {onSkip
+          ? '시험처럼 신분증과 책상을 찍고 휴대폰을 옆에 세워 봅니다. 앱은 설치하지 않습니다. 사진과 영상은 휴대폰에서만 확인하고 버립니다.'
+          : '시험을 보는 옆모습을 녹화합니다. 앱은 설치하지 않고, 휴대폰의 소리는 녹음하지 않습니다.'}
       </p>
       {status === 'camera-off' ? (
         <>
@@ -85,17 +72,8 @@ export function PhoneStep({
       )}
       {onSkip && (
         <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            onClick={() => {
-              skip(sessionId).catch(reportError);
-            }}
-          >
-            휴대폰 없이 연습하기
-          </Button>
+          <Button onClick={onSkip}>휴대폰 없이 연습하기</Button>
           <p className="text-chat">기업 시험에서는 꼭 연결해야 합니다.</p>
-          <p role="alert" className="text-chat text-red empty:hidden">
-            {skipError}
-          </p>
         </div>
       )}
     </>

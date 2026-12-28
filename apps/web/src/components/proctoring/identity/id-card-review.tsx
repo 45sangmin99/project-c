@@ -19,6 +19,7 @@ import { paintMask, type Point, widenMasks } from './id-card-photo';
 interface IdCardReviewProps {
   readonly photo: HTMLCanvasElement;
   readonly kind: IdCardKind;
+  readonly isPractice: boolean;
   readonly isUploading: boolean;
   /** 얼굴 사진과 비교한 결과 */
   readonly matchMessage: string;
@@ -32,6 +33,7 @@ interface IdCardReviewProps {
 export function IdCardReview({
   photo,
   kind,
+  isPractice,
   isUploading,
   matchMessage,
   errorMessage,
@@ -46,8 +48,10 @@ export function IdCardReview({
         <>
           <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
           <p role="status" className="mt-2 leading-[1.7]">
-            {ID_CARD_LAYOUTS[kind].name}의 정보를 가렸습니다. 이 모습 그대로
-            올라갑니다.{' '}
+            {ID_CARD_LAYOUTS[kind].name}의 정보를 가렸습니다.{' '}
+            {isPractice
+              ? '실제 시험에서는 이 모습 그대로 올라갑니다.'
+              : '이 모습 그대로 올라갑니다.'}{' '}
             <strong className="font-semibold text-ink">
               덜 가려진 곳은 손가락으로 문질러 칠하고, 신분증 종류가 다르거나
               기울었으면 다시 찍어 주세요.
@@ -101,7 +105,11 @@ export function IdCardReview({
           disabled={isUploading}
           onClick={onConfirm}
         >
-          {isUploading ? '올리는 중' : '모두 가려졌습니다. 올리기'}
+          {isUploading
+            ? '확인하는 중'
+            : isPractice
+              ? '모두 가려졌습니다'
+              : '모두 가려졌습니다. 올리기'}
         </Button>
       </div>
       <div className="mt-2.5 grid gap-2.5 empty:hidden">{extraButtons}</div>

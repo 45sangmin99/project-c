@@ -16,6 +16,7 @@ import {
   hasFinishedSurroundings,
 } from '../proctoring/desk/preparation-progress';
 import { FacePhoto } from '../proctoring/identity/face-photo';
+import { createPhotoUrl, uploadPhoto } from '../proctoring/identity/photo-api';
 import { useOwnPhotos } from '../proctoring/identity/use-own-photos';
 import { enterFullscreen, leaveFullscreen } from '../proctoring/fullscreen';
 import {
@@ -24,10 +25,13 @@ import {
 } from '../proctoring/media-connection';
 import { RequestError } from '../proctoring/proctoring-api';
 import {
+  cancelPhone,
   hasPreparation,
   isPreparedFor,
+  keepPracticeFace,
   leavePreparation,
   prepareProctoring,
+  startPractice,
   startProctoring,
   useProctoring,
 } from '../proctoring/proctoring-session';
@@ -41,8 +45,8 @@ import { PlacementStatus } from './placement-status';
 import {
   PracticeProctoring,
   type ProctoringScope,
-  RecordNotes,
-} from './record-notes';
+} from './practice-proctoring';
+import { RecordNotes } from './record-notes';
 import { StepList, type StepListItem } from './step-list';
 
 const SAMPLE_WORKSPACE_DELAY_MS = 1200;
@@ -75,6 +79,8 @@ export function AttemptPreparation({
   const [scope, setScope] = useState<ProctoringScope>(
     canProctor && invite?.isProctored === true ? 'phone' : 'off',
   );
+  /** 연습에서 찍은 얼굴 사진. 올리지 않고 이 탭에만 둔다. */
+  const [practiceFaceUrl, setPracticeFaceUrl] = useState<string>();
   const [isFaceSkipped, setIsFaceSkipped] = useState(false);
   const [isIdCardSkipped, setIsIdCardSkipped] = useState(false);
   const [isDeskSkipped, setIsDeskSkipped] = useState(false);
@@ -98,13 +104,16 @@ export function AttemptPreparation({
   /** 푸는 중에 뒤로 가기로 돌아왔으면 새로 만들지 않고 이어 간다. */
   const isInProgress = active?.mode === mode && active.problemId === problemId;
   const photos = useOwnPhotos(prepared?.id);
-  const hasFace = photos.ids.face !== undefined;
+  const sessionId = prepared?.id;
+  const chosenFaceSrc =
+    sessionId !== undefined && photos.ids.face !== undefined
+      ? createPhotoUrl(sessionId, photos.ids.face)
+      : practiceFaceUrl;
+  const hasFace = chosenFaceSrc !== undefined;
   const hasIdCard = photos.ids['id-card'] !== undefined;
   const isIdCardDone = hasIdCard || isIdCardSkipped;
-  /** 주변 영상은 기업 시험에서만 찍는다. */
   const hasDesk =
-    hasFinishedDesk(photos.found) &&
-    (!invite || hasFinishedSurroundings(photos.found));
+    hasFinishedDesk(photos.found) && hasFinishedSurroundings(photos.found);
   const isDeskDone = hasDesk || isDeskSkipped;
   const isPlacementDone =
     hasFinishedPlacement(photos.found) || isPlacementSkipped;
@@ -120,7 +129,7 @@ export function AttemptPreparation({
   const isProctored = scope !== 'off';
   const shouldPrepare =
     isLoaded &&
-    isProctored &&
+    scope === 'phone' &&
     hasConsented &&
     !prepared &&
     !isInProgress &&
@@ -150,6 +159,15 @@ export function AttemptPreparation({
     }
   }, [shouldPrepare, mode, problemId, inviteToken]);
 
+  useEffect(
+    () => () => {
+      if (practiceFaceUrl !== undefined) {
+        URL.revokeObjectURL(practiceFaceUrl);
+      }
+    },
+    [practiceFaceUrl],
+  );
+
   // 작업 공간 API가 생기면 준비 상태를 서버에서 받는다.
   useEffect(() => {
     if (!hasConsented) {
@@ -173,7 +191,10 @@ export function AttemptPreparation({
       // 누른 직후에만 바꿀 수 있어 서버의 답을 기다리지 않는다. 바꾸지 못하면 풀이 화면이 다시 묻는다.
       await enterFullscreen();
     }
-    if (isProctored && !isInProgress) {
+    if (scope === 'computer' && !isInProgress) {
+      await startPractice(problemId);
+    }
+    if (scope === 'phone' && !isInProgress) {
       setStartError(null);
       try {
         await startProctoring(input);
@@ -194,6 +215,21 @@ export function AttemptPreparation({
     );
   }
 
+  async function uploadFace(id: string, image: Blob): Promise<void> {
+    await uploadPhoto({
+      device: 'computer',
+      sessionId: id,
+      kind: 'face',
+      image,
+    });
+    await photos.refresh();
+  }
+
+  async function keepFace(image: Blob): Promise<void> {
+    keepPracticeFace(image);
+    setPracticeFaceUrl(URL.createObjectURL(image));
+  }
+
   /** 휴대폰 없이 시작한 연습일 수 있으므로, 연습 중에 돌아왔을 때는 휴대폰을 묻지 않는다. */
   const hasPhoneSteps = scope === 'phone' && (!isInProgress || !!invite);
   const phoneStep = (
@@ -201,7 +237,14 @@ export function AttemptPreparation({
       sessionId={prepared?.id ?? active?.id}
       status={phone}
       idCard={hasIdCard ? 'uploaded' : isIdCardSkipped ? 'skipped' : 'waiting'}
-      onSkip={invite ? undefined : () => setScope('computer')}
+      onSkip={
+        invite
+          ? undefined
+          : () => {
+              cancelPhone();
+              setScope('computer');
+            }
+      }
       hasPrepareFailed={hasPrepareFailed}
       onRetryPrepare={() => setHasPrepareFailed(false)}
     />
@@ -253,9 +296,14 @@ export function AttemptPreparation({
             ) : (
               <FacePhoto
                 stream={streams.camera}
-                sessionId={prepared?.id}
-                photoId={photos.ids.face}
-                onUploaded={photos.refresh}
+                chosenSrc={chosenFaceSrc}
+                onChoose={
+                  !invite
+                    ? keepFace
+                    : sessionId === undefined
+                      ? undefined
+                      : (image) => uploadFace(sessionId, image)
+                }
                 onSkip={invite ? undefined : () => setIsFaceSkipped(true)}
                 hasPrepareFailed={hasPrepareFailed}
                 onRetryPrepare={() => setHasPrepareFailed(false)}
@@ -279,9 +327,9 @@ export function AttemptPreparation({
                 {(!isPhoneReady || isIdCardDone || isInProgress) && phoneStep}
                 {isPhoneReady && !isInProgress && (
                   <IdCardStatus
-                    sessionId={prepared?.id}
+                    sessionId={sessionId}
                     isUploaded={hasIdCard}
-                    canSkip={!invite}
+                    isPractice={!invite}
                     isSkipped={isIdCardSkipped}
                     onSkipChange={setIsIdCardSkipped}
                   />
@@ -298,9 +346,7 @@ export function AttemptPreparation({
             title: '책상과 배치',
             heading: isDeskDone
               ? '휴대폰을 옆에 세워 주세요'
-              : invite
-                ? '책상을 치우고 주변까지 찍어 주세요'
-                : '책상을 치우고 찍어 주세요',
+              : '책상을 치우고 주변까지 찍어 주세요',
             isDone: isDeskDone && isPlacementDone,
             note: describeSkipped(
               isDeskSkipped && !hasFinishedDesk(photos.found),
@@ -313,16 +359,16 @@ export function AttemptPreparation({
                   <DeskStatus
                     found={photos.found}
                     isDone={hasDesk}
-                    canSkip={!invite}
+                    isPractice={!invite}
                     isSkipped={isDeskSkipped}
                     onSkipChange={setIsDeskSkipped}
                   />
                 )}
                 {isDeskDone && (
                   <PlacementStatus
-                    sessionId={prepared?.id}
+                    sessionId={sessionId}
                     found={photos.found}
-                    canSkip={!invite}
+                    isPractice={!invite}
                     isSkipped={isPlacementSkipped}
                     onSkipChange={setIsPlacementSkipped}
                   />
@@ -420,6 +466,7 @@ export function AttemptPreparation({
               setIsPlacementSkipped(false);
               if (next === 'off') {
                 setIsFaceSkipped(false);
+                setPracticeFaceUrl(undefined);
                 leavePreparation();
               }
             }}
@@ -448,7 +495,9 @@ export function AttemptPreparation({
           </section>
           {/* 동의하기 전에는 같은 내용이 기록 안내에 있다. */}
           {hasConsented && (
-            <RecordNotes scope={scope} isExam={invite !== undefined} />
+            <RecordNotes
+              proctoring={!isProctored ? 'off' : invite ? 'exam' : 'practice'}
+            />
           )}
         </div>
       </aside>

@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   Param,
@@ -79,17 +78,6 @@ export class PhoneController {
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<PhoneConnection> {
     return { status: await this.phone.findStatus(sessionId) };
-  }
-
-  @Delete('sessions/:sessionId/phone')
-  @HttpCode(204)
-  @UseGuards(SessionOwnerGuard)
-  @ApiOperation({ summary: '시작하기 전에 휴대폰 연결 끊기' })
-  @ApiNoContentResponse()
-  disconnect(
-    @Param('sessionId', { schema: idSchema }) sessionId: string,
-  ): Promise<void> {
-    return this.phone.disconnect(sessionId);
   }
 
   @Post('phone/connect')

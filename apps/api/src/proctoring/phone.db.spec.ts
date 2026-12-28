@@ -87,14 +87,12 @@ async function readDevice(response: Response): Promise<Device> {
   return createDevice(id, response.headers.get('set-cookie') ?? '');
 }
 
-const practice: CreateProctoringSession = {
-  mode: 'practice',
-  problemId: '1003',
-  inviteToken: null,
-};
-
 async function createComputer(
-  input: CreateProctoringSession = practice,
+  input: CreateProctoringSession = {
+    mode: 'exam',
+    problemId: '1003',
+    inviteToken: `test-${randomUUID()}`,
+  },
 ): Promise<Device> {
   return readDevice(await post('/sessions', input));
 }
@@ -117,13 +115,17 @@ async function findStatus(computer: Device): Promise<string> {
   return phoneConnectionSchema.parse(await response.json()).status;
 }
 
-async function start(computer: Device): Promise<string> {
-  const response = await computer.send('POST', '/start');
-  const { startedAt } = proctoringSessionSchema.parse(await response.json());
-  if (startedAt === null) {
-    throw new Error('시작 시각이 없습니다.');
+/** 준비를 확인하지 않고 바로 시작한 것으로 만든다. 시작하는 조건은 따로 확인한다. */
+async function start({ sessionId }: Device): Promise<string> {
+  const [session] = await db
+    .update(proctoringSessions)
+    .set({ startedAt: sql`now()`, filesExpireAt: sql`expires_at` })
+    .where(eq(proctoringSessions.id, sessionId))
+    .returning({ startedAt: proctoringSessions.startedAt });
+  if (!session?.startedAt) {
+    throw new Error('시작하지 못했습니다.');
   }
-  return startedAt;
+  return session.startedAt.toISOString();
 }
 
 function createSegment(channel: string, startedAt: string) {
@@ -426,11 +428,14 @@ test('기업 시험은 휴대폰이 촬영하고 있어야 시작한다', async 
   expect((await computer.send('POST', '/start')).status).toBe(409);
 
   await phone.send('POST', '/phone/heartbeat', { isActive: true });
-  const startedAt = await start(computer);
+  const first = await computer.send('POST', '/start');
+  const { startedAt } = proctoringSessionSchema.parse(await first.json());
+  expect(startedAt).not.toBeNull();
 
   // 응답을 받지 못해 다시 누를 때는 휴대폰이 끊겼어도 된다.
   await phone.send('POST', '/phone/heartbeat', { isActive: false });
-  expect(await start(computer)).toBe(startedAt);
+  const again = await computer.send('POST', '/start');
+  expect(await again.json()).toMatchObject({ startedAt });
 });
 
 test('연결한 적이 있는 감독에만 휴대폰의 빈 구간을 적는다', async () => {
@@ -456,30 +461,6 @@ test('연결한 적이 있는 감독에만 휴대폰의 빈 구간을 적는다'
     'phone',
   ]);
   expect(await findGapChannels(withoutPhone)).toEqual(['camera', 'screen']);
-});
-
-test('시작하기 전의 연습에서만 휴대폰을 뺄 수 있다', async () => {
-  const computer = await createComputer();
-  const phone = await connectPhone(computer);
-  const token = await createToken(computer);
-
-  expect((await computer.send('DELETE', '/phone')).status).toBe(204);
-
-  expect(await findStatus(computer)).toBe('unpaired');
-  const heartbeat = { isActive: true };
-  expect((await phone.send('POST', '/phone/heartbeat', heartbeat)).status).toBe(
-    404,
-  );
-  expect((await post('/phone/connect', { token })).status).toBe(404);
-  await connectPhone(computer);
-  await start(computer);
-  expect((await computer.send('DELETE', '/phone')).status).toBe(409);
-  const exam = await createComputer({
-    mode: 'exam',
-    problemId: '1003',
-    inviteToken: `test-${randomUUID()}`,
-  });
-  expect((await exam.send('DELETE', '/phone')).status).toBe(409);
 });
 
 test('끝난 감독에는 휴대폰을 연결할 수 없다', async () => {

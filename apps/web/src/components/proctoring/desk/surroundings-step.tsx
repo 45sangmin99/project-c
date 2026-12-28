@@ -40,11 +40,13 @@ type Progress =
 
 interface SurroundingsStepProps {
   readonly sessionId: string;
+  /** 연습이면 찍은 것이 이 휴대폰을 떠나지 않는다. */
+  readonly isPractice: boolean;
   /** 카메라를 다시 여는 동안에는 null이다. */
   readonly stream: MediaStream | null;
   readonly isCameraLive: boolean;
   readonly cameraControls: ReactNode;
-  /** 이미 마쳤을 때만 넣는다. */
+  /** 마치지 않고 넘어갈 수 있을 때만 넣는다. */
   readonly leaveLabel: string | null;
   readonly onLeave: () => void;
   readonly onChanged: () => Promise<void>;
@@ -53,6 +55,7 @@ interface SurroundingsStepProps {
 /** 방을 둘러보며 찍는다. 찍는 동안 휴대폰이 치울 것을 찾고, 없으면 저절로 올리고 넘어간다. */
 export function SurroundingsStep({
   sessionId,
+  isPractice,
   stream,
   isCameraLive,
   cameraControls,
@@ -145,7 +148,7 @@ export function SurroundingsStep({
       reportError(error);
       setProgress({ type: 'unsent', clip });
       setMessage(
-        '영상을 올리지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
+        '다음으로 넘어가지 못했습니다. 네트워크를 확인하고 다시 눌러 주세요.',
       );
     }
   }
@@ -172,9 +175,11 @@ export function SurroundingsStep({
           <p className="mt-2 leading-[1.7]">
             천천히 돌며 {SURROUNDINGS_SECONDS}초 동안 찍습니다. 소리는 녹음하지
             않습니다.{' '}
-            <strong className="font-semibold text-ink">
-              찍으면 바로 올라가니 보이면 안 되는 개인정보는 먼저 치워 주세요.
-            </strong>
+            {!isPractice && (
+              <strong className="font-semibold text-ink">
+                찍으면 바로 올라가니 보이면 안 되는 개인정보는 먼저 치워 주세요.
+              </strong>
+            )}
           </p>
         </>
       }
@@ -266,9 +271,9 @@ function getButtonLabel({
     case 'filming':
       return '찍는 중';
     case 'checking':
-      return '확인하고 올리는 중';
+      return '영상을 확인하는 중';
     case 'unsent':
-      return '다시 올리기';
+      return '다시 시도하기';
     default:
       throw new Error(`처리하지 않은 상태: ${type satisfies never}`);
   }

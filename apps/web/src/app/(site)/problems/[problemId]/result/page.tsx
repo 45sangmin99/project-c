@@ -11,14 +11,12 @@ import { getProblem } from '@/lib/practice-catalog';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
 import type { SampleProblem } from '@/components/problems/problem';
-import { PracticeRecording } from '@/components/proctoring/practice-recording';
 import type { ActivityRecord } from '@/components/report/evidence-timeline';
 import { ResultRadar } from '@/components/report/result-radar';
 import { SubmissionReview } from '@/components/report/submission-review';
 import { Icon } from '@/components/ui/icon';
 import { BackLink, MetaLine, Note } from '@/components/ui/layout';
 import { formatDuration } from '@/lib/format-duration';
-import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = { title: '평가 리포트' };
 
@@ -180,7 +178,6 @@ export default async function ResultPage({
             <p>“{improvement.suggestion}”</p>
           </div>
         </section>
-        {isProctoringEnabled() && <PracticeRecording />}
         <section
           className="my-5 grid grid-cols-3 gap-4 max-md:grid-cols-1 max-md:gap-3"
           aria-label="풀이 통계"

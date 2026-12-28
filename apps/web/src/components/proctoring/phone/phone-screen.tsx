@@ -65,8 +65,9 @@ export function PhoneScreen() {
   const visionTask = getVisionTask(phase, state);
   /** 휴대폰을 눕히면 카메라 화면을 크게 보여 준다. */
   const hasWideCamera = CAMERA_PHASES.includes(phase);
+  const isPractice = state.session?.mode === 'practice';
   const isUnsafeToClose =
-    phase === 'recording' ||
+    (phase === 'recording' && !isPractice) ||
     phase === 'sending' ||
     (phase === 'replaced' && !hasSentAll(state));
 
@@ -112,6 +113,11 @@ export function PhoneScreen() {
         <p role="status" className="sr-only">
           {title}
         </p>
+        {isPractice && (
+          <p className="text-chat mb-4 rounded-control bg-soft px-4 py-2.5 text-ink">
+            연습입니다. 사진과 영상은 이 휴대폰에서만 확인하고 버립니다.
+          </p>
+        )}
         <PhaseContent phase={phase} title={title} state={state} />
       </main>
     </>
@@ -147,6 +153,9 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
     case 'waiting':
       return '시작을 기다리고 있습니다';
     case 'recording':
+      if (state.session?.mode === 'practice') {
+        return isFilming(state) ? '연습 중입니다' : '카메라가 멈췄습니다';
+      }
       return isFilming(state) ? '녹화 중입니다' : '녹화가 멈췄습니다';
     case 'sending':
       return '남은 영상을 보내고 있습니다';
@@ -168,6 +177,7 @@ interface PhaseContentProps {
 }
 
 function PhaseContent({ phase, title, state }: PhaseContentProps) {
+  const isPractice = state.session?.mode === 'practice';
   switch (phase) {
     case 'unsupported':
       return (
@@ -215,17 +225,18 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
     case 'revoked':
       return (
         <Message title={title}>
-          응시 준비를 취소했습니다. 카메라는 껐습니다. 다시 준비하려면 컴퓨터
-          화면에 나온 새 QR 코드를 찍어 주세요.
+          연습을 마쳤거나 응시 준비를 취소했습니다. 카메라는 껐습니다. 다시
+          준비하려면 컴퓨터 화면에 나온 새 QR 코드를 찍어 주세요.
         </Message>
       );
     case 'camera':
       return (
         <Message title={title}>
-          시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다.{' '}
-          {state.session?.startedAt
-            ? '시험이 진행 중이라 카메라를 켜면 바로 녹화합니다. 신분증처럼 개인정보가 보이는 물건을 먼저 치우고 눌러 주세요.'
-            : '컴퓨터에서 시작하기를 누르기 전에는 녹화하지 않습니다.'}
+          {isPractice
+            ? '시험처럼 신분증, 책상, 주변을 찍고 옆에 세워 둡니다.'
+            : state.session?.startedAt
+              ? '시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다. 시험이 진행 중이라 카메라를 켜면 바로 녹화합니다. 신분증처럼 개인정보가 보이는 물건을 먼저 치우고 눌러 주세요.'
+              : '시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다. 컴퓨터에서 시작하기를 누르기 전에는 녹화하지 않습니다.'}
           <Action
             isDisabled={state.isCameraOpening}
             onClick={() => turnOnCamera()}
@@ -242,6 +253,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         state.session && (
           <IdCardStep
             sessionId={state.session.id}
+            isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
             cameraControls={<CameraControls state={state} />}
@@ -255,9 +267,11 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
     case 'id-card-out':
       return (
         <Message title={title}>
-          {state.session?.startedAt
-            ? '시험이 시작되었지만, 신분증이 녹화되지 않도록 아직 녹화하지 않고 있습니다.'
-            : '시작하면 카메라에 보이는 것을 그대로 녹화합니다.'}{' '}
+          {isPractice
+            ? '실제 시험에서는 시작하면 카메라에 보이는 것을 그대로 녹화합니다.'
+            : state.session?.startedAt
+              ? '시험이 시작되었지만, 신분증이 녹화되지 않도록 아직 녹화하지 않고 있습니다.'
+              : '시작하면 카메라에 보이는 것을 그대로 녹화합니다.'}{' '}
           신분증을 카메라에 보이지 않는 곳에 치운 다음 눌러 주세요.
           <Button
             variant="primary"
@@ -274,6 +288,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         state.session && (
           <DeskStep
             sessionId={state.session.id}
+            isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
             photos={state.photos}
@@ -281,7 +296,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             leaveLabel={getLeaveLabel(
               state,
               hasFinishedDesk(state.photos),
-              '올린 책상 사진 그대로 쓰기',
+              '찍은 책상 사진 그대로 쓰기',
               PHONE_LABELS.leaveDesk,
             )}
             isIdCardOut={state.isIdCardOut}
@@ -296,14 +311,16 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         state.session && (
           <SurroundingsStep
             sessionId={state.session.id}
+            isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
             cameraControls={<CameraControls state={state} />}
-            leaveLabel={
-              hasFinishedSurroundings(state.photos)
-                ? '올린 영상 그대로 쓰기'
-                : null
-            }
+            leaveLabel={getLeaveLabel(
+              state,
+              hasFinishedSurroundings(state.photos),
+              '찍은 영상 그대로 쓰기',
+              PHONE_LABELS.leaveSurroundings,
+            )}
             onLeave={closeSurroundings}
             onChanged={refreshPhotos}
           />
@@ -314,6 +331,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
         state.session && (
           <PlacementStep
             sessionId={state.session.id}
+            isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
             shotId={state.pendingShotId}
@@ -322,7 +340,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             leaveLabel={getLeaveLabel(
               state,
               hasFinishedPlacement(state.photos),
-              '올린 배치 사진 그대로 쓰기',
+              '찍은 배치 사진 그대로 쓰기',
               PHONE_LABELS.leavePlacement,
             )}
             onLeave={closePlacement}
@@ -334,14 +352,20 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
       return (
         <Filming state={state} title={title}>
           모니터, 상반신, 손이 계속 보이게 이 자리에 그대로 두세요. 컴퓨터에서
-          시작하기를 누르면 녹화를 시작합니다.
+          시작하기를 누르면 {isPractice ? '연습을' : '녹화를'} 시작합니다.
         </Filming>
       );
     case 'recording':
       return (
-        <Filming state={state} title={title} isRecording={isFilming(state)}>
-          제출 후 질문이 끝날 때까지 그대로 두세요. 다른 앱으로 넘어가거나
-          화면을 끄면 녹화가 끊깁니다.
+        <Filming
+          state={state}
+          title={title}
+          isRecording={isFilming(state) && !isPractice}
+        >
+          제출 후 질문이 끝날 때까지 그대로 두세요.{' '}
+          {isPractice
+            ? '실제 시험에서는 이때 옆모습을 녹화합니다.'
+            : '다른 앱으로 넘어가거나 화면을 끄면 녹화가 끊깁니다.'}
         </Filming>
       );
     case 'sending':
@@ -376,7 +400,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
 /** 신분증을 찍지 않고 넘어가는 버튼의 이름. 기업 시험에서 올린 적이 없으면 넘어갈 수 없다. */
 function getIdCardLeaveLabel({ idCard, session }: PhoneState): string | null {
   if (idCard === 'uploaded') {
-    return '올린 신분증 그대로 쓰기';
+    return '찍은 신분증 그대로 쓰기';
   }
   return session?.mode === 'practice' ? PHONE_LABELS.leaveIdCard : null;
 }
@@ -498,7 +522,9 @@ function Filming({
         )}
         {!isOnline && (
           <p>
-            네트워크가 끊겼습니다. 영상은 휴대폰에 두었다가 연결되면 보냅니다.
+            {session?.mode === 'practice'
+              ? '네트워크가 끊겼습니다. 돌아오면 저절로 이어집니다.'
+              : '네트워크가 끊겼습니다. 영상은 휴대폰에 두었다가 연결되면 보냅니다.'}
           </p>
         )}
       </div>
@@ -519,13 +545,9 @@ function Filming({
             <Button onClick={openDesk}>
               {hasFinishedDesk(photos) ? '책상 다시 찍기' : '책상 찍기'}
             </Button>
-            {session.mode === 'exam' && (
-              <Button onClick={openSurroundings}>
-                {hasFinishedSurroundings(photos)
-                  ? '주변 다시 찍기'
-                  : '주변 찍기'}
-              </Button>
-            )}
+            <Button onClick={openSurroundings}>
+              {hasFinishedSurroundings(photos) ? '주변 다시 찍기' : '주변 찍기'}
+            </Button>
             <Button onClick={openPlacement}>
               {hasFinishedPlacement(photos) ? '배치 다시 찍기' : '배치 맞추기'}
             </Button>
