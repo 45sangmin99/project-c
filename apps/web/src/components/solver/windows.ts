@@ -7,19 +7,18 @@ export const APP_NAMES = {
   orca: 'Orca',
   codex: 'Codex',
   claude: 'Claude',
-  files: '프로젝트',
+  files: 'Finder',
 } as const;
 export type AppId = keyof typeof APP_NAMES;
-export const DOCK = [
+export const MAIN_APPS = ['slack', 'files', 'orca', 'vsc'] as const;
+export const OTHER_APPS = [
   'browser',
-  'slack',
   'kakao',
   'github',
-  'vsc',
-  'orca',
   'codex',
   'claude',
 ] as const;
+export const DOCK = [...MAIN_APPS, ...OTHER_APPS] as const;
 export type Size = { readonly width: number; readonly height: number };
 export type Bounds = Size & { readonly x: number; readonly y: number };
 
@@ -29,36 +28,77 @@ export function bringToFront(stack: AppId[], app: AppId): AppId[] {
     : [...stack.filter((id) => id !== app), app];
 }
 
-function initialBounds(app: AppId, { width, height }: Size) {
-  const isKakao = app === 'kakao';
-  const isFiles = app === 'files';
-  const isCode = app === 'vsc';
-  const w = isKakao
-    ? Math.min(405, width - 40)
-    : isFiles
-      ? Math.min(840, width - 40)
-      : isCode
-        ? Math.min(width - 55, Math.max(575, width * 0.8), 1170)
-        : Math.min(width - 108, Math.max(570, width * 0.79), 1050);
-  const h = isKakao
-    ? Math.min(624, height - 20)
-    : isFiles
-      ? Math.min(530, height - 34)
-      : isCode
-        ? Math.min(875, height - 22)
-        : Math.min(790, height - Math.min(height * 0.1, 58));
-  const offset =
-    isKakao || isFiles ? 0 : app === 'slack' ? 37 : isCode ? 39 : 43;
-  return {
-    x: Math.max(12, (width - w) / 2 - offset),
-    y: (height - h) / 2 + (app === 'slack' ? 7 : 0),
-    width: w,
-    height: h,
-  };
+// 자료와 대화는 왼쪽, 작업 중인 문서는 오른쪽에 열어 다른 창의 제목줄을 남긴다.
+function initialBounds(app: AppId, { width, height }: Size): Bounds {
+  const medium = width < 1000;
+  switch (app) {
+    case 'slack':
+      return {
+        x: medium ? 0 : width * 0.02,
+        y: height * 0.03,
+        width: width * (medium ? 0.64 : 0.56),
+        height: height * 0.58,
+      };
+    case 'files': {
+      const h = Math.min(height, Math.max(height * 0.38, 280));
+      return {
+        x: width * (medium ? 0.04 : 0.06),
+        y: height * 0.98 - h,
+        width: width * (medium ? 0.6 : 0.51),
+        height: h,
+      };
+    }
+    case 'orca': {
+      const w = Math.max(540, width * (medium ? 0.64 : 0.53));
+      return {
+        x: width * (medium ? 1 : 0.98) - w,
+        y: height * 0.13,
+        width: w,
+        height: height * 0.74,
+      };
+    }
+    case 'vsc': {
+      const w = Math.min(width - 24, Math.max(575, width * 0.8), 1170);
+      const h = Math.min(875, height - 22);
+      return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h };
+    }
+    case 'kakao': {
+      const w = Math.min(405, width - 40);
+      const h = Math.min(624, height - 20);
+      return { x: width - w - 20, y: (height - h) / 2, width: w, height: h };
+    }
+    case 'browser':
+    case 'github':
+    case 'codex':
+    case 'claude': {
+      const w = Math.min(width - 64, Math.max(570, width * 0.7), 1050);
+      const h = Math.min(790, height * 0.8);
+      const offset = ['browser', 'github', 'codex', 'claude'].indexOf(app);
+      const fraction = (offset + 1) / 5;
+      return {
+        x: (width - w) * fraction,
+        y: (height - h) * fraction,
+        width: w,
+        height: h,
+      };
+    }
+    default:
+      throw new Error(`알 수 없는 앱: ${app satisfies never}`);
+  }
 }
 
 export const MIN_WIDTH = 320;
 export const MIN_HEIGHT = 265;
+
+export function minimumHeight(app: AppId): number {
+  if (app === 'files') {
+    return 160;
+  }
+  if (app === 'orca') {
+    return 340;
+  }
+  return MIN_HEIGHT;
+}
 
 export function windowBounds(app: AppId, area: Size, saved?: Bounds): Bounds {
   const box = saved ?? initialBounds(app, area);
@@ -68,7 +108,7 @@ export function windowBounds(app: AppId, area: Size, saved?: Bounds): Bounds {
   );
   const height = Math.min(
     area.height,
-    Math.max(MIN_HEIGHT, Math.round(box.height)),
+    Math.max(minimumHeight(app), Math.round(box.height)),
   );
   return {
     x: Math.max(0, Math.min(area.width - width, Math.round(box.x))),

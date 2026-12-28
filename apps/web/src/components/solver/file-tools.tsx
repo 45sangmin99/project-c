@@ -43,23 +43,20 @@ export function NewFileRow({
     <div
       className={
         variant === 'vsc'
-          ? 'pl-[22px] pr-1 text-[12px]'
+          ? 'pl-5.5 pr-1 text-micro'
           : variant === 'project'
-            ? 'px-2.5 py-2 border-b border-(--edge) text-[13px]'
-            : 'px-[7px] text-[12px]'
+            ? 'px-3 py-1 border-b border-line text-cell'
+            : 'px-2 text-caption'
       }
     >
       <label
         className={
           variant === 'vsc'
-            ? 'flex h-6 items-center gap-[5px]'
-            : 'flex min-h-[29px] items-center gap-[7px]'
+            ? 'flex h-6 items-center gap-1'
+            : 'flex min-h-control-sm items-center gap-2'
         }
       >
-        <Icon
-          size={variant === 'project' ? 16 : 14}
-          className="shrink-0 opacity-75"
-        />
+        <Icon size={16} className="shrink-0 opacity-75" />
         <input
           ref={inputRef}
           aria-label="새 파일 이름"
@@ -89,7 +86,7 @@ export function NewFileRow({
         />
       </label>
       {error && (
-        <div className="pb-1 text-[11px] text-red" role="alert">
+        <div className="pb-1 text-micro text-red" role="alert">
           {error}
         </div>
       )}

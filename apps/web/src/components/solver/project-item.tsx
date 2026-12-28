@@ -1,4 +1,5 @@
-import { FileText, LockKeyhole } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
+import { PaperIcon } from './mac-desktop/paper-icon';
 import { AppIcon } from './desktop-art';
 import type { ProjectEntry } from './project-tree';
 
@@ -67,9 +68,9 @@ export function ProjectItem({
   return (
     <button
       className={
-        'group flex min-w-0 items-center rounded-[6px] ' +
+        'group flex min-w-0 items-center rounded-panel ' +
         (isList
-          ? 'w-full gap-2 px-3 py-1.5 text-left even:bg-(--pale) hover:bg-(--hover) aria-pressed:bg-[#0877ed] aria-pressed:text-[#fff]'
+          ? 'finder-row text-cell w-full min-h-control gap-2 px-2 text-left font-medium hover:bg-blue-bg aria-pressed:bg-blue-selected aria-pressed:text-blue-hover'
           : 'flex-col self-start gap-1')
       }
       aria-label={entry.name}
@@ -90,40 +91,35 @@ export function ProjectItem({
     >
       {isList ? (
         <>
-          {isFolder ? (
-            <AppIcon app="files" size={19} />
-          ) : (
-            <FileText
-              size={18}
-              className="text-(--finder-blue) group-aria-pressed:text-[#fff]"
-            />
-          )}
+          {isFolder ? <AppIcon app="files" size={20} /> : <PaperIcon />}
           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-          <span className="w-22 text-right text-[12px] text-(--finder-sub) group-aria-pressed:text-[#fff]">
+          <span className="text-caption w-22 shrink-0 text-right text-muted tabular-nums group-aria-pressed:text-blue-hover">
             {entrySize(entry)}
           </span>
-          <span className="ml-4 w-20 text-[12px] text-(--finder-sub) group-aria-pressed:text-[#fff] @max-[440px]:hidden">
+          <span className="finder-kind text-caption ml-4 w-20 shrink-0 text-muted group-aria-pressed:text-blue-hover">
             {isFolder ? '폴더' : access}
           </span>
         </>
       ) : (
         <>
-          <span className="relative grid size-[70px] place-items-center rounded-[8px] group-hover:bg-(--hover) group-aria-pressed:bg-(--edge)">
+          <span className="relative grid size-16 place-items-center rounded-panel group-hover:bg-blue-bg group-aria-pressed:bg-blue-selected">
             {isFolder ? (
-              <AppIcon app="files" size={62} />
+              <span className="yl-art w-14">
+                <AppIcon app="files" size={24} />
+              </span>
             ) : (
               <DocumentIcon name={entry.name} />
             )}
             {!isFolder && entry.readOnly && (
               <span
-                className="absolute right-1.5 bottom-1 grid size-[18px] place-items-center rounded-full bg-[#767c86] text-[#fff] ring-2 ring-(--paper)"
+                className="absolute right-1 bottom-1 grid size-icon-md place-items-center rounded-round bg-muted text-on-fill ring-2 ring-surface"
                 title={access}
               >
-                <LockKeyhole size={11} strokeWidth={2.5} />
+                <LockKeyhole size={16} className="size-3" strokeWidth={2.5} />
               </span>
             )}
           </span>
-          <span className="line-clamp-2 max-w-full rounded-[4px] px-1.5 py-px leading-[17px] group-aria-pressed:bg-[#0877ed] group-aria-pressed:text-[#fff]">
+          <span className="text-caption line-clamp-2 max-w-full rounded-control px-1.5 py-0.5 group-aria-pressed:bg-blue-hover group-aria-pressed:text-on-fill">
             {entry.name}
           </span>
         </>

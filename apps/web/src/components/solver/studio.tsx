@@ -11,7 +11,8 @@ import {
   Square,
 } from 'lucide-react';
 import { RemoteWindow, type RemoteControls } from './remote-window';
-import { Desktop, useWindows } from './desktop';
+import { Desktop } from './desktop';
+import { useWindows } from './mac-desktop/use-windows';
 import {
   getAnswerFile,
   TASK,
@@ -159,8 +160,9 @@ export function PromptStudio({
       onSubmit={onSubmit}
       hasError={hasError}
       contents={{
-        files: (
+        files: (sidebar) => (
           <ProjectFiles
+            {...sidebar}
             {...shared}
             onEditor={() => openCode(selected || answer || STATEMENT)}
           />
@@ -203,29 +205,28 @@ export function PromptStudio({
             onReset={windows.reset}
           />
         ),
-        slack: (
-          <div className={styles.studio}>
-            <ContactDialog
-              key={person.person + '-' + contact?.index}
-              contact={person}
-              origin={contact?.index ?? -1}
-              studio={studio}
-              onChange={onSave}
-              onArchive={() => {
-                setPanel('담당자 대화');
-                windows.open('orca');
-              }}
-              onQuote={quote}
-              messenger={{
-                contacts,
-                task: problem.practice
-                  ? '공개된 문제 설명을 참고하세요.'
-                  : TASK,
-                openFile: openCode,
-                onSelect: (name) => openContact(name, -1, target),
-              }}
-            />
-          </div>
+        slack: (sidebar) => (
+          <ContactDialog
+            {...sidebar}
+            key={person.person + '-' + contact?.index}
+            contact={person}
+            origin={contact?.index ?? -1}
+            studio={studio}
+            onChange={onSave}
+            onArchive={() => {
+              setPanel('담당자 대화');
+              windows.open('orca');
+            }}
+            onQuote={quote}
+            messenger={{
+              contacts,
+              task: problem.practice
+                ? '공개된 문제 설명과 점검 항목을 참고하세요.'
+                : TASK,
+              openFile: openCode,
+              onSelect: (name) => openContact(name, -1, target),
+            }}
+          />
         ),
         browser: <BrowserWindow problem={problem} {...shared} />,
         github: <Repository problem={problem} {...shared} />,
@@ -448,15 +449,11 @@ function Orca({
       />
     );
   }
-  const surfaceStyle: CSSProperties & { '--split': string } = {
-    '--split': ratio + '%',
+  const surfaceStyle: CSSProperties & { '--split-grow': number } = {
+    '--split-grow': ratio / (100 - ratio),
   };
   return (
-    <div
-      className={styles.studio}
-      data-dragging={!!drag}
-      style={{ colorScheme: theme }}
-    >
+    <div className={styles.studio} data-dragging={!!drag} data-theme={theme}>
       <div className={styles.layouts} role="group" aria-label="화면 배치">
         {LAYOUTS.map(({ icon: Icon, edge: side, label }) => (
           <button
@@ -471,7 +468,7 @@ function Orca({
             }
             onClick={() => changeLayout(side)}
           >
-            <Icon size={15} />
+            <Icon size={16} />
           </button>
         ))}
       </div>
@@ -544,7 +541,7 @@ function Orca({
           />
         )}
         <div
-          className={styles.surface}
+          className={styles.surface + ' yl-sheet'}
           ref={surfaceRef}
           data-edge={placement ?? 'focus'}
           style={surfaceStyle}

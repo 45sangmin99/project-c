@@ -1,0 +1,18 @@
+@media (prefers-reduced-motion: no-preference) {
+  .yl-entrance {
+    background: #b3b2aa url('/yeoul-onboarding/entrance.webp') center / auto
+      clamp(100%, calc(100vw * 0.96 / 0.94), calc(100% * 0.96 / 0.59)) no-repeat;
+  }
+
+  /* 화면 비율 밖으로 연장한 배경은 모니터 테두리에서 잘린다. */
+  .yl-projection[inert] .yl,
+  .yl-projection[inert] .yl > [aria-hidden='true']:has(> .yl-tide) {
+    overflow: visible;
+  }
+  .yl-projection[inert] .yl-tide {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+  }
+}

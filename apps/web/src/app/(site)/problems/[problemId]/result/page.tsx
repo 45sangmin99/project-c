@@ -129,7 +129,7 @@ export default async function ResultPage({
 
   return (
     <main className="container pt-8 pb-18">
-      <div className="mx-auto max-w-[1040px]">
+      <div className="mx-auto max-w-result">
         <BackLink href="/problems">문제 목록</BackLink>
         <div className="mb-8 text-center">
           <p className="label-field text-blue-hover">평가 리포트</p>
@@ -143,7 +143,7 @@ export default async function ResultPage({
           </div>
         </div>
         <section className="rounded-panel border border-line bg-surface px-9 py-7 max-md:px-5">
-          <div className="grid grid-cols-[minmax(280px,40%)_1fr] items-center gap-9 max-md:grid-cols-1 max-md:gap-6">
+          <div className="grid grid-cols-[minmax(0,40%)_1fr] items-center gap-9 max-md:grid-cols-1 max-md:gap-6">
             <ResultRadar scores={scores} />
             <div className="border-l border-line pl-9 max-md:border-0 max-md:pl-0">
               <div className="mb-4 flex items-center justify-between">
@@ -152,7 +152,7 @@ export default async function ResultPage({
               </div>
               <div className="border-b border-line pb-5">
                 <h3 className="label-field flex items-center gap-2">
-                  <span className="rounded-round bg-pass-bg px-2.5 py-1 text-[0.8125rem] text-pass-ink">
+                  <span className="rounded-round bg-pass-bg px-2.5 py-1 text-caption text-pass-ink">
                     강점
                   </span>
                   {strength.skill}
@@ -161,7 +161,7 @@ export default async function ResultPage({
               </div>
               <div className="pt-5">
                 <h3 className="label-field flex items-center gap-2">
-                  <span className="rounded-round bg-retry-bg px-2.5 py-1 text-[0.8125rem] text-improve">
+                  <span className="rounded-round bg-retry-bg px-2.5 py-1 text-caption text-improve">
                     약점
                   </span>
                   {improvement.skill}
