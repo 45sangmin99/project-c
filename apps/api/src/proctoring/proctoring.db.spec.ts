@@ -9,6 +9,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  examInvites,
   proctoringPhones,
   proctoringSegments,
   proctoringSessions,
@@ -18,6 +19,13 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  createInvite,
+  createMember,
+  type Member,
+  testKeys,
+} from '../identity/members.fixture.js';
 import { ProctoringService } from './proctoring.service.js';
 import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
@@ -31,17 +39,23 @@ let app: INestApplication;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
 let reviewer: { readonly cookie: string };
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
   reviewer = await createReviewerHeaders(app);
+  member = await createMember(app.get<Database>(DATABASE));
 });
 
 afterAll(async () => {
@@ -50,20 +64,23 @@ afterAll(async () => {
 
 interface Client {
   readonly sessionId: string;
+  readonly cookie: string;
   send(method: string, path: string, body?: unknown): Promise<Response>;
 }
 
 async function createClient(input: CreateProctoringSession): Promise<Client> {
   const response = await fetch(`${baseUrl}/sessions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { cookie: member.cookie, 'content-type': 'application/json' },
     body: JSON.stringify(input),
   });
   expect(response.status).toBe(201);
   const session = proctoringSessionSchema.parse(await response.json());
-  const cookie = response.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const accessCookie = response.headers.get('set-cookie')?.split(';')[0];
+  const cookie = `${accessCookie}; ${member.cookie}`;
   return {
     sessionId: session.id,
+    cookie,
     send: (method, path, body) =>
       fetch(`${baseUrl}/sessions/${session.id}${path}`, {
         method,
@@ -80,10 +97,10 @@ const practice: CreateProctoringSession = {
   inviteToken: null,
 };
 
-const createExam = (): CreateProctoringSession => ({
+const createExam = async (): Promise<CreateProctoringSession> => ({
   mode: 'exam',
   problemId: '1003',
-  inviteToken: `test-${randomUUID()}`,
+  inviteToken: await createInvite(app.get<Database>(DATABASE), member),
 });
 
 function createSegment(startedAt: string, durationMs = 10_000) {
@@ -135,7 +152,7 @@ function upload(url: string | null, body: Buffer): Promise<Response> {
 }
 
 test('조각을 올리고 확인하면 기록에서 볼 수 있다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const segment = createSegment(await start(client));
 
   const url = await reserve(client, segment);
@@ -161,7 +178,7 @@ test('조각을 올리고 확인하면 기록에서 볼 수 있다', async () =>
 });
 
 test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장하고, 화면 영상이나 틀린 값은 받지 않는다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const segment = createSegment(await start(client));
   const faceCounts = [1, 1, null, 0, 2];
   await reserve(client, { ...segment, faceCounts, faceSimilarity: 0.5 });
@@ -201,7 +218,7 @@ test('컴퓨터가 센 얼굴 수와 비교한 결과를 조각과 함께 저장
 });
 
 test('신고한 크기와 다른 파일은 받지 않는다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const segment = createSegment(await start(client));
   const url = await reserve(client, segment);
 
@@ -211,7 +228,7 @@ test('신고한 크기와 다른 파일은 받지 않는다', async () => {
 });
 
 test('이미 올린 파일은 같은 주소로 바꿀 수 없다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const segment = createSegment(await start(client));
   const url = await reserve(client, segment);
   expect((await upload(url, VIDEO)).status).toBe(200);
@@ -228,8 +245,8 @@ test('이미 올린 파일은 같은 주소로 바꿀 수 없다', async () => {
 });
 
 test('쿠키가 없거나 다른 감독의 쿠키면 거절한다', async () => {
-  const client = await createClient(createExam());
-  const other = await createClient(createExam());
+  const client = await createClient(await createExam());
+  const other = await createClient(await createExam());
   const segment = createSegment(await start(client));
   await reserve(client, segment);
 
@@ -241,15 +258,15 @@ test('쿠키가 없거나 다른 감독의 쿠키면 거절한다', async () => 
 });
 
 test('시작하지 않으면 조각을 받지 않는다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const segment = createSegment(new Date().toISOString());
 
   expect((await client.send('POST', '/segments', segment)).status).toBe(409);
 });
 
 test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', async () => {
-  const inviteToken = `test-${randomUUID()}`;
-  const input = { mode: 'exam', problemId: '1003', inviteToken } as const;
+  const input = await createExam();
+  const { inviteToken } = input;
   const first = await createClient(input);
   await start(first);
   const client = await createClient(input);
@@ -308,8 +325,8 @@ test('연습은 영상과 사건을 받지 않고, 시작해도 하루만 두며
 
 test('보관 기간이 지난 감독만 지운다', async () => {
   const db = app.get<Database>(DATABASE);
-  const expired = await createClient(createExam());
-  const kept = await createClient(createExam());
+  const expired = await createClient(await createExam());
+  const kept = await createClient(await createExam());
   const segment = createSegment(await start(expired));
   await upload(await reserve(expired, segment), VIDEO);
   await db
@@ -324,7 +341,7 @@ test('보관 기간이 지난 감독만 지운다', async () => {
 });
 
 test('보관 기간이 지나면 지우기 전에도 권한이 없다', async () => {
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   await app
     .get<Database>(DATABASE)
     .update(proctoringSessions)
@@ -343,7 +360,7 @@ test('시작하지 않은 감독은 하루만, 시작한 감독은 90일 보관�
       .where(eq(proctoringSessions.id, sessionId));
     return Math.round((+session.expiresAt - Date.now()) / 86_400_000);
   };
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   expect(await findDaysLeft(client)).toBe(1);
 
   await start(client);
@@ -351,16 +368,12 @@ test('시작하지 않은 감독은 하루만, 시작한 감독은 90일 보관�
 });
 
 test('시작하기 전에만 준비를 취소할 수 있다', async () => {
-  const exam = await createClient({
-    mode: 'exam',
-    problemId: '1003',
-    inviteToken: `test-${randomUUID()}`,
-  });
+  const exam = await createClient(await createExam());
   expect((await exam.send('DELETE', '/preparation')).status).toBe(204);
   expect((await exam.send('GET', '')).status).toBe(404);
 
   // 시작 응답을 받지 못한 브라우저가 취소해도 기록은 남는다.
-  const started = await createClient(createExam());
+  const started = await createClient(await createExam());
   await start(started);
   expect((await started.send('DELETE', '/preparation')).status).toBe(409);
   expect((await started.send('GET', '')).status).toBe(200);
@@ -368,7 +381,7 @@ test('시작하기 전에만 준비를 취소할 수 있다', async () => {
 
 test('끝난 뒤에 찍은 영상은 받지 않고, 먼저 받은 것도 지운다', async () => {
   const db = app.get<Database>(DATABASE);
-  const client = await createClient(createExam());
+  const client = await createClient(await createExam());
   const endedAt = Date.parse(await start(client)) - 20_000;
   const at = (ms: number) => new Date(endedAt + ms).toISOString();
   // 1분 전에 시작한 것으로 바꿔, 끝난 시각을 지난 시각으로 알린다.
@@ -425,4 +438,67 @@ test('끝난 뒤에 찍은 영상은 받지 않고, 먼저 받은 것도 지운�
   await app.get(ProctoringService).deleteLateSegments();
   expect(await read(after)).toBe(404);
   expect(await read(across)).toBe(200);
+});
+
+test('감독의 쿠키만으로는 시작하거나 기록을 보거나 지울 수 없지만, 로그인이 풀려도 녹화는 계속 올린다', async () => {
+  const database = app.get<Database>(DATABASE);
+  const client = await createClient(await createExam());
+  const other = await createMember(database);
+  const session = `${baseUrl}/sessions/${client.sessionId}`;
+  const ownCookie = client.cookie.split('; ')[0];
+  const send = (method: string, path: string, cookie: string, body?: object) =>
+    fetch(`${session}${path}`, {
+      method,
+      redirect: 'manual',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+  expect((await send('POST', '/start', ownCookie)).status).toBe(401);
+
+  const segment = createSegment(await start(client));
+  const reserved = await send('POST', '/segments', ownCookie, segment);
+  const { uploadUrl } = segmentUploadSchema.parse(await reserved.json());
+  await upload(uploadUrl, VIDEO);
+  const confirm = `/segments/${segment.id}/confirm`;
+  expect((await send('POST', confirm, ownCookie)).status).toBe(204);
+
+  const video = `/segments/${segment.id}/video`;
+  // 같은 컴퓨터에서 다른 사람이 로그인해도 볼 수 없다.
+  for (const cookie of [ownCookie, `${ownCookie}; ${other.cookie}`]) {
+    expect((await send('GET', video, cookie)).status).toBe(404);
+  }
+  expect((await send('GET', '/record', ownCookie)).status).toBe(401);
+  expect((await send('DELETE', '', ownCookie)).status).toBe(401);
+  expect(
+    (await send('GET', '/record', `${ownCookie}; ${other.cookie}`)).status,
+  ).toBe(404);
+  // 본인은 다른 브라우저에서 로그인해도 본다.
+  expect((await send('GET', video, member.cookie)).status).toBe(302);
+  expect((await send('GET', '/record', member.cookie)).status).toBe(200);
+});
+
+test('감독을 시작하고 끝내면 초대의 상태가 바뀌고, 끝난 초대로는 다시 만들 수 없다', async () => {
+  const input = await createExam();
+  const readState = async () => {
+    const [invite] = await app
+      .get<Database>(DATABASE)
+      .select({ state: examInvites.state })
+      .from(examInvites)
+      .where(eq(examInvites.token, input.inviteToken ?? ''));
+    return invite.state;
+  };
+  const client = await createClient(input);
+  expect(await readState()).toBe('not-started');
+  await start(client);
+  expect(await readState()).toBe('in-progress');
+  const endedAt = new Date().toISOString();
+  expect((await client.send('POST', '/end', { endedAt })).status).toBe(204);
+  expect(await readState()).toBe('completed');
+
+  const again = await fetch(`${baseUrl}/sessions`, {
+    method: 'POST',
+    headers: { cookie: member.cookie, 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  expect(again.status).toBe(409);
 });

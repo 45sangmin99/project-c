@@ -20,6 +20,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  examInvites,
   proctoringEvents,
   proctoringPhones,
   proctoringPhotos,
@@ -44,6 +45,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { InvitesService } from '../exams/invites.service.js';
 import {
   type Attempt,
   isInProgress,
@@ -138,14 +140,34 @@ const isWithinSession = or(
   ),
 );
 
+/** 이 감독의 초대. 연습이면 null이라 어떤 초대와도 같지 않다. */
+function findInviteToken(tx: Pick<Database, 'select'>, sessionId: string) {
+  return tx
+    .select({ inviteToken: proctoringSessions.inviteToken })
+    .from(proctoringSessions)
+    .where(eq(proctoringSessions.id, sessionId));
+}
+
 @Injectable()
 export class ProctoringService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly storage: RecordingStorage,
+    private readonly invites: InvitesService,
   ) {}
 
-  async createSession(input: CreateProctoringSession): Promise<CreatedSession> {
+  /** 기업 시험은 이 회원에게 묶인 초대이고 지금 응시할 수 있을 때만 만든다. */
+  async createSession(
+    input: CreateProctoringSession,
+    userId: string,
+  ): Promise<CreatedSession> {
+    if (input.inviteToken !== null) {
+      await this.invites.assertCanStart(
+        input.inviteToken,
+        userId,
+        input.problemId,
+      );
+    }
     const accessToken = createAccessToken();
     const [session] = await this.db
       .insert(proctoringSessions)
@@ -153,6 +175,7 @@ export class ProctoringService {
         mode: input.mode,
         problemId: input.problemId,
         inviteToken: input.inviteToken,
+        userId,
         accessTokenHash: hashAccessToken(accessToken),
         expiresAt: sql`now() + make_interval(days => ${UNSTARTED_RETENTION_DAYS})`,
       })
@@ -175,6 +198,21 @@ export class ProctoringService {
       session !== undefined &&
       isSameHash(session.accessTokenHash, hashAccessToken(accessToken))
     );
+  }
+
+  /** 이 회원이 시작한 감독인지. 어느 브라우저로 시작했는지는 보지 않는다. */
+  async isUserSession(sessionId: string, userId: string): Promise<boolean> {
+    const [session] = await this.db
+      .select({ id: proctoringSessions.id })
+      .from(proctoringSessions)
+      .where(
+        and(
+          eq(proctoringSessions.id, sessionId),
+          eq(proctoringSessions.userId, userId),
+          isNotExpired,
+        ),
+      );
+    return session !== undefined;
   }
 
   async findSession(sessionId: string): Promise<SessionState> {
@@ -249,24 +287,52 @@ export class ProctoringService {
           '휴대폰을 연결하고 얼굴 사진, 신분증, 책상 정리, 배치를 모두 마쳐야 시작할 수 있습니다.',
         );
       }
+      await tx
+        .update(examInvites)
+        .set({ state: 'in-progress', startedAt: sql`now()` })
+        .where(
+          and(
+            eq(examInvites.token, findInviteToken(tx, sessionId)),
+            eq(examInvites.state, 'not-started'),
+          ),
+        );
       return started;
     });
   }
 
   /** 끊긴 동안 끝낸 응시는 나중에 알려 오므로 브라우저가 적은 시각을 쓴다. */
   async endSession(sessionId: string, endedAt: Date): Promise<void> {
-    await this.db
-      .update(proctoringSessions)
-      .set({
-        endedAt: sql`least(now(), greatest(${proctoringSessions.startedAt}, ${endedAt.toISOString()}::timestamptz))`,
-      })
-      .where(
-        and(
-          eq(proctoringSessions.id, sessionId),
-          isNotNull(proctoringSessions.startedAt),
-          isNull(proctoringSessions.endedAt),
-        ),
-      );
+    await this.db.transaction(async (tx) => {
+      const [ended] = await tx
+        .update(proctoringSessions)
+        .set({
+          endedAt: sql`least(now(), greatest(${proctoringSessions.startedAt}, ${endedAt.toISOString()}::timestamptz))`,
+        })
+        .where(
+          and(
+            eq(proctoringSessions.id, sessionId),
+            isNotNull(proctoringSessions.startedAt),
+            isNull(proctoringSessions.endedAt),
+          ),
+        )
+        .returning({ endedAt: proctoringSessions.endedAt });
+      if (!ended) {
+        return;
+      }
+      // 응시는 한 번뿐이다. 끝낸 초대로는 감독을 새로 만들 수 없다.
+      await tx
+        .update(examInvites)
+        .set({
+          state: 'completed',
+          finishedAt: sql`greatest(${examInvites.startedAt}, ${ended.endedAt?.toISOString()}::timestamptz)`,
+        })
+        .where(
+          and(
+            eq(examInvites.token, findInviteToken(tx, sessionId)),
+            eq(examInvites.state, 'in-progress'),
+          ),
+        );
+    });
     await this.deleteLateFiles(sessionId);
   }
 

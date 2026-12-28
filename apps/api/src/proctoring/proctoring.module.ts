@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ExamsModule } from '../exams/exams.module.js';
 import { ExpiredSessionCleaner } from './expired-session-cleaner.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { PhoneController } from './phone.controller.js';
@@ -10,6 +11,7 @@ import { ReviewerController } from './reviewer/reviewer.controller.js';
 import { RecordingStorage } from './recording-storage.js';
 
 @Module({
+  imports: [ExamsModule],
   controllers: [ProctoringController, PhoneController, ReviewerController],
   providers: [
     ProctoringService,

@@ -29,6 +29,13 @@ import {
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  createInvite,
+  createMember,
+  type Member,
+  testKeys,
+} from '../identity/members.fixture.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { getPhotoKey } from './photos/photo-key.js';
 import { ProctoringService } from './proctoring.service.js';
@@ -62,6 +69,8 @@ let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
 let reviewer: { readonly cookie: string };
 const sessionIds: string[] = [];
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -69,6 +78,8 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
     .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
@@ -78,6 +89,7 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
   reviewer = await createReviewerHeaders(app);
+  member = await createMember(db);
 });
 
 beforeEach(() => {
@@ -115,6 +127,7 @@ async function createAttempt({
       mode: 'exam',
       problemId: '1003',
       inviteToken,
+      userId: member.id,
       accessTokenHash: hashAccessToken(tokens.computer),
       startedAt,
       endedAt: new Date(),
@@ -131,6 +144,7 @@ async function createAttempt({
   const cookie = [
     `${getAccessCookieName(id)}=${tokens.computer}`,
     `${getPhoneCookieName(id)}=${tokens.phone}`,
+    member.cookie,
   ].join('; ');
   const send = (method: string, path: string, body?: unknown) =>
     fetch(`${baseUrl}/sessions/${id}${path}`, {
@@ -257,11 +271,11 @@ function breakStorage({ id }: Attempt) {
 test('영상과 사진은 시작한 때부터 14일, 기록은 90일 보관한다', async () => {
   const created = await fetch(`${baseUrl}/sessions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { cookie: member.cookie, 'content-type': 'application/json' },
     body: JSON.stringify({
       mode: 'exam',
       problemId: '1003',
-      inviteToken: `test-${randomUUID()}`,
+      inviteToken: await createInvite(db, member),
     }),
   });
   const { id } = (await created.json()) as { id: string };
@@ -272,7 +286,8 @@ test('영상과 사진은 시작한 때부터 14일, 기록은 90일 보관한�
     seenAt: sql`now()`,
   });
   await pretendPreparation(db, id);
-  const cookie = created.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const ownCookie = created.headers.get('set-cookie')?.split(';')[0];
+  const cookie = `${ownCookie}; ${member.cookie}`;
   await fetch(`${baseUrl}/sessions/${id}/start`, {
     method: 'POST',
     headers: { cookie },

@@ -34,6 +34,8 @@ import {
 } from '@project-c/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import type { CurrentUser } from '../identity/access-token.js';
+import { User, UserGuard } from '../identity/user.guard.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { ProctoringService } from './proctoring.service.js';
 import {
@@ -45,6 +47,7 @@ import {
   RecordViewerGuard,
   ReviewerGuard,
   SessionOwnerGuard,
+  SessionUserGuard,
 } from './session-guards.js';
 import { toSessionResponse } from './session-state.js';
 
@@ -60,14 +63,22 @@ export class ProctoringController {
   ) {}
 
   @Post('sessions')
-  @ApiOperation({ summary: '감독 준비. 응시자의 쿠키를 함께 준다' })
+  @UseGuards(UserGuard)
+  @ApiOperation({
+    summary:
+      '감독 준비. 응시자의 쿠키를 함께 준다. 내 계정에 묶이지 않은 초대면 403, 응시할 수 없으면 409',
+  })
   @ApiCreatedResponse({ standardSchema: proctoringSessionSchema })
   async create(
     @Body({ schema: createProctoringSessionSchema })
     input: CreateProctoringSession,
+    @User() user: CurrentUser,
     @Res({ passthrough: true }) response: Response,
   ): Promise<ProctoringSession> {
-    const { session, accessToken } = await this.proctoring.createSession(input);
+    const { session, accessToken } = await this.proctoring.createSession(
+      input,
+      user.id,
+    );
     response.cookie(
       getAccessCookieName(session.id),
       accessToken,
@@ -88,7 +99,7 @@ export class ProctoringController {
 
   @Post('sessions/:sessionId/start')
   @HttpCode(200)
-  @UseGuards(SessionOwnerGuard)
+  @UseGuards(SessionOwnerGuard, SessionUserGuard)
   @ApiOperation({ summary: '녹화 시작' })
   @ApiOkResponse({ standardSchema: proctoringSessionSchema })
   async start(
@@ -157,7 +168,7 @@ export class ProctoringController {
   }
 
   @Get('sessions/:sessionId/record')
-  @UseGuards(SessionOwnerGuard)
+  @UseGuards(SessionUserGuard)
   @ApiOperation({ summary: '내 감독 기록' })
   @ApiOkResponse({ standardSchema: proctoringRecordSchema })
   findRecord(
@@ -168,7 +179,7 @@ export class ProctoringController {
 
   @Delete('sessions/:sessionId')
   @HttpCode(204)
-  @UseGuards(SessionOwnerGuard)
+  @UseGuards(SessionUserGuard)
   @ApiOperation({ summary: '내 연습 감독 삭제. 휴대폰의 연결도 끝난다' })
   @ApiNoContentResponse()
   delete(

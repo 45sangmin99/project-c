@@ -2,9 +2,17 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { proctoringSessionSchema } from '@project-c/contracts';
+import type { Database } from '@project-c/database';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
+import { DATABASE } from '../../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../../identity/access-token.js';
+import {
+  createMember,
+  type Member,
+  testKeys,
+} from '../../identity/members.fixture.js';
 
 // 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -12,16 +20,22 @@ const PASSWORD = '테스트에서만 쓰는 비밀번호';
 
 let app: INestApplication;
 let baseUrl: string;
+/** 로그인했지만 담당자가 아닌 회원 */
+let member: Member;
 
 beforeAll(async () => {
   vi.stubEnv('REVIEWER_PASSWORD', PASSWORD);
   const module = await Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  })
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
+  member = await createMember(app.get<Database>(DATABASE));
 });
 
 afterAll(async () => {
@@ -58,10 +72,12 @@ const reviewerPaths = (sessionId: string): [string, string, unknown?][] => [
 
 test('로그인하지 않았거나 응시자의 쿠키만 있으면 담당자용 주소를 모두 401로 거절한다', async () => {
   const created = await send('POST', '/sessions', {
+    cookie: member.cookie,
     body: { mode: 'practice', problemId: '1003', inviteToken: null },
   });
   const { id } = proctoringSessionSchema.parse(await created.json());
-  const cookie = created.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const ownCookie = created.headers.get('set-cookie')?.split(';')[0];
+  const cookie = `${ownCookie}; ${member.cookie}`;
   expect((await send('GET', `/sessions/${id}`, { cookie })).status).toBe(200);
 
   for (const [method, path, body] of reviewerPaths(id)) {

@@ -18,6 +18,12 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../../app.module.js';
 import { configureApp } from '../../configure-app.js';
 import { DATABASE } from '../../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../../identity/access-token.js';
+import {
+  createMember,
+  type Member,
+  testKeys,
+} from '../../identity/members.fixture.js';
 import { RecordingStorage } from '../recording-storage.js';
 import {
   createSeparateTables,
@@ -41,6 +47,8 @@ let tables: SeparateTables;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
 let reviewer: { readonly cookie: string };
+/** 로그인한 응시자 */
+let member: Member;
 
 beforeAll(async () => {
   tables = await createSeparateTables();
@@ -48,6 +56,8 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DATABASE)
     .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
     .compile();
   app = module.createNestApplication();
   configureApp(app, { hasDocs: false });
@@ -55,6 +65,7 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
   reviewer = await createReviewerHeaders(app);
+  member = await createMember(db);
 });
 
 afterAll(async () => {
@@ -84,6 +95,7 @@ async function createAttempt({
       mode,
       problemId: '1003',
       inviteToken,
+      userId: member.id,
       accessTokenHash: hashAccessToken(accessToken),
       startedAt: at(0),
       endedAt,
@@ -98,7 +110,7 @@ async function createAttempt({
       fetch(`${baseUrl}/sessions/${id}${path}`, {
         method,
         headers: {
-          cookie: `${getAccessCookieName(id)}=${accessToken}`,
+          cookie: `${getAccessCookieName(id)}=${accessToken}; ${member.cookie}`,
           'content-type': 'application/json',
         },
         body: body === undefined ? undefined : JSON.stringify(body),
