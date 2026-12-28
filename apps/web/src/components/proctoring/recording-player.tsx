@@ -13,7 +13,12 @@ import { ChannelVideo, type PlaybackClock } from './channel-video';
 import { CHANNEL_NAMES } from './flags/scene-text';
 import { SceneList } from './flags/scene-list';
 import { SceneTimeline } from './flags/scene-timeline';
-import { createPlayback, formatPosition } from './playback';
+import {
+  createPlayback,
+  findVisiblePosition,
+  formatPosition,
+  type Playback,
+} from './playback';
 
 const TICK_MS = 100;
 /** 장면이 시작되기 조금 전부터 보여 준다. */
@@ -31,7 +36,16 @@ export function RecordingPlayer({ record, canJudge }: RecordingPlayerProps) {
   const playback = createPlayback(record);
   const { durationMs, segments } = playback;
   const videosRef = useRef<HTMLDivElement>(null);
-  const [positionMs, setPositionMs] = useState(0);
+  /** 처음 볼 장면. 판단하지 않은 것이 있으면 그것부터 본다. */
+  const [currentKey, setCurrentKey] = useState(
+    () => findFirstScene(playback)?.key,
+  );
+  const [positionMs, setPositionMs] = useState(() =>
+    findVisiblePosition(
+      playback,
+      getLeadPosition(findFirstScene(playback)?.startMs ?? 0),
+    ),
+  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [rate, setRate] = useState<Rate>('1');
   const clock: PlaybackClock = { positionMs, isPlaying, rate: Number(rate) };
@@ -63,8 +77,9 @@ export function RecordingPlayer({ record, canJudge }: RecordingPlayerProps) {
     setIsPlaying(!isPlaying);
   }
 
-  function playFrom(startMs: number): void {
-    setPositionMs(Math.max(0, startMs - LEAD_MS));
+  function playFrom(startMs: number, key: string): void {
+    setCurrentKey(key);
+    setPositionMs(getLeadPosition(startMs));
     setIsPlaying(true);
     videosRef.current?.scrollIntoView({ block: 'nearest' });
   }
@@ -80,56 +95,74 @@ export function RecordingPlayer({ record, canJudge }: RecordingPlayerProps) {
     );
   }
 
+  // 영상을 보면서 바로 판단할 수 있게 넓으면 장면을 영상 옆에 두고, 영상의 높이 안에서 스크롤한다.
   return (
-    <>
-      <div
-        ref={videosRef}
-        className="mt-4 grid scroll-mt-4 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4 max-md:grid-cols-1"
-      >
-        {renderVideo('screen')}
-        <div className="grid gap-3">
-          {renderVideo('camera')}
-          {segments.phone.length > 0 && renderVideo('phone')}
+    <div className="@container mt-4">
+      <div className="grid items-start gap-x-6 @min-[820px]:grid-cols-[minmax(0,1fr)_330px]">
+        <div>
+          <div
+            ref={videosRef}
+            className="grid scroll-mt-4 grid-cols-2 items-start gap-3"
+          >
+            <div className="col-span-2">{renderVideo('screen')}</div>
+            {renderVideo('camera')}
+            {segments.phone.length > 0 && renderVideo('phone')}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <Button onClick={togglePlaying}>
+              <Icon
+                icon={isPlaying ? IconPlayerPauseFilled : IconPlayerPlayFilled}
+                size={16}
+              />
+              {isPlaying ? '멈추기' : '재생'}
+            </Button>
+            <span className="text-cell text-ink tabular-nums">
+              {formatPosition(positionMs)} / {formatPosition(durationMs)}
+            </span>
+            <Tabs
+              label="재생 속도"
+              variant="chips"
+              value={rate}
+              options={RATES.map((value) => ({ value, label: `${value}배` }))}
+              onChange={setRate}
+            />
+          </div>
+          <SceneTimeline playback={playback}>
+            <input
+              type="range"
+              min={0}
+              max={durationMs}
+              step={1000}
+              value={positionMs}
+              aria-label="재생 위치"
+              aria-valuetext={formatPosition(positionMs)}
+              className="m-0 w-full"
+              onChange={(event) => setPositionMs(event.target.valueAsNumber)}
+            />
+          </SceneTimeline>
+        </div>
+        <div className="relative self-stretch @max-[820px]:mt-7">
+          <div className="@min-[820px]:absolute @min-[820px]:inset-0 @min-[820px]:overflow-y-auto">
+            <SceneList
+              sessionId={record.id}
+              playback={playback}
+              canJudge={canJudge}
+              currentKey={currentKey}
+              onPlay={playFrom}
+            />
+          </div>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Button onClick={togglePlaying}>
-          <Icon
-            icon={isPlaying ? IconPlayerPauseFilled : IconPlayerPlayFilled}
-            size={16}
-          />
-          {isPlaying ? '멈추기' : '재생'}
-        </Button>
-        <span className="text-cell text-ink tabular-nums">
-          {formatPosition(positionMs)} / {formatPosition(durationMs)}
-        </span>
-        <Tabs
-          label="재생 속도"
-          variant="chips"
-          value={rate}
-          options={RATES.map((value) => ({ value, label: `${value}배` }))}
-          onChange={setRate}
-        />
-      </div>
-      <SceneTimeline playback={playback}>
-        <input
-          type="range"
-          min={0}
-          max={durationMs}
-          step={1000}
-          value={positionMs}
-          aria-label="재생 위치"
-          aria-valuetext={formatPosition(positionMs)}
-          className="m-0 w-full"
-          onChange={(event) => setPositionMs(event.target.valueAsNumber)}
-        />
-      </SceneTimeline>
-      <SceneList
-        sessionId={record.id}
-        playback={playback}
-        canJudge={canJudge}
-        onPlay={playFrom}
-      />
-    </>
+    </div>
   );
+}
+
+function findFirstScene({
+  scenes,
+}: Playback): Playback['scenes'][number] | undefined {
+  return scenes.find(({ verdict }) => verdict === null) ?? scenes[0];
+}
+
+function getLeadPosition(startMs: number): number {
+  return Math.max(0, startMs - LEAD_MS);
 }

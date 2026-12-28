@@ -7,6 +7,7 @@ import type {
 } from '@project-c/contracts';
 import { useState, type ReactNode } from 'react';
 import { createPhotoUrl } from '../identity/photo-api';
+import { MoreDetails } from '../../ui/more-details';
 import { useInvitePhotos } from '../identity/use-invite-photos';
 import { describeFiles } from '../retention/retention-text';
 import { listObjectNames } from './desk-labels';
@@ -55,9 +56,13 @@ export function DeskReviewContent({ found }: DeskReviewContentProps) {
     <>
       <p className="text-chat">
         {hasFiles
-          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다. 자동 확인은 자주 틀립니다. 치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있고, 지원자의 휴대폰에서 확인한 결과이므로 직접 보고 판단해 주세요. 표시한 물건은 다시 찍으라고 안내한 뒤에도 남아 있던 것입니다.'
-          : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다. 자동 확인은 자주 틀립니다.`}
+          ? '시작하기 전에 지원자의 휴대폰으로 찍었습니다.'
+          : `${describeFiles(found.files, Date.now())} 확인한 결과만 남아 있습니다.`}
       </p>
+      <MoreDetails summary="자동 확인을 읽는 법" className="mt-1">
+        치울 필요가 없는 것을 찾거나 있는 물건을 놓칠 수 있습니다. 표시한 물건은
+        다시 찍으라고 안내한 뒤에도 남아 있던 것입니다.
+      </MoreDetails>
       <p className="mt-3 text-ink">
         {found.deskClearedAt === null
           ? '지원자가 책상을 치웠다고 확인하지 않았습니다.'

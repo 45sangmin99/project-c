@@ -450,6 +450,13 @@ test('시험에서 얼굴이 3초 동안 없으면 자리를 벗어난 것으로
   ]);
 
   expect([0, 0, 0, 0].map(see).at(-1)).toBe(true);
+  // 화면을 가려 알리므로 10초가 지나도 알림을 겹쳐 띄우지 않는다.
+  expect(
+    Array.from({ length: 10 }, () => 0)
+      .map(see)
+      .at(-1),
+  ).toBe(true);
+  expect(proctoring.useProctoring().notices).toEqual([]);
   vi.advanceTimersByTime(5000);
   track(proctoring, true, true);
   expect(proctoring.useProctoring().isFaceAway).toBe(false);
@@ -607,6 +614,13 @@ test('응시하는 동안 얼굴이 10초 넘게 없으면 바로 알리고, 준
 
   vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
   await proctoring.startProctoring(practice);
+  leave();
+  expect(readNotices()).toEqual(['no-face']);
+  // 돌아오면 바로 지운다.
+  counters[0].sample({ takenAt: Date.now(), count: 1, similarity: null });
+  expect(readNotices()).toEqual([]);
+
+  // 더 세지 못하면 조금 뒤에 지운다.
   leave();
   expect(readNotices()).toEqual(['no-face']);
   vi.advanceTimersByTime(10_000);

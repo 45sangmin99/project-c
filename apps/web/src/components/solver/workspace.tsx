@@ -9,6 +9,7 @@ import {
   type DesktopProvider,
 } from '@/lib/desktop';
 import { SubmitDialog } from '../attempt/submit-dialog';
+import { setDeadline } from '../proctoring/deadline';
 import { Button } from '../ui/button';
 import {
   archiveStudio,
@@ -126,8 +127,12 @@ function AttemptWorkspace({
       setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
     }
     tick();
+    setDeadline(deadline);
     const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      setDeadline(null);
+    };
   }, [isReady]);
 
   async function run(task: (current: Draft) => Promise<void>) {

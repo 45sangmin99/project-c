@@ -1,5 +1,10 @@
 import { expect, test } from 'vitest';
-import { createPlayback, findNearbySegments, formatPosition } from './playback';
+import {
+  createPlayback,
+  findNearbySegments,
+  findVisiblePosition,
+  formatPosition,
+} from './playback';
 
 const segments = [
   { id: 'a', startMs: 100, endMs: 10_100 },
@@ -97,6 +102,30 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
     { type: 'window-left', verdict: 'ok', startMs: 12_000, endMs: 15_000 },
   ]);
   expect(playback.uncheckedFaces).toEqual([{ startMs: 5000, endMs: 15_000 }]);
+});
+
+test('보여 줄 영상이 없으면 함께 나오기 시작하는 때로 옮긴다', () => {
+  const start = (id: string, startMs: number) => [
+    { id, startMs, endMs: startMs + 10_000 },
+  ];
+  const find = (positionMs: number, phoneStartMs: number) =>
+    findVisiblePosition(
+      {
+        segments: {
+          screen: start('screen', 300),
+          camera: start('camera', 900),
+          phone: start('phone', phoneStartMs),
+        },
+      },
+      positionMs,
+    );
+
+  expect(find(0, 2500)).toBe(2500);
+  // 한참 뒤에 연결한 휴대폰은 기다리지 않는다.
+  expect(find(0, 60_000)).toBe(900);
+  expect(find(5000, 2500)).toBe(5000);
+  // 뒤에도 영상이 없으면 그대로 둔다.
+  expect(find(90_000, 2500)).toBe(90_000);
 });
 
 test('위치를 시계처럼 적는다', () => {

@@ -6,6 +6,7 @@ import { DeskReviewContent } from './desk-review';
 
 // 이 테스트는 @/로 시작하는 주소를 읽지 못한다.
 vi.mock('./object-boxes', () => ({ ObjectBoxes: () => null }));
+vi.mock('../../ui/more-details', () => ({ MoreDetails: 'details' }));
 vi.mock('./photo-with-boxes', () => ({
   PhotoWithBoxes: ({ src }: { src: string }) => createElement('img', { src }),
 }));
@@ -74,7 +75,7 @@ test('담당자에게 책상을 치웠다는 확인, 남은 물건, 주변 영�
   expect(page).toContain('10초</span>물건 1');
   expect(page).toContain('다른 사람, 물건 (장면 2개)');
   expect(page).toContain('찾지 못한 것: 상반신. 손은 자동으로 찾지 않으니');
-  expect(page).toContain('자동 확인은 자주 틀립니다');
+  expect(page).toContain('있는 물건을 놓칠 수 있습니다');
 });
 
 test('모델이 확인하지 못했거나 사진이 없으면 그렇게 적는다', () => {

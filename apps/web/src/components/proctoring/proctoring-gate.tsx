@@ -4,6 +4,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { Button, ButtonLink } from '../ui/button';
 import { CameraPreview } from './camera-preview';
 import { ConnectButton } from './connect-button';
+import { CoverClock } from './cover-clock';
 import { findCoverReason } from './cover-reason';
 import { NoticeBar } from './flags/notice-bar';
 import { FullscreenButton } from './fullscreen-button';
@@ -81,33 +82,38 @@ export function ProctoringGate({
       {coverReason === 'extra-monitor' && (
         <Cover title="모니터가 두 대 이상입니다">
           <p className="mt-2 leading-[1.7]">
-            한 대만 남기고 연결을 끊으면 저절로 이어서 풀 수 있습니다.{' '}
-            <TimeWarning />
+            한 대만 남기고 연결을 끊으면 저절로 이어서 풀 수 있습니다.
           </p>
+          <CoverClock />
         </Cover>
       )}
       {coverReason === 'not-fullscreen' && (
         <Cover title="전체 화면이 아닙니다">
-          <p className="mt-2 mb-6 leading-[1.7]">
-            시험은 전체 화면에서만 풀 수 있습니다. <TimeWarning />
+          <p className="mt-2 leading-[1.7]">
+            시험은 전체 화면에서만 풀 수 있습니다.
           </p>
-          <FullscreenButton />
+          <CoverClock />
+          <div className="mt-6">
+            <FullscreenButton />
+          </div>
         </Cover>
       )}
       {coverReason === 'face-away' && streams.camera && (
         <Cover title="웹캠에 얼굴이 보이지 않습니다">
           <p className="mt-2 leading-[1.7]">
-            얼굴이 다시 나오면 저절로 이어서 풀 수 있습니다. <TimeWarning />
+            얼굴이 다시 나오면 저절로 이어서 풀 수 있습니다.
           </p>
+          <CoverClock />
           <CameraPreview stream={streams.camera} />
         </Cover>
       )}
       {coverReason === 'disconnected' && (
         <Cover title="감독 녹화가 끊겼습니다">
-          <p className="mt-2 mb-6 leading-[1.7]">
-            모두 다시 연결하면 이어서 풀 수 있습니다. <TimeWarning />
+          <p className="mt-2 leading-[1.7]">
+            모두 다시 연결하면 이어서 풀 수 있습니다.
           </p>
-          <div className="grid gap-4">
+          <CoverClock />
+          <div className="mt-6 grid gap-4">
             {!streams.screen && (
               <ConnectButton channels={['screen']}>
                 전체 화면 다시 공유하기
@@ -133,12 +139,6 @@ export function ProctoringGate({
         </Cover>
       )}
     </div>
-  );
-}
-
-function TimeWarning() {
-  return (
-    <strong className="font-[670] text-ink">제한 시간은 계속 흐릅니다.</strong>
   );
 }
 

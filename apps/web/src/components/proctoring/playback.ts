@@ -113,6 +113,29 @@ export function findNearbySegments(
   };
 }
 
+/** 녹화기마다 조금씩 늦게 시작한다. 이만큼 안에 함께 나오기 시작하면 모두 나올 때까지 옮긴다. */
+const MAX_START_GAP_MS = 3000;
+
+/** positionMs에 보여 줄 영상이 없으면, 그 뒤로 영상이 나오기 시작하는 때를 돌려준다. */
+export function findVisiblePosition(
+  { segments }: Pick<Playback, 'segments'>,
+  positionMs: number,
+): number {
+  const starts = Object.values(segments).flatMap((channel) => {
+    const { current, next } = findNearbySegments(channel, positionMs);
+    if (current) {
+      return [positionMs];
+    }
+    return next ? [next.startMs] : [];
+  });
+  const earliest = Math.min(...starts);
+  return starts.length === 0
+    ? positionMs
+    : Math.max(
+        ...starts.filter((startMs) => startMs - earliest <= MAX_START_GAP_MS),
+      );
+}
+
 /** 예: 83000 → 1:23, 3723000 → 1:02:03 */
 export function formatPosition(positionMs: number): string {
   const seconds = Math.floor(positionMs / 1000);

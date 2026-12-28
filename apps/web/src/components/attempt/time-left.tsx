@@ -3,6 +3,7 @@
 import { IconAlertTriangle, IconStopwatch } from '@tabler/icons-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
+import { setDeadline } from '../proctoring/deadline';
 import { Icon } from '../ui/icon';
 import styles from './time-left.module.css';
 
@@ -59,7 +60,11 @@ export function TimeLeft({
     }
 
     updateElapsed();
-    return () => clearInterval(timer);
+    setDeadline(startedAt + seconds * 1000);
+    return () => {
+      clearInterval(timer);
+      setDeadline(null);
+    };
   }, [seconds]);
 
   const remaining = Math.max(0, seconds - elapsed);

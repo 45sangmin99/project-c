@@ -17,6 +17,7 @@ import { AttemptStatus } from '../../attempt/attempt-status';
 import { Chip, type ChipTone } from '../../ui/chip';
 import { DataTable } from '../../ui/data-table';
 import { findMonitoredAttempts } from '../proctoring-api';
+import { RECORDING_ANCHOR } from '../recording-anchor';
 import {
   type BoardApplicant,
   type BoardRow,
@@ -156,7 +157,7 @@ export function AttemptBoard({
               <Row
                 key={row.applicant.id}
                 row={row}
-                href={`/company/exams/${examId}/applicants/${row.applicant.id}`}
+                href={`/company/exams/${examId}/applicants/${row.applicant.id}#${RECORDING_ANCHOR}`}
                 serverTime={latest.serverTime}
                 timeLimitMinutes={timeLimitMinutes}
               />

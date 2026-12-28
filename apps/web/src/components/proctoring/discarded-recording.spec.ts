@@ -9,6 +9,8 @@ import { DiscardSummary } from './retention/complete-review';
 vi.mock('./flags/scene-timeline', () => ({ SceneTimeline: () => null }));
 vi.mock('../ui/button', () => ({ Button: 'button' }));
 vi.mock('../ui/dialog', () => ({ Dialog: 'dialog' }));
+vi.mock('../ui/more-details', () => ({ MoreDetails: 'details' }));
+vi.mock('@/lib/class-names', () => ({ joinClassNames: () => '' }));
 vi.mock('../ui/icon', () => ({ Icon: () => null }));
 vi.mock('../ui/layout', () => ({ ActionRow: 'div' }));
 

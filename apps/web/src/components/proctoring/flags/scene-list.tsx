@@ -11,11 +11,14 @@ import {
   IconVideoOff,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { joinClassNames } from '@/lib/class-names';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
+import { MoreDetails } from '../../ui/more-details';
 import { formatPosition, type Playback, type PlaybackScene } from '../playback';
 import { RequestError, setFlagVerdict } from '../proctoring-api';
+import { findNextUnjudged } from './next-scene';
 import {
   describeScene,
   describeUncheckedFaces,
@@ -36,14 +39,17 @@ interface SceneListProps {
   readonly playback: Playback;
   /** 담당자가 볼 때만 장면마다 고른 판단을 보여 준다. */
   readonly canJudge: boolean;
+  /** 지금 보고 있는 장면 */
+  readonly currentKey?: string;
   /** 영상을 폐기했으면 없다. 영상을 볼 수 없으므로 판단도 바꿀 수 없다. */
-  readonly onPlay?: (startMs: number) => void;
+  readonly onPlay?: (startMs: number, key: string) => void;
 }
 
 export function SceneList({
   sessionId,
   playback: { scenes, uncheckedFaces, comparedFaceCount },
   canJudge,
+  currentKey,
   onPlay,
 }: SceneListProps) {
   // 저장하는 사이에 기록을 다시 읽어도 방금 고른 것이 되돌아가지 않게 따로 둔다.
@@ -54,41 +60,76 @@ export function SceneList({
     chosen.get(key) ?? verdict;
   const judgedCount = scenes.filter((scene) => getVerdict(scene)).length;
 
+  const currentRef = useRef<HTMLLIElement>(null);
+  const shownKeyRef = useRef(currentKey);
+  useEffect(() => {
+    // 화면을 열었을 때는 저절로 스크롤하지 않는다.
+    if (shownKeyRef.current !== currentKey) {
+      shownKeyRef.current = currentKey;
+      currentRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [currentKey]);
+
+  /** 처음 판단한 것이면 판단하지 않은 다음 장면을 이어서 보여 준다. 고른 것을 바꿀 때는 그대로 둔다. */
+  function choose(scene: PlaybackScene, verdict: FlagVerdict): void {
+    const isFirst = getVerdict(scene) === null;
+    setChosen((previous) => new Map(previous).set(scene.key, verdict));
+    const next = findNextUnjudged(
+      scenes,
+      scene.key,
+      (other) => getVerdict(other) !== null,
+    );
+    if (isFirst && next) {
+      onPlay?.(next.startMs, next.key);
+    }
+  }
+
   return (
     <>
-      <h3 className="title-sub mt-7">의심 장면</h3>
+      <h3 className={joinClassNames('title-sub', !onPlay && 'mt-7')}>
+        의심 장면
+      </h3>
       <p className="text-chat mt-1">
         {scenes.length === 0
           ? '기준에 걸린 장면이 없습니다.'
-          : `자동으로 찾은 장면 ${scenes.length}개입니다. 부정행위라는 뜻은 아닙니다.`}
-        {onPlay && scenes.length > 0 && ' 누르면 5초 전부터 재생합니다.'}
-        {canJudge &&
-          onPlay &&
-          ' 얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수 있으니, 의심스러우면 영상을 직접 봐 주세요.'}
-        {canJudge && scenes.length > 0 && ` ${judgedCount}개를 판단했습니다.`}
+          : canJudge
+            ? `${scenes.length}개 중 ${judgedCount}개를 판단했습니다.`
+            : `자동으로 찾은 장면 ${scenes.length}개입니다.`}
+        {scenes.length > 0 && ' 부정행위라는 뜻은 아닙니다.'}
         {canJudge &&
           !onPlay &&
           scenes.length > 0 &&
           ' 영상을 볼 수 없어 판단을 더 바꿀 수 없습니다.'}
       </p>
-      <p className="text-chat mt-1">
-        {comparedFaceCount > 0
-          ? `웹캠의 얼굴을 시작 전 얼굴 사진과 ${comparedFaceCount}번 비교했습니다.`
-          : '웹캠의 얼굴을 시작 전 얼굴 사진과 비교하지 못했습니다. ‘다른 얼굴’은 찾지 않았습니다.'}
-      </p>
+      {comparedFaceCount === 0 && (
+        <p className="text-chat mt-1">
+          얼굴 사진과 비교하지 못해 ‘다른 얼굴’은 찾지 않았습니다.
+        </p>
+      )}
+      {(onPlay || comparedFaceCount > 0) && (
+        <MoreDetails summary="어떻게 찾았나요?" className="mt-1">
+          {onPlay && '장면을 누르면 5초 전부터 재생합니다. '}
+          {comparedFaceCount > 0 &&
+            `웹캠의 얼굴을 시작 전 얼굴 사진과 ${comparedFaceCount}번 비교했습니다. `}
+          {canJudge &&
+            '얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수 있습니다.'}
+        </MoreDetails>
+      )}
       {scenes.length > 0 && (
         <ul className="mt-2 divide-y divide-line-row border-y border-line">
           {scenes.map((scene) => (
             <li
               key={scene.key}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-1.5"
+              ref={scene.key === currentKey ? currentRef : undefined}
+              aria-current={scene.key === currentKey ? 'true' : undefined}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5 aria-[current]:bg-row-hover"
             >
               <SceneRow
                 icon={SCENE_ICONS[scene.type]}
                 name={SCENE_NAMES[scene.type]}
                 description={describeScene(scene)}
                 scene={scene}
-                onPlay={onPlay}
+                onPlay={onPlay && (() => onPlay(scene.startMs, scene.key))}
               />
               {canJudge && !onPlay && <VerdictLabel verdict={scene.verdict} />}
               {canJudge && onPlay && (
@@ -96,11 +137,7 @@ export function SceneList({
                   sessionId={sessionId}
                   scene={scene}
                   verdict={getVerdict(scene)}
-                  onChosen={(verdict) =>
-                    setChosen((previous) =>
-                      new Map(previous).set(scene.key, verdict),
-                    )
-                  }
+                  onChosen={(verdict) => choose(scene, verdict)}
                 />
               )}
             </li>
@@ -121,7 +158,10 @@ export function SceneList({
                   name="확인하지 못함"
                   description={describeUncheckedFaces(onPlay !== undefined)}
                   scene={range}
-                  onPlay={onPlay}
+                  onPlay={
+                    onPlay &&
+                    (() => onPlay(range.startMs, `unchecked:${range.startMs}`))
+                  }
                 />
               </li>
             ))}
@@ -137,7 +177,7 @@ interface SceneRowProps {
   readonly name: string;
   readonly description: string;
   readonly scene: Pick<PlaybackScene, 'startMs' | 'endMs'>;
-  readonly onPlay?: (startMs: number) => void;
+  readonly onPlay?: () => void;
 }
 
 /** 재생할 영상이 있을 때만 누를 수 있다. */
@@ -164,7 +204,7 @@ function SceneRow({
   );
   if (!onPlay) {
     return (
-      <div className="text-chat flex min-w-0 flex-1 basis-[320px] items-start gap-3 px-2 py-1.5">
+      <div className="text-chat flex min-w-0 flex-1 basis-[280px] items-start gap-3 px-2 py-1.5">
         {content}
       </div>
     );
@@ -172,8 +212,8 @@ function SceneRow({
   return (
     <button
       type="button"
-      className="text-chat flex min-w-0 flex-1 basis-[320px] items-start gap-3 rounded-control px-2 py-1.5 text-start hover:bg-row-hover"
-      onClick={() => onPlay(startMs)}
+      className="text-chat flex min-w-0 flex-1 basis-[280px] items-start gap-3 rounded-control px-2 py-1.5 text-start hover:bg-row-hover"
+      onClick={onPlay}
     >
       <Icon
         icon={IconPlayerPlayFilled}
@@ -248,7 +288,7 @@ function VerdictButtons({
   }
 
   return (
-    <div>
+    <div className="ps-[34px]">
       <div
         role="group"
         aria-label={`${formatPosition(startMs)} ${SCENE_NAMES[type]} 판단`}

@@ -541,7 +541,11 @@ function watchFaces(sample: FaceSample): void {
   // 준비하는 동안에는 자리를 비워도 된다.
   const type = state.active && faceWatcher.track(sample);
   updateFaceAway();
-  if (type) {
+  if (sample.count > 0) {
+    hideNotice('no-face');
+  }
+  // 기업 시험에서는 화면을 가려 이미 알렸다.
+  if (type && !(type === 'no-face' && state.active?.mode === 'exam')) {
     showNotice(createFaceNotice(type));
   }
 }
@@ -556,16 +560,19 @@ function showNotice(notice: Notice): void {
   clearTimeout(noticeTimers.get(notice.id));
   noticeTimers.set(
     notice.id,
-    setTimeout(() => {
-      noticeTimers.delete(notice.id);
-      updateState({
-        notices: state.notices.filter(({ id }) => id !== notice.id),
-      });
-    }, NOTICE_MS),
+    setTimeout(() => hideNotice(notice.id), NOTICE_MS),
   );
   updateState({
     notices: [...state.notices.filter(({ id }) => id !== notice.id), notice],
   });
+}
+
+function hideNotice(noticeId: Notice['id']): void {
+  if (noticeTimers.has(noticeId)) {
+    clearTimeout(noticeTimers.get(noticeId));
+    noticeTimers.delete(noticeId);
+    updateState({ notices: state.notices.filter(({ id }) => id !== noticeId) });
+  }
 }
 
 function recordConnectedChannels(): void {

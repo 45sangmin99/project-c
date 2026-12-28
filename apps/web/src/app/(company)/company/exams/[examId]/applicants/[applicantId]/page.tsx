@@ -14,6 +14,7 @@ import {
 } from '@/components/company/unscored-records';
 import { DeskReview } from '@/components/proctoring/desk/desk-review';
 import { IdentityReview } from '@/components/proctoring/identity/identity-review';
+import { RECORDING_ANCHOR } from '@/components/proctoring/recording-anchor';
 import { RecordingReview } from '@/components/proctoring/recording-review';
 import { ReviewerGate } from '@/components/proctoring/reviewer/reviewer-gate';
 import { ConditionList } from '@/components/report/condition-list';
@@ -88,13 +89,21 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
         )}
         {exam.isProctored && isProctoringEnabled() && (
           <ReviewerGate>
+            <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
+              아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다.
+              사진과 영상을 직접 보고 판단해 주세요.
+            </p>
             <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
               <IdentityReview inviteToken={`${exam.id}-${applicant.id}`} />
             </ResultSection>
             <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
               <DeskReview inviteToken={`${exam.id}-${applicant.id}`} />
             </ResultSection>
-            <ResultSection title="감독 기록" aside="점수에 넣지 않습니다">
+            <ResultSection
+              id={RECORDING_ANCHOR}
+              title="감독 기록"
+              aside="점수에 넣지 않습니다"
+            >
               <RecordingReview
                 source={{ type: 'invite', token: `${exam.id}-${applicant.id}` }}
               />
@@ -241,15 +250,18 @@ function SectionHeading({ id, title, aside }: SectionHeadingProps) {
 }
 
 interface ResultSectionProps {
+  /** 다른 화면에서 이 칸으로 바로 올 때 쓰는 이름 */
+  readonly id?: string;
   readonly title: string;
   readonly aside: string;
   readonly children: ReactNode;
 }
 
-function ResultSection({ title, aside, children }: ResultSectionProps) {
+function ResultSection({ id, title, aside, children }: ResultSectionProps) {
   const titleId = useId();
   return (
     <section
+      id={id}
       aria-labelledby={titleId}
       className="mt-13 border-t border-line pt-9"
     >

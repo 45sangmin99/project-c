@@ -10,6 +10,7 @@ vi.mock('../ui/button', () => ({
     createElement('a', { href }, children),
 }));
 vi.mock('./camera-preview', () => ({ CameraPreview: 'video' }));
+vi.mock('./cover-clock', () => ({ CoverClock: 'time' }));
 vi.mock('./connect-button', () => ({ ConnectButton: 'button' }));
 vi.mock('./fullscreen-button', () => ({ FullscreenButton: 'button' }));
 vi.mock('./flags/notice-bar', () => ({ NoticeBar: 'section' }));
@@ -83,6 +84,7 @@ test.each([
     const covered = openExam(exam, change);
 
     expect(covered).toContain(title);
+    expect(covered).toContain('<time>');
     // 남은 시간이 이어서 흐르도록 풀이 화면은 지우지 않는다.
     expect(covered).toContain('시험 문제');
     expect(covered).toContain('inert');
