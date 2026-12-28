@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { sampleCompanyAccount } from '@/app/sample-account';
 import { sampleExamDrafts } from '@/app/sample-exam-drafts';
 import { SAMPLE_TODAY, sampleExams } from '@/app/sample-exams';
@@ -7,7 +8,8 @@ import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = { title: '시험' };
 
-export default function CompanyExamsPage() {
+export default async function CompanyExamsPage() {
+  await connection();
   return (
     <main className="container pt-[30px] pb-18">
       <ExamOverview

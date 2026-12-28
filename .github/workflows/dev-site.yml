@@ -27,6 +27,10 @@ jobs:
       - name: Check the web and API workspaces
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+          # Next.js fixes the /api address at build time. release.py gives the API container this name.
+          API_ORIGIN: http://api:4000
+          # The host decides at run time whether proctoring is offered. This keeps its code in the shared layout.
+          PROCTORING: 'on'
         run: |
           npm ci --no-fund --no-audit
           npm run lint
@@ -37,13 +41,16 @@ jobs:
         run: |
           bash -n deploy/install.sh
           bash -n deploy/build-web.sh
+          bash -n deploy/build-api.sh
           python3 -B -m unittest discover -s deploy -p 'test_*.py'
           python3 -m json.tool deploy/ssm-document.json >/dev/null
       - name: Build and smoke-test the web container
         run: bash deploy/build-web.sh
-      - name: Export the tested image
+      - name: Build the API container and test it with PostgreSQL 17
+        run: bash deploy/build-api.sh
+      - name: Export the tested images
         if: github.event_name == 'push'
-        run: docker save "project-c-dev-web:$GITHUB_SHA" -o "$RUNNER_TEMP/web.tar"
+        run: docker save "project-c-dev-web:$GITHUB_SHA" "project-c-dev-api:$GITHUB_SHA" -o "$RUNNER_TEMP/web.tar"
       - name: Keep this delivery for one day
         if: github.event_name == 'push'
         id: upload
