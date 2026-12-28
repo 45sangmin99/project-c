@@ -64,6 +64,13 @@
       "when": 1798465161996,
       "tag": "0008_suspensions",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798466677197,
+      "tag": "0009_workspaces",
+      "breakpoints": true
     }
   ]
 }

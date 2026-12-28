@@ -1,0 +1,236 @@
+import { z } from 'zod';
+
+export const workspaceConsentVersion = 'practice-v1';
+export const workspaceProblem = z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/);
+export const workspaceCreate = z.strictObject({ problemId: workspaceProblem });
+export const workspaceConsent = z.strictObject({
+  version: z.literal(workspaceConsentVersion),
+  required: z.literal(true),
+  training: z.boolean(),
+});
+export const workspaceStart = z.strictObject({
+  provider: z.literal('antigravity'),
+  model: z.string().trim().min(1).max(160),
+});
+export const workspaceSubmit = z.strictObject({
+  stopActiveRun: z.boolean(),
+  confirmWarnings: z.boolean(),
+});
+export const workspaceConfirm = z.strictObject({ confirm: z.literal(true) });
+export const workspaceTicket = z.strictObject({
+  wsUrl: z.string(),
+  ticket: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+export const workspaceState = z.enum([
+  'PREPARING',
+  'READY',
+  'RUNNING',
+  'SAVING',
+  'AWAY',
+  'RECOVERING',
+  'SUBMITTING',
+  'SUBMITTED',
+  'ABANDONED',
+  'INVALIDATED',
+]);
+export const workspaceStatus = z.object({
+  attemptId: z.uuid(),
+  problemId: workspaceProblem,
+  state: workspaceState,
+  loginReady: z.boolean(),
+  prepareUntil: z.iso.datetime().nullable(),
+  extended: z.boolean(),
+  deadlineAt: z.iso.datetime().nullable(),
+  pausedAt: z.iso.datetime().nullable(),
+  faultAt: z.iso.datetime().nullable(),
+  serverTime: z.iso.datetime(),
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  submissionId: z.uuid().nullable(),
+  fallbackAt: z.iso.datetime().nullable(),
+  logsIncomplete: z.boolean(),
+  notice: z.string().nullable(),
+  submissionLimit: z.number().int().positive(),
+  generation: z.number().int(),
+});
+export type WorkspaceStatus = z.infer<typeof workspaceStatus>;
+export type WorkspaceSubmit = z.infer<typeof workspaceSubmit>;
+export type WorkspaceStart = z.infer<typeof workspaceStart>;
+export type WorkspaceConsent = z.infer<typeof workspaceConsent>;
+export const workspaceConsentStatus = z.object({
+  required: z.boolean(),
+  training: z.boolean(),
+  acceptedAt: z.iso.datetime().nullable(),
+});
+
+export const workspacePath = z
+  .string()
+  .max(1024)
+  .refine(
+    (path) =>
+      !/[\\\p{Cc}]/u.test(path) &&
+      path
+        .split('/')
+        .every((p) => p !== '' && p !== '.' && p !== '..' && p.length <= 255),
+  );
+const requestId = z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/);
+const terminal = z.enum(['login', 'bash']);
+const empty = z.strictObject({}).optional();
+export const workspaceAuth = z.strictObject({
+  type: z.literal('auth'),
+  ticket: z.string().regex(/^[\w-]{43}$/),
+});
+export const workspaceInput = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('login.open'), data: empty }),
+  z.strictObject({ type: z.literal('login.logout'), data: empty }),
+  z.strictObject({ type: z.literal('terminal.open'), data: empty }),
+  z.strictObject({ type: z.literal('terminal.close'), data: empty }),
+  z.strictObject({
+    type: z.literal('terminal.input'),
+    data: z.strictObject({ terminal, text: z.string().max(65536) }),
+  }),
+  z.strictObject({
+    type: z.literal('terminal.resize'),
+    data: z.strictObject({
+      terminal,
+      cols: z.int().min(2).max(500),
+      rows: z.int().min(2).max(300),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('chat.send'),
+    requestId,
+    data: z.strictObject({ text: z.string().trim().min(1).max(64000) }),
+  }),
+  z.strictObject({ type: z.literal('chat.cancel'), requestId, data: empty }),
+  z.strictObject({
+    type: z.literal('tool.decision'),
+    data: z.strictObject({
+      callId: z.string().min(1).max(256),
+      allow: z.boolean(),
+    }),
+  }),
+  z.strictObject({ type: z.literal('file.list'), data: empty }),
+  z.strictObject({
+    type: z.literal('file.read'),
+    requestId,
+    data: z.strictObject({ path: workspacePath }),
+  }),
+  z.strictObject({
+    type: z.literal('file.write'),
+    requestId,
+    data: z.strictObject({
+      path: workspacePath,
+      text: z.string().max(2 * 1024 * 1024),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('file.delete'),
+    requestId,
+    data: z.strictObject({ path: workspacePath }),
+  }),
+  z.strictObject({
+    type: z.literal('web.action'),
+    data: z.strictObject({
+      action: z.enum([
+        'fullscreen.exit',
+        'tab.hidden',
+        'focus.lost',
+        'focus.returned',
+        'preview',
+        'staff.open',
+      ]),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('staff.send'),
+    data: z.strictObject({
+      text: z.string().trim().min(1).max(8000),
+      reply: z.string().max(64000),
+    }),
+  }),
+]);
+export type WorkspaceInput = z.infer<typeof workspaceInput>;
+
+const fileEntry = z.object({
+  path: workspacePath,
+  size: z.int().nonnegative(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export const workspaceManifest = z
+  .strictObject({ files: z.array(fileEntry).max(10000) })
+  .refine(
+    ({ files }) =>
+      new Set(files.map((f) => f.path)).size === files.length &&
+      files.reduce((s, f) => s + f.size, 0) <= 1073741824,
+  );
+export type WorkspaceManifest = z.infer<typeof workspaceManifest>;
+export const workspaceEvent = z
+  .strictObject({
+    sequence: z.int().positive(),
+    timestamp: z.iso.datetime({ offset: true }),
+    type: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/),
+    source: z.enum([
+      'web',
+      'terminal',
+      'acp',
+      'hook',
+      'file',
+      'gateway',
+      'runner',
+    ]),
+    actor: z.enum(['USER', 'AI', 'UNKNOWN']),
+    parentSequence: z.int().positive().nullable(),
+    content: z.record(z.string(), z.json()),
+  })
+  .refine(
+    (event) =>
+      event.parentSequence === null || event.parentSequence < event.sequence,
+  );
+export const workspaceBatch = z
+  .strictObject({
+    attemptId: z.uuid(),
+    batchNumber: z.int().positive(),
+    events: z.array(workspaceEvent).min(1).max(1000),
+  })
+  .refine(({ events }) =>
+    events.every(
+      (event, i) => i === 0 || event.sequence === events[i - 1].sequence + 1,
+    ),
+  );
+export type WorkspaceBatch = z.infer<typeof workspaceBatch>;
+export const workspaceObjects = z.strictObject({
+  hashes: z.array(fileEntry.shape.sha256).max(100),
+});
+export const workspaceHeartbeat = z.strictObject({
+  backup: z.enum(['ok', 'failed', 'unchanged']),
+  sequence: z.int().nonnegative(),
+  batchNumber: z.int().nonnegative(),
+});
+
+export const workspaceChatLine = z.object({
+  role: z.enum(['user', 'agent', 'staff', 'me']),
+  text: z.string(),
+  requestId: z.string().optional(),
+});
+export type WorkspaceChatLine = z.infer<typeof workspaceChatLine>;
+export const workspaceFileList = z.object({
+  files: z.array(
+    z.object({ path: workspacePath, size: z.int().nonnegative() }),
+  ),
+  warnings: z.array(z.string()).default([]),
+});
+export const workspaceFile = z.object({
+  path: workspacePath,
+  text: z.string(),
+});
+export const workspaceCreated = z.object({
+  attemptId: z.uuid(),
+  state: workspaceState,
+});
+export const workspaceError = z.object({
+  code: z.string(),
+  message: z.string(),
+  retryable: z.boolean(),
+});

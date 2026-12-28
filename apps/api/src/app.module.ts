@@ -10,6 +10,7 @@ import { MonitorModule } from './proctoring/monitor/monitor.module.js';
 import { PhotosModule } from './proctoring/photos/photos.module.js';
 import { ProctoringModule } from './proctoring/proctoring.module.js';
 import { VisionModule } from './vision/vision.module.js';
+import { WorkspaceModule } from './workspaces/workspace.module.js';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { VisionModule } from './vision/vision.module.js';
     MonitorModule,
     PhotosModule,
     VisionModule,
+    ...(process.env.WORKSPACES_ENABLED === 'true' ? [WorkspaceModule] : []),
   ],
   controllers: [HealthController],
 })

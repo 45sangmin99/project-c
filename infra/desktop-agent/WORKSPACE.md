@@ -1,0 +1,83 @@
+# Sphinx 개인 연습 환경
+
+개인 문제에서만 동작한다. 웹과 API 모두 `WORKSPACES_ENABLED`를 생략하거나 `false`로 두면 기존 풀이 화면이 유지된다. 이 변경은 개발 서버를 배포하거나 AWS 자원을 만들지 않는다. 새 환경을 켜고 응시를 생성하면 실제 Fargate 비용이 발생한다.
+
+## 연결 구성
+
+```text
+Next.js /problems/<problem>/solve
+  ├─ /api/v1/attempts                  NestJS → PostgreSQL → ECS
+  └─ /ws/v1/attempts/<attempt>          중계 모듈 → Redis 또는 DB와 ECS
+                                               ↓ 사설 IP의 8787
+                                      Gateway → /run/sphinx/pty.sock → Runner → agy acp
+                                         ↓                           ↘ /workspace
+                                    /run/collector/events.sock → Sidecar ↗
+                                                             ├→ 비공개 S3
+                                                             └→ 내부 NestJS → PostgreSQL 및 S3
+```
+
+인증에는 기존 웹 로그인과 공개 키 경로를 쓴다. 응시별 응답은 캐시하지 않는다. 공개 정적 파일만 CDN에 둔다. 공용 진입점은 `/api/v1/attempts`와 `/ws/v1/attempts/*`를 처리하고, 인증 쿠키와 WebSocket 업그레이드 헤더, Origin을 보존해야 한다. `/internal/v1/attempts/*`는 사이드카용 비공개 HTTPS 진입점으로만 전달한다. 요청 본문, 인증 헤더, 인증 화면 녹화를 끈다. 별도 중계 서버의 배포 단위는 미정이다.
+
+## 등록 전 설정
+
+| 위치 | 설정 |
+| --- | --- |
+| 웹과 API | 동일한 `WORKSPACES_ENABLED`, `WORKSPACE_PROBLEMS`와 기존 로그인 환경 |
+| 웹 | 기존 `API_ORIGIN`을 사용한다. 공개 환경에서는 HTTPS와 WSS가 필요하다. |
+| API | `DATABASE_URL`, 웹의 정확한 `WEB_ORIGIN`, `AWS_REGION` (기본 ap-northeast-2), `WORKSPACE_REDIS_URL`, `WORKSPACE_PRIVATE_BUCKET` |
+| API의 실행 조건 | `WORKSPACE_CLUSTER`, 리비전까지 고정한 `WORKSPACE_DEFINITION`, `WORKSPACE_PUBLIC_SUBNET`, `WORKSPACE_TASK_SG` |
+| 서명 | API에만 ES256 PKCS#8 PEM `WORKSPACE_SIGNING_KEY`를 주입한다. Gateway는 같은 쌍의 공개 키 `RELAY_PUBLIC_KEY`만 받는다. 태스크가 살아 있는 동안 같은 키 쌍을 유지한다. |
+| 태스크 정의 생성 | ECR 다이제스트를 포함한 `RUNNER_IMAGE`, `GATEWAY_IMAGE`, `SIDECAR_IMAGE`, `WORKSPACE_EXECUTION_ROLE`, `RELAY_PUBLIC_KEY`, `INTERNAL_API_ORIGIN` |
+| 필요 권한 | API에서 전용 정의의 RunTask, DescribeTasks, ListTasks, StopTask, 실행 역할에 대한 PassRole, 지정 S3 경로의 읽기·쓰기·목록·삭제를 허용한다. 태스크 실행 역할은 ECR 이미지 풀에만 쓴다. 작업 태스크에는 AWS 역할을 주지 않는다. |
+
+루트에서 `npm ci` 및 `npm run prepare`로 의존성과 공유 패키지를 준비한다. 적용 대상 DB를 확인한 후 별도 승인 단계에서 `npm run db:migrate`로 관리자용 `0007`·`0008` 다음에 `0009_workspaces`를 반영한다. 웹은 `npm run dev:web`, API는 `npm run dev:api`로 시작할 수 있다. 새 설정을 켜기 전에 네트워크, 서명 키, DB, 태스크, 저장소를 갖춰야 한다. API 프로세스에 포함된 작업자가 미완료 응시를 재개한다.
+
+### DB 권한
+
+API 계정 이름이 `sphinx_api`인 경우, 관리자 마이그레이션까지 적용된 DB에 `0009_workspaces`를 적용한 후 다음 권한을 부여한다. 웹은 기존 인증 정보와 API로만 접근한다. 회원·관리자 테이블 권한과 계정 역할은 바꾸지 않는다. 회원별 동의 행을 잠그고 진행 중인 응시 하나만 허용하는 고유 인덱스로 중복 생성을 막는다.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON public.workspace_consents, public.workspaces, public.workspace_tasks TO sphinx_api;
+GRANT SELECT, INSERT, DELETE ON public.workspace_tickets TO sphinx_api;
+GRANT SELECT, INSERT ON public.workspace_requests, public.workspace_batches TO sphinx_api;
+GRANT DELETE ON public.workspace_tasks, public.workspace_batches TO sphinx_api;
+```
+
+### 문제별 자료
+
+예를 들어 공개 목록에 있는 `game-ops`를 허용하려면 다음 모양의 JSON을 두 서버의 `WORKSPACE_PROBLEMS`에 지정한다. 시간은 형식 예시다. 실제 문제와 일치하는 값과 새로운 자료 버전 경로를 사용한다.
+
+```json
+{"game-ops":{"durationSeconds":7200,"submissionLimit":104857600,"materialsKey":"practice-materials/game-ops/v1/manifest.json"}}
+```
+
+자료는 응시자에게 배포해도 되는 파일만 별도 목록에 넣는다. `[{"path":"data/input.csv","text":"id,value\\n1,2"}]` 형식이며 파일이 없으면 `[]`다. 공개 저장소, `apps/web/public`, CDN에 올라간 자료는 이미 공개된 자료다. 비공개 원본과 채점 데이터는 이곳에 두지 않는다. 아래 도구는 로컬 파일만 만든다.
+
+```sh
+cd infra/desktop-agent
+node package-materials.mjs /private/allowed-files.json /private/new-materials
+```
+
+비공개 버킷의 `practice-materials/<problem>/<version>/`에 `objects/<sha256>`를 먼저 넣고 `manifest.json`을 마지막에 둔다. 같은 경로를 덮어쓰지 않는다. API는 시작을 확정한 뒤에만 해당 응시의 사이드카에 짧은 서명 URL을 발급한다. 응시별 파일은 `workspaces/<uuid>/backup/`, `submissions/<submissionId>/`, `logs/`로 나뉜다. 버전 관리가 켜져 있으면 삭제 표시만 남을 수 있으므로 실제 영구 삭제와 보관 정책을 별도로 검토한다.
+
+### 전용 이미지와 실행 정의
+
+기존 `Dockerfile`과 파일럿 태스크는 그대로 유지한다. 개발 빌드는 공식 Linux x86-64 Antigravity CLI 실행 파일을 별도로 받아 해시를 확인한 뒤 사용한다. 로그인된 홈 디렉터리와 설정 파일은 사용하지 않는다. 공식 CLI를 수정하거나 공개 이미지에 재배포하지 않는다. 아래 명령은 Linux 빌더에서 실행하는 예시다.
+
+```sh
+# AGY_DIR에는 공식 배포물의 체크섬을 확인한 Linux 실행 파일 agy 한 개만 둔다.
+docker build -f Dockerfile.workspace --platform linux/amd64 --target runner --build-context agy="$AGY_DIR" --build-arg AGY_SHA256="$AGY_SHA256" -t sphinx-runner .
+docker build -f Dockerfile.workspace --platform linux/amd64 --target gateway -t sphinx-gateway .
+docker build -f Dockerfile.workspace --platform linux/amd64 --target sidecar -t sphinx-sidecar .
+node workspace-task.mjs > /private/sphinx-personal-practice.json
+```
+
+생성 도구는 AWS CLI의 `ecs register-task-definition --cli-input-json`에 전달할 JSON만 출력한다. Windows PowerShell 5의 출력 리다이렉션은 UTF-16이므로 UTF-8로 저장한다. 실행 정의는 256 CPU 단위, 512MiB, 별도 컨테이너 세 개, 태스크별 임시 볼륨으로 구성한다. 공인 IPv4와 IGW를 사용한다. 새 NAT, EFS, Kafka, SQS, EventBridge는 추가하지 않는다.
+
+## 외부에서 확인할 사항
+
+- 네트워크에서 사설 8787은 중계 계층만 접근하고 태스크 간 연결, DB·Redis·관리망 직접 접근을 차단해야 한다. 허용된 AI 공급사, 검색, npm, PyPI 외 목적지 차단 기술은 미정이다. 태스크 정의만 등록해도 이 통제가 적용되는 것은 아니다.
+- 로그인 홈은 작업 폴더와 다르다. 프로세스 관리자는 실행기와 수집기 컨테이너에서 별도로 동작하며 CLI와 Bash는 각각 일반 계정으로 실행한다. 임의 코드와 CLI 간 인증 격리, 공급사 호스팅 조건, 민감정보 탐지 한계를 검증하기 전까지 외부에 제공하지 않는다.
+- 공식 Hook 이벤트 변환과 대화 일치 여부 확인 함수는 `workspace/hooks.mjs`에 있다. 전송 규약이 미정이어서 자동 설치하지 않는다. ACP가 내놓는 모델 목록과 선택 기능을 사용하며 확인할 수 없는 모델로는 시험을 시작하지 않는다.
+- 사용자 과실이 별도로 확인돼 ECS에 `UserInitiated`와 `SPHINX_CONFIRMED_USER_RESOURCE_LIMIT`이 함께 기록된 경우만 복구 횟수를 차감한다. 일반 종료와 원인 미상은 시스템 장애로 본다. 자동 귀책 분류는 보류했다.
+- 이후 별도 승인 단계에서 개인 인증, 동일 파일명으로 두 명 동시 작업, 새로고침, 중복 연결, 파일 및 로그 실패, 태스크 교체, 마감·제출 재시도, 종료 후 제출 파일 열기, 임시 자원 삭제를 실제 환경에서 확인한다.

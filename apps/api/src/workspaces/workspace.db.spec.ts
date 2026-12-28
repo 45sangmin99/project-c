@@ -1,0 +1,288 @@
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { workspaceConsentVersion, workspaceTicket } from '@project-c/contracts';
+import {
+  type Database,
+  workspaces,
+  workspaceTasks,
+  workspaceConsents,
+} from '@project-c/database';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { AppModule } from '../app.module.js';
+import { configureApp } from '../configure-app.js';
+import { DATABASE } from '../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  createMember,
+  type Member,
+  testKeys,
+} from '../identity/members.fixture.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../proctoring/separate-tables.fixture.js';
+import { GatewayLink } from './gateway-link.js';
+import { WorkspaceStore } from './workspace-store.js';
+import { WorkspaceWorker } from './workspace-worker.js';
+import { WorkspaceModule } from './workspace.module.js';
+
+// 실제 HTTP 인증, 계약 검증, PostgreSQL 제약을 사용한다. AWS 작업자는 실행하지 않는다.
+let app: INestApplication;
+let tables: SeparateTables;
+let base: string;
+let db: Database;
+const problemId = 'game-ops';
+const consent = {
+  version: workspaceConsentVersion,
+  required: true,
+  training: true,
+};
+const command = vi.fn(async () => ({}));
+const check = vi.fn(async () => ({
+  loginReady: true,
+  models: ['test-model'],
+  bytes: 0,
+  warnings: [],
+  busy: false,
+  connected: true,
+  collector: true,
+}));
+
+beforeAll(async () => {
+  const { privateKey } = generateKeyPairSync('ec', {
+    namedCurve: 'prime256v1',
+  });
+  const settings = {
+    WORKSPACES_ENABLED: 'true',
+    WORKSPACE_SIGNING_KEY: privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString(),
+    WORKSPACE_PRIVATE_BUCKET: 'local-test',
+    WORKSPACE_CLUSTER: 'local-test',
+    WORKSPACE_DEFINITION: 'local-test:1',
+    WORKSPACE_PUBLIC_SUBNET: 'subnet-1234',
+    WORKSPACE_TASK_SG: 'sg-1234',
+    WORKSPACE_PROBLEMS: JSON.stringify({
+      [problemId]: {
+        durationSeconds: 7200,
+        materialsKey: 'practice-materials/game-ops/v1/manifest.json',
+      },
+    }),
+  };
+  for (const [key, value] of Object.entries(settings)) vi.stubEnv(key, value);
+  vi.stubEnv('WORKSPACE_REDIS_URL', undefined);
+  // 로컬 API를 함께 실행해도 실제 작업자가 테스트의 응시를 가져가지 못하게 한다.
+  tables = await createSeparateTables();
+  const module = await Test.createTestingModule({
+    imports: [AppModule, WorkspaceModule],
+  })
+    .overrideProvider(DATABASE)
+    .useValue(tables.db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .overrideProvider(WorkspaceWorker)
+    .useValue({})
+    .overrideProvider(GatewayLink)
+    .useValue({ command, check })
+    .compile();
+  app = module.createNestApplication();
+  configureApp(app, { hasDocs: false });
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
+  db = app.get<Database>(DATABASE);
+});
+afterAll(async () => {
+  await app?.close();
+  await tables?.drop();
+  vi.unstubAllEnvs();
+});
+
+function send(user: Member | null, path: string, body?: unknown, key?: string) {
+  return fetch(base + '/api/v1/attempts' + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      cookie: user?.cookie ?? '',
+      'content-type': 'application/json',
+      ...(key ? { 'idempotency-key': key } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+async function created(user: Member, key: string = randomUUID()) {
+  const response = await send(user, '', { problemId }, key);
+  expect(response.status).toBe(202);
+  const data = (await response.json()) as { attemptId: string; state: string };
+  expect(data).toMatchObject({
+    attemptId: expect.any(String),
+    state: 'PREPARING',
+  });
+  return data.attemptId;
+}
+async function agreed() {
+  const user = await createMember(db);
+  expect((await send(user, '/consent', consent)).status).toBe(200);
+  return user;
+}
+async function ready(user: Member) {
+  const id = await created(user);
+  const taskId = randomUUID();
+  await db
+    .update(workspaces)
+    .set({ state: 'READY', taskId, prepareUntil: new Date(Date.now() + 60000) })
+    .where(eq(workspaces.id, id));
+  return id;
+}
+
+test('인증과 기록 동의가 필요하고 등록되지 않은 문제는 열리지 않는다', async () => {
+  const user = await createMember(db);
+  const anon = await send(null, '/consent');
+  expect(anon.status).toBe(401);
+  expect(anon.headers.get('cache-control')).toContain('no-store');
+  expect((await send(user, '', { problemId }, 'first')).status).toBe(403);
+  expect(
+    (await send(user, '/consent', { ...consent, required: false })).status,
+  ).toBe(400);
+  expect((await send(user, '/consent', consent)).status).toBe(200);
+  expect((await send(user, '', { problemId })).status).toBe(400);
+  expect((await send(user, '', { problemId: 'other' }, 'first')).status).toBe(
+    403,
+  );
+  expect(
+    (await send(user, '', { problemId, userId: randomUUID() }, 'second'))
+      .status,
+  ).toBe(400);
+});
+
+test('같은 회원의 동시 요청과 재시도는 실행 요청 한 개만 등록한다', async () => {
+  const user = await agreed();
+  const ids = await Promise.all(
+    ['same', 'same', 'second', 'third', 'fourth'].map((key) =>
+      created(user, key),
+    ),
+  );
+  expect(new Set(ids).size).toBe(1);
+  const rows = await db
+    .select()
+    .from(workspaces)
+    .where(eq(workspaces.userId, user.id));
+  expect(rows).toHaveLength(1);
+  expect(
+    await db
+      .select()
+      .from(workspaceTasks)
+      .where(eq(workspaceTasks.attemptId, ids[0])),
+  ).toHaveLength(1);
+  expect((await send(user, '', { problemId: 'other' }, 'same')).status).toBe(
+    409,
+  );
+  const other = await agreed();
+  expect((await send(other, '/' + ids[0])).status).toBe(403);
+  expect(
+    (await send(other, '/' + ids[0] + '/abandon', { confirm: true })).status,
+  ).toBe(403);
+  expect(await created(other, 'same')).not.toBe(ids[0]);
+  expect(
+    (await send(user, '/' + ids[0] + '/abandon', { confirm: true })).status,
+  ).toBe(202);
+  expect(await created(user, 'same')).toBe(ids[0]);
+  expect(await created(user, 'new')).not.toBe(ids[0]);
+});
+
+test('학습 동의 철회는 진행 중인 응시에도 반영되고 기존 동의 재전송으로 뒤집히지 않는다', async () => {
+  const user = await agreed();
+  const id = await created(user);
+  expect(
+    (await send(user, '/consent/withdraw', { confirm: true })).status,
+  ).toBe(200);
+  await send(user, '/consent', consent);
+  const [choice] = await db
+    .select()
+    .from(workspaceConsents)
+    .where(eq(workspaceConsents.userId, user.id));
+  expect(choice).toMatchObject({ training: false, erasePending: true });
+  expect((await app.get(WorkspaceStore).owned(user.id, id)).training).toBe(
+    false,
+  );
+});
+
+test('접속권은 본인만 한 번 쓸 수 있고 시작 전의 자료와 내부 수집 경로는 보호된다', async () => {
+  const owner = await agreed();
+  const id = await ready(owner);
+  const store = app.get(WorkspaceStore);
+  const a = await store.owned(owner.id, id);
+  const { ticket } = workspaceTicket.parse(
+    await (await send(owner, '/' + id + '/tickets', {})).json(),
+  );
+  await expect(store.consume(randomUUID(), id, ticket)).rejects.toMatchObject({
+    status: 403,
+  });
+  const results = await Promise.allSettled([
+    store.consume(owner.id, id, ticket),
+    store.consume(owner.id, id, ticket),
+  ]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  const path = '/internal/v1/attempts/' + id + '/restore';
+  expect((await fetch(base + path)).status).toBe(401);
+  expect((await fetch(base + '/api' + path)).status).toBe(404);
+  const auth = {
+    authorization: 'Bearer ' + store.collectorToken(a),
+    'x-task-id': a.taskId ?? '',
+  };
+  expect((await fetch(base + path, { headers: auth })).status).toBe(403);
+  expect(
+    (
+      await fetch(base + path, {
+        headers: { ...auth, 'x-task-id': randomUUID() },
+      })
+    ).status,
+  ).toBe(403);
+  const heartbeat = await fetch(
+    base + '/internal/v1/attempts/' + id + '/heartbeat',
+    {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ sequence: 0, batchNumber: 0, backup: 'ok' }),
+    },
+  );
+  expect(heartbeat.status).toBe(200);
+});
+
+test('시작 후 선택 모델을 고정하고 재제출 시 제출 번호와 마감 시각을 유지한다', async () => {
+  const user = await agreed();
+  const id = await ready(user);
+  const start = { provider: 'antigravity', model: 'test-model' };
+  const route = '/' + id;
+  expect(
+    (await send(user, route + '/start', { ...start, model: 'unavailable' }))
+      .status,
+  ).toBe(409);
+  const started = await send(user, route + '/start', start);
+  expect(started.status).toBe(200);
+  const running = (await started.json()) as {
+    state: string;
+    deadlineAt: string;
+  };
+  expect(running.state).toBe('RUNNING');
+  expect(
+    await (await send(user, route + '/start', start)).json(),
+  ).toMatchObject({ deadlineAt: running.deadlineAt });
+  expect(
+    (await send(user, route + '/start', { ...start, model: 'other' })).status,
+  ).toBe(409);
+  const body = { stopActiveRun: false, confirmWarnings: false };
+  const first = await send(user, route + '/submit', body, 'commit');
+  expect(first.status).toBe(202);
+  const result = await first.json();
+  expect(result).toMatchObject({
+    state: 'SUBMITTING',
+    submissionId: expect.any(String),
+  });
+  expect(
+    await (await send(user, route + '/submit', body, 'commit')).json(),
+  ).toEqual(result);
+  expect((await send(user, route + '/abandon', { confirm: true })).status).toBe(
+    409,
+  );
+});

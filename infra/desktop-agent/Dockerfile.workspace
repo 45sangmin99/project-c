@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+ARG NODE_IMAGE=node:24-bookworm
+ARG SLIM_IMAGE=node:24-bookworm-slim
+# --build-context agy=<검증한 실행 파일 하나만 담은 디렉터리>가 없으면 빌드를 중단한다.
+FROM scratch AS agy
+
+FROM ${NODE_IMAGE} AS deps
+WORKDIR /opt/desktop
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
+FROM ${SLIM_IMAGE} AS common
+WORKDIR /opt/desktop
+COPY --from=deps /opt/desktop/node_modules/ws ./node_modules/ws
+COPY workspace/local-link.mjs workspace/task-identity.mjs ./workspace/
+
+FROM common AS gateway
+COPY workspace/gateway.mjs ./workspace/
+USER 10001:10000
+EXPOSE 8787
+ENTRYPOINT ["node","workspace/gateway.mjs"]
+
+FROM common AS sidecar
+COPY workspace/sidecar.mjs workspace/snapshots.mjs workspace/journal.mjs workspace/privacy.mjs workspace/files.mjs ./workspace/
+ENTRYPOINT ["node","workspace/sidecar.mjs"]
+
+FROM deps AS runner
+# 개발자가 별도로 확보한 공식 Linux 바이너리를 사용한다. 기존 pilot 이미지와 빌드 경로를 공유하지 않는다.
+ARG AGY_SHA256
+RUN --mount=type=bind,from=agy,target=/mnt/cli,ro \
+    test -n "$AGY_SHA256" && \
+    echo "$AGY_SHA256  /mnt/cli/agy" | sha256sum -c - && \
+    install -D -o root -g root -m 0555 /mnt/cli/agy /opt/cli/bin/agy
+RUN apt-get update && apt-get install -y --no-install-recommends python3-venv python3-pip && \
+    rm -rf /var/lib/apt/lists/* && \
+    groupadd -g 10000 sphinx && groupadd -g 12000 work && \
+    useradd -u 11000 -g 12000 -m agent && useradd -u 11001 -g 12000 -m candidate && \
+    python3 -m venv /opt/python && chown -R root:work /opt/python && chmod -R g+w /opt/python && \
+    chmod 0700 /home/agent /home/candidate && \
+    install -d -m 2770 -g work /workspace && \
+    node -e "require('node-pty')"
+COPY workspace/runner.mjs workspace/antigravity.mjs workspace/hooks.mjs workspace/terminal.mjs workspace/files.mjs workspace/privacy.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
+RUN sed -i 's/\r$//' workspace/bashrc
+ENTRYPOINT ["node","workspace/runner.mjs"]

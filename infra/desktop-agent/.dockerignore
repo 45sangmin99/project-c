@@ -6,3 +6,6 @@
 !protocol.mjs
 !ticket.mjs
 !runner.mjs
+!workspace/
+!workspace/*.mjs
+!workspace/bashrc

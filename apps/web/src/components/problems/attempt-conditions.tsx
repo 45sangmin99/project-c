@@ -12,10 +12,14 @@ const FACTS = [
 
 interface AttemptConditionsProps {
   readonly problem: ProblemDetails;
+  readonly workspace?: boolean;
 }
 
 /** 시작하기 전에 알아야 할 시간과 비용, 그리고 시작 버튼 */
-export function AttemptConditions({ problem }: AttemptConditionsProps) {
+export function AttemptConditions({
+  problem,
+  workspace,
+}: AttemptConditionsProps) {
   return (
     <section
       aria-label="응시 조건"
@@ -26,7 +30,10 @@ export function AttemptConditions({ problem }: AttemptConditionsProps) {
         <span className="home-highlight">{problem.timeLimitMinutes}분</span>
       </p>
       <dl>
-        {FACTS.map(({ name, value }) => (
+        {(workspace
+          ? [{ name: 'AI 도구', value: '본인 계정의 Antigravity' }, FACTS[1]]
+          : FACTS
+        ).map(({ name, value }) => (
           <div
             key={name}
             className="text-cell grid grid-cols-[84px_minmax(0,1fr)] gap-3 border-t border-line-row py-[13px]"
@@ -38,11 +45,15 @@ export function AttemptConditions({ problem }: AttemptConditionsProps) {
       </dl>
       <div className="mt-3 grid gap-[9px]">
         <ButtonLink
-          href={`/problems/${problem.id}/prepare`}
+          href={`/problems/${problem.id}/${workspace ? 'solve' : 'prepare'}`}
           variant="primary"
           size="large"
         >
-          {problem.state === 'paused' ? '이어 풀기' : '응시 준비하기'}
+          {workspace
+            ? '응시하기'
+            : problem.state === 'paused'
+              ? '이어 풀기'
+              : '응시 준비하기'}
           <Icon icon={IconArrowRight} size={17} />
         </ButtonLink>
         <BookmarkToggle />

@@ -1,0 +1,315 @@
+import { createPublicKey, randomBytes, verify } from 'node:crypto';
+import { createServer } from 'node:http';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  LocalLink,
+  runnerSocket,
+  collectorSocket,
+  send,
+  failure,
+  reason,
+} from './local-link.mjs';
+import { identify } from './task-identity.mjs';
+
+const assignment = await identify();
+const publicKey = createPublicKey(
+  process.env.RELAY_PUBLIC_KEY.replaceAll('\\n', '\n'),
+);
+if (
+  publicKey.asymmetricKeyType !== 'ec' ||
+  publicKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1'
+)
+  throw new Error('ES256 public key required');
+const spent = new Map();
+function authorize(header) {
+  const [scheme, token] = header?.split(' ') ?? [];
+  if (scheme !== 'Bearer' || !token || token.length > 4096)
+    throw failure('AUTH');
+  const parts = token.split('.');
+  if (parts.length !== 3) throw failure('AUTH');
+  const [meta, body, signature] = parts;
+  if (
+    !verify(
+      'sha256',
+      Buffer.from(meta + '.' + body),
+      { key: publicKey, dsaEncoding: 'ieee-p1363' },
+      Buffer.from(signature, 'base64url'),
+    )
+  )
+    throw failure('AUTH');
+  const claims = JSON.parse(Buffer.from(body, 'base64url'));
+  const now = Math.floor(Date.now() / 1000);
+  if (
+    JSON.parse(Buffer.from(meta, 'base64url')).alg !== 'ES256' ||
+    claims.aud !== 'sphinx-workspace' ||
+    claims.iss !== 'sphinx-relay' ||
+    claims.taskId !== assignment.taskId ||
+    claims.attemptId !== assignment.attemptId ||
+    !['browser', 'control'].includes(claims.kind) ||
+    !Number.isInteger(claims.exp) ||
+    !Number.isInteger(claims.iat) ||
+    claims.exp <= now ||
+    claims.iat > now + 2 ||
+    claims.exp - claims.iat > 30 ||
+    typeof claims.jti !== 'string' ||
+    !claims.jti ||
+    spent.has(claims.jti)
+  )
+    throw failure('AUTH');
+  // 이 태스크의 단일 Gateway에서 확인과 등록 사이에 비동기 경계를 두지 않는다.
+  spent.set(claims.jti, claims.exp);
+  for (const [id, exp] of spent) if (exp <= now) spent.delete(id);
+  return claims.kind;
+}
+
+let browser = null,
+  running = false,
+  paused = false,
+  frozen = false,
+  limit = 0,
+  collectorReady = false,
+  lastDuplicate,
+  collectorParams;
+let inputChain = Promise.resolve();
+const waiting = [];
+const sidecar = new LocalLink(collectorSocket, (frame) => {
+  if (frame.browser) send(browser, frame.browser);
+});
+let events = Promise.resolve();
+function record(data) {
+  events = events.then(async () => {
+    if (!collectorReady) {
+      waiting.push(data);
+      return;
+    }
+    try {
+      await sidecar.call('event', data);
+    } catch {
+      collectorReady = false;
+      waiting.push(data);
+    }
+  });
+}
+const runner = new LocalLink(runnerSocket, (frame) => {
+  if (frame.browser) send(browser, frame.browser);
+  else if (frame.event) record(frame.event);
+  else if (frame.direct)
+    void sidecar.call('direct', frame.direct).catch(() => {
+      collectorReady = false;
+    });
+});
+async function initCollector(params) {
+  collectorParams = params;
+  limit = params.limit;
+  const result = await sidecar.call('init', {
+    ...params,
+    working: running && !frozen,
+  });
+  collectorReady = result.ready;
+  if (collectorReady) for (const entry of waiting.splice(0)) record(entry);
+}
+async function check() {
+  const [info, collector] = await Promise.all([
+    runner.call('check', { limit }),
+    sidecar.call('health', {}, 3000).catch(() => null),
+  ]);
+  if (!collector?.ready) collectorReady = false;
+  return {
+    ...info,
+    collector: collectorReady,
+    connected: browser?.readyState === WebSocket.OPEN,
+    duplicateAt: lastDuplicate,
+  };
+}
+async function control({ action, args = {}, collector }) {
+  switch (action) {
+    case 'probe':
+      await initCollector(collector);
+      return check();
+    case 'check':
+      return check();
+    case 'restart-collector':
+      await initCollector(collectorParams);
+      return {};
+    case 'restore':
+      return sidecar.call('restore', {}, 60000);
+    case 'select':
+      return runner.call('select', { model: args.model }, 29000);
+    case 'start':
+      if (running && !frozen) return {};
+      await sidecar.call('begin', {}, 60000);
+      await runner.call('start', { ...args, limit });
+      running = true;
+      paused = false;
+      frozen = false;
+      return {};
+    case 'pause':
+      paused = true;
+      await runner.call('pause');
+      return {};
+    case 'resume':
+    case 'reopen':
+      if (!args.preparation) await sidecar.call('continue');
+      await runner.call('resume', args);
+      running = !args.preparation;
+      paused = false;
+      frozen = false;
+      return {};
+    case 'freeze':
+      if (frozen) return {};
+      frozen = true;
+      try {
+        await inputChain;
+        await runner.call('freeze', { ...args, limit });
+        await events;
+        await sidecar.call('drain').catch(() => undefined);
+        running = false;
+        return {};
+      } catch (error) {
+        frozen = false;
+        throw error;
+      }
+    case 'save':
+      if (!frozen) throw failure('STATE');
+      return sidecar.call('save', {}, 64000);
+    case 'flush':
+      await events;
+      if (waiting.length) await initCollector(collectorParams);
+      await events;
+      return sidecar.call('flush', {}, 9500);
+    case 'logout':
+      frozen = true;
+      running = false;
+      browser?.close(1000);
+      await sidecar.call('end').catch(() => undefined);
+      return runner.call('logout');
+    default:
+      throw failure('UNKNOWN');
+  }
+}
+
+function stillConnected(socket) {
+  return new Promise((resolve) => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      resolve(false);
+      return;
+    }
+    const nonce = randomBytes(16);
+    const done = (alive) => {
+      clearTimeout(timer);
+      socket.off('close', closed);
+      socket.off('pong', pong);
+      resolve(alive);
+    };
+    const closed = () => done(false);
+    const pong = (value) => {
+      if (value.equals(nonce)) done(true);
+    };
+    const timer = setTimeout(() => done(false), 2500);
+    socket.once('close', closed);
+    socket.on('pong', pong);
+    socket.ping(nonce);
+  });
+}
+let attaching = Promise.resolve();
+async function attach(socket, initial) {
+  if (initial.type !== 'attach' || frozen) {
+    socket.close(4403);
+    return;
+  }
+  if (browser && (await stillConnected(browser))) {
+    lastDuplicate = Date.now();
+    record({
+      source: 'gateway',
+      actor: 'USER',
+      type: 'connection.duplicate',
+      content: {},
+    });
+    browser?.close(4409, 'DUPLICATE');
+    socket.close(4409, 'DUPLICATE');
+    browser = null;
+    return;
+  }
+  browser?.terminate();
+  if (socket.readyState !== WebSocket.OPEN) return;
+  browser = socket;
+  socket.once('close', () => {
+    if (browser === socket) browser = null;
+  });
+  send(socket, { type: 'auth.ok' });
+  socket.on('message', (raw) => {
+    inputChain = inputChain
+      .then(async () => {
+        if (browser !== socket || frozen || paused) throw failure('STATE');
+        const input = JSON.parse(raw.toString());
+        if (
+          !running &&
+          !(
+            input.type?.startsWith('login.') || input.data?.terminal === 'login'
+          )
+        )
+          throw failure('STATE');
+        await runner.call('input', input, 35000);
+      })
+      .catch((err) =>
+        send(socket, { type: 'error', code: reason(err), retryable: true }),
+      );
+  });
+  await runner.call('attach', {
+    history: initial.history,
+    model: initial.model,
+  });
+}
+const server = createServer((_req, res) => {
+  res.writeHead(404);
+  res.end();
+});
+const wss = new WebSocketServer({
+  noServer: true,
+  maxPayload: 16 * 1024 * 1024,
+  perMessageDeflate: false,
+});
+server.on('upgrade', (request, network, head) => {
+  try {
+    if (request.url !== '/gateway' || request.headers.origin)
+      throw failure('AUTH');
+    const kind = authorize(request.headers.authorization);
+    wss.handleUpgrade(request, network, head, (socket) => {
+      socket.on('error', () => socket.terminate());
+      const timer = setTimeout(() => socket.terminate(), 15000);
+      socket.once('message', (raw) => {
+        clearTimeout(timer);
+        let frame;
+        try {
+          frame = JSON.parse(raw.toString());
+        } catch {
+          socket.terminate();
+          return;
+        }
+        if (kind === 'browser') {
+          attaching = attaching
+            .then(() => attach(socket, frame))
+            .catch(() => socket.close(1011));
+        } else {
+          void control(frame).then(
+            (data) =>
+              send(socket, {
+                type: 'control.result',
+                ok: true,
+                data: data ?? {},
+              }),
+            (error) =>
+              send(socket, {
+                type: 'control.result',
+                ok: false,
+                code: reason(error),
+              }),
+          );
+        }
+      });
+    });
+  } catch {
+    network.destroy();
+  }
+});
+server.listen(8787, '0.0.0.0');
