@@ -14,7 +14,7 @@ import {
   workspaceTasks as tasks,
   workspaceTickets as tickets,
 } from '@project-c/database';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import {
@@ -126,6 +126,7 @@ export class WorkspaceService {
         fail('CONSENT', '기록 항목을 확인하고 동의해 주세요.', 403);
       const prior = await this.cached(tx, userId, request);
       if (prior) return prior;
+      const problem = this.config.problem(problemId);
       const [active] = await tx
         .select({ attemptId: w.id, state: w.state })
         .from(w)
@@ -133,13 +134,28 @@ export class WorkspaceService {
         .limit(1);
       let result = active;
       if (!result) {
+        if (this.config.maxActive !== undefined) {
+          // 여러 API 인스턴스에서도 새 응시의 정원 확인과 생성을 한 번에 처리한다.
+          // 자리를 비웠거나 태스크 회수가 끝나지 않은 응시도 포함한다.
+          await tx.execute(sql`select pg_advisory_xact_lock(1397770328, 1)`);
+          const [occupied] = await tx
+            .select({ total: count() })
+            .from(w)
+            .where(isNull(w.cleanedAt));
+          if (occupied.total >= this.config.maxActive)
+            fail(
+              'CAPACITY',
+              '지금 다른 응시 환경을 사용 중입니다. 잠시 후 다시 시도해 주세요.',
+              409,
+            );
+        }
         const [created] = await tx
           .insert(w)
           .values({
             userId,
             problemId,
             state: 'PREPARING',
-            ...this.config.problem(problemId),
+            ...problem,
             consentAt: choice.acceptedAt,
             consentVersion: choice.version,
             training: choice.training,

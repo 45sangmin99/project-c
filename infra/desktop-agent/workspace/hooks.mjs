@@ -1,38 +1,11 @@
 import { open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { clean } from './privacy.mjs';
+import { eventFor, signalFor } from './hook-signal.mjs';
 
-// 공식 이벤트 형식만 변환한다. Hook → 사이드카 전송 수단은 결정 전이다.
+// 실행 중인 Hook과 동일한 허용 목록으로만 기록을 만든다.
 export function hookRecord(hook) {
-  const type = {
-    PreToolUse: 'tool.call',
-    PostToolUse: 'tool.result',
-    Stop: 'agent.stop',
-  }[hook.hookEventName];
-  if (!type) return null;
-  const tool = hook.toolCall;
-  const id = typeof tool?.id === 'string' ? tool.id : null;
-  const key = id ? 'tool/' + hook.conversationId + '/' + id : undefined;
-  const content = clean({
-    tool: tool?.name,
-    callId: id,
-    conversation: hook.conversationId,
-    root: hook.rootConversationId,
-    model: hook.modelName,
-    ...(type === 'tool.call' ? { args: tool?.args } : {}),
-    ...(type === 'tool.result'
-      ? { result: hook.result, error: hook.error }
-      : {}),
-  });
-  return {
-    type,
-    actor: 'AI',
-    source: 'hook',
-    content,
-    link: type === 'tool.call' ? key : undefined,
-    parent: type === 'tool.result' ? key : undefined,
-  };
+  return eventFor(signalFor(hook));
 }
 
 // 원본 로그를 수집하지 않고 일치가 확인된 메시지 수만 반환한다.

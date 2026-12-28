@@ -5,11 +5,12 @@ export function AppIcon({
   app,
   size = 18,
 }: {
-  readonly app: AppId | 'submit';
+  readonly app: AppId | 'submit' | 'antigravity';
   readonly size?: number;
 }) {
   const file = app === 'files' ? 'folder' : app;
-  const ext = app === 'orca' || app === 'codex' ? 'png' : 'svg';
+  const raster = app === 'orca' || app === 'codex' || app === 'antigravity';
+  const ext = raster ? 'png' : 'svg';
   return (
     <Image
       loading="eager"
@@ -20,8 +21,9 @@ export function AppIcon({
       height={app === 'files' ? Math.round((size * 76) / 88) : size}
       src={'/solver/' + file + '.' + ext}
       style={{
-        borderRadius: app === 'orca' || app === 'codex' ? '23%' : undefined,
-        background: app === 'codex' ? 'white' : undefined,
+        borderRadius: raster ? '23%' : undefined,
+        background:
+          app === 'codex' || app === 'antigravity' ? 'white' : undefined,
         padding: app === 'codex' ? size * 0.12 : undefined,
       }}
     />

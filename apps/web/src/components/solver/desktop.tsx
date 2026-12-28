@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Clock3, FileText, LogOut, LayoutGrid, Orbit } from 'lucide-react';
+import { Clock3, FileText, LogOut, LayoutGrid } from 'lucide-react';
 import { AppIcon } from './desktop-art';
 import {
   APP_NAMES,
@@ -61,13 +61,8 @@ export function Desktop({
       }
     : APP_NAMES;
   function artwork(app: AppId, size = 18) {
-    return practice && app === 'orca' ? (
-      <span className="grid size-full place-items-center rounded-panel bg-ink text-on-fill">
-        <Orbit className="size-3/4" aria-hidden="true" />
-      </span>
-    ) : (
-      <AppIcon app={app} size={size} />
-    );
+    const icon = practice && app === 'orca' ? 'antigravity' : app;
+    return <AppIcon app={icon} size={size} />;
   }
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
@@ -217,7 +212,11 @@ export function Desktop({
             }
             onClick={onProblem}
           >
-            <FileText className="shrink-0" size={16} />
+            {practice?.preparing ? (
+              <AppIcon app="antigravity" size={20} />
+            ) : (
+              <FileText className="shrink-0" size={16} />
+            )}
             <span className="truncate">{title}</span>
           </button>
         </h1>

@@ -24,6 +24,7 @@ import {
   type SeparateTables,
 } from '../proctoring/separate-tables.fixture.js';
 import { GatewayLink } from './gateway-link.js';
+import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceStore } from './workspace-store.js';
 import { WorkspaceWorker } from './workspace-worker.js';
 import { WorkspaceModule } from './workspace.module.js';
@@ -56,6 +57,7 @@ beforeAll(async () => {
   });
   const settings = {
     WORKSPACES_ENABLED: 'true',
+    WORKSPACE_WEB_ORIGIN: 'https://practice.example.test',
     WORKSPACE_SIGNING_KEY: privateKey
       .export({ type: 'pkcs8', format: 'pem' })
       .toString(),
@@ -155,6 +157,39 @@ test('인증과 기록 동의가 필요하고 등록되지 않은 문제는 열�
   ).toBe(400);
 });
 
+test('정원이 한 명이면 동시 요청 중 하나만 열고 회수 전에는 자리를 유지한다', async () => {
+  const config = app.get(WorkspaceConfig);
+  const previous = config.maxActive;
+  const users = await Promise.all([agreed(), agreed()]);
+  Object.assign(config, { maxActive: 1 });
+  try {
+    const responses = await Promise.all(
+      users.map((user) => send(user, '', { problemId }, 'start')),
+    );
+    expect(responses.map((r) => r.status).sort()).toEqual([202, 409]);
+    const winner = responses.findIndex((r) => r.status === 202);
+    const owner = users[winner];
+    const other = users[1 - winner];
+    expect(await responses[1 - winner].json()).toMatchObject({
+      code: 'CAPACITY',
+    });
+    const id = await created(owner, 'start');
+    expect(await created(owner, 'retry')).toBe(id);
+    expect(
+      (await send(owner, '', { problemId: 'other' }, 'wrong')).status,
+    ).toBe(403);
+    await send(owner, '/' + id + '/abandon', { confirm: true });
+    expect((await send(other, '', { problemId }, 'start')).status).toBe(409);
+    await db
+      .update(workspaces)
+      .set({ cleanedAt: new Date() })
+      .where(eq(workspaces.id, id));
+    expect(await created(other, 'start')).not.toBe(id);
+  } finally {
+    Object.assign(config, { maxActive: previous });
+  }
+});
+
 test('같은 회원의 동시 요청과 재시도는 실행 요청 한 개만 등록한다', async () => {
   const user = await agreed();
   const ids = await Promise.all(
@@ -212,9 +247,10 @@ test('접속권은 본인만 한 번 쓸 수 있고 시작 전의 자료와 내�
   const id = await ready(owner);
   const store = app.get(WorkspaceStore);
   const a = await store.owned(owner.id, id);
-  const { ticket } = workspaceTicket.parse(
+  const { ticket, wsUrl } = workspaceTicket.parse(
     await (await send(owner, '/' + id + '/tickets', {})).json(),
   );
+  expect(wsUrl).toBe('wss://practice.example.test/ws/v1/attempts/' + id);
   await expect(store.consume(randomUUID(), id, ticket)).rejects.toMatchObject({
     status: 403,
   });
@@ -247,6 +283,29 @@ test('접속권은 본인만 한 번 쓸 수 있고 시작 전의 자료와 내�
     },
   );
   expect(heartbeat.status).toBe(200);
+  const invalidHook = await fetch(
+    base + '/internal/v1/attempts/' + id + '/event-batches',
+    {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        attemptId: id,
+        batchNumber: 1,
+        events: [
+          {
+            sequence: 1,
+            timestamp: new Date().toISOString(),
+            actor: 'AI',
+            source: 'hook',
+            type: 'tool.call',
+            parentSequence: null,
+            content: { tool: 'read_file', args: { path: 'unexpected' } },
+          },
+        ],
+      }),
+    },
+  );
+  expect(invalidHook.status).toBe(400);
 });
 
 test('시작 후 선택 모델을 고정하고 재제출 시 제출 번호와 마감 시각을 유지한다', async () => {

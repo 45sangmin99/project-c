@@ -2,6 +2,8 @@ import { access, readFile, readdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { account, Antigravity, cli } from './antigravity.mjs';
+import { listenForHooks } from './hook-server.mjs';
+import { clean } from './privacy.mjs';
 import {
   details,
   edit,
@@ -28,7 +30,7 @@ let writes = Promise.resolve();
 const previous = [];
 const emit = (payload) => broadcast({ browser: payload });
 const record = (event) =>
-  broadcast({ event: { ...event, timestamp: new Date().toISOString() } });
+  broadcast({ event: { ...event, content: clean(event.content), timestamp: new Date().toISOString() } });
 const agent = new Antigravity(emit, record);
 const terminals = new Terminals(emit, record, verify);
 const requests = new Map();
@@ -309,6 +311,10 @@ async function handle({ method, data }) {
 }
 let freezeJob;
 const broadcast = await listen(runnerSocket, handle);
+await listenForHooks((event) => {
+  if (started && !paused && !frozen && loggedIn && !terminals.handles.has('login'))
+    record(event);
+}, cli.uid);
 ready = true;
 setInterval(() => {
   if (ready && started && !paused && !frozen && Date.now() >= deadlineAt) {

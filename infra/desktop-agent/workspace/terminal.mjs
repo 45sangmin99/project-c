@@ -119,7 +119,7 @@ export class Terminals {
     }
   }
   logOutput(text) {
-    if (!text || !this.command || this.command.secret) return;
+    if (!text || !this.command || this.command.secret || sensitive(text)) return;
     this.record({
       type: 'terminal.output',
       source: 'terminal',

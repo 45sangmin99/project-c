@@ -1,5 +1,6 @@
 // AWS CLI의 register-task-definition 입력만 생성한다. 기존 태스크와 AWS 계정은 조회하지 않는다.
-import { createPublicKey } from 'node:crypto';
+import { createPublicKey, X509Certificate } from 'node:crypto';
+import { isIPv4 } from 'node:net';
 const get = (name) => {
   if (!process.env[name]) throw new Error('Missing ' + name);
   return process.env[name];
@@ -14,6 +15,17 @@ if (
 const origin = new URL(get('INTERNAL_API_ORIGIN'));
 if (origin.protocol !== 'https:' || origin.username || origin.password)
   throw new Error('Private API requires HTTPS');
+const ca = process.env.INTERNAL_API_CA?.replaceAll('\\n', '\n');
+if (ca && (!ca.startsWith('-----BEGIN CERTIFICATE-----') ||
+    new X509Certificate(ca).toString().trim() !== ca.trim()))
+  throw new Error('Only the public collector certificate is allowed');
+const proxy = process.env.WORKSPACE_OUTBOUND_PROXY;
+if (proxy) {
+  const url = new URL(proxy);
+  if (url.origin !== proxy || url.protocol !== 'http:' || !isIPv4(url.hostname) ||
+      !/^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(url.hostname))
+    throw new Error('Expected a private proxy address without credentials');
+}
 const volume = (sourceVolume, containerPath, readOnly = false) => ({
   sourceVolume,
   containerPath,
@@ -45,6 +57,7 @@ const definition = {
   volumes: ['files', 'pty', 'events', 'spool'].map((name) => ({ name })),
   containerDefinitions: [
     container('runner', {
+      ...(proxy ? { environment: [{ name: 'WORKSPACE_OUTBOUND_PROXY', value: proxy }] } : {}),
       mountPoints: [
         volume('files', '/workspace'),
         volume('pty', '/run/sphinx'),
@@ -57,7 +70,10 @@ const definition = {
         volume('spool', '/var/lib/sphinx'),
       ],
       restartPolicy: { enabled: true, restartAttemptPeriod: 60 },
-      environment: [{ name: 'INTERNAL_API_ORIGIN', value: origin.origin }],
+      environment: [
+        { name: 'INTERNAL_API_ORIGIN', value: origin.origin },
+        ...(ca ? [{ name: 'INTERNAL_API_CA', value: ca }] : []),
+      ],
     }),
     container('gateway', {
       mountPoints: [
