@@ -7,7 +7,7 @@ import { getIdentityConfig } from './identity-config';
 import { requireLogin } from './require-login';
 
 /** 한 번 그리는 동안 레이아웃과 페이지가 함께 물어도 DB는 한 번만 읽는다. */
-const checkAdmin = cache(async (userId: string): Promise<boolean> => {
+export const checkAdmin = cache(async (userId: string): Promise<boolean> => {
   const config = getIdentityConfig();
   return config !== null && isAdmin(getDatabase(config), userId);
 });

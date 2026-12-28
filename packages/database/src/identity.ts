@@ -1,8 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, lte, not, or, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
 import type { SqliteDatabase } from './sqlite.js';
-import { identitySessions, identityUsers } from './schema/index.js';
+import {
+  identitySessions,
+  identitySuspensions,
+  identityUsers,
+} from './schema/index.js';
 
 export type IdentityProfile = Pick<
   typeof identityUsers.$inferInsert,
@@ -17,6 +21,7 @@ function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/** 정지된 회원이면 세션을 만들지 않고 null을 돌려준다. */
 export async function issueIdentitySession(
   db: Database | SqliteDatabase,
   {
@@ -28,7 +33,7 @@ export async function issueIdentitySession(
     previousToken?: string;
     expiresAt: Date;
   },
-): Promise<string> {
+): Promise<string | null> {
   const token = randomBytes(32).toString('base64url');
   if ('sqlite' in db) {
     db.issue({
@@ -39,7 +44,7 @@ export async function issueIdentitySession(
     });
     return token;
   }
-  await db.transaction(async (tx) => {
+  const isIssued = await db.transaction(async (tx) => {
     // Drizzle의 insert는 적지 않은 컬럼까지 모두 나열한다. 웹의 DB 계정에는 role을 쓸 권한이 없어 직접 적는다.
     const {
       rows: [user],
@@ -59,13 +64,27 @@ export async function issueIdentitySession(
             : undefined,
         ),
       );
+    const [suspension] = await tx
+      .select({ userId: identitySuspensions.userId })
+      .from(identitySuspensions)
+      .where(
+        and(
+          eq(identitySuspensions.userId, user.id),
+          lte(identitySuspensions.effectiveAt, sql`now()`),
+        ),
+      );
+    if (suspension) {
+      return false;
+    }
     await tx
       .insert(identitySessions)
       .values({ userId: user.id, tokenHash: hashToken(token), expiresAt });
+    return true;
   });
-  return token;
+  return isIssued ? token : null;
 }
 
+/** 정지된 회원의 세션은 없는 것으로 본다. 정지를 풀면 다시 쓸 수 있다. */
 export async function findIdentityUser(
   db: Database | SqliteDatabase,
   token: string,
@@ -81,6 +100,19 @@ export async function findIdentityUser(
       and(
         eq(identitySessions.tokenHash, hashToken(token)),
         gt(identitySessions.expiresAt, sql`now()`),
+        not(
+          exists(
+            db
+              .select({ userId: identitySuspensions.userId })
+              .from(identitySuspensions)
+              .where(
+                and(
+                  eq(identitySuspensions.userId, identityUsers.id),
+                  lte(identitySuspensions.effectiveAt, sql`now()`),
+                ),
+              ),
+          ),
+        ),
       ),
     )
     .limit(1);

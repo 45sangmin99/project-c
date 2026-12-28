@@ -5,16 +5,36 @@ import {
   IconChevronDown,
   IconLogout,
   IconPlugConnected,
+  IconSettings,
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { joinClassNames } from '@/lib/class-names';
-import { AREA_VIEWS, isSectionActive, type SiteArea } from '../site-area';
+import {
+  AREA_VIEWS,
+  isSectionActive,
+  type ProfileLink,
+  type SiteArea,
+} from '../site-area';
 import { Avatar } from '../ui/avatar';
 import { Icon } from '../ui/icon';
 import { Popover } from '../ui/popover';
 import popoverStyles from '../ui/popover.module.css';
 import styles from './account.module.css';
+
+const CONNECTIONS_LINK: ProfileLink = {
+  href: '/connections',
+  label: 'AI 도구 연결',
+  icon: IconPlugConnected,
+  sections: ['/connections'],
+};
+
+/** 넓은 화면에서는 헤더의 버튼으로, 좁은 화면에서는 이 메뉴 안의 링크로 보여 준다. */
+export const OPERATOR_LINK: ProfileLink = {
+  href: '/operator',
+  label: '관리자 페이지',
+  icon: IconSettings,
+};
 
 interface ProfileMenuProps {
   readonly area?: SiteArea;
@@ -22,6 +42,8 @@ interface ProfileMenuProps {
   /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
   readonly note: string;
   readonly showConnections?: boolean;
+  /** 관리자 페이지로 가는 링크를 넣을지 */
+  readonly showOperator?: boolean;
   readonly onSignOut: () => void;
 }
 
@@ -30,20 +52,15 @@ export function ProfileMenu({
   name,
   note,
   showConnections = false,
+  showOperator = false,
   onSignOut,
 }: ProfileMenuProps) {
   const pathname = usePathname();
-  const profileLinks = showConnections
-    ? [
-        {
-          href: '/connections',
-          label: 'AI 도구 연결',
-          icon: IconPlugConnected,
-          sections: ['/connections'],
-        },
-        ...AREA_VIEWS[area].profileLinks,
-      ]
-    : AREA_VIEWS[area].profileLinks;
+  const profileLinks = [
+    ...(showOperator ? [OPERATOR_LINK] : []),
+    ...(showConnections ? [CONNECTIONS_LINK] : []),
+    ...AREA_VIEWS[area].profileLinks,
+  ];
   const current = profileLinks.find(
     ({ sections }) => sections && isSectionActive(pathname, sections),
   );
@@ -78,7 +95,10 @@ export function ProfileMenu({
         <Link
           key={href}
           href={href}
-          className={popoverStyles.item}
+          className={joinClassNames(
+            popoverStyles.item,
+            href === OPERATOR_LINK.href && styles.operatorItem,
+          )}
           aria-current={current?.href === href ? 'page' : undefined}
         >
           <Icon icon={icon} />

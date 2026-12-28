@@ -120,6 +120,19 @@
   }
 }
 
+/* 좁은 화면의 헤더에는 버튼을 넣을 자리가 없어 프로필 메뉴 안에 보여 준다. */
+@media (max-width: 700px) {
+  .accounts .operatorButton {
+    display: none;
+  }
+}
+
+@media (min-width: 701px) {
+  .profileMenu .operatorItem {
+    display: none;
+  }
+}
+
 .alertsHeading {
   display: flex;
   justify-content: space-between;

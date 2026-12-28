@@ -10,11 +10,6 @@ export const sampleCompanyAccount: Account = {
   note: '[기업 이름]',
 };
 
-export const sampleGraderAccount: Account = {
-  name: 'grader02',
-  note: '채점자 2',
-};
-
 export const sampleAlerts: readonly UserAlert[] = [
   {
     id: '1',

@@ -1,12 +1,14 @@
+import { PROBLEM_TEXT_LIMITS, PROBLEM_TIME_LIMITS } from '@project-c/contracts';
 import type { ReactNode } from 'react';
 import { DIFFICULTIES } from '../problems/problem';
 import { TextArea, TextInput } from '../ui/fields';
-import { TIME_LIMITS, type ProblemContent } from './authored-problem';
+import type { ProblemContent } from './authored-problem';
 import { ChoiceGroup } from './choice-group';
+import { FieldNote } from './field-note';
 import { FIELD_IDS } from './missing-fields';
 import { getMissingTextId, MissingText } from './missing-text';
 
-const TIME_OPTIONS = TIME_LIMITS.map((value) => ({
+const TIME_OPTIONS = PROBLEM_TIME_LIMITS.map((value) => ({
   value,
   label: `${value}분`,
 }));
@@ -21,6 +23,8 @@ interface ShownFieldsProps {
   readonly onChange: (change: Partial<ProblemContent>) => void;
   /** 비어 있다고 표시할 입력의 id */
   readonly missingIds: ReadonlySet<string>;
+  /** 입력의 id마다 운영자가 고쳐 달라고 적은 것 */
+  readonly asks: ReadonlyMap<string, string>;
   readonly isReadOnly: boolean;
 }
 
@@ -29,6 +33,7 @@ export function ShownFields({
   content,
   onChange,
   missingIds,
+  asks,
   isReadOnly,
 }: ShownFieldsProps) {
   function getInputProps(id: string) {
@@ -45,6 +50,7 @@ export function ShownFields({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <LabeledField
         id={FIELD_IDS.title}
+        ask={asks.get(FIELD_IDS.title)}
         label="문제 이름"
         missingText={
           missingIds.has(FIELD_IDS.title) && '문제 이름을 적어 주세요.'
@@ -54,13 +60,14 @@ export function ShownFields({
           {...getInputProps(FIELD_IDS.title)}
           value={content.title}
           onChange={(event) => onChange({ title: event.target.value })}
-          maxLength={60}
+          maxLength={PROBLEM_TEXT_LIMITS.title}
           autoComplete="off"
           className="text-[1.0625rem]! font-semibold! aria-invalid:border-red!"
         />
       </LabeledField>
       <LabeledField
         id={FIELD_IDS.client}
+        ask={asks.get(FIELD_IDS.client)}
         label="고객"
         missingText={
           missingIds.has(FIELD_IDS.client) &&
@@ -71,13 +78,14 @@ export function ShownFields({
           {...getInputProps(FIELD_IDS.client)}
           value={content.client}
           onChange={(event) => onChange({ client: event.target.value })}
-          maxLength={40}
+          maxLength={PROBLEM_TEXT_LIMITS.client}
           autoComplete="off"
           className="aria-invalid:border-red!"
         />
       </LabeledField>
       <LabeledField
         id={FIELD_IDS.scene}
+        ask={asks.get(FIELD_IDS.scene)}
         label="상황"
         missingText={
           missingIds.has(FIELD_IDS.scene) &&
@@ -88,12 +96,14 @@ export function ShownFields({
           {...getInputProps(FIELD_IDS.scene)}
           value={content.scene}
           onChange={(event) => onChange({ scene: event.target.value })}
+          maxLength={PROBLEM_TEXT_LIMITS.scene}
           rows={3}
           className="aria-invalid:border-red!"
         />
       </LabeledField>
       <LabeledField
         id={FIELD_IDS.request}
+        ask={asks.get(FIELD_IDS.request)}
         label="의뢰"
         missingText={
           missingIds.has(FIELD_IDS.request) &&
@@ -104,6 +114,7 @@ export function ShownFields({
           {...getInputProps(FIELD_IDS.request)}
           value={content.request}
           onChange={(event) => onChange({ request: event.target.value })}
+          maxLength={PROBLEM_TEXT_LIMITS.request}
           rows={3}
           className="aria-invalid:border-red!"
         />
@@ -114,6 +125,7 @@ export function ShownFields({
       </LabeledField>
       <ChoiceGroup
         id={FIELD_IDS.timeLimit}
+        ask={asks.get(FIELD_IDS.timeLimit)}
         legend="제한 시간"
         options={TIME_OPTIONS}
         value={content.timeLimitMinutes}
@@ -125,6 +137,7 @@ export function ShownFields({
       />
       <ChoiceGroup
         id={FIELD_IDS.difficulty}
+        ask={asks.get(FIELD_IDS.difficulty)}
         legend="난이도"
         options={DIFFICULTY_OPTIONS}
         value={content.difficulty}
@@ -149,16 +162,24 @@ interface LabeledFieldProps {
   readonly id: string;
   readonly label: string;
   readonly missingText: string | false;
+  readonly ask: string | undefined;
   readonly children: ReactNode;
 }
 
-function LabeledField({ id, label, missingText, children }: LabeledFieldProps) {
+function LabeledField({
+  id,
+  label,
+  missingText,
+  ask,
+  children,
+}: LabeledFieldProps) {
   return (
     <div>
       <label htmlFor={id} className="label-field mb-[7px] block text-ink">
         {label}
       </label>
       {children}
+      {ask !== undefined && <FieldNote>{ask}</FieldNote>}
       {missingText && <MissingText fieldId={id}>{missingText}</MissingText>}
     </div>
   );

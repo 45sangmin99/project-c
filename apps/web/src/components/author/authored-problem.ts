@@ -1,8 +1,7 @@
+import type { PROBLEM_TIME_LIMITS, ReviewNote } from '@project-c/contracts';
 import type { Difficulty } from '../problems/problem';
 
-export const TIME_LIMITS = [60, 90, 120] as const;
-
-export type TimeLimit = (typeof TIME_LIMITS)[number];
+export type TimeLimit = (typeof PROBLEM_TIME_LIMITS)[number];
 
 export interface ConditionDraft {
   /** 문제 안에서 겹치지 않는 번호. 지워도 다른 조건의 번호는 바뀌지 않는다. */
@@ -49,36 +48,6 @@ export const EMPTY_CONTENT: ProblemContent = {
   hiddenFiles: [],
 };
 
-/** 운영자가 고쳐 달라고 표시한 곳 */
-export interface ReviewNote {
-  readonly id: string;
-  /** 표시한 곳의 이름. 예: 의뢰 */
-  readonly place: string;
-  /** 표시한 곳의 글을 순서대로 나눈 것. 문장이면 quote, 표의 열 이름이면 columns다. */
-  readonly kind: 'quote' | 'columns';
-  readonly parts: readonly {
-    readonly text: string;
-    readonly isMarked: boolean;
-  }[];
-  readonly ask: string;
-  readonly reason: string;
-}
-
-export interface ProblemVersion {
-  readonly number: number;
-  readonly publishedAt: string;
-  readonly attemptCount: number;
-}
-
-/** 응시 수가 적어 계산할 수 없는 값은 null이다. */
-export interface PublishedStats {
-  readonly completedCount: number | null;
-  /** 5점 만점 */
-  readonly averageRating: number | null;
-  readonly discrimination: number | null;
-  readonly gradingStability: number | null;
-}
-
 interface AuthoredProblemBase {
   readonly id: string;
   readonly content: ProblemContent;
@@ -93,6 +62,8 @@ export interface DraftProblem extends AuthoredProblemBase {
 export interface ReturnedProblem extends AuthoredProblemBase {
   readonly state: 'returned';
   readonly returnedAt: string;
+  /** 돌려받은 뒤에 고쳐서 저장했는지 */
+  readonly hasEdits: boolean;
   readonly notes: readonly ReviewNote[];
 }
 
@@ -101,15 +72,14 @@ export interface WaitingProblem extends AuthoredProblemBase {
   readonly requestedAt: string;
 }
 
-export interface PublishedProblem extends AuthoredProblemBase {
-  readonly state: 'published';
-  /** 최근 버전이 맨 앞에 온다. */
-  readonly versions: readonly ProblemVersion[];
-  readonly stats: PublishedStats;
+/** 승인했지만 문제 목록에 공개하는 기능은 아직 없다. */
+export interface ApprovedProblem extends AuthoredProblemBase {
+  readonly state: 'approved';
+  readonly approvedAt: string;
 }
 
 export type AuthoredProblem =
-  DraftProblem | ReturnedProblem | WaitingProblem | PublishedProblem;
+  DraftProblem | ReturnedProblem | WaitingProblem | ApprovedProblem;
 
 /**
  * unexecuted는 적은 내용만 보고 채점기나 AI 고객은 실행하지 않은 상태,
@@ -148,4 +118,11 @@ const COUNT_WORDS = ['한', '두', '세', '네', '다섯'];
 /** 예: 2 → 두 곳 */
 export function countPlaces(count: number): string {
   return `${COUNT_WORDS[count - 1] ?? count} 곳`;
+}
+
+/** 덜 적은 초안은 이름이 없을 수 있다. */
+export function getTitle({
+  content,
+}: Pick<AuthoredProblem, 'content'>): string {
+  return content.title.trim() || '이름 없는 문제';
 }
