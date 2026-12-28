@@ -2,6 +2,8 @@ import {
   type CreateProctoringSession,
   type EndProctoringSession,
   type FlagVerdict,
+  type MonitoredAttempts,
+  monitoredAttemptsSchema,
   phoneConnectionSchema,
   type PhoneHeartbeat,
   type PhonePairing,
@@ -72,6 +74,14 @@ export async function checkReviewer(): Promise<boolean> {
 /** 비밀번호가 틀리면 401로, 1분에 다섯 번 틀리면 429로 실패한다. */
 export async function loginReviewer(password: string): Promise<void> {
   await send('/reviewer/login', 'POST', { password });
+}
+
+/** 담당자가 부른다. */
+export async function findMonitoredAttempts(
+  inviteTokens: readonly string[],
+): Promise<MonitoredAttempts> {
+  const response = await send('/monitor', 'POST', { inviteTokens });
+  return monitoredAttemptsSchema.parse(await response.json());
 }
 
 export async function createSession(

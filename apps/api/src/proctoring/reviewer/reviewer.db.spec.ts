@@ -51,6 +51,7 @@ const reviewerPaths = (sessionId: string): [string, string, unknown?][] => [
   ['GET', '/invites/none/record'],
   ['GET', '/invites/none/photos'],
   ['GET', '/flags/false-positive-rates'],
+  ['POST', '/monitor', { inviteTokens: ['none'] }],
   ['PUT', `/sessions/${sessionId}/flags/key/verdict`, { verdict: 'ok' }],
   ['POST', `/sessions/${sessionId}/complete-review`],
 ];

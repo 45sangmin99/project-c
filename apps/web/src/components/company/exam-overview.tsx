@@ -19,6 +19,8 @@ interface ExamOverviewProps {
   readonly drafts: readonly ExamDraft[];
   /** YYYY-MM-DD */
   readonly today: string;
+  /** 이 서버에서 감독 기능을 쓸 수 있는지 */
+  readonly canProctor: boolean;
 }
 
 export function ExamOverview({
@@ -26,6 +28,7 @@ export function ExamOverview({
   exams,
   drafts,
   today,
+  canProctor,
 }: ExamOverviewProps) {
   const session = useExamSession();
   const [copyToast, setCopyToast] = useState<ToastMessage | null>(null);
@@ -97,6 +100,8 @@ export function ExamOverview({
           key={exam.id}
           exam={exam}
           today={today}
+          // 방금 만든 시험은 이 브라우저에만 있어 현황 화면을 열 수 없다.
+          canMonitor={canProctor && exam.isProctored && exams.includes(exam)}
           onCopyLink={(applicant) => copyLink(exam.id, applicant)}
         />
       ))}

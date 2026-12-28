@@ -251,12 +251,19 @@ export class PhoneService {
           isNull(proctoringPhones.replacedAt),
         ),
       );
-    if (!phone) {
-      return 'unpaired';
-    }
-    if (phone.isActive) {
-      return 'active';
-    }
-    return phone.seenAt === null ? 'camera-off' : 'lost';
+    return phone ? toPhoneStatus(phone) : 'unpaired';
   }
+}
+
+export function toPhoneStatus({
+  isActive,
+  seenAt,
+}: {
+  readonly isActive: boolean;
+  readonly seenAt: Date | null;
+}): Exclude<PhoneStatus, 'unpaired'> {
+  if (isActive) {
+    return 'active';
+  }
+  return seenAt === null ? 'camera-off' : 'lost';
 }
