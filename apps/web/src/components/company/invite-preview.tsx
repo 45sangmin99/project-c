@@ -9,6 +9,7 @@ interface InvitePreviewProps {
   readonly startsOn: string | null;
   readonly endsOn: string | null;
   readonly timeLimitMinutes: number | null;
+  readonly hasFollowUp: boolean;
 }
 
 /** 위에서 고른 값을 지원자가 볼 안내에 바로 보여 준다. */
@@ -17,6 +18,7 @@ export function InvitePreview({
   startsOn,
   endsOn,
   timeLimitMinutes,
+  hasFollowUp,
 }: InvitePreviewProps) {
   return (
     <section aria-labelledby="invite-preview">
@@ -34,11 +36,12 @@ export function InvitePreview({
               ? formatPeriod(startsOn, endsOn)
               : '아직 정하지 않음'}
           </Fact>
-          <Fact name="걸리는 시간">
-            {timeLimitMinutes === null
-              ? '문제를 고르면 정해짐'
-              : `풀이 ${timeLimitMinutes}분, 제출 후 질문 ${QUESTION_MINUTES}분`}
-          </Fact>
+          {timeLimitMinutes !== null && (
+            <Fact name="제한 시간">
+              풀이 {timeLimitMinutes}분
+              {hasFollowUp && `, 제출 후 질문 ${QUESTION_MINUTES}분`}
+            </Fact>
+          )}
           <Fact name="AI 도구">Claude Code 또는 Codex</Fact>
         </dl>
         <div className="border-y border-line py-[18px]">

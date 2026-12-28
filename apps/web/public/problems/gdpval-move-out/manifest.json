@@ -1,0 +1,39 @@
+{
+  "title": "퇴거 명단과 회신을 대조해 최종 점검일 조율",
+  "client": "OpenAI GDPval",
+  "job": "일정 조율",
+  "request": "98세대로 구성된 Qyrevia Property Management 주거 단지의 임대 담당자입니다. 9월 말 퇴거하는 입주민에게 퇴거 전 최종 점검 일정을 안내하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=43",
+  "sections": [
+    {
+      "title": "대상자와 날짜",
+      "items": [
+        "MOVE_OUT RPT에서 해당 입주민과 퇴거일을 찾고 NOTES의 점검일 관련 회신과 대조하세요. 퇴거하는 달이 끝나기 전에 점검을 마쳐야 합니다.",
+        "기본 점검일은 2025년 9월 23일입니다. 다른 날짜를 요청한 경우에는 그 요청을 반영하세요."
+      ]
+    },
+    {
+      "title": "PDF 두 개",
+      "items": [
+        "입주민에게 예정된 점검을 알리는 이메일을 작성해 PDF로 제출하세요.",
+        "관리자가 모든 점검 일정을 추적할 수 있게 호수, 입주민 이름, 퇴거일, 점검 예정일을 정리한 PDF를 따로 만드세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[점검일 안내에 대한 입주민 회신 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/0909952ceee8c51dbde6e30ed6f1ed91/NOTES.pdf)",
+        "[9월 1일 기준 퇴거 명단 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/9d7f1abe63d543a65cab63fa1dcc09fc/MOVE_OUT%20RPT.pdf)"
+      ]
+    }
+  ],
+  "keywords": [
+    "점검",
+    "일정 변경",
+    "퇴거",
+    "예외",
+    "PDF",
+    "이메일"
+  ],
+  "acceptFiles": true
+}

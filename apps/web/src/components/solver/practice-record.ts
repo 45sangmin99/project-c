@@ -6,9 +6,15 @@ import { studioSchema } from './solver';
 
 const recordSchema = z.object({
   submittedAt: z.number(),
-  usedSeconds: z.number().nonnegative(),
+  usedSeconds: z.number().nonnegative().nullable(),
   studio: studioSchema,
   answers: z.array(z.string()).nullable(),
+  implementation: z
+    .object({
+      languages: z.array(z.string()),
+      missing: z.array(z.string()),
+    })
+    .optional(),
 });
 export type PracticeRecord = z.infer<typeof recordSchema>;
 

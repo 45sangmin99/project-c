@@ -1,0 +1,48 @@
+{
+  "title": "설문 초안의 중복 시작 방지와 감사 기록 롤백",
+  "client": "Seed Company",
+  "job": "풀스택",
+  "request": "여러 나라의 현장 조사원이 본사 설문을 작성합니다. 누가 어떤 설문을 언제까지 작성하는지 추적하고 초안을 시작하거나 완료하는 기능을 추가하세요.",
+  "sourceUrl": "https://github.com/SeedCompany/senior-swe-take-home/blob/8811a18cc3aa336ca7e2b53ffab8e6a0c227d939/README.md",
+  "sections": [
+    {
+      "title": "중복과 완료",
+      "items": [
+        "같은 조사원과 설문 조합에는 진행 중인 초안이 하나만 존재하도록 데이터베이스에서 보장하세요. 다른 조사원은 같은 설문을 동시에 시작할 수 있고, 본인의 기존 초안을 완료하면 다시 시작할 수 있습니다.",
+        "schema.ts와 새 마이그레이션에 submissions 테이블을 추가하세요. generateId()로 만든 텍스트 기본 키 id, 설문 외래 키 survey_id, team_member, 날짜 due_date, 완료 시각 finalized_at과 기본값이 now()인 created_at이 필요합니다. finalized_at만 비어 있을 수 있습니다.",
+        "Survey의 기존 구조를 따라 Submission 타입에 id, survey, teamMember, dueDate, finalizedAt을 제공하세요. submissions(surveyId), startSubmission(input), finalizeSubmission(submissionId)을 구현하고 SubmissionModule을 AppModule에 연결하세요.",
+        "Survey.activeDraft는 요청한 조사원의 열린 초안입니다. 이 필드를 해석할 때는 조사원 한 명을 가정하세요."
+      ]
+    },
+    {
+      "title": "감사 기록과 검증",
+      "items": [
+        "시작 시 SubmissionStartedHook을 호출해 같은 트랜잭션에서 audit_events에 kind가 submission.started이고 payload에 submissionId, surveyId, teamMember가 있는 행을 쓰세요. 기록에 실패하면 초안 생성도 취소해야 합니다.",
+        "비즈니스 로직과 훅을 저장소에 두지 마세요. 저장소는 UnsecuredDto<Submission>을 반환하고 서비스가 조율해 Submission을 반환하며 리졸버는 얇게 유지하세요. any는 허용하지 않습니다. 외래 키 인덱스와 트랜잭션 참여 여부도 검토합니다.",
+        "제공된 엔드투엔드 테스트를 통과시키세요. 별도 테스트 추가는 선택입니다.",
+        "[감사 기록과 초안 동작을 확인하는 테스트](https://github.com/SeedCompany/senior-swe-take-home/blob/8811a18cc3aa336ca7e2b53ffab8e6a0c227d939/api/test/submission.e2e-spec.ts)"
+      ]
+    },
+    {
+      "title": "화면과 제출",
+      "items": [
+        "설문 상세 페이지에 설문 정보와 현재 초안을 보여 주세요. 초안이 없으면 조사원 이름과 기한을 받아 시작하고 있으면 이름, 기한과 Finalize 버튼을 보여 주세요.",
+        "AI 활용을 권장합니다. README 끝이나 AI_NOTES.md에 도구를 쓴 곳, 그대로 받아들인 결과, 다시 작성하거나 거절한 제안과 미뤄 둔 문제 2~3개 및 이유를 적으세요.",
+        "목표는 2~4시간입니다. 4시간이 되면 중단하고 다음에 할 일을 쓰세요. 작업 이력을 볼 수 있는 새 GitHub 저장소나 안내받은 저장소로 푸시하고 링크를 제출하세요."
+      ]
+    }
+  ],
+  "keywords": [
+    "트랜잭션",
+    "중복 방지",
+    "설문 초안",
+    "GraphQL",
+    "감사 로그",
+    "동시성"
+  ],
+  "submissionLinks": [
+    {
+      "label": "저장소 링크"
+    }
+  ]
+}

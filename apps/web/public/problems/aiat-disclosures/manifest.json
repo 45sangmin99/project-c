@@ -1,0 +1,71 @@
+{
+  "title": "업종별 공시 지표 비교와 개선 우선순위",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "하나 이상의 기업 공시 데이터를 해당 업종의 기준과 비교하세요. 기업마다 준비 수준을 평가하고 차이가 큰 부분부터 개선할 수 있는 보고서를 생성하세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/data/README.md)",
+        "[기업 공시 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/data/disclosures.json)",
+        "[기업 공시 · CSV](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/data/disclosures.csv)",
+        "[부문 기준 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/data/benchmarks.json)",
+        "[입력 예시](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/tree/38dbc8563d382507295492b176c5db4ecd8cfb2b/data/examples)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "업종과 부문, Scope 1·2·3 배출량, 에너지와 재생에너지 비중, 여성 관리자 비율, 직원 수, 사고율이 주어집니다. 기업별 공시와 부문 기준을 연결하세요.",
+        "배출량의 단위는 톤이고 기준값은 직원 한 명당 배출량입니다. 어떤 지표를 쓰고 어떻게 비교할지, Scope 3가 비어 있거나 부문을 모를 때 어떻게 처리할지 정하세요.",
+        "점수 척도와 가중치를 정하고 근거를 간단히 설명하세요. 지표별로 기준보다 높은지 낮은지와 이유를 설명하고 격차가 큰 부분의 조치 2~3개를 우선순위에 따라 제안하세요.",
+        "Python 3.11 이상에서 실행 가능한 코드를 제출하세요. 5분 안에 실행할 수 있도록 README를 작성하세요. 라이브러리 선택은 자유이며 실제 LLM 없이 템플릿으로 보고서를 작성해도 됩니다.",
+        "UI, 신뢰도, 실제 PDF에서 추출하기, 부문 추가, 배포와 평가 데이터 확장은 선택입니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[Python 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-esg-radar/blob/38dbc8563d382507295492b176c5db4ecd8cfb2b/dev/code-review/snippet.py)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 각 값의 단위에 유의하세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 4~6시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "ESG",
+    "벤치마크",
+    "리포트",
+    "공시",
+    "비교",
+    "배출량"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

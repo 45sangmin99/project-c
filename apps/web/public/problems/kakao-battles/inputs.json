@@ -1,0 +1,17 @@
+{
+  "repository": "euisuk-chung/AI_TOP_100",
+  "commit": "97ba33e1c36825a02439d501c09ffc49e8f94839",
+  "directory": "source/modeling",
+  "files": [
+    {
+      "path": "test_battles.json",
+      "bytes": 313424,
+      "sha256": "2fcf4b5adf8752b96cd821d3f4676e45ddd824d43aad4f53ef5651790be7cccf"
+    },
+    {
+      "path": "train_battles.json",
+      "bytes": 22517435,
+      "sha256": "a8926fefcd20ffd4d0663b425ef4b507fcce602cef98ec60d669462dcd0df05f"
+    }
+  ]
+}

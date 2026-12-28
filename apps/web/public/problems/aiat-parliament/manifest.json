@@ -1,0 +1,69 @@
+{
+  "title": "기업에 영향을 미치는 의회 안건 요약",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "기업의 업종과 관심사에 맞춰 오스트리아 의회의 진행 중인 사안을 선별하고, 기업에 미치는 영향과 대응 방향을 짧게 정리하세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-parlamentsmonitor/blob/d5eff479eecbb66294240bf4f74eaefeb2bb42d8/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-parlamentsmonitor/blob/d5eff479eecbb66294240bf4f74eaefeb2bb42d8/data/README.md)",
+        "[의회 안건 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-parlamentsmonitor/blob/d5eff479eecbb66294240bf4f74eaefeb2bb42d8/data/vorgaenge.json)",
+        "[입력 예시](https://github.com/AI-AT-AI-Factory-Austria/challenge-parlamentsmonitor/tree/d5eff479eecbb66294240bf4f74eaefeb2bb42d8/data/examples)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "기업 프로필의 branche, themen_interessen, impact_schwelle와 안건 목록을 입력받으세요. 안건 유형, 진행 상태, 업종 일치도, 관심 주제의 중복을 어떻게 반영할지 정하고 선정과 제외의 근거를 설명하세요.",
+        "기준점을 넘는 주요 안건을 영향 점수순으로 나열하세요. 제목, 유형, 상태, 날짜와 함께 기업에 미칠 영향을 한 문장으로 설명하고 대응을 권고하세요.",
+        "요약 단계를 교체할 수 있게 설계하세요. 기본 경로는 키와 네트워크 없이 같은 입력에 같은 결과를 내야 합니다. 실제 모델을 쓸 경우 환경 변수나 옵션으로 선택할 수 있게 하세요.",
+        "기술 선택은 자유입니다. Node 20 이상, 오프라인, 별도 빌드가 없는 조건에서 5분 안에 실행할 수 있도록 README에 설명하세요.",
+        "실제 LLM과 의회 공개 API 연결, 여러 업종 프로필, 이메일 요약, UI와 평가 데이터는 선택 사항입니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[TypeScript 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-parlamentsmonitor/blob/d5eff479eecbb66294240bf4f74eaefeb2bb42d8/dev/code-review/snippet.ts)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 작은 예시를 따라가며 확인하세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 4~6시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "의회",
+    "영향도",
+    "요약",
+    "중요도",
+    "정책",
+    "안건"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

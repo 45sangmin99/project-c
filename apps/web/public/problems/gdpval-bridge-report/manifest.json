@@ -1,0 +1,44 @@
+{
+  "title": "자전거 매장 재고 AI 실증 사업의 월간 보고",
+  "client": "OpenAI GDPval",
+  "job": "프로젝트 관리",
+  "request": "영국 스타트업 Bridge Mind는 옥스퍼드의 Common Ground Bikes에서 재고 관리를 개선하기 위해 BridgeMind AI를 시험하고 있습니다. 보조금 기관의 평가자에게 진행 상황과 자금 사용 내역을 설명할 2025년 10월 보고서를 PowerPoint로 만드세요. 6개월 사업의 두 번째 달이며 첫 달은 월간 보고 의무가 없었습니다.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=159",
+  "sections": [
+    {
+      "title": "표지와 개요",
+      "items": [
+        "1장에는 2025년 10월 30일 기준 제목을, 2장에는 진척도·지출·위험 검토에서 파악한 사업 전반의 상황을 요약하세요.",
+        "3장은 보고일, 공급사 Bridge Mind, 제안 제목 ‘BridgeMind AI’ - An easy to use software application to improve your bicycle maintenance business. 및 제안 번호 IUK6060_BIKE를 항목으로 적으세요.",
+        "이어서 Progress Summary, Project Spend to date, Risk Review, Current Focus, Auditor Q&A, ANNEX A - Project Summary의 순서대로 번호가 있는 목차를 넣으세요."
+      ]
+    },
+    {
+      "title": "자료별 구성",
+      "items": [
+        "4장은 INPUT 2의 표로 진척도를 요약하되 표 아래 재무 정보는 제외하세요. 5장은 같은 자료로 누적 지출을 설명하며 표 아래 재무 정보도 포함하세요.",
+        "6장은 INPUT 3의 위험 관리 표를 요약하세요. 7장은 INPUT 4의 프로젝트 일지를 이용해 현재 검토 중인 사항을 정리하세요.",
+        "8장은 감사 담당자와 사업팀이 서로 질문할 수 있는 순서입니다. 9장에는 부록으로 사업 개요를 넣으세요. 1장과 9장에는 INPUT 1을 활용하세요.",
+        "[지원 사업 배경](https://apply-for-innovation-funding.service.gov.uk/competition/2141/overview/0b4e5073-a63c-44ff-b4a7-84db8a92ff9f#summary)"
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[INPUT 1 사업 개요 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/a8f8a69ee05ac43f864e4b43cf040529/INPUT%201%20BridgeMind%20AI%20Project%20Summary.docx)",
+        "[INPUT 2 두 번째 달 지출과 진척도 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/25746da83320237383be9cd45689f723/INPUT%202%20BridgeMind%20AI%20POC%20Project%20spend%20profile%20for%20month%202.xlsx)",
+        "[INPUT 4 업무 일지 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/ca6c768fe272f61c00d001c884c42237/INPUT%204%20BridgeMind%20AI%20POC%20deployment%20PROJECT%20LOG.docx)",
+        "[INPUT 3 위험 관리대장 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2aae69ead6a47ff4eaf0a4115b21ebf4/INPUT%203%20BridgeMind%20AI%20POC%20Project%20deployment%20Risk%20Register.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "AI 실증",
+    "보조금",
+    "사업비",
+    "월간",
+    "프로젝트",
+    "보고서"
+  ],
+  "acceptFiles": true
+}

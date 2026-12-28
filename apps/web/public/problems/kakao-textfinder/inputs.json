@@ -1,0 +1,22 @@
+{
+  "repository": "euisuk-chung/AI_TOP_100",
+  "commit": "97ba33e1c36825a02439d501c09ffc49e8f94839",
+  "directory": "source/textfinder",
+  "files": [
+    {
+      "path": "pdf_1.pdf",
+      "bytes": 35006914,
+      "sha256": "74a1152a07de4bb026383f15bcdd5c96d0a7643bd2d7e314bbd5b0558856d188"
+    },
+    {
+      "path": "pdf_2.pdf",
+      "bytes": 6116010,
+      "sha256": "7725eb4431b9c64fd53ddb2eba75e1521f6a35cefe9010c40f9dd763e05d456f"
+    },
+    {
+      "path": "pdf_3.pdf",
+      "bytes": 3220767,
+      "sha256": "5767c5da8d5b14c23fc8fef2c3c40473b068b13459683ebad1d82b369eab5cc8"
+    }
+  ]
+}

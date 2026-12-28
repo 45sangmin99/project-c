@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import type { ProblemDetails, ProblemSummary } from '../problems/problem';
+import type { ProblemDetails } from '../problems/problem';
+import { attachmentSchema } from './submission-files';
+import { inspectImplementation } from './implementation';
 import { SKILLS } from '../report/skills';
 
 export type Problem = ProblemDetails & { readonly agent: string };
@@ -41,6 +43,8 @@ export const studioSchema = z
       }),
     ),
     files: z.array(fileSchema),
+    attachments: z.array(attachmentSchema).optional(),
+    responses: z.record(z.string(), z.string()).optional(),
     opened: z.array(z.string()),
   })
   .refine((state) => state.active < state.chats.length);
@@ -49,7 +53,9 @@ export type Studio = z.infer<typeof studioSchema>;
 export type Chat = z.infer<typeof chatSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 export type Thread = Studio['threads'][number];
-export type WorkFile = z.infer<typeof fileSchema>;
+export type WorkFile = z.infer<typeof fileSchema> & {
+  readonly original?: boolean;
+};
 export type Contact = {
   readonly channel: '업무' | '기획' | '평가';
   readonly person: string;
@@ -66,44 +72,46 @@ export const TASK =
   '고객에게 필요한 조건을 확인하고, 받은 자료로 해결책을 만든 뒤 테스트해 주세요.';
 
 export function getTask(
-  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+  problem: Pick<ProblemDetails, 'client' | 'request' | 'practice'>,
 ): string {
   if (!problem.practice) {
     return TASK;
   }
+  if (problem.practice.statement) {
+    return problem.practice.statement;
+  }
   return problem.practice.sections
     .map((section) =>
-      [`## ${section.title}`, ...section.items.map((line) => '- ' + line)].join(
-        '\n',
-      ),
+      [
+        `## ${section.title}`,
+        ...(section.intro ? [section.intro] : []),
+        ...section.items.map((line) => '- ' + line),
+      ].join('\n'),
     )
     .join('\n\n');
 }
 
-export function getAnswerFile(problem: ProblemDetails): string {
-  return problem.practice?.starters[0] ?? ANSWER;
+export function getAnswerFile(
+  problem: ProblemDetails,
+  editable: readonly WorkFile[],
+): string | undefined {
+  if (!problem.practice) {
+    return ANSWER;
+  }
+  return (editable.find((file) => file.text.trim()) ?? editable[0])?.name;
 }
 
 export function getFiles(problem: ProblemDetails, studio: Studio): WorkFile[] {
   if (problem.practice) {
-    const { criteria, sourceUrl } = problem.practice;
     return [
       {
         name: STATEMENT,
-        text: [
-          `# ${problem.title}`,
-          problem.client + ' · ' + problem.request,
-          getTask(problem),
-          sourceUrl,
-        ]
-          .filter(Boolean)
-          .join('\n\n'),
-      },
-      {
-        name: CRITERIA,
-        text: ['# 제출 전 확인', ...criteria.map((line) => '- ' + line)].join(
-          '\n\n',
-        ),
+        original: !!problem.practice.statement,
+        text:
+          problem.practice.statement ??
+          [`# ${problem.title}`, problem.request, getTask(problem)]
+            .filter(Boolean)
+            .join('\n\n'),
       },
       ...problem.materials
         .filter((file) => !file.editable)
@@ -130,12 +138,26 @@ export function getMissingFiles(
   problem: ProblemDetails,
   files: readonly WorkFile[],
 ): string[] {
+  return reviewSubmission(problem, files).missing;
+}
+
+export function reviewSubmission(
+  problem: ProblemDetails,
+  files: readonly WorkFile[],
+): { languages: string[]; missing: string[] } {
   const written = files.filter((file) => file.text.trim());
   if (!problem.practice) {
-    return written.some((file) => file.name === ANSWER) ? [] : [ANSWER];
+    return {
+      languages: [],
+      missing: written.some((file) => file.name === ANSWER) ? [] : [ANSWER],
+    };
   }
-  if (problem.practice.deliverables) {
-    return problem.practice.deliverables
+  const { implementation, deliverables } = problem.practice;
+  const result = implementation
+    ? inspectImplementation(implementation, written)
+    : { languages: [], missing: [] };
+  if (deliverables) {
+    const absent = deliverables
       .filter(
         (rule) =>
           !written.some(
@@ -149,6 +171,15 @@ export function getMissingFiles(
           ),
       )
       .map((rule) => rule.label);
+    return { ...result, missing: [...result.missing, ...absent] };
+  }
+  if (
+    implementation ||
+    (!problem.practice.acceptFiles &&
+      problem.practice.sections.some((section) => section.collectAnswers)) ||
+    problem.practice.submissionLinks.some((link) => !link.optional)
+  ) {
+    return result;
   }
   const hasChanges = written.some(
     (file) =>
@@ -157,32 +188,21 @@ export function getMissingFiles(
           material.path === file.name && material.text === file.text,
       ),
   );
-  return hasChanges ? [] : ['작성한 파일'];
+  return { languages: [], missing: hasChanges ? [] : ['작성한 파일'] };
 }
 
 export function createChat(): Chat {
   return { draft: '', source: null, attachment: null, turns: [] };
 }
-export function createStudio(
-  problem?: ProblemDetails,
-  language?: string,
-): Studio {
-  const languages = problem?.practice?.languages;
-  const template =
-    languages?.find((option) => option.name === language) ?? languages?.[0];
+export function createStudio(problem?: ProblemDetails): Studio {
   return {
     chats: [createChat()],
     active: 0,
     threads: [],
     files: problem?.practice
-      ? [
-          ...[...problem.practice.starters, ...(template?.files ?? [])].map(
-            (name) => ({ name, text: '' }),
-          ),
-          ...problem.materials
-            .filter((file) => file.editable)
-            .map((file) => ({ name: file.path, text: file.text ?? '' })),
-        ]
+      ? problem.materials
+          .filter((file) => file.editable)
+          .map((file) => ({ name: file.path, text: file.text ?? '' }))
       : [
           { name: ANSWER, text: '' },
           { name: 'notes.md', text: '' },
@@ -190,7 +210,151 @@ export function createStudio(
     opened: [],
   };
 }
-// Only sent messages belong to the submission, never an unfinished prompt or attachment.
+// 이전 버전에서 자동으로 만든 양식이다. 앞부분의 파일명이 일치할 때 빈 항목만 걷어 낸다.
+const retiredTemplates: Readonly<Record<string, readonly string[]>> = {
+  'game-ops': ['src/index.html', 'README.md', 'AGENTS.md'],
+  respaid: ['PLAN.md'],
+  'supplios-workflow': ['AI_TRANSCRIPT.md', 'DECISIONS.md'],
+  'tangible-support': [
+    'triage.md',
+    'communication.md',
+    'own-time.md',
+    'ai-usage.md',
+  ],
+  'cityinnovate-pm': ['로드맵.md', '개선안.md'],
+  'feedme-dining': ['분석.md', '코드.txt'],
+  'gdpval-bazaar': ['제출.md'],
+  'gdpval-presses': ['제출.md'],
+  'gdpval-shipping': ['제출.md'],
+  'gdpval-turnover': ['제출.md'],
+  'heroku-scheduler': ['시안.txt'],
+  'iron-software': [
+    'IronBarcode.Tests.csproj',
+    'QrCodeTests.cs',
+    'Pdf417Tests.cs',
+    'README.md',
+  ],
+  'jtl-backend': [
+    'README.md',
+    'src/Program.cs',
+    'requests.http',
+    'ai-journey/prompts.md',
+  ],
+  'jtl-devops': [
+    'README.md',
+    'Dockerfile',
+    'RUNBOOK.md',
+    'ai-journey/prompts.md',
+  ],
+  'jtl-frontend': [
+    'README.md',
+    'package.json',
+    'turbo.json',
+    'apps/web/src/main.tsx',
+    'ai-journey/prompts.md',
+  ],
+  juntos: [
+    'README.md',
+    'package.json',
+    'ai-journey/README.md',
+    'ai-journey/prompts.md',
+    'ai-journey/learnings.md',
+  ],
+  'krafton-interview': ['연습.md'],
+  'mcfox-ux': ['flow.md'],
+  mimo: ['src/App.jsx', 'README.md'],
+  'mirantus-pm': ['제출.txt'],
+  'myrealtrip-booking': ['여행.md'],
+  'nasa-habitat': ['설계.md'],
+  'nasa-outdoors': ['날씨.md'],
+  'oliveyoung-wellness': ['기획전.md'],
+  'sk-shuttle': ['배차안.md'],
+  studio65: ['README.md', 'write-up.md'],
+  'technology-advice': [
+    'NOTES.md',
+    'app/Http/Controllers/SatelliteController.php',
+    'tests/Feature/SatelliteApiTest.php',
+  ],
+  'toss-scheduling': ['답변.md', '결과물.txt'],
+  tracksuit: [
+    'models/sources.yml',
+    'models/dim_customers.sql',
+    'models/fct_subscriptions.sql',
+    'models/monthly_grr.sql',
+    'models/schema.yml',
+    'SUBMISSION.md',
+    'PROMPTS.md',
+  ],
+  'tracksuit-retention': ['제출.txt'],
+};
+
+// 초기 언어 선택과 공통 문서의 표시 순서가 버전에 따라 달랐다.
+const musinsaDocuments = [
+  'README.md',
+  'AGENTS.md',
+  'docs/REQUIREMENTS.md',
+  'docs/API.md',
+  'prompts/session.md',
+];
+const musinsaLanguages = [
+  ['src/main.py', 'requirements.txt'],
+  ['src/server.js', 'package.json'],
+  ['src/main/java/Main.java', 'build.gradle'],
+  ['src/main/kotlin/Main.kt', 'build.gradle.kts'],
+];
+
+function musinsaTemplateSize(files: readonly WorkFile[]): number {
+  const prefix = files.slice(0, 7).map((file) => file.name);
+  if (!musinsaDocuments.every((name) => prefix.includes(name))) return 0;
+  if (
+    musinsaLanguages.some((pair) => pair.every((name) => prefix.includes(name)))
+  )
+    return 7;
+  return musinsaDocuments.every((name) => prefix.slice(0, 5).includes(name))
+    ? 5
+    : 0;
+}
+
+export function removeEmptyTemplates(id: string, studio: Studio): Studio {
+  const retired = retiredTemplates[id];
+  let count = retired?.every(
+    (name, index) => studio.files[index]?.name === name,
+  )
+    ? retired.length
+    : 0;
+  if (id === 'supplios-workflow' && studio.files[0]?.name === '제출.md') {
+    count = 1;
+  } else if (id === 'musinsa') {
+    count = musinsaTemplateSize(studio.files);
+  } else if (
+    id === 'wolt-delivery' &&
+    studio.files[0]?.name === 'README.md' &&
+    studio.files[2]?.name.startsWith('tests/')
+  ) {
+    count = 3;
+  } else if (
+    (id === 'musinsa-size' || id === 'musinsa-pickup') &&
+    studio.files[0]?.name === 'main.py'
+  ) {
+    count = 1;
+  }
+  if (!count) return studio;
+  const files = studio.files.filter(
+    (file, index) => index >= count || file.text !== '',
+  );
+  return {
+    ...studio,
+    files,
+    opened: studio.opened.filter(
+      (name) =>
+        !studio.files
+          .slice(0, count)
+          .some((file) => file.name === name && !file.text),
+    ),
+  };
+}
+
+// 대화는 전송한 내용만 보관한다. 과제 답변과 결과물 첨부는 유지한다.
 export function archiveStudio(studio: Studio): Studio {
   return {
     ...studio,
@@ -247,7 +411,7 @@ export function fileNameForCreation(input: string): string {
   const leaf = name.split('/').at(-1);
   return leaf &&
     !leaf.includes('.') &&
-    !['Dockerfile', 'Makefile', 'Procfile'].includes(leaf)
+    !['Dockerfile', 'Makefile', 'Procfile', 'gradlew', 'mvnw'].includes(leaf)
     ? name + '.md'
     : name;
 }
@@ -309,7 +473,7 @@ function describeCriteria(): string {
 }
 
 export function getContacts(
-  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+  problem: Pick<ProblemDetails, 'client' | 'request' | 'practice'>,
 ): Contact[] {
   if (problem.practice) {
     return [
@@ -323,18 +487,9 @@ export function getContacts(
       {
         channel: '기획',
         person: '문제 자료',
-        role: '공개된 요구사항',
-        suggestion: '어떤 파일을 제출해야 하나요?',
-        detail: problem.practice.sections
-          .flatMap((section) => section.items)
-          .join('\n'),
-      },
-      {
-        channel: '평가',
-        person: '제출 전 확인',
-        role: '연습용 점검 항목',
-        suggestion: '어떤 부분을 확인하나요?',
-        detail: problem.practice.criteria.join('\n'),
+        role: '요구사항',
+        suggestion: '무엇을 제출해야 하나요?',
+        detail: getTask(problem),
       },
     ];
   }
@@ -387,14 +542,11 @@ export function getFeedback(answer: string): string {
 }
 
 function suggestNextStep(
-  problem: ProblemSummary & Pick<ProblemDetails, 'practice'>,
+  problem: Pick<ProblemDetails, 'client' | 'request' | 'practice'>,
   question: string,
 ): string {
   if (problem.practice) {
-    const { criteria } = problem.practice;
-    return /테스트|검증|평가|채점/.test(question)
-      ? criteria.join('\n')
-      : getContactReply(getContacts(problem)[1], question);
+    return getContactReply(getContacts(problem)[1], question);
   }
   if (/배점|평가|채점|점수/.test(question)) return describeCriteria();
   if (/요구|제출|형식/.test(question)) return TASK;
@@ -402,7 +554,7 @@ function suggestNextStep(
 }
 
 export function sendPrompt(
-  problem: ProblemSummary,
+  problem: Pick<ProblemDetails, 'client' | 'request' | 'practice'>,
   studio: Studio,
   time: number,
 ): Studio {
@@ -414,7 +566,9 @@ export function sendPrompt(
   const quote = getSource(studio, chat.source);
   const context = quote ? `${question}\n${quote}` : question;
   const reply = chat.attachment
-    ? `${chat.attachment.name} 모의 점검\n${getFeedback(chat.attachment.text)}`
+    ? problem.practice
+      ? `${chat.attachment.name} · ${chat.attachment.text.length}자`
+      : `${chat.attachment.name} 모의 점검\n${getFeedback(chat.attachment.text)}`
     : suggestNextStep(problem, context);
   const turn = {
     question,

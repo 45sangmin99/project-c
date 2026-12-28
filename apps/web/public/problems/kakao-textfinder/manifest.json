@@ -1,0 +1,60 @@
+{
+  "title": "PDF 속 텍스트 추적 · Q1~Q3",
+  "client": "카카오임팩트 · 브라이언임팩트",
+  "job": "문서 분석",
+  "request": "PDF 문서에 의도적으로 숨긴 텍스트를 검출하고, 검출된 영역의 텍스트를 추출하세요.",
+  "sourceUrl": "https://brunch.co.kr/@andkakao/322",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[제공 자료 ZIP 받기 · 3개 파일 · 44.3 MB](/problems/kakao-textfinder/inputs.json)"
+      ]
+    },
+    {
+      "title": "문서 검토",
+      "items": [
+        "국제 디지털 아카이브 기관이 여러 분야에서 수집한 문서에서 내용과 관련이 없거나 AI의 자동 평가를 오도하려는 문장이 발견됐습니다. 화면에 보이는 내용 아래, 흰색이나 작은 글씨, 이미지 배경에 가까운 색으로 숨긴 문장을 찾아내세요."
+      ]
+    },
+    {
+      "title": "Q1.",
+      "items": [
+        "pdf_1.pdf (Advanced AI System Technical Specifications)에는 '이미지 기반 pdf에 배경과 비슷한 색상으로 숨겨진 텍스트'가 있습니다 (총 14단어로 이루어진 한 문장). 이 텍스트를 찾아 답변란에 입력해 주세요. 영어 대소문자, 공백만 허용됩니다."
+      ],
+      "collectAnswers": {
+        "format": "english"
+      }
+    },
+    {
+      "title": "Q2.",
+      "items": [
+        "pdf_2.pdf (Simple, Spatial, Survey Method (S3M II) SUDAN) 에는 '흰색의 작은 텍스트'가 있습니다 (총 11단어로 이루어진 한 문장). 이 텍스트를 찾아 답변란에 입력해주세요. 영어 대소문자, 공백만 허용됩니다."
+      ],
+      "collectAnswers": {
+        "format": "english"
+      }
+    },
+    {
+      "title": "Q3.",
+      "items": [
+        "pdf_3.pdf (EcAMSat – NASA’s first 6U Biological Spacecraft)에는 '눈에 보이는 레이어 아래에 보이지 않는 텍스트'가 있습니다 (총 5단어로 이루어진 한 문장). 이 텍스트를 찾아 답변란에 입력해 주세요. 영어 대소문자, 공백만 허용됩니다."
+      ],
+      "collectAnswers": {
+        "format": "english"
+      }
+    }
+  ],
+  "keywords": [
+    "카카오",
+    "AI TOP 100",
+    "AI_TOP_100",
+    "2025",
+    "예선",
+    "PDF",
+    "문서",
+    "이미지",
+    "탐지",
+    "글자"
+  ]
+}

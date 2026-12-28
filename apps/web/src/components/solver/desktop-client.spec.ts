@@ -10,7 +10,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test('공개 문제와 숫자 문제에서 언어별 자료 및 편집 권한을 그대로 전송한다', async () => {
+test('공개 문제와 숫자 문제에서 문제 자료 및 편집 권한을 그대로 전송한다', async () => {
   vi.stubEnv('PROBLEM_BASE_URL', '');
   const ids = (await listProblems()).map((item) => item.id);
   ids.push(...Array.from({ length: 10 }, (_, i) => String(i + 1001)));
@@ -18,28 +18,28 @@ test('공개 문제와 숫자 문제에서 언어별 자료 및 편집 권한을
   for (const id of ids) {
     const problem = await getProblem(id, true);
     if (!problem) throw new Error(id);
-    for (const language of problem.practice?.languages?.map((v) => v.name) ?? [
-      '',
-    ]) {
-      const studio = createStudio(problem, language);
-      const files = getFiles(problem, studio);
-      const send = vi.fn(async (_url: string, init: RequestInit) => {
-        const data = desktopRequest.parse(JSON.parse(String(init.body)));
-        if (data.action !== 'seed') throw new Error('seed');
-        expect(data.owner).toBe(owner);
-        expect(data.files).toEqual(
-          files.map((f) => ({ ...f, editable: studio.files.includes(f) })),
-        );
-        expect(Buffer.byteLength(String(init.body))).toBeLessThan(1536 * 1024);
-        return Response.json({});
-      });
-      vi.stubGlobal('fetch', send);
-      const remote = await seed(owner, { ...problem, agent: 'Codex' }, studio);
-      expect(Object.keys(remote.revision)).toEqual(
-        studio.files.map((f) => f.name),
+    const studio = createStudio(problem);
+    const files = getFiles(problem, studio);
+    const send = vi.fn(async (_url: string, init: RequestInit) => {
+      const data = desktopRequest.parse(JSON.parse(String(init.body)));
+      if (data.action !== 'seed') throw new Error('seed');
+      expect(data.owner).toBe(owner);
+      expect(data.files).toEqual(
+        files.map((f) => ({
+          name: f.name,
+          text: f.text,
+          editable: studio.files.includes(f),
+        })),
       );
-      expect(send).toHaveBeenCalledOnce();
-    }
+      expect(Buffer.byteLength(String(init.body))).toBeLessThan(1536 * 1024);
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', send);
+    const remote = await seed(owner, { ...problem, agent: 'Codex' }, studio);
+    expect(Object.keys(remote.revision)).toEqual(
+      studio.files.map((f) => f.name),
+    );
+    expect(send).toHaveBeenCalledOnce();
   }
 });
 

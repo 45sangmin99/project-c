@@ -68,7 +68,7 @@ export function NewFileRow({
           spellCheck={false}
           className="min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit outline-none focus:outline-none"
           maxLength={200}
-          placeholder="파일 이름 또는 src/main.py"
+          placeholder="파일 이름 또는 경로"
           enterKeyHint="done"
           onChange={() => setError('')}
           onBlur={(e) => {

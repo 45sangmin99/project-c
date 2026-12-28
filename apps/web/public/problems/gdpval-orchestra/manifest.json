@@ -1,0 +1,31 @@
+{
+  "title": "공연마다 편성이 바뀌는 오케스트라의 주급 계산표",
+  "client": "OpenAI GDPval",
+  "job": "급여 운영",
+  "request": "브로드웨이 순회공연에 현지 연주자를 고용하는 극장에서 일합니다. 외부 음악 계약 담당자가 매주 급여를 제출할 수 있도록 단체협약 발췌문을 적용한 엑셀 계산표를 만드세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=69",
+  "sections": [
+    {
+      "title": "급여와 예외 처리",
+      "items": [
+        "첨부한 편성과 리허설·공연 일정을 참고하세요. 오케스트라의 구성이나 공연 기간이 달라져도 사용할 수 있고 매년 단가가 바뀌면 쉽게 수정할 수 있어야 합니다.",
+        "협약에서 정한 급여 항목별 합계를 연주자마다 표시하세요. 계약 담당자가 협약과 충돌하는 값을 입력하면 눈에 띄게 표시하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[연주자 명단과 일정 예시 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4d6d96f2061fc75357419dba98993b90/Sample%20roster%20and%20schedule.xlsx)",
+        "[단체협약 발췌문 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4e2deede441818560dc6da2a5a98bd1d/CBA%20excerpt.docx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "스프레드시트",
+    "급여",
+    "협약",
+    "오케스트라",
+    "예외 처리"
+  ],
+  "acceptFiles": true
+}

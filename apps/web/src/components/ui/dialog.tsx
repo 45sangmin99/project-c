@@ -10,10 +10,17 @@ interface DialogProps {
   readonly title: string;
   readonly isOpen: boolean;
   readonly onClose: () => void;
+  readonly canClose?: boolean;
   readonly children: ReactNode;
 }
 
-export function Dialog({ title, isOpen, onClose, children }: DialogProps) {
+export function Dialog({
+  title,
+  isOpen,
+  onClose,
+  canClose = true,
+  children,
+}: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -31,6 +38,9 @@ export function Dialog({ title, isOpen, onClose, children }: DialogProps) {
       className={styles.dialog}
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={(event) => {
+        if (!canClose) event.preventDefault();
+      }}
     >
       {isOpen && (
         <>
@@ -38,7 +48,7 @@ export function Dialog({ title, isOpen, onClose, children }: DialogProps) {
             <h2 id={titleId} className="title-dialog">
               {title}
             </h2>
-            <IconButton label="닫기" onClick={onClose}>
+            <IconButton label="닫기" onClick={onClose} disabled={!canClose}>
               <Icon icon={IconX} size={22} />
             </IconButton>
           </div>

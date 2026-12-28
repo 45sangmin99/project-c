@@ -1,0 +1,46 @@
+{
+  "title": "자동차 전조등 공급사 세 곳의 4년 비용 비교",
+  "client": "OpenAI GDPval",
+  "job": "구매 분석",
+  "request": "LiIon Motors의 전장 부품 구매 담당자입니다. 내년 출시할 중형 승용차 Model I의 기본형과 고급형 전조등을 공급할 회사를 추천하세요. 재무 책임자에게 제시할 공급사별 순현재가치(NPV)를 계산하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=18",
+  "sections": [
+    {
+      "title": "선정 대상",
+      "items": [
+        "기본형은 할로겐 반사식이고 고급형은 LED 프로젝터, 동적 주간주행등, 크롬 장식을 사용합니다. 설계와 실현 가능성 검토를 마치고 후보를 세 곳으로 좁혔습니다.",
+        "Autolantic은 기술 혁신에 강하고 견적이 가장 높은 해외 업체입니다. Vendocrat는 가격과 대량 생산에 강하나 기술이 제한적인 인도 업체입니다. Solimoto는 가격과 신기술 사이의 균형을 내세우는 인도 업체입니다."
+      ]
+    },
+    {
+      "title": "계산 조건",
+      "items": [
+        "4년 판매 전망으로 연간 전조등 물량을 구하세요. 기본형 70%, 고급형 30%로 가정하세요. 1세트는 전조등 두 개입니다.",
+        "금형비는 사양을 합해 처음 공급하는 100,000세트에 걸쳐 상각하세요. 연구개발비는 두 사양에 같은 금액으로 나누고 1년 차에 전액 선지급하세요.",
+        "2년 차부터 4년 차까지 할인율은 10%입니다. 모든 계산에서 물가 상승은 제외하고 가정을 빠짐없이 적으세요."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "Excel 통합 문서에 각 업체의 NPV 계산 시트를 하나씩 만드세요. 마지막 요약 시트에서 NPV를 나란히 비교하고 선정할 업체와 근거를 제시하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[세 업체 견적과 연간 판매 전망 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/787218a67c75e5c2f6dc405027a2f07c/Quotations%20and%20volume%20projection%20for%20model%20I%20headlamp.docx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "전조등",
+    "구매",
+    "투자비",
+    "원가",
+    "물량",
+    "NPV",
+    "비교"
+  ],
+  "acceptFiles": true
+}

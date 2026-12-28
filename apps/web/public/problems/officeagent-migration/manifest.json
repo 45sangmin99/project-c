@@ -1,0 +1,48 @@
+{
+  "title": "OfficeAgent의 클라우드·온프레미스 배포 설계",
+  "client": "로보코 · OfficeAgent",
+  "job": "DevOps · AIOps",
+  "request": "OfficeAgent의 AWS 구성을 출발점으로 삼아 NHN 클라우드와 오픈스택 온프레미스 등 고객의 제약에 맞춰 배포할 수 있는 구조를 설계하세요. 결정의 근거와 검증 방법을 설명하세요.",
+  "sourceUrl": "https://github.com/roboco-io/officeagent-devops-onboarding-challenge/blob/acdbca6af5d44451fd7c0820afc04b5771a31445/README.md",
+  "sections": [
+    {
+      "title": "설계와 검증",
+      "items": [
+        "네트워크, 데이터, 컴퓨트, 관측, 비용 중 최소 두 가지를 깊게 분석하고 나머지는 매핑과 미해결 가정을 정리하세요. 각 결정의 잠정 결론, 위험과 검증 계획, 단계별 전환과 롤백 방법을 제시하세요.",
+        "깊게 분석한 두 영역에 각각 최소 한 가지 검증 근거를 제출하세요. IaC 골격과 validate 통과 기록, 리허설 점검표, 데이터 무결성 쿼리, 런북 등을 활용할 수 있습니다. 입력, 명령, 기대 출력, 실패 판단 기준을 제시하세요. 실제 배포는 필요 없습니다.",
+        "[상세 명세와 AWS 구성](https://github.com/roboco-io/officeagent-devops-onboarding-challenge/blob/acdbca6af5d44451fd7c0820afc04b5771a31445/docs/PRD.md)",
+        "[공공 규제 위키](https://github.com/roboco-io/officeagent-devops-onboarding-challenge/blob/acdbca6af5d44451fd7c0820afc04b5771a31445/wiki/index.md)"
+      ]
+    },
+    {
+      "title": "제출과 발표",
+      "items": [
+        "MIGRATION_PLAN.md, ARCHITECTURE.md, VALIDATION.md 또는 마이그레이션 계획의 검증 절, deck/ 또는 단일 PDF 발표 자료, retros/ 회고와 학습 일지를 포함하세요.",
+        "템플릿으로 비공개 저장소를 만들고 serithemage를 협업자로 초대하세요. 부득이하면 ZIP으로 제출할 수 있습니다. 유료 AI 구독이 없으면 회고는 수기로 작성해도 됩니다. 프롬프트, 시행착오와 복구, 학습 후 설계가 바뀐 과정을 보여 주세요.",
+        "제출 마감 후 7일 이내에 30분 발표와 30분 질의응답을 진행합니다."
+      ]
+    },
+    {
+      "title": "평가 기준",
+      "items": [
+        "마이그레이션 설계와 의사결정 30%, 멀티 환경 추상화 20%, 구현과 검증 가능성 20%, 조사와 학습 깊이 20%, 발표와 소통 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "로보코",
+    "클라우드",
+    "NHN",
+    "AWS",
+    "오픈스택",
+    "배포",
+    "회고",
+    "마이그레이션",
+    "검증"
+  ],
+  "acceptFiles": true,
+  "supplementalMarkdown": [
+    "docs/PRD.md"
+  ],
+  "originalMarkdown": true
+}

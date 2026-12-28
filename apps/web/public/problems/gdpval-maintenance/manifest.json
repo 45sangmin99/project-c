@@ -1,0 +1,45 @@
+{
+  "title": "수리 기록과 입주민 민원으로 세우는 90일 개선 계획",
+  "client": "OpenAI GDPval",
+  "job": "서비스 운영",
+  "request": "2025년 7월 13일입니다. 뉴욕주 공동주택 여러 동을 관리하고 있습니다. 시설 관리 담당자 John Miller의 지난 분기 작업 기록과 입주민 불만을 분석해 공식 성과 개선 계획을 작성하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=163",
+  "sections": [
+    {
+      "title": "회사의 서비스 기준",
+      "items": [
+        "새 유지보수 요청에는 영업시간 기준 4시간 안에 첫 댓글을 남겨야 합니다. 표준 작업 완료 시간은 72시간이고 재작업률 목표는 5% 미만입니다.",
+        "작업 지시 기록에서 처리 속도, 품질, 작업량을 나타내는 지표를 정의하고, 민원에서 반복되는 주제를 찾으세요. 어떤 지표가 기준 미달을 보여 주는지 사실에 근거해 설명하세요."
+      ]
+    },
+    {
+      "title": "개선 절차",
+      "items": [
+        "90일 동안 평가합니다. 지정 교육은 첫 30일 안에 완료해야 하고 관리자는 매주 30분씩 면담해 진척을 확인합니다.",
+        "고급 배관 진단, 냉난방·환기 기초, NFPA 70E 전기 안전 온라인 과정과 고객 응대·직업윤리 영상 중 하나 이상을 추천하세요. 확인된 문제에 어떤 도움이 되는지 설명하세요."
+      ]
+    },
+    {
+      "title": "제출 문서",
+      "items": [
+        "약 2~3쪽 분량의 Word 문서를 만드세요. 성과가 미흡한 부분의 사실 요약, 관련된 구체적이고 측정 가능한 목표 3~5개, 관리자가 제공할 지원과 자원, 목표 미달 시 결과, 관리자·직원·입회인의 서명란을 포함하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[입주민 민원 기록 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4d987d08c97426ce3ea11ba3ee413275/Resident%20Complaint%20Log.docx)",
+        "[작업 지시 기록 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/812c387423660609cfd6c157ed226fb8/Work%20Order%20Log.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "시설 관리",
+    "민원",
+    "작업 지시",
+    "90일",
+    "성과 개선",
+    "재작업률"
+  ],
+  "acceptFiles": true
+}

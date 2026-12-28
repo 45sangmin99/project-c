@@ -1,7 +1,6 @@
 .files {
   max-height: 42dvh;
   overflow-y: auto;
-  margin-block-start: 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   font-size: 0.875rem;
@@ -28,6 +27,11 @@
   white-space: nowrap;
 }
 
-.missing {
-  margin-block-start: 14px;
+.name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.files li:has(.name) {
+  justify-content: space-between;
 }

@@ -1,0 +1,84 @@
+{
+  "title": "사내 게시물의 읽음 처리와 일일 요약 메일 설계",
+  "client": "Matic Tribe AB",
+  "job": "풀스택 · 솔루션 아키텍트",
+  "request": "짧은 글을 올리고 읽음 상태를 바꾸거나 삭제할 수 있는 비공개 피드 PostFeed를 만드세요. 구현, 설계, AI 활용 회고 세 부분을 순서대로 모두 진행하세요.",
+  "sourceUrl": "https://github.com/Matic-Tribe-AB/matic-take-home-assignment/blob/d03e0b24257916e9738851dbceea5fdbdad67319/README.md",
+  "sections": [
+    {
+      "title": "제공 프로젝트",
+      "items": [
+        "개인에게 전달된 비공개 저장소를 복제하세요. backend/에서 dotnet run --project PostFeed.Api로 API를 실행할 수 있어야 합니다. 기본 포트는 3001입니다. frontend/에서 npm install을 실행한 뒤 npm run dev로 시작합니다. 기본 포트는 5173입니다.",
+        "[ASP.NET Core 진입점](https://github.com/Matic-Tribe-AB/matic-take-home-assignment/blob/d03e0b24257916e9738851dbceea5fdbdad67319/backend/PostFeed.Api/Program.cs)",
+        "[통합 테스트 예제](https://github.com/Matic-Tribe-AB/matic-take-home-assignment/blob/d03e0b24257916e9738851dbceea5fdbdad67319/backend/PostFeed.Tests/HealthTests.cs)",
+        "[React 기본 화면](https://github.com/Matic-Tribe-AB/matic-take-home-assignment/blob/d03e0b24257916e9738851dbceea5fdbdad67319/frontend/src/App.jsx)",
+        "[백엔드 실행과 테스트](https://github.com/Matic-Tribe-AB/matic-take-home-assignment/blob/d03e0b24257916e9738851dbceea5fdbdad67319/backend/README.md)"
+      ]
+    },
+    {
+      "title": "1. 구현",
+      "items": [
+        ".NET 10과 ASP.NET Core를 사용하세요. GET /api/posts는 최신 글부터 전부 반환합니다. POST /api/posts는 title과 body로 글을 작성합니다. PATCH /api/posts/{id}는 read 상태를 전환하고 DELETE /api/posts/{id}는 글을 삭제합니다.",
+        "저장 방식은 메모리, JSON 파일, SQLite 중에서 선택하고 설계 문서에 적으세요.",
+        "React와 Vite로 제목, 본문, 읽음 여부와 시각을 목록에 표시하세요. 새 글 작성 폼과 게시물마다 읽음·안 읽음 전환 버튼, 삭제 버튼을 제공하세요. 로딩 중인 상태와 오류를 처리하세요.",
+        "프런트엔드와 백엔드는 서로 다른 포트에서 독립적으로 실행하고 CORS를 처리하세요. 어느 쪽이든 원하는 프레임워크로 테스트를 하나 이상 작성하세요."
+      ]
+    },
+    {
+      "title": "2. 설계",
+      "intro": "저장소 최상위에 DESIGN.md를 만들고 네 질문에 총 1~2쪽으로 답하세요.",
+      "items": [
+        "운영에 투입하려면 무엇을 추가하거나 바꾸겠습니까? 인증, 설정 관리, 배포, 관측성을 고려하세요.",
+        "동시 사용자 5만 명을 수용하려면 데이터 계층과 API를 어떻게 다시 설계하겠습니까?",
+        "읽지 않은 글을 매일 이메일로 요약해 달라는 요청이 왔습니다. 구성 요소, 데이터 흐름과 사용할 외부 서비스를 설명하세요.",
+        "현재 구현에서 가장 큰 기술적 위험 한 가지와 대응 방법은 무엇입니까?"
+      ]
+    },
+    {
+      "title": "3. AI 활용 회고",
+      "intro": "AI 도구 사용을 권장합니다. 저장소 최상위의 AI_LOG.md에 네 질문에 답하세요. 판단과 설명의 투명성을 평가합니다.",
+      "items": [
+        "어떤 도구를 썼습니까?",
+        "주요 사용 사례마다 무엇을 요청했고 의도는 무엇이었습니까? 받은 결과에서 무엇을 채택하고 수정하거나 버렸습니까?",
+        "AI가 없었다면 어떤 작업에 가장 긴 시간이 걸렸겠습니까?",
+        "AI가 잘못한 사례를 하나 이상 설명하세요. 어떤 내용을 고쳤습니까?"
+      ]
+    },
+    {
+      "title": "제출과 평가",
+      "items": [
+        "전체 예상 시간은 2~4시간이며 4시간을 넘기지 마세요. 시간이 다 되면 진행한 내용까지 커밋하고 다음에 할 일을 AI_LOG.md에 남기세요.",
+        "모든 작업을 커밋하고 원격에 푸시하세요. 저장소 최상위에 DESIGN.md와 AI_LOG.md를 두고 안내 메일에 완료했다고 회신하세요. 저장소를 직접 검토합니다. 질문은 과제를 시작하기 전에 메일로 보내세요.",
+        "엔드포인트와 화면 동작, 데이터 저장과 예외 처리, 코드 구조와 가독성, 오류 처리와 테스트 범위, 설계의 깊이와 실현 가능성, AI를 활용해 성과를 높이고 결과를 직접 설명하고 책임질 수 있는지를 평가합니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "PostFeed",
+    "Matic Tribe",
+    ".NET",
+    "ASP.NET Core",
+    "React",
+    "설계",
+    "기술 위험",
+    "AI 협업",
+    "AI 사용 기록",
+    "AI_LOG.md",
+    "코드 평가"
+  ],
+  "acceptFiles": true,
+  "deliverables": [
+    {
+      "label": "DESIGN.md",
+      "paths": [
+        "DESIGN.md"
+      ]
+    },
+    {
+      "label": "AI_LOG.md",
+      "paths": [
+        "AI_LOG.md"
+      ]
+    }
+  ]
+}

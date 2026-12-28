@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { AnswerSession } from '@/components/attempt/answer-session';
@@ -17,6 +17,9 @@ export default async function QuestionsPage({
   const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  if (problem.practice && !problem.practice.questions.length) {
+    redirect(`/problems/${problem.id}/result`);
   }
   return (
     <ProctoringGate>

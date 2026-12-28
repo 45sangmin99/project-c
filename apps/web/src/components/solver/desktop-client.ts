@@ -47,7 +47,8 @@ export async function seed(
 ): Promise<Remote> {
   const id = crypto.randomUUID();
   const files = getFiles(problem, studio).map((f) => ({
-    ...f,
+    name: f.name,
+    text: f.text,
     editable: studio.files.includes(f),
   }));
   const revision = Object.fromEntries(

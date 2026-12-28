@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { sampleAttempts } from '@/app/sample-attempts';
 import { findSampleInvite } from '@/app/sample-invites';
-import { getProblem } from '@/lib/practice-catalog';
+import { getProblemWithStatement } from '@/lib/practice-catalog';
 import { TOOL_NAMES } from '@/components/attempt/tool-picker';
 import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
 import { Workspace } from '@/components/solver/workspace';
@@ -15,10 +15,10 @@ export default async function SolvePage({
   searchParams,
 }: PageProps<'/problems/[problemId]/solve'>) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId, true);
+  const problem = await getProblemWithStatement(problemId, true);
   if (!problem) notFound();
 
-  const { tool, mode, language, invite: token } = await searchParams;
+  const { tool, mode, invite: token } = await searchParams;
   const agent = TOOL_NAMES[tool === 'claude-code' ? 'claude-code' : 'codex'];
   const isExam = mode === 'exam';
   const paused =
@@ -40,10 +40,12 @@ export default async function SolvePage({
       <Workspace
         key={`${problemId}-${isExam}`}
         problem={{ ...problem, agent }}
-        language={typeof language === 'string' ? language : undefined}
         isExam={isExam}
         seconds={
-          (problem.timeLimitMinutes - (paused ? paused.usedMinutes : 0)) * 60
+          problem.timeLimitMinutes === null
+            ? null
+            : (problem.timeLimitMinutes - (paused ? paused.usedMinutes : 0)) *
+              60
         }
       />
     </ProctoringGate>
