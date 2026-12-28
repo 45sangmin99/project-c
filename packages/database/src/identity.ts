@@ -40,18 +40,14 @@ export async function issueIdentitySession(
     return token;
   }
   await db.transaction(async (tx) => {
-    const [user] = await tx
-      .insert(identityUsers)
-      .values({
-        provider: profile.provider,
-        subject: profile.subject,
-        name: profile.name,
-      })
-      .onConflictDoUpdate({
-        target: [identityUsers.provider, identityUsers.subject],
-        set: { name: profile.name },
-      })
-      .returning({ id: identityUsers.id });
+    // Drizzle의 insert는 적지 않은 컬럼까지 모두 나열한다. 웹의 DB 계정에는 role을 쓸 권한이 없어 직접 적는다.
+    const {
+      rows: [user],
+    } = await tx.execute<{ id: string }>(sql`
+      insert into ${identityUsers} (provider, subject, name)
+      values (${profile.provider}, ${profile.subject}, ${profile.name})
+      on conflict (provider, subject) do update set name = excluded.name
+      returning id`);
 
     await tx
       .delete(identitySessions)
@@ -101,4 +97,19 @@ export async function revokeIdentitySession(
   await db
     .delete(identitySessions)
     .where(eq(identitySessions.tokenHash, hashToken(token)));
+}
+
+/** 관리자는 PostgreSQL에만 있다. 관리자에서 빼면 다음에 물을 때부터 false다. */
+export async function isAdmin(
+  db: Database | SqliteDatabase,
+  userId: string,
+): Promise<boolean> {
+  if ('sqlite' in db) {
+    return false;
+  }
+  const [admin] = await db
+    .select({ id: identityUsers.id })
+    .from(identityUsers)
+    .where(and(eq(identityUsers.id, userId), eq(identityUsers.role, 'admin')));
+  return admin !== undefined;
 }

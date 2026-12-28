@@ -93,6 +93,7 @@ export function SocialLogin({
 const DEV_ACCOUNTS = [
   { role: 'applicant', label: '지원자' },
   { role: 'company', label: '담당자' },
+  { role: 'admin', label: '관리자' },
 ];
 
 interface DevLoginProps {
@@ -107,7 +108,7 @@ function DevLogin({ nextHref }: DevLoginProps) {
       <p className="text-cell mt-1.5 mb-3">
         npm run dev로 켠 로컬 서버에서만 보입니다.
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {DEV_ACCOUNTS.map(({ role, label }) => (
           <form
             key={role}

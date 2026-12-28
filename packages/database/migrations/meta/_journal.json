@@ -43,6 +43,13 @@
       "when": 1798451223609,
       "tag": "0005_members_and_exams",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798452104190,
+      "tag": "0006_user_role",
+      "breakpoints": true
     }
   ]
 }

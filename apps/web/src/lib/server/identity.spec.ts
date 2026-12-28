@@ -260,7 +260,7 @@ test('개발용 계정은 배포 빌드에서 쓸 수 없고, 로컬에서도 �
   expect(issueIdentitySession).not.toHaveBeenCalled();
 
   vi.stubEnv('NODE_ENV', 'development');
-  expect((await enter('admin', ORIGIN)).status).toBe(404);
+  expect((await enter('grader', ORIGIN)).status).toBe(404);
   expect((await enter('constructor', ORIGIN)).status).toBe(404);
   expect((await enter('applicant', 'https://outside.example')).status).toBe(
     403,

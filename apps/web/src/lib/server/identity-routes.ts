@@ -106,7 +106,7 @@ async function enter(
   return response;
 }
 
-/** 소셜 로그인 키 없이 개발할 때 쓰는 두 계정. 실제 GitHub 번호는 숫자라서 겹치지 않는다. */
+/** 소셜 로그인 키 없이 개발할 때 쓰는 계정. 실제 GitHub 번호는 숫자라서 겹치지 않는다. */
 const DEV_PROFILES: Readonly<Record<string, IdentityProfile>> = {
   applicant: {
     provider: 'github',
@@ -117,6 +117,11 @@ const DEV_PROFILES: Readonly<Record<string, IdentityProfile>> = {
     provider: 'github',
     subject: 'dev:company',
     name: '개발용 담당자',
+  },
+  admin: {
+    provider: 'github',
+    subject: 'dev:admin',
+    name: '개발용 관리자',
   },
 };
 

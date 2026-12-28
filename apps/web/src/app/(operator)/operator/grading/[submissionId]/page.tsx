@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { sampleGraderAccount } from '@/app/sample-account';
 import { sampleGradings } from '@/app/sample-gradings';
 import { BlindGrading } from '@/components/operator/blind-grading';
+import { requireAdmin } from '@/lib/server/require-admin';
 
 type GradingPageProps = PageProps<'/operator/grading/[submissionId]'>;
 
@@ -23,6 +24,7 @@ export async function generateMetadata({
 
 export default async function GradingPage({ params }: GradingPageProps) {
   const { submissionId } = await params;
+  await requireAdmin(`/operator/grading/${submissionId}`);
   if (!hasSubmission(submissionId)) {
     notFound();
   }

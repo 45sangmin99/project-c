@@ -17,19 +17,27 @@ import {
 
 const LOCAL_DATABASE_URL =
   'postgres://postgres:postgres@127.0.0.1:5433/project_c';
-/** 로컬 개발에서 “개발용 담당자”로 로그인하는 계정. 웹의 identity-routes.ts와 같다. */
+/** 로컬 개발에서 “개발용 담당자”와 “개발용 관리자”로 로그인하는 계정. 웹의 identity-routes.ts와 같다. */
 const DEV_REVIEWER = {
   provider: 'github',
   subject: 'dev:company',
   name: '개발용 담당자',
 } as const;
+const DEV_ADMIN = {
+  provider: 'github',
+  subject: 'dev:admin',
+  name: '개발용 관리자',
+  role: 'admin',
+} as const;
 
 const USAGE = `사용법
   sample                             예시 기업과 시험을 넣고 응시 링크를 보여 준다
-  sample --dev                       개발용 담당자도 예시 기업에 넣는다 (로컬에서만)
+  sample --dev                       개발용 담당자와 관리자도 넣는다 (로컬에서만)
   users                              로그인한 적이 있는 회원과 담당자를 보여 준다
   add-reviewer <회원 ID> [기업 ID]    담당자로 넣는다. 기업을 빼면 예시 기업이다
   remove-reviewer <회원 ID> [기업 ID] 담당자에서 뺀다
+  add-admin <회원 ID>                 서비스 관리자로 정한다. 기업의 지원자는 볼 수 없다
+  remove-admin <회원 ID>              관리자에서 뺀다
   add-invite <지원자 이름> [시험 ID]  초대를 만든다. 시험을 빼면 지금 응시할 수 있는 예시 시험이다`;
 
 async function run(
@@ -41,6 +49,13 @@ async function run(
       await insertSampleCompany(db);
       if (args.includes('--dev')) {
         await addDevReviewer(db);
+        await db
+          .insert(identityUsers)
+          .values(DEV_ADMIN)
+          .onConflictDoUpdate({
+            target: [identityUsers.provider, identityUsers.subject],
+            set: { role: DEV_ADMIN.role },
+          });
       }
       return printInvites(db);
     case 'users':
@@ -68,6 +83,10 @@ async function run(
         removed.length > 0 ? '담당자에서 뺐습니다.' : '담당자가 아닙니다.',
       );
     }
+    case 'add-admin':
+      return setRole(db, args[0], 'admin');
+    case 'remove-admin':
+      return setRole(db, args[0], 'user');
     case 'add-invite': {
       const [applicantName, examId = await findOpenExam(db)] = args;
       if (!applicantName) {
@@ -80,6 +99,23 @@ async function run(
     default:
       console.log(USAGE);
   }
+}
+
+async function setRole(
+  db: Database,
+  userId: string,
+  role: 'user' | 'admin',
+): Promise<void> {
+  const changed = await db
+    .update(identityUsers)
+    .set({ role })
+    .where(eq(identityUsers.id, userId))
+    .returning({ name: identityUsers.name });
+  console.log(
+    changed.length > 0
+      ? `${changed[0].name}: ${role === 'admin' ? '관리자로 정했습니다.' : '관리자에서 뺐습니다.'}`
+      : '없는 회원입니다. 먼저 로그인해야 합니다.',
+  );
 }
 
 async function addDevReviewer(db: Database): Promise<void> {
@@ -141,6 +177,7 @@ async function printUsers(db: Database): Promise<void> {
       id: identityUsers.id,
       provider: identityUsers.provider,
       name: identityUsers.name,
+      role: identityUsers.role,
       organization: organizations.name,
     })
     .from(identityUsers)
@@ -148,9 +185,9 @@ async function printUsers(db: Database): Promise<void> {
     .leftJoin(organizations, eq(organizations.id, memberships.organizationId))
     .orderBy(asc(identityUsers.name))
     .limit(500);
-  for (const { id, provider, name, organization } of users) {
+  for (const { id, provider, name, role, organization } of users) {
     console.log(
-      `${id}  ${provider}  ${name}${organization ? `  담당자: ${organization}` : ''}`,
+      `${id}  ${provider}  ${name}${role === 'admin' ? '  관리자' : ''}${organization ? `  담당자: ${organization}` : ''}`,
     );
   }
 }

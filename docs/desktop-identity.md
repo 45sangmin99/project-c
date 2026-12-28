@@ -43,6 +43,7 @@ API 서버는 `WEB_ORIGIN`(로컬 기본값 `http://127.0.0.1:3000`)의 `/api/au
 - 감독을 시작하면 초대는 진행 중이 되고, 끝내면 완료가 되어 다시 쓸 수 없다. 시작하고 끝내지 않은 시험은 같은 계정으로 이어서 볼 수 있다.
 - 감독 쿠키는 영상과 사건을 올리고 상태를 확인하는 데만 쓴다. 시작, 기록 보기, 삭제에는 로그인도 필요하다. 그래서 시험 중에 로그인이 풀려도 녹화는 이어지고, 같은 컴퓨터를 쓰는 다음 사람은 기록을 볼 수 없다.
 - 기업의 담당자는 `memberships`로 구별한다. 속한 기업의 시험, 영상, 현황만 볼 수 있고, 다른 기업의 것은 있는지도 알리지 않고 404로 답한다. 소속은 요청마다 DB에서 확인하므로 담당자에서 빼면 다음 요청부터 막힌다. 이미 열어 둔 현황판은 최대 30분 뒤에 끊긴다.
+- 서비스 관리자는 `identity_users.role`로 구별하고 `/operator` 화면을 연다. 역할은 토큰에 넣지 않고 화면을 열 때마다 DB에서 확인한다. 운영자가 `add-admin`과 `remove-admin` 명령으로만 바꾸며, 웹의 DB 계정에는 이 컬럼을 쓸 권한을 주지 않는다. 관리자라도 기업의 지원자는 볼 수 없다. 지원자는 그 기업의 구성원이 본다고 안내받고 동의했기 때문이다.
 
 ## 로컬에서 로그인하기
 
@@ -54,11 +55,11 @@ npm run dev:api
 npm run dev
 ```
 
-`/login`에서 개발용 지원자나 담당자로 들어간다. 이 버튼과 주소는 `next build`로 만든 서버에는 없다. 서명 키는 `apps/web/.local/auth-key.json`에 저절로 만들어진다.
+`/login`에서 개발용 지원자, 담당자, 관리자로 들어간다. 이 버튼과 주소는 `next build`로 만든 서버에는 없다. 서명 키는 `apps/web/.local/auth-key.json`에 저절로 만들어진다.
 
 3000번이 아닌 포트나 휴대폰 확인용 임시 주소를 쓰면 `AUTH_URL`에 브라우저에서 보는 주소를 넣는다. 임시 주소를 켠 동안에는 주소를 아는 사람이 개발용 계정으로 들어올 수 있다.
 
-운영자 명령은 `npm run operate`로 본다. 담당자를 넣고 빼거나(`add-reviewer`, `remove-reviewer`) 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
+운영자 명령은 `npm run operate`로 본다. 담당자(`add-reviewer`, `remove-reviewer`)와 관리자(`add-admin`, `remove-admin`)를 넣고 빼거나 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
 
 ## PlayGround 저장소와 전환
 
@@ -76,7 +77,7 @@ NestJS가 배포되지 않은 동안 인증과 풀이 저장은 Next.js 서버 �
 ```sql
 GRANT CONNECT ON DATABASE project_c TO sphinx_web;
 GRANT USAGE ON SCHEMA public TO sphinx_web;
-GRANT SELECT, INSERT, UPDATE (name) ON public.identity_users TO sphinx_web;
+GRANT SELECT, INSERT (provider, subject, name), UPDATE (name) ON public.identity_users TO sphinx_web;
 GRANT SELECT, INSERT, DELETE ON public.identity_sessions TO sphinx_web;
 GRANT SELECT, INSERT, UPDATE (value, state, updated_at)
   ON public.attempt_snapshots TO sphinx_web;

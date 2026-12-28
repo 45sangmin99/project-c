@@ -1,6 +1,7 @@
 import 'server-only';
 import type { IdentityUser } from '@project-c/database';
 import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { currentUser } from './identity';
 import { getIdentityConfig } from './identity-config';
 
@@ -11,6 +12,8 @@ import { getIdentityConfig } from './identity-config';
 export async function requireLogin(
   returnTo: string,
 ): Promise<IdentityUser | null> {
+  // 빌드할 때는 로그인 설정이 없다. 그때 미리 만든 화면이 배포한 서버에서 그대로 쓰이지 않게 한다.
+  await connection();
   if (!getIdentityConfig()) {
     return null;
   }
