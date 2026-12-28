@@ -5,6 +5,7 @@ import { findSampleResult } from '@/app/sample-applicant-results';
 import { findSampleExam } from '@/app/sample-exams';
 import { AttemptStatus } from '@/components/attempt/attempt-status';
 import type { ApplicantResult } from '@/components/company/applicant-result';
+import { AttemptEntry } from '@/components/company/assessment/attempt-entry';
 import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
 import type { CompanyExam, ExamApplicant } from '@/components/company/exam';
 import { formatMonthDay } from '@/components/company/exam-dates';
@@ -44,6 +45,10 @@ export async function generateMetadata({
 }
 
 export default async function ApplicantPage({ params }: ApplicantPageProps) {
+  const ids = await params;
+  if (ids.examId.startsWith('local-') || ids.examId.startsWith('sample-')) {
+    return <AttemptEntry mode="report" {...ids} />;
+  }
   const entry = await findEntry(params);
   if (!entry) {
     notFound();

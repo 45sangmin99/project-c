@@ -1,21 +1,13 @@
 import type { Metadata } from 'next';
-import { sampleCompanyAccount } from '@/app/sample-account';
-import { sampleModelOptions } from '@/app/sample-exam-drafts';
-import { SAMPLE_TODAY } from '@/app/sample-exams';
-import { listProblems } from '@/lib/practice-catalog';
-import { ExamForm } from '@/components/company/exam-form';
+import { BuilderEntry } from '@/components/company/assessment/builder-entry';
 
 export const metadata: Metadata = { title: '기업 시험 만들기' };
 
-export default async function NewExamPage() {
+export default async function NewExamPage({
+  searchParams,
+}: PageProps<'/company/exams/new'>) {
+  const { source } = await searchParams;
   return (
-    <main className="container pt-[30px] pb-16">
-      <ExamForm
-        problems={await listProblems()}
-        modelOptions={sampleModelOptions}
-        userName={sampleCompanyAccount.name}
-        today={SAMPLE_TODAY}
-      />
-    </main>
+    <BuilderEntry sourceId={typeof source === 'string' ? source : undefined} />
   );
 }

@@ -77,6 +77,7 @@
   /* p-1은 4px, p-3.5는 14px이다. */
   --spacing: 4px;
   --spacing-gap: var(--gap);
+  --spacing-side: var(--side);
   --spacing-control: var(--control);
   --spacing-control-sm: var(--control-sm);
   --spacing-control-lg: var(--control-lg);
@@ -87,6 +88,7 @@
   --spacing-icon-xl: var(--icon-xl);
   --spacing-icon-button: var(--icon-button);
   --spacing-avatar-profile: var(--avatar-profile);
+  --spacing-row: var(--row);
 
   /* CSS Modules에서 쓰는 max-width 700px, 1040px과 같은 자리에서 나뉜다. */
   --breakpoint-*: initial;

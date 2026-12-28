@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { UserAlert } from './account/alerts-menu';
 import { HeaderAccount, type Account } from './account/header-account';
 import { BrandLink } from './brand-link';
@@ -22,7 +23,17 @@ export function SiteHeader({
       <div className={`container ${styles.bar}`}>
         <BrandLink area={area} />
         <SiteNav area={area} />
-        <HeaderAccount area={area} account={account} alerts={alerts} />
+        <div className={styles.actions}>
+          {area === 'personal' && (
+            <Link
+              href="/company/exams"
+              className={`label-button ${styles.companyLink}`}
+            >
+              기업 서비스
+            </Link>
+          )}
+          <HeaderAccount area={area} account={account} alerts={alerts} />
+        </div>
       </div>
     </header>
   );

@@ -1,20 +1,17 @@
 import type { Metadata } from 'next';
-import { sampleCompanyAccount } from '@/app/sample-account';
-import { sampleExamDrafts } from '@/app/sample-exam-drafts';
-import { SAMPLE_TODAY, sampleExams } from '@/app/sample-exams';
-import { ExamOverview } from '@/components/company/exam-overview';
+import { Suspense } from 'react';
+import { AssessmentDashboard } from '@/components/company/assessment/dashboard';
 
-export const metadata: Metadata = { title: '시험' };
+export const metadata: Metadata = { title: '평가 관리' };
 
 export default function CompanyExamsPage() {
   return (
-    <main className="container pt-[30px] pb-18">
-      <ExamOverview
-        companyName={sampleCompanyAccount.note}
-        exams={sampleExams.filter(({ state }) => state !== 'draft')}
-        drafts={sampleExamDrafts}
-        today={SAMPLE_TODAY}
-      />
-    </main>
+    <Suspense
+      fallback={
+        <main className="container py-8">평가를 불러오는 중입니다.</main>
+      }
+    >
+      <AssessmentDashboard />
+    </Suspense>
   );
 }

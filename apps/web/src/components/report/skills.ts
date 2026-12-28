@@ -1,14 +1,6 @@
-/** 점수 차트의 맨 위부터 시계 방향 순서. 순서가 바뀌면 같은 점수도 다른 모양이 되므로 바꾸지 않는다. */
-export const SKILLS = [
-  '설계',
-  '결과물',
-  '리소스 활용',
-  '이해도',
-  '검증',
-  '소통',
-] as const;
+import { SKILLS, type Skill } from '@project-c/contracts';
 
-export type Skill = (typeof SKILLS)[number];
+export { SKILLS, type Skill };
 
 /** 역량마다 100점 만점 */
 export type SkillScores = Readonly<Record<Skill, number>>;

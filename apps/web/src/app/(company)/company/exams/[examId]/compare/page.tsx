@@ -7,6 +7,7 @@ import {
 } from '@/app/sample-applicant-results';
 import { findSampleExam } from '@/app/sample-exams';
 import { findSampleProblem } from '@/app/sample-problems';
+import { CandidateComparison } from '@/components/company/assessment/candidate-comparison';
 import { ApplicantPicker } from '@/components/company/applicant-picker';
 import {
   createApplicantHref,
@@ -21,13 +22,17 @@ import { WeightedTotals } from '@/components/company/weighted-totals';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
 
-export const metadata: Metadata = { title: '지원자 비교' };
+export const metadata: Metadata = { title: '지원자 역량 비교' };
 
 export default async function ComparePage({
   params,
   searchParams,
 }: PageProps<'/company/exams/[examId]/compare'>) {
-  const exam = findSampleExam((await params).examId);
+  const { examId } = await params;
+  if (examId.startsWith('local-') || examId.startsWith('sample-')) {
+    return <CandidateComparison examId={examId} />;
+  }
+  const exam = findSampleExam(examId);
   if (!exam) {
     notFound();
   }

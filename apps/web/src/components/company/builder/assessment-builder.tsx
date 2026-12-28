@@ -1,0 +1,538 @@
+'use client';
+
+import {
+  publishedAssessmentSchema,
+  type Assessment,
+} from '@project-c/contracts';
+import {
+  IconArrowRight,
+  IconCheck,
+  IconCircle,
+  IconClock,
+  IconDeviceFloppy,
+  IconSparkles,
+} from '@tabler/icons-react';
+import { useEffect, useRef, useState } from 'react';
+import { Button, TextButton } from '../../ui/button';
+import { Field, TextArea, TextInput } from '../../ui/fields';
+import { Icon } from '../../ui/icon';
+import { Note } from '../../ui/layout';
+import { localDay } from '../assessment/examples';
+import { suggestAssessment, prepareDraft } from './local-planner';
+import {
+  applicantNames,
+  checkPlan,
+  estimateMinutes,
+  parseApplicants,
+  type Step,
+} from './plan-validation';
+import { ProblemReview } from './problem-review';
+import { ProposalOptions } from './proposal-options';
+import { requestProposal } from './request-proposal';
+
+interface AssessmentBuilderProps {
+  readonly initial: Assessment;
+  readonly onSave: (assessment: Assessment) => void;
+}
+
+const STEPS = [
+  { step: 1, label: '직무·인재상', next: '제안 받기' },
+  { step: 2, label: '제안 검토', next: '확정 후 문제 생성' },
+  { step: 3, label: '문제·배점', next: '설정으로' },
+  { step: 4, label: '설정·초대', next: '평가 발행' },
+] as const;
+
+export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
+  const [assessment, setAssessment] = useState(() => prepareDraft(initial));
+  const [useModel, setUseModel] = useState(false);
+  const [pending, setPending] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const [error, setError] = useState('');
+  const [names, setNames] = useState(
+    initial.applicants.map((item) => item.name).join('\n'),
+  );
+  const [duration, setDuration] = useState(String(initial.timeLimitMinutes));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { step, jobRole, idealCandidate, title, problems } = assessment;
+  const checks = checkPlan(assessment);
+  const passed = checks.filter((check) => check.passed).length;
+  const next = STEPS.at(step);
+  const previous = STEPS[step - 2];
+  const today = localDay(new Date());
+  const hasModel = problems.some((problem) => problem.source === 'model');
+
+  async function askModel(): Promise<void> {
+    if (request.current || !useModel) {
+      return;
+    }
+    if (!jobRole.trim() || !idealCandidate.trim()) {
+      setError('채용 직무와 인재상을 입력해 주세요.');
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(true);
+    setError('');
+    try {
+      const plan = await requestProposal(assessment, controller.signal);
+      if (!controller.signal.aborted) {
+        setAssessment(plan);
+        setUseModel(false);
+        heading.current?.focus();
+        heading.current?.scrollIntoView({ block: 'start' });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setError(
+          error instanceof Error && !(error instanceof TypeError)
+            ? error.message
+            : 'Raon에 연결할 수 없습니다. 연결을 확인한 뒤 다시 요청하거나 예시 모드를 선택하세요.',
+        );
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setPending(false);
+      }
+    }
+  }
+
+  function update(change: Partial<Assessment>): void {
+    setError('');
+    setAssessment({ ...assessment, ...change });
+  }
+
+  function changeBrief(change: Partial<Assessment>): void {
+    update({
+      ...change,
+      title: title === `${jobRole.trim()} 직무 평가` ? '' : title,
+      expectations: [],
+      focusSkills: [],
+      problems: [],
+      unselectedProblems: undefined,
+    });
+  }
+
+  function goTo(target: Step): void {
+    if (pending || useModel || target > step + 1) {
+      return;
+    }
+    if (target === 2 && problems.length === 0) {
+      if (!jobRole.trim() || !idealCandidate.trim()) {
+        setError('채용 직무와 인재상을 입력해 주세요.');
+        return;
+      }
+      setError('');
+      setAssessment(suggestAssessment(assessment));
+    } else {
+      update({ step: target });
+    }
+    heading.current?.focus();
+    heading.current?.scrollIntoView({ block: 'start' });
+  }
+
+  function save(status: 'open' | 'draft'): void {
+    if (!Number.isSafeInteger(Number(duration)) || Number(duration) < 1) {
+      setError('제한 시간은 1분 이상의 정수로 입력해 주세요.');
+      return;
+    }
+    const applicants = parseApplicants(names, assessment.applicants);
+    const value: Assessment = {
+      ...assessment,
+      applicants,
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    if (status === 'open') {
+      delete value.unselectedProblems;
+      if (!title.trim()) {
+        setError('평가 이름을 입력해 주세요.');
+        return;
+      }
+      if (!assessment.deadline || assessment.deadline < today) {
+        setError('오늘 이후의 응시 마감일을 선택해 주세요.');
+        return;
+      }
+      if (!applicants.length) {
+        setError('지원자 이름이나 이메일을 한 명 이상 입력해 주세요.');
+        return;
+      }
+      const issue = checks.find((check) => !check.passed && check.step !== 4);
+      if (issue) {
+        setError(`${issue.label} 항목을 확인해 주세요.`);
+        return;
+      }
+      const result = publishedAssessmentSchema.safeParse(value);
+      if (!result.success) {
+        setError(
+          '평가 정보에 빠진 값이 있습니다. 인재상과 문제별 배점을 확인해 주세요.',
+        );
+        return;
+      }
+      onSave(result.data);
+    } else {
+      onSave(value);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          className="title-page scroll-mt-6 focus:outline-none"
+        >
+          {step === 1 ? '채용 평가 만들기' : title || '채용 평가 만들기'}
+        </h1>
+        <Button disabled={pending} onClick={() => save('draft')}>
+          <Icon icon={IconDeviceFloppy} />
+          초안 저장
+        </Button>
+      </div>
+      <nav
+        aria-label="평가 설계 단계"
+        className="my-6 grid grid-cols-2 gap-2 md:flex md:justify-center md:gap-5"
+      >
+        {STEPS.map((item) => (
+          <button
+            key={item.step}
+            type="button"
+            disabled={pending || useModel || item.step > step + 1}
+            aria-current={item.step === step ? 'step' : undefined}
+            onClick={() => goTo(item.step)}
+            className="label-button flex min-h-control items-center gap-2 rounded-control px-3 text-muted enabled:hover:bg-soft aria-[current=step]:bg-blue-bg aria-[current=step]:text-blue-hover"
+          >
+            <span
+              className={
+                item.step <= step
+                  ? 'grid size-6 place-items-center rounded-round bg-blue text-on-fill'
+                  : 'grid size-6 place-items-center rounded-round bg-track text-body'
+              }
+            >
+              {item.step < step ? (
+                <Icon icon={IconCheck} size={16} />
+              ) : (
+                item.step
+              )}
+            </span>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+      <div className="grid items-start gap-gap lg:grid-cols-[var(--side)_minmax(0,1fr)]">
+        <aside className="order-last min-w-0 rounded-panel border border-line bg-soft p-5 lg:sticky lg:top-6 lg:order-first">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="title-sub">평가 요약</h2>
+            <span className="text-caption flex items-center gap-1 text-muted">
+              <Icon icon={IconClock} size={16} />
+              제한 {assessment.timeLimitMinutes}분
+            </span>
+          </div>
+          <p className="text-cell mt-3 font-semibold text-ink">
+            {jobRole || '직무 입력 전'}
+          </p>
+          {problems.length > 0 ? (
+            <div className="mt-2 grid gap-2 text-cell">
+              <p className="text-blue-hover">
+                {assessment.focusSkills.join(' · ')}
+              </p>
+              <p>
+                문제 {problems.length}개 · 자료{' '}
+                {problems.reduce(
+                  (count, item) => count + item.resources.length,
+                  0,
+                )}
+                개 · 예상 {estimateMinutes(assessment)}분
+              </p>
+              {problems.map((item) => (
+                <p key={item.id} className="text-caption text-muted">
+                  {item.source === 'model' ? 'Raon 생성' : '로컬 예시'} ·{' '}
+                  {item.title}
+                </p>
+              ))}
+              {(['quality', 'functional'] as const).map((gate) => (
+                <div className="flex justify-between gap-3" key={gate}>
+                  <span>
+                    {gate === 'quality' ? 'Quality' : 'Functional'} Gate
+                  </span>
+                  <strong>
+                    {problems
+                      .flatMap((item) => item.criteria)
+                      .reduce(
+                        (sum, item) =>
+                          sum + (item.gate === gate ? item.maxPoints : 0),
+                        0,
+                      )}
+                    점
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-cell mt-2 text-muted">
+              제안을 받으면 중점 역량과 배점이 표시됩니다.
+            </p>
+          )}
+          <div className="mt-5 border-t border-line pt-5">
+            <div className="label-field mb-2 flex justify-between gap-2">
+              <span>설계 점검</span>
+              <span>
+                {passed} / {checks.length}
+              </span>
+            </div>
+            <progress
+              aria-label="설계 점검"
+              value={passed}
+              max={checks.length}
+            />
+            <div className="mt-3 grid">
+              {checks.map((check) => (
+                <button
+                  type="button"
+                  className="text-caption flex min-h-control-sm items-center gap-2 text-start enabled:hover:text-blue-hover"
+                  key={check.label}
+                  disabled={pending || useModel || check.step > step + 1}
+                  onClick={() => goTo(check.step)}
+                >
+                  <Icon
+                    icon={check.passed ? IconCheck : IconCircle}
+                    size={16}
+                    className={check.passed ? 'text-pass-ink' : 'text-muted'}
+                  />
+                  <span className="sr-only">
+                    {check.passed ? '완료' : '확인 필요'}
+                  </span>
+                  {check.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </aside>
+        <section className="min-w-0 rounded-panel border border-line p-4 md:p-6">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="title-section">
+              {
+                [
+                  '우리 회사가 찾는 사람',
+                  'Agent 제안 검토',
+                  '문제와 채점 기준',
+                  '응시 설정과 초대',
+                ][step - 1]
+              }
+            </h2>
+            <span className="text-caption flex items-center gap-1 text-muted">
+              <Icon icon={IconSparkles} size={16} />
+              {useModel
+                ? 'Raon 요청'
+                : hasModel
+                  ? 'Raon 생성 과제 포함'
+                  : '로컬 예시 모드'}
+            </span>
+          </div>
+          {step === 1 && (
+            <div className="grid gap-5">
+              <p className="text-cell">
+                직무와 기대하는 행동을 알려주세요. 예시 모드에서는 입력한
+                키워드에 따라 실무 과제와 중점 역량을 제안합니다.
+              </p>
+              <Field label="채용 직무">
+                <TextInput
+                  value={jobRole}
+                  disabled={pending}
+                  maxLength={100}
+                  placeholder="예시) 퍼포먼스 마케터"
+                  onChange={(event) =>
+                    changeBrief({ jobRole: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="인재상">
+                <TextArea
+                  rows={4}
+                  disabled={pending}
+                  maxLength={2000}
+                  value={idealCandidate}
+                  placeholder="AI가 만든 보고서를 원본과 대조하고, 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람"
+                  onChange={(event) =>
+                    changeBrief({ idealCandidate: event.target.value })
+                  }
+                />
+              </Field>
+              <TextButton
+                className="justify-self-start"
+                disabled={pending}
+                onClick={() =>
+                  changeBrief({
+                    jobRole: '퍼포먼스 마케터',
+                    idealCandidate:
+                      'AI가 뽑은 숫자를 직접 확인하고 광고 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람',
+                  })
+                }
+              >
+                마케팅 직무 예시 채우기
+              </TextButton>
+              <div className="grid gap-2 rounded-panel border border-line bg-soft p-4">
+                <label className="label-field flex cursor-pointer items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useModel}
+                    disabled={pending}
+                    aria-describedby="model-notice"
+                    onChange={(event) => {
+                      setUseModel(event.target.checked);
+                      setError('');
+                    }}
+                  />
+                  AI로 새 과제 제안받기
+                </label>
+                <p className="text-caption text-muted" id="model-notice">
+                  선택 후 ‘Raon에 요청’을 누르면 채용 직무와 인재상만 Raon에
+                  전송합니다. 개인 정보나 회사 기밀을 입력하지 마세요. 추가
+                  과제는 로컬 예시입니다.
+                </p>
+                {useModel && problems.length > 0 && (
+                  <p className="text-cell text-caution-ink">
+                    요청이 성공하면 기존 과제와 배점이 새 제안으로 바뀝니다.
+                  </p>
+                )}
+                {pending && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span role="status">
+                      새 과제와 평가 기준을 만들고 있습니다.
+                    </span>
+                    <TextButton
+                      onClick={() => {
+                        request.current?.abort();
+                        request.current = null;
+                        setPending(false);
+                      }}
+                    >
+                      요청 취소
+                    </TextButton>
+                  </div>
+                )}
+              </div>
+              {problems.length > 0 && (
+                <Note>
+                  직무나 인재상을 바꾸면 기존 문제와 배점을 초기화하고 다시
+                  제안합니다.
+                </Note>
+              )}
+            </div>
+          )}
+          {step === 2 && (
+            <ProposalOptions assessment={assessment} onChange={update} />
+          )}
+          {step === 3 && (
+            <ProblemReview assessment={assessment} onChange={update} />
+          )}
+          {step === 4 && (
+            <div className="grid gap-5">
+              <Field label="평가 이름">
+                <TextInput
+                  value={title}
+                  onChange={(event) => update({ title: event.target.value })}
+                />
+              </Field>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="제한 시간 (분)">
+                  <TextInput
+                    type="number"
+                    min={1}
+                    value={duration}
+                    onChange={(event) => {
+                      setDuration(event.target.value);
+                      const minutes = event.target.valueAsNumber;
+                      update(
+                        Number.isSafeInteger(minutes) && minutes > 0
+                          ? { timeLimitMinutes: minutes }
+                          : {},
+                      );
+                    }}
+                  />
+                </Field>
+                <Field label="응시 마감일">
+                  <TextInput
+                    type="date"
+                    min={today}
+                    value={assessment.deadline}
+                    onChange={(event) =>
+                      update({ deadline: event.target.value })
+                    }
+                  />
+                </Field>
+              </div>
+              {estimateMinutes(assessment) > assessment.timeLimitMinutes && (
+                <Note>
+                  선택한 문제의 예상 소요 시간은 {estimateMinutes(assessment)}
+                  분입니다. 제한 시간이 더 짧으니 발행 전에 검토해 주세요.
+                </Note>
+              )}
+              <Field label="지원자 이름 또는 이메일">
+                <TextArea
+                  rows={3}
+                  value={names}
+                  onChange={(event) => {
+                    setNames(event.target.value);
+                    setError('');
+                  }}
+                  placeholder="한 줄에 한 명씩 입력하거나 쉼표로 구분하세요."
+                />
+              </Field>
+              <p className="text-caption text-muted">
+                같은 항목은 한 번만 등록합니다. 동명이인은 이메일로 구분하세요.
+              </p>
+              <Note>
+                이 브라우저에서만 모의 응시할 수 있습니다. 이메일은 발송되지
+                않습니다. 응시 중 AI 대화, 자료 열람, 작업 내역과 제출 답변을
+                기록합니다.
+              </Note>
+              <p className="text-cell">
+                발행하면 문제와 자료, 배점, 필수 조건을 이 버전으로 고정합니다.
+                지원자 {applicantNames(names).length}
+                명이 같은 기준으로 평가받습니다.
+              </p>
+            </div>
+          )}
+          {error && (
+            <p
+              role="alert"
+              className="text-cell mt-5 rounded-control bg-caution-bg p-3 text-caution-ink"
+            >
+              {error}
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-line pt-5">
+            {previous && (
+              <Button onClick={() => goTo(previous.step)}>이전</Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={pending}
+              onClick={() => {
+                if (useModel) {
+                  void askModel();
+                } else if (next) {
+                  goTo(next.step);
+                } else {
+                  save('open');
+                }
+              }}
+            >
+              {useModel
+                ? pending
+                  ? '요청 중'
+                  : 'Raon에 요청'
+                : step === 1 && problems.length > 0
+                  ? '기존 제안 검토'
+                  : STEPS[step - 1].next}
+              <Icon icon={IconArrowRight} size={16} />
+            </Button>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
