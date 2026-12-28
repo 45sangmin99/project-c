@@ -1,38 +1,19 @@
 'use client';
 
-import {
-  IconArrowUpRight,
-  IconArrowRight,
-  IconSearch,
-  IconBookmark,
-  IconBookmarkFilled,
-  IconCode,
-  IconPalette,
-  IconChartBar,
-  IconPackage,
-  IconMovie,
-  IconPresentation,
-} from '@tabler/icons-react';
+import { IconArrowRight, IconSearch } from '@tabler/icons-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import cat from './musinsa-cat.png';
+import terminal from './musinsa-terminal.svg';
 import musinsa from './musinsa-banner.module.css';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { MUKIES, POSTS } from './hiring-posts';
-import { HiringGuide } from './hiring-guide';
 import { JobCarousel } from './job-carousel';
+import { UpstageArt } from './upstage-art';
 import styles from './hiring-board.module.css';
 
-const ROLES = {
-  디자인: IconPalette,
-  기획: IconChartBar,
-  운영: IconPackage,
-  개발: IconCode,
-  영업: IconPresentation,
-  콘텐츠: IconMovie,
-};
-const CHECKED = '2026-12-28';
+const ROLES = ['디자인', '기획', '운영', '개발', '영업', '콘텐츠', '마케팅'];
+const CHECKED = '2026-12-29';
 
 function Poster({
   brand,
@@ -140,7 +121,7 @@ function MusinsaBanner() {
     <div className={musinsa.banner}>
       <div className={musinsa.info}>
         <p className={musinsa.label}>
-          <strong>{MUKIES.brand}</strong>
+          <strong>{MUKIES.brand} ROOKIE</strong>
           <span>{MUKIES.stage}</span>
           채용전환형 인턴
         </p>
@@ -151,21 +132,31 @@ function MusinsaBanner() {
         </h2>
         <p className={musinsa.schedule}>{banner.schedule}</p>
         <div className={musinsa.actions}>
-          <Link className={musinsa.primary} href="/problems/musinsa">
+          <Link
+            className={musinsa.primary}
+            href={`/problems/${banner.practiceId}`}
+          >
             1기 기출 풀기 <Icon icon={IconArrowRight} />
           </Link>
           <a href={MUKIES.url} target="_blank" rel="noopener noreferrer">
-            공고 보기 <Icon icon={IconArrowUpRight} />
+            공고 보기
           </a>
         </div>
       </div>
-      <Image
-        src={cat}
-        alt=""
-        draggable={false}
-        sizes="(max-width: 680px) 50vw, 420px"
-        className={musinsa.cat}
-      />
+      <div className={musinsa.scene} aria-hidden="true">
+        <div className={musinsa.desk}>
+          <Image
+            src={terminal}
+            alt=""
+            draggable={false}
+            width={700}
+            height={350}
+            unoptimized
+            loading="eager"
+            className={musinsa.terminal}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -175,7 +166,6 @@ export function FeaturedJobs() {
     <JobCarousel
       slides={FEATURES.map(({ post, banner }) => ({
         label: post.company,
-        guide: <HiringGuide post={post} theme={banner.theme} />,
         content:
           post === MUKIES ? (
             <MusinsaBanner />
@@ -190,13 +180,20 @@ export function FeaturedJobs() {
                 </h2>
                 <p>{banner.schedule}</p>
                 <div className={styles.actions}>
+                  <Link href={`/problems/${banner.practiceId}`}>
+                    유사 문제 풀기 <Icon icon={IconArrowRight} />
+                  </Link>
                   <a href={post.url} target="_blank" rel="noopener noreferrer">
-                    공고 보기 <Icon icon={IconArrowUpRight} />
+                    공고 보기
                   </a>
                 </div>
               </div>
               <div>
-                <Poster brand={post.brand} label={banner.poster} />
+                {banner.theme === 'upstage' ? (
+                  <UpstageArt />
+                ) : (
+                  <Poster brand={post.brand} label={banner.poster} />
+                )}
               </div>
             </div>
           ),
@@ -205,183 +202,119 @@ export function FeaturedJobs() {
   );
 }
 
-export function HiringBoard({ storageKey }: { readonly storageKey: string }) {
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [saved, setSaved] = useState<string[]>([]);
-  const [storageError, setStorageError] = useState(false);
-  useEffect(() => {
-    try {
-      const list: unknown = JSON.parse(
-        localStorage.getItem(storageKey) ?? '[]',
-      );
-      if (Array.isArray(list))
-        setSaved(POSTS.filter((p) => list.includes(p.url)).map((p) => p.url));
-    } catch {
-      setStorageError(true);
-    }
-  }, [storageKey]);
-  function toggleSaved(url: string) {
-    const next = saved.includes(url)
-      ? saved.filter((item) => item !== url)
-      : [...saved, url];
-    setSaved(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-      setStorageError(false);
-    } catch {
-      setStorageError(true);
-    }
-  }
+export function HiringBoard() {
   const [role, setRole] = useState('전체');
   const [search, setSearch] = useState('');
-  const [openOnly, setOpenOnly] = useState(false);
+  const [openOnly, setOpenOnly] = useState(true);
   const query = search.trim().toLowerCase();
   const jobs = POSTS.filter(
     (p) =>
-      (!savedOnly || saved.includes(p.url)) &&
       (role === '전체' || role === p.role) &&
       (!openOnly || !p.deadline || p.deadline >= CHECKED) &&
       [p.company, p.brand, p.title, p.stage, p.role, p.detail]
         .join(' ')
         .toLowerCase()
         .includes(query),
-  );
+  ).sort((a, b) => Number(Boolean(a.banner)) - Number(Boolean(b.banner)));
   return (
-    <>
-      <Link className="mb-5 inline-block font-semibold" href="/home">
-        ← 내 홈
-      </Link>
-      <section id="jobs" className={styles.jobs}>
-        <div className={styles.row}>
-          <h1>AI 활용 역량을 보는 채용공고</h1>
-          <label className={styles.search}>
-            <Icon icon={IconSearch} />
+    <section id="jobs" className={styles.jobs} aria-labelledby="jobs-title">
+      <div className={styles.row}>
+        <h2 id="jobs-title">채용공고</h2>
+        <label className={styles.search}>
+          <Icon icon={IconSearch} />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="기업명, 직무, 전형 검색"
+            placeholder="기업명, 직무, 전형 검색"
+          />
+        </label>
+      </div>
+      <div className={styles.row}>
+        <div className={styles.roles}>
+          {['전체', ...ROLES].map((r) => (
+            <button
+              key={r}
+              aria-pressed={role === r}
+              onClick={() => setRole(r)}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <div className={styles.filters}>
+          <label className={styles.check}>
             <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="기업명, 직무, 전형 검색"
-              placeholder="기업명, 직무, 전형 검색"
+              type="checkbox"
+              checked={openOnly}
+              onChange={(e) => setOpenOnly(e.target.checked)}
             />
+            마감 제외
           </label>
         </div>
-        <div className={styles.row}>
-          <div className={styles.roles}>
-            {['전체', ...Object.keys(ROLES)].map((r) => (
-              <button
-                key={r}
-                aria-pressed={role === r}
-                onClick={() => setRole(r)}
+      </div>
+      <div className={styles.meta}>
+        <span aria-live="polite">공고 {jobs.length}건</span>
+        <span>2026.12.28–29 확인</span>
+      </div>
+      <div className={styles.grid}>
+        {jobs.map((p) => {
+          const closed = p.deadline && p.deadline < CHECKED;
+          return (
+            <article key={p.url} className={styles.job}>
+              <a
+                href={p.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.postLink}
               >
-                {r}
-              </button>
-            ))}
-          </div>
-          <div className={styles.filters}>
-            <label className={styles.check}>
-              <input
-                type="checkbox"
-                checked={savedOnly}
-                onChange={(e) => setSavedOnly(e.target.checked)}
-              />
-              관심 공고 {saved.length}
-            </label>
-            <label className={styles.check}>
-              <input
-                type="checkbox"
-                checked={openOnly}
-                onChange={(e) => setOpenOnly(e.target.checked)}
-              />
-              마감 제외
-            </label>
-          </div>
-        </div>
-        <div className={styles.meta}>
-          <span aria-live="polite">공고 {jobs.length}건</span>
-          <span>2026.12.28 공고 확인 기준</span>
-        </div>
-        {storageError && (
-          <p role="status">이 브라우저에 관심 공고를 저장할 수 없어요.</p>
-        )}
-        <div className={styles.grid}>
-          {jobs.map((p) => {
-            const closed = p.deadline && p.deadline < CHECKED;
-            return (
-              <article key={p.url} className={styles.job}>
-                <a
-                  href={p.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={styles.postLink}
+                <div
+                  aria-hidden="true"
+                  className={styles.art}
+                  style={{ backgroundColor: p.color }}
                 >
-                  <div
-                    aria-hidden="true"
-                    className={styles.art}
-                    style={{
-                      backgroundColor: p.color,
-                      color: ['컬리', '무신사'].includes(p.company)
-                        ? 'white'
-                        : '#211c21',
-                    }}
-                  >
-                    <strong>{p.brand}</strong>
-                    <Icon
-                      icon={ROLES[p.role as keyof typeof ROLES]}
-                      size={78}
-                    />
-                  </div>
-                  <div className={styles.company}>
-                    {p.company}
-                    <span>
-                      {p.start && p.start > CHECKED
-                        ? '접수 예정 · ' + p.start.slice(5).replace('-', '.')
-                        : closed
-                          ? '접수 마감'
-                          : p.deadline
-                            ? '~ ' + p.deadline.replaceAll('-', '.')
+                  <Image src={p.logo} alt="" fill unoptimized />
+                </div>
+                <div className={styles.company}>
+                  {p.company}
+                  <span>
+                    {p.start && p.start > CHECKED
+                      ? '접수 예정 · ' + p.start.slice(5).replace('-', '.')
+                      : closed
+                        ? '접수 마감'
+                        : p.deadline
+                          ? '~ ' + p.deadline.replaceAll('-', '.')
+                          : p.url.startsWith(
+                                'https://career.rememberapp.co.kr/',
+                              )
+                            ? '채용 시 마감'
                             : '상시채용'}
-                    </span>
-                  </div>
-                  <h3>
-                    {p.title}
-                    <Icon icon={IconArrowUpRight} />
-                  </h3>
-                  <p>
-                    <b>{p.stage}</b> {p.detail}
-                  </p>
-                </a>
-                <button
-                  className={styles.save}
-                  aria-pressed={saved.includes(p.url)}
-                  aria-label={p.company + ' ' + p.title + ' 관심 공고'}
-                  onClick={() => toggleSaved(p.url)}
-                >
-                  <Icon
-                    icon={
-                      saved.includes(p.url) ? IconBookmarkFilled : IconBookmark
-                    }
-                  />
-                </button>
-              </article>
-            );
-          })}
+                  </span>
+                </div>
+                <h3>{p.title}</h3>
+                <p>
+                  <b>{p.stage}</b> {p.detail}
+                </p>
+              </a>
+            </article>
+          );
+        })}
+      </div>
+      {!jobs.length && (
+        <div className={styles.empty}>
+          조건에 맞는 공고가 없어요.{' '}
+          <button
+            onClick={() => {
+              setRole('전체');
+              setOpenOnly(false);
+              setSearch('');
+            }}
+          >
+            전체 공고 보기
+          </button>
         </div>
-        {!jobs.length && (
-          <div className={styles.empty}>
-            조건에 맞는 공고가 없어요.{' '}
-            <button
-              onClick={() => {
-                setRole('전체');
-                setOpenOnly(false);
-                setSavedOnly(false);
-                setSearch('');
-              }}
-            >
-              전체 공고 보기
-            </button>
-          </div>
-        )}
-      </section>
-    </>
+      )}
+    </section>
   );
 }

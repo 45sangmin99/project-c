@@ -9,7 +9,7 @@ export function BrandMark({ size = 32 }: BrandMarkProps) {
     <Image
       src="/icon.svg"
       alt=""
-      width={Math.round((size * 68) / 54)}
+      width={Math.round((size * 80) / 64)}
       height={size}
       unoptimized
       loading="eager"
@@ -20,8 +20,8 @@ export function BrandMark({ size = 32 }: BrandMarkProps) {
 export function BrandWordmark() {
   return (
     <>
-      <BrandMark />
-      <span className="font-[family-name:Georgia,'Times_New_Roman',serif] text-[1.75rem] leading-none font-bold">
+      <BrandMark size={28} />
+      <span className="text-[1.75rem] leading-none font-[790] tracking-[-0.047em] text-[#111318]">
         Sphinx
       </span>
     </>

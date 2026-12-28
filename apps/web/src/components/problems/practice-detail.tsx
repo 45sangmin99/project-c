@@ -1,26 +1,18 @@
 'use client';
 
-import {
-  IconArrowRight,
-  IconBrandGithub,
-  IconDownload,
-  IconExternalLink,
-  IconFileText,
-} from '@tabler/icons-react';
+import { IconArrowRight } from '@tabler/icons-react';
+import Image from 'next/image';
 import { useEffect, useState } from 'react';
-import {
-  getArchiveUrl,
-  getSourceLabel,
-  isGitHubSource,
-} from '@/lib/practice-source';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
-import { BackLink } from '../ui/layout';
-import { OriginalStatement } from './original-statement';
-import { PracticeItem } from './practice-item';
+import { getSubmissionFields } from '../solver/submission-fields';
+import { ExamResources } from './exam-resources';
+import { ExamDetail } from './exam-detail';
+import { practiceExams } from './practice-exams';
+
 import { PracticeEntry } from '../solver/practice/practice-entry';
 
 export interface PracticeDetailProps {
@@ -47,40 +39,111 @@ export function PracticeDetail({
     };
   }, [id, workspace]);
   const href = '/problems/' + id;
-  const archiveUrl = getArchiveUrl(practice.sourceUrl);
+  const exam = practiceExams.get(id);
   const canResume = state === 'paused' || state === 'in-progress';
   const submitted = state === 'submitted';
   const completed = state === 'completed';
   const pendingAnswers = submitted && hasFollowUp;
-  const heading = practice.statement?.match(/^# (.+)\r?\n/);
-  const body = heading
-    ? practice.statement?.slice(heading[0].length)
-    : practice.statement;
+  const fields = getSubmissionFields(practice);
+  const formats = new Set<string>(
+    fields.map(({ kind }) =>
+      kind === 'url' ? '링크' : kind === 'choice' ? '선택형' : '답변',
+    ),
+  );
+  if (
+    practice.acceptFiles ||
+    practice.deliverables?.length ||
+    practice.implementation ||
+    !fields.some((field) => !field.optional)
+  )
+    formats.add(practice.acceptFiles ? '첨부 파일' : '작업 공간 파일');
+  const duration =
+    exam?.duration ??
+    (practice.timeLimitMinutes ? practice.timeLimitMinutes + '분' : null);
+  const conditions = [
+    ...(duration ? [['제한 시간', duration]] : []),
+    ...(exam?.deadline ? [['제출 마감', exam.deadline]] : []),
+    ...(!duration && !exam?.deadline
+      ? [['제한 시간', '공개 지문에 미기재']]
+      : []),
+    ...(exam ? [['사용 가능 도구', exam.tools]] : []),
+    [
+      exam ? '전형 제출 방식' : '제출 형식',
+      exam?.submission ?? Array.from(formats).join(' · '),
+    ],
+    ['내 최고 점수', submitted || completed ? '채점 기록 없음' : '기록 없음'],
+  ];
   return (
     <main className="container pt-8 pb-16">
-      <BackLink href="/problems">문제 목록</BackLink>
-      <div className="mt-7 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-x-18 gap-y-8 max-lg:grid-cols-1">
-        <header>
-          <p className="label-field text-blue-hover">
-            {practice.client}
-            {practice.review.basis === '참가 기록 복원' && ' · 참가 기록 복원'}
-            {!practice.sourceUrl && ' · 자체 실습'}
-          </p>
-          <h1 className="sphinx-title mt-1 mb-3">
-            {heading?.[1] ?? practice.title}
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] grid-rows-[auto_1fr] items-start gap-x-18 gap-y-8 max-lg:grid-cols-1 max-lg:grid-rows-none">
+        <header className="min-w-0 break-keep">
+          <div className="flex items-center gap-3">
+            {exam?.logo && (
+              <Image
+                src={exam.logo}
+                alt=""
+                width={52}
+                height={52}
+                unoptimized
+                className="rounded-lg"
+              />
+            )}
+            <p className="label-field text-ink">{practice.client}</p>
+          </div>
+          <h1 className="sphinx-title mt-2 mb-5 wrap-anywhere">
+            {practice.title}
           </h1>
-          {!practice.statement && (
-            <p className="text-reading mt-6 border-t border-line pt-6 leading-[1.75] whitespace-pre-line text-ink">
-              {practice.request}
-            </p>
+          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-cell">
+            {[
+              [id === 'musinsa' ? '과제 분야' : '직무', practice.job],
+              ...(exam ? [[exam.dateLabel ?? '출제 시기', exam.date]] : []),
+            ].map(([label, value]) => (
+              <div key={label} className="flex gap-3">
+                <dt className="text-muted">{label}</dt>
+                <dd className="font-semibold text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {[exam?.posting, exam?.assignment].map(
+            (section) =>
+              section && (
+                <section
+                  key={section.title}
+                  className="mt-8 border-t border-divider pt-6"
+                >
+                  <h2 className="title-section">{section.title}</h2>
+                  <dl className="mt-5 grid gap-3 text-cell leading-relaxed">
+                    {section.details.map(([label, value]) => (
+                      <div
+                        key={label}
+                        className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 max-sm:grid-cols-[4rem_1fr]"
+                      >
+                        <dt className="text-muted">{label}</dt>
+                        <dd className="text-ink wrap-anywhere">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ),
+          )}
+          {exam && practice.sourceUrl && (
+            <ExamResources id={id} source={practice.sourceUrl} />
           )}
         </header>
-        <aside className="rounded-panel border border-divider bg-(--paper) p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2">
-          {practice.timeLimitMinutes && (
-            <p className="label-head mb-4">
-              제한 시간 {practice.timeLimitMinutes}분
-            </p>
-          )}
+        <aside className="rounded-panel border border-divider bg-(--paper) p-6 lg:sticky lg:top-[calc(var(--header)+1px+1.5rem)] lg:col-start-2 lg:row-span-2">
+          <dl className="mb-5 grid gap-4 text-cell">
+            {conditions.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex justify-between gap-4 last:border-t last:border-line last:pt-4"
+              >
+                <dt className="shrink-0 text-muted">{label}</dt>
+                <dd className="text-right font-semibold break-keep wrap-anywhere text-ink">
+                  {value}
+                </dd>
+              </div>
+            ))}
+          </dl>
           <div className="grid gap-2">
             {workspace ? (
               <PracticeEntry problemId={id} />
@@ -104,58 +167,9 @@ export function PracticeDetail({
             {(completed || submitted) && (
               <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
             )}
-            {practice.sourceUrl && (
-              <ButtonLink
-                href={practice.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Icon
-                  icon={
-                    isGitHubSource(practice.sourceUrl)
-                      ? IconBrandGithub
-                      : IconFileText
-                  }
-                  size={18}
-                />
-                {getSourceLabel(practice.sourceUrl)} 보기
-                <Icon icon={IconExternalLink} size={15} />
-              </ButtonLink>
-            )}
-            {archiveUrl && (
-              <a
-                href={archiveUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-cell mt-1 flex justify-center items-center gap-1.5 text-blue-hover hover:underline"
-              >
-                <Icon icon={IconDownload} size={15} />
-                원본 저장소 ZIP 받기
-              </a>
-            )}
           </div>
         </aside>
-        <article className="grid min-w-0 gap-8 lg:col-start-1">
-          {body ? (
-            <OriginalStatement text={body} />
-          ) : (
-            practice.sections.map((section) => (
-              <section key={section.title}>
-                <h2 className="title-section mb-3">{section.title}</h2>
-                {section.intro && (
-                  <p className="text-reading mb-3">{section.intro}</p>
-                )}
-                <ul className="text-reading grid list-disc gap-2.5 pl-5 leading-[1.75] marker:text-dim">
-                  {section.items.map((line) => (
-                    <li key={line}>
-                      <PracticeItem text={line} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
-          )}
-        </article>
+        <ExamDetail reviews={exam?.reviews ?? []} />
       </div>
     </main>
   );

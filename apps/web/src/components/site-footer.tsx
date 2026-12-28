@@ -57,7 +57,7 @@ export function SiteFooter() {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  GitHub Issues 열기 ↗
+                  GitHub Issues 열기
                 </a>
                 <button
                   type="button"

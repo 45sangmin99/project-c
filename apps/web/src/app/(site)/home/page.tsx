@@ -1,17 +1,30 @@
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/server/identity';
 import { getIdentityConfig } from '@/lib/server/identity-config';
-import { FeaturedJobs } from './hiring-board';
+import { listProblems } from '@/lib/practice-catalog';
+import { PracticeOverview } from './practice-overview';
+import { FeaturedJobs, HiringBoard } from './hiring-board';
 
 export const metadata = { title: '내 홈' };
 
 export default async function PersonalHome() {
   const user = await currentUser();
   if (getIdentityConfig() && !user) redirect('/login');
+  const problems = (await listProblems()).map(
+    ({ id, title, client, job, hasFollowUp }) => ({
+      id,
+      title,
+      client,
+      job,
+      hasFollowUp,
+    }),
+  );
   return (
     <main className="sphinx-page personal-home container pb-16">
       <h1 className="visually-hidden">내 홈</h1>
       <FeaturedJobs />
+      <PracticeOverview owner={user?.id ?? null} problems={problems} />
+      <HiringBoard />
     </main>
   );
 }
