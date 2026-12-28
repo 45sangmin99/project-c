@@ -1,4 +1,3 @@
-import { getAttempt } from '@/components/solver/attempt';
 import { PracticeResult } from '@/components/problems/practice-result';
 import {
   IconBulb,
@@ -11,7 +10,7 @@ import { notFound } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
-import type { ProblemDetails } from '@/components/problems/problem';
+import type { SampleProblem } from '@/components/problems/problem';
 import type { ActivityRecord } from '@/components/report/evidence-timeline';
 import { ResultRadar } from '@/components/report/result-radar';
 import { SubmissionReview } from '@/components/report/submission-review';
@@ -19,10 +18,10 @@ import { Icon } from '@/components/ui/icon';
 import { BackLink, MetaLine, Note } from '@/components/ui/layout';
 import { formatDuration } from '@/lib/format-duration';
 
-export const metadata: Metadata = { title: '평가 리포트 · AI 백준' };
+export const metadata: Metadata = { title: '평가 리포트' };
 
 // 이전 응시 기록이 없는 문제도 같은 레이아웃으로 보여 주기 위한 예시다.
-function preview(problem: ProblemDetails) {
+function preview(problem: SampleProblem) {
   const report = sampleReports.find(
     (item) => item.problemTitle === problem.title,
   );
@@ -88,22 +87,14 @@ function preview(problem: ProblemDetails) {
 
 export default async function ResultPage({
   params,
-  searchParams,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
-  const attempt = getAttempt(problemId, (await searchParams).mode === 'exam');
   const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
   }
   if (problem.practice) {
-    return (
-      <PracticeResult
-        attempt={attempt}
-        id={problem.id}
-        practice={problem.practice}
-      />
-    );
+    return <PracticeResult id={problem.id} practice={problem.practice} />;
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);
@@ -214,8 +205,7 @@ export default async function ResultPage({
           ))}
         </section>
         <SubmissionReview
-          key={attempt.storageId}
-          storageId={attempt.storageId}
+          key={problem.id}
           problem={problem}
           questions={getSampleQuestions(problemId)}
           chats={chats}
@@ -223,8 +213,8 @@ export default async function ResultPage({
         />
         <div className="mt-5">
           <Note>
-            입력한 답변은 이 탭에서만 볼 수 있습니다. 점수, 피드백과 풀이 기록은
-            예시이며 실제 채점은 하지 않습니다.
+            점수, 피드백, 통계와 대화·명령 기록은 예시입니다. 제출한 답변은
+            실제로 채점하지 않습니다.
           </Note>
         </div>
       </div>

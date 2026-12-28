@@ -8,7 +8,7 @@ import { BackLink } from '@/components/ui/layout';
 import { CandidateDirectory } from './candidate-directory';
 
 export const metadata: Metadata = {
-  title: '면접관 화면 · 지원자 역량 비교 · AI 백준',
+  title: '면접관 화면 · 지원자 역량 비교',
 };
 
 export default function InterviewerPage() {
@@ -19,7 +19,7 @@ export default function InterviewerPage() {
 
   return (
     <main className="container pt-8 pb-18">
-        <BackLink href="/problems">문제 목록</BackLink>
+      <BackLink href="/problems">문제 목록</BackLink>
       <div className="mt-5 mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div>
           <p className="label-field flex items-center gap-2 text-pass-ink">

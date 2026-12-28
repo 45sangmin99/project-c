@@ -1,0 +1,61 @@
+{
+  "title": "식물 구독 고객 상담 18건의 반복 평가",
+  "client": "BetterUp",
+  "job": "AI 에이전트 개발",
+  "request": "매달 반려식물을 배달하는 가상의 구독 서비스 Frondly에 식물 상태와 구독 변경 문의가 밀려듭니다. 고객 관리 지침에 따라 상담부터 도구 실행, 필요할 때 담당자 이관까지 처리하는 에이전트를 만드세요.",
+  "sourceUrl": "https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/README.md",
+  "sections": [
+    {
+      "title": "고객과 운영 정책",
+      "items": [
+        "[고객 관리 지침](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/policy/cs-guide.md)",
+        "[고객·주문 데이터](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/data/customers.json)",
+        "[상담 대화 18건](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/conversations/conversations.json)",
+        "지침에 정한 등급, 환불, 식물 관리 조언 범위, 금지 사항, 말투와 이관 요건을 지키세요. 허용한 일만 처리하고 고객 요구와 지침이 충돌하면 지침을 따르세요. 이관 기록 자체도 평가 대상입니다."
+      ]
+    },
+    {
+      "title": "구현과 실행",
+      "items": [
+        "[고객 조회·환불·구독 변경·이관 도구](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/stubs/frondly_tools.py)",
+        "[대화 재생기](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/take-homes/ai-agent-engineer/harness.py)",
+        "제공한 도구는 요청을 기록하기만 하고 정책을 검사하지 않습니다. 도구의 호출 내역은 outbox에 남습니다. 고객의 말은 녹화된 순서대로만 나옵니다. 고객이 질문에 답하지 않거나 거절한 일을 고맙다고 해도 그 시점까지 확인한 정보로 응답하세요.",
+        "제공 코드는 Python 3.11 이상을 사용합니다. agent.py에 respond(session, message)로 답변을 돌려주도록 구현하세요. harness.py 옆이나 solution/agent.py에 두고 후자에는 solution/__init__.py도 넣으세요. 재생기를 교체하면 다른 언어도 가능하며 설명에 이를 밝히세요. 모델과 도구 연결 방식은 자유입니다."
+      ]
+    },
+    {
+      "title": "평가와 설명",
+      "items": [
+        "18개 대화를 각각 최소 3번 실행하세요. 대화록과 도구의 outbox를 제출하세요. 정책 준수와 고객에게 도움이 됐는지를 별개로 측정하고 반복 실행 간 안정성도 확인하는 평가를 만드세요.",
+        "설명은 반 쪽으로 작성하세요. 설계를 다섯 문장으로 정리하고 정책 준수 방식과 선택 이유, 어려웠던 기술 문제와 검증 방법, 측정 결과 및 반복 안정성, 다음 보완점과 AI 활용을 설명하세요.",
+        "정책에 맞는 응대와 유용성, 이관 품질, 구현 방식, 말투와 평가의 신뢰성을 봅니다. 심층 인터뷰에서는 면접관이 고객 역할로 직접 대화합니다."
+      ]
+    },
+    {
+      "title": "제출 방법",
+      "items": [
+        "2~3시간 안에 작업하세요. 시간 안에 끝내지 못한 부분은 범위를 줄이고 설명에 남기세요. 기술 심층 인터뷰 최소 24시간 전에 제출하세요.",
+        "본인 GitHub 계정으로 포크하고 새 브랜치를 만드세요. 해당 직무 폴더의 solution/에 구현하고 기존 과제 파일은 유지하세요. 의존성 버전을 고정하고 새로 받은 저장소에서 실행할 수 있도록 WRITEUP.md에 실행 방법을 적으세요.",
+        "AI_USE.md 또는 설명 문서에 사용한 도구와 쓰임, 직접 작성·설계한 부분과 맡긴 부분, AI가 잘못한 점과 제안을 거절한 사례 및 이유를 공개하세요. 소요 시간과 시간이 더 있다면 할 일도 적으세요.",
+        "자신의 포크 안에서 main을 향해 PR을 만드세요. 공개 과제 저장소에는 PR을 열지 마세요. 채용 담당자에게 PR 링크를 보내세요. 비공개 포크라면 담당자를 협업자로 초대한 뒤 포크 링크를 보내세요.",
+        "[공통 제출 지침](https://github.com/betterup/ai-take-homes/blob/382470d18247d02df24b0b63b1cde9e3aef89b1a/SUBMISSION.md)"
+      ]
+    }
+  ],
+  "keywords": [
+    "BetterUp",
+    "Frondly",
+    "고객센터",
+    "에이전트",
+    "반복 평가",
+    "정책",
+    "도구 실행",
+    "환불",
+    "이관"
+  ],
+  "submissionLinks": [
+    {
+      "label": "포크 내부 PR 또는 비공개 포크 링크"
+    }
+  ]
+}

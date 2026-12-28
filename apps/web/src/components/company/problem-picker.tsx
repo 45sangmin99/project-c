@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { ProblemSummary } from '../problems/problem';
+import type { CatalogEntry } from '@/lib/practice-catalog';
 import { TextButton } from '../ui/button';
 import { SearchBox } from '../ui/search-box';
 import { FieldError } from './field-error';
@@ -10,9 +10,9 @@ import { FieldError } from './field-error';
 const PREVIEW_COUNT = 4;
 
 function searchProblems(
-  problems: readonly ProblemSummary[],
+  problems: readonly CatalogEntry[],
   query: string,
-): readonly ProblemSummary[] {
+): readonly CatalogEntry[] {
   const words = query.split(/\s+/).filter(Boolean);
   return problems.filter(({ title, request, client }) =>
     words.every((word) => `${title} ${request} ${client}`.includes(word)),
@@ -22,7 +22,7 @@ function searchProblems(
 interface ProblemPickerProps {
   /** 빠졌을 때 초점을 옮길 요소의 id */
   readonly id: string;
-  readonly problems: readonly ProblemSummary[];
+  readonly problems: readonly CatalogEntry[];
   /** 고른 문제의 id. 아직 고르지 않았으면 null이다. */
   readonly value: string | null;
   readonly error?: string;
@@ -101,16 +101,14 @@ export function ProblemPicker({
         </div>
       )}
       <p className="text-chat mt-3 text-muted">
-        모든 지원자가 고른 문제 하나를 풉니다. 제한 시간은 문제에 정해져
-        있습니다. 숨긴 조건은 지원자에게 보이지 않고, 고객에게 물어야 알 수
-        있습니다.
+        지원자 모두가 같은 문제를 풉니다.
       </p>
     </section>
   );
 }
 
 interface ProblemOptionProps {
-  readonly problem: ProblemSummary;
+  readonly problem: CatalogEntry;
   readonly isSelected: boolean;
   readonly onSelect: () => void;
 }
@@ -141,9 +139,13 @@ function ProblemOption({ problem, isSelected, onSelect }: ProblemOptionProps) {
         </span>
       </span>
       <span className="text-cell text-end whitespace-nowrap">
-        {problem.difficulty}
-        <br />
-        {problem.timeLimitMinutes}분
+        {problem.audience}
+        {problem.timeLimitMinutes !== null && (
+          <>
+            <br />
+            {problem.timeLimitMinutes}분
+          </>
+        )}
       </span>
     </label>
   );

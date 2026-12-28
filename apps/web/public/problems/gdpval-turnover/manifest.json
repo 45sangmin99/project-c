@@ -1,0 +1,38 @@
+{
+  "title": "퇴거한 네 집의 다음 입주 가능일 정하기",
+  "client": "OpenAI GDPval",
+  "job": "시설 운영",
+  "request": "페인트 업체와 카펫 업체가 같은 날 같은 집에 들어갈 수 없습니다. 점검표와 업체 일정을 맞춰 보고 어느 집의 입주 준비일을 바꿔야 하는지 판단하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=44",
+  "sections": [
+    {
+      "title": "관리자가 휴가 중인 한 주",
+      "items": [
+        "2025년 6월 말 퇴거한 M24, M17, M2, M30의 점검 내역을 확인하세요. 공실표에서 각 집의 기존 준비 예정일을 찾아 실제로 지킬 수 있는지 검토하세요.",
+        "업체별 방문 가능일, 하루 처리량과 선후 관계를 확인하세요. 같은 집에는 하루에 외부 업체 한 곳만 들어갈 수 있습니다.",
+        "사내 직원은 평일에만 일하며 집마다 기본 수리와 청소에 이틀이 걸립니다. 가전 설치에는 하루가 더 들지만 온수 탱크는 예외입니다. 주말과 공휴일에는 배송을 잡을 수 없습니다."
+      ]
+    },
+    {
+      "title": "한 일정을 두 관점에서 보기",
+      "items": [
+        "한 PDF의 앞부분에는 업체별 방문 세대와 날짜, 주문할 제품, 기존 준비일을 바꿔야 하는 세대를 정리하세요.",
+        "뒷부분에는 세대별 작업 내용과 날짜, 배송 일정을 적으세요. 사내 작업은 직원의 근무일만 표시하면 됩니다. 두 표를 한 개의 PDF로 제출하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[업체별 가능일과 작업 순서 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/d8027a77868f6aaeba3c7abd3b6ccb8b/VENDOR%20SCHEDULES%20.pdf)",
+        "[6월 27일 기준 공실표 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/1559b2d559683cb8e3c9f88220815bf4/Avail%206.27.25.pdf)",
+        "[퇴거 점검표 · PDF](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/d68647bdab80e638d984dd96a7754896/Inspection%20Report.pdf)"
+      ]
+    }
+  ],
+  "keywords": [
+    "공실",
+    "아파트",
+    "작업 일정"
+  ],
+  "acceptFiles": true
+}

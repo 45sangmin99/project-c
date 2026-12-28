@@ -16,7 +16,7 @@ export interface CompanyExam {
   readonly state: 'draft' | 'open' | 'closed';
   readonly problemId: string;
   readonly problemTitle: string;
-  readonly timeLimitMinutes: number;
+  readonly timeLimitMinutes: number | null;
   /** 시작할 수 있는 첫날과 마지막 날. YYYY-MM-DD. 아직 정하지 않았으면 null이다. */
   readonly startsOn: string | null;
   readonly endsOn: string | null;

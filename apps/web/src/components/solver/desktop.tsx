@@ -24,7 +24,7 @@ type DesktopProps = {
   readonly windows: Windows;
   readonly contents: Record<AppId, AppFrameProps['children']>;
   readonly title: string;
-  readonly clock: string;
+  readonly clock: string | null;
   readonly onExit?: () => void;
   readonly onSubmit: () => void;
   readonly onProblem: () => void;
@@ -190,15 +190,20 @@ export function Desktop({
             <span className="truncate">{title}</span>
           </button>
         </h1>
-        <time
-          className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums"
-          title="남은 시간"
-        >
-          <Clock3 size={16} /> {clock}
-        </time>
+        {clock !== null && (
+          <time
+            className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums"
+            title="남은 시간"
+          >
+            <Clock3 size={16} /> {clock}
+          </time>
+        )}
         <button
           type="button"
-          className="min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill"
+          className={
+            (clock === null ? 'ml-auto ' : '') +
+            'min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill'
+          }
           aria-haspopup="dialog"
           onClick={onSubmit}
         >
@@ -304,7 +309,7 @@ export function Desktop({
           className="text-caption absolute inset-x-3 top-14 z-30 mx-auto w-fit rounded-panel bg-ink px-3 py-2 text-on-fill shadow-toast"
           role="alert"
         >
-          브라우저에 저장할 수 없어 변경 사항이 이 창에만 유지됩니다.
+          저장하지 못한 변경 사항이 있어요. 연결과 저장 공간을 확인하세요.
         </div>
       )}
     </Surface>

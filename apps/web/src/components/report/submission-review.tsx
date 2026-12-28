@@ -8,7 +8,6 @@ import { readAnswers } from './submitted-answers';
 
 interface SubmissionReviewProps {
   readonly problem: ProblemDetails;
-  readonly storageId: string;
   readonly questions: readonly string[];
   readonly chats: readonly ActivityRecord[];
   readonly commands: readonly ActivityRecord[];
@@ -18,16 +17,38 @@ type ReviewTab = 'answers' | 'problem' | 'chat' | 'cli';
 
 export function SubmissionReview({
   problem,
-  storageId,
   questions,
   chats,
   commands,
 }: SubmissionReviewProps) {
   const [tab, setTab] = useState<ReviewTab>('answers');
-  const [answers, setAnswers] = useState<readonly string[] | null>(null);
+  const [answers, setAnswers] = useState<readonly string[] | null>();
+  const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    setAnswers(readAnswers(storageId));
-  }, [storageId]);
+    let version = 0;
+    function refresh() {
+      const current = ++version;
+      setAnswers(undefined);
+      setUnavailable(false);
+      void readAnswers(problem.id)
+        .then((value) => {
+          if (current === version) {
+            setAnswers(value);
+          }
+        })
+        .catch(() => {
+          if (current === version) {
+            setUnavailable(true);
+          }
+        });
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      version++;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [problem.id]);
 
   return (
     <section
@@ -63,7 +84,13 @@ export function SubmissionReview({
               ))}
             </ol>
           ) : (
-            <p className="text-muted">이 탭에 저장된 제출 답안이 없습니다.</p>
+            <p className="text-muted">
+              {unavailable
+                ? '저장한 답변을 불러오지 못했습니다.'
+                : answers === undefined
+                  ? '답변을 확인하고 있습니다.'
+                  : '저장된 제출 답안이 없습니다.'}
+            </p>
           ))}
         {tab === 'problem' && (
           <>

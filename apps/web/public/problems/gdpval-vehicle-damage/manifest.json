@@ -1,0 +1,37 @@
+{
+  "title": "반납 차량 정비 요청과 전날 파손 수입 분석",
+  "client": "OpenAI GDPval",
+  "job": "차량 운영",
+  "request": "9월 18일 시카고 오헤어 공항 ORD 지점에서 일하는 렌터카 담당자입니다. 오늘 발견된 파손은 정비팀에 전달하고, 전 영업일의 파손 기록은 별도로 분석하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=42",
+  "sections": [
+    {
+      "title": "오늘의 정비 요청",
+      "items": [
+        "Carol Smith가 계약번호 1809/2025로 빌린 Toyota Corolla를 반납했습니다. 번호판은 LAV-555, 현재 주행거리는 10,562이며 위치는 ORD입니다. 운전석 쪽 왼쪽 거울이 깨졌습니다.",
+        "고객은 자기부담금이 없는 추가 보장을 선택하지 않아 통상 교체 비용 200달러를 청구했습니다.",
+        "Service Request Form - Vehicle Maintenance라는 Word 양식에 위 정보와 요청 유형인 수리 또는 교체, 파손 설명, 차량 상태인 Available 또는 Out Of Service를 기재하세요."
+      ]
+    },
+    {
+      "title": "전 영업일의 파손 수입",
+      "items": [
+        "Damage list.xlsx를 분석해 총 파손 수입, 차급별 수입, 파손 유형별 수입을 보여 주는 엑셀 보고서를 만드세요. 유형은 찌그러짐과 긁힘입니다. 분석 결과를 근거로 운영상 결론을 제시하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[전 영업일 차량 파손 목록 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/dc3d2aa5643d1f222c13b2cc132bd1a3/Damage%20list.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "정비",
+    "렌터카",
+    "고객",
+    "엑셀",
+    "파손 보고"
+  ],
+  "acceptFiles": true
+}

@@ -49,23 +49,23 @@ export function PostView({ post, attemptState, viewerName }: PostViewProps) {
   }
 
   return (
-    <article className="max-w-[700px]">
-      <p
-        className={`label-button ${post.category === '질문' ? 'text-blue-hover' : ''}`}
-      >
+    <article className="mx-auto max-w-[700px]">
+      <p className="label-button font-semibold text-blue-hover">
         {post.category}
       </p>
-      <h2 className="mt-1.5 mb-4 text-[1.75rem] leading-[1.35] font-[750] tracking-[-0.04em] max-md:text-[1.4375rem]">
+      <h2 className="mt-2 mb-4 text-[1.875rem] leading-[1.35] font-[750] tracking-[-0.035em] max-md:text-[1.5rem]">
         {post.title}
       </h2>
       <Byline author={post.author} postedAt={post.postedAt} size={32} />
       {problem && (
         <Link
           href={`/problems/${problem.id}`}
-          className="group mt-[22px] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-y border-line py-3.5"
+          className="group mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control bg-soft px-5 py-4 hover:bg-(--sand) max-md:px-4"
         >
           <span>
-            <span className="text-caption block">이 글의 문제</span>
+            <span className="text-caption mb-0.5 block text-muted">
+              관련 문제
+            </span>
             <strong className="font-semibold text-ink group-hover:text-blue-hover">
               {problem.title}
             </strong>
@@ -76,7 +76,7 @@ export function PostView({ post, attemptState, viewerName }: PostViewProps) {
           </span>
         </Link>
       )}
-      <div className="text-post mt-[26px] grid gap-4 text-ink">
+      <div className="text-post mt-7 grid gap-4 text-ink">
         {isHidden && problem ? (
           <HiddenNotice
             target="글"
@@ -246,7 +246,9 @@ function ReplyForm({ hasProblem, onSubmit }: ReplyFormProps) {
         ) : (
           <span />
         )}
-        <Button type="submit">답글 등록</Button>
+        <Button type="submit" variant="primary" disabled={!text.trim()}>
+          답글 등록
+        </Button>
       </div>
     </form>
   );

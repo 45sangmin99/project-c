@@ -1,0 +1,70 @@
+{
+  "title": "공급사 28곳의 위험도와 우선 검토 대상",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "오스트리아 기업이 여러 나라의 공급사를 처음 검토하는 데 쓸 수 있도록 거래처별 위험을 설명하고, 검토가 시급한 곳부터 볼 수 있게 하세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/blob/fe06835d9656132890007b71fe2fabc2756df511/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/blob/fe06835d9656132890007b71fe2fabc2756df511/data/README.md)",
+        "[공급사 28곳 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/blob/fe06835d9656132890007b71fe2fabc2756df511/data/suppliers.json)",
+        "[공급사 28곳 · CSV](https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/blob/fe06835d9656132890007b71fe2fabc2756df511/data/suppliers.csv)",
+        "[입력 예시](https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/tree/fe06835d9656132890007b71fe2fabc2756df511/data/examples)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "suppliers.json에는 공급사 ID, 이름, 국가, 업종, 품목과 HS 코드, 연간 거래액이 있습니다. 지정학·거버넌스, 제재 노출, 무역 노출은 각각 0~100이며 높을수록 위험이 큽니다.",
+        "공급사마다 위험 점수 0~100, 녹색·황색·적색 구분, 점수에 큰 영향을 준 요인을 설명하는 한두 문장 이상과 권고 조치를 제공하세요. 전체 공급사를 위험도가 높은 순으로 정렬하고 색상별 분포를 보여 주세요.",
+        "가중치를 정한 이유와 가정을 README나 코드 주석에 남기세요. 요소가 비어 있거나 0인 상황도 고려하세요. 합성 자료를 이용한 1차 검토입니다.",
+        "스택은 자유입니다. API 키 없이 같은 자료에서 같은 결과가 나와야 합니다. README를 보고 5분 안에 실행할 수 있게 하세요. 규칙으로 설명을 작성해도 됩니다.",
+        "UI, 실제 모델, 실시간 데이터 연결, 평가 자료, 경보 내보내기와 배포는 선택입니다. 실시간 연결은 --live로 켜고 실패할 때 제공 데이터로 되돌아올 수 있습니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[TypeScript 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-lieferketten-check/blob/fe06835d9656132890007b71fe2fabc2756df511/dev/code-review/snippet.ts)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 예시 입력을 코드에 대입해 보세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 2~4시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "공급망",
+    "공급사",
+    "거래처",
+    "의사결정",
+    "위험",
+    "리스크"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

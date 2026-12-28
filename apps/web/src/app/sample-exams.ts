@@ -14,7 +14,11 @@ const DEFAULT_WEIGHTS = {
   소통: 15,
 };
 
-export const sampleExams: readonly CompanyExam[] = [
+interface SampleExam extends CompanyExam {
+  readonly timeLimitMinutes: number;
+}
+
+export const sampleExams: readonly SampleExam[] = [
   {
     id: '1',
     name: '백엔드 개발자 1차 시험',
@@ -124,6 +128,6 @@ export const sampleExams: readonly CompanyExam[] = [
   },
 ];
 
-export function findSampleExam(id: string): CompanyExam | undefined {
+export function findSampleExam(id: string): SampleExam | undefined {
   return sampleExams.find((exam) => exam.id === id);
 }

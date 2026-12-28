@@ -1,4 +1,4 @@
-import { BrandMark } from '../ui/brand-mark';
+import { BrandWordmark } from '../ui/brand-mark';
 
 interface InviteHeaderProps {
   readonly applicantName: string;
@@ -10,8 +10,7 @@ export function InviteHeader({ applicantName }: InviteHeaderProps) {
     <header className="border-b border-line bg-surface">
       <div className="container flex min-h-16 items-center justify-between gap-4">
         <span className="label-brand inline-flex items-center gap-[9px] text-[1.375rem] whitespace-nowrap text-(--brand-ink)">
-          <BrandMark />
-          AI 백준
+          <BrandWordmark />
         </span>
         <span className="text-cell font-semibold text-ink">
           {applicantName}

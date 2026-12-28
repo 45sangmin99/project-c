@@ -10,6 +10,7 @@ import {
   Settings,
   Square,
 } from 'lucide-react';
+import { RemoteWindow, type RemoteControls } from './remote-window';
 import { Desktop } from './desktop';
 import { useWindows } from './mac-desktop/use-windows';
 import {
@@ -65,15 +66,17 @@ const LAYOUTS = [
 ] as const;
 
 type PromptStudioProps = {
+  readonly remote?: RemoteControls;
   readonly problem: Problem;
   readonly studio: Studio;
-  readonly clock: string;
+  readonly clock: string | null;
   readonly hasError: boolean;
   readonly onSave: (studio: Studio) => void;
   readonly onSubmit: () => void;
   readonly onExit?: () => void;
 };
 export function PromptStudio({
+  remote,
   problem,
   studio,
   clock,
@@ -83,18 +86,26 @@ export function PromptStudio({
   onExit,
 }: PromptStudioProps) {
   const windows = useWindows(problem.practice ? 'vsc' : undefined);
-  const answer = getAnswerFile(problem);
+  const remoteApp = remote?.session?.provider === 'claude' ? 'claude' : 'codex';
+  useEffect(() => {
+    if (
+      remote?.session &&
+      !windows.stack.includes(remoteApp) &&
+      !windows.minimized.includes(remoteApp)
+    )
+      remote.stop();
+  }, [remote, remoteApp, windows.stack, windows.minimized]);
+  const answer = getAnswerFile(problem, studio.files);
   const [contact, setContact] = useState<Source | null>(null);
   const [panel, setPanel] = useState<Panel | null>(() =>
     typeof window !== 'undefined' && window.innerWidth < 520 ? null : '탐색기',
   );
   const [target, setTarget] = useState<number>();
-  const [tabs, setTabs] = useState<string[]>(
-    problem.practice ? [STATEMENT, answer] : [answer],
-  );
-  const [selected, setSelected] = useState(
-    problem.practice ? STATEMENT : answer,
-  );
+  const [tabs, setTabs] = useState<string[]>(() => [
+    ...(problem.practice ? [STATEMENT] : []),
+    ...(answer ? [answer] : []),
+  ]);
+  const [selected, setSelected] = useState(tabs[0] ?? STATEMENT);
   const contacts = getContacts(problem);
   const person =
     contacts.find((c) => c.person === contact?.person) ?? contacts[0];
@@ -153,7 +164,7 @@ export function PromptStudio({
           <ProjectFiles
             {...sidebar}
             {...shared}
-            onEditor={() => openCode(selected || answer)}
+            onEditor={() => openCode(selected || answer || STATEMENT)}
           />
         ),
         vsc: (
@@ -217,22 +228,26 @@ export function PromptStudio({
             }}
           />
         ),
-        browser: (
-          <BrowserWindow problem={problem} files={files} onOpen={openCode} />
-        ),
+        browser: <BrowserWindow problem={problem} {...shared} />,
         github: <Repository problem={problem} {...shared} />,
         kakao: <KakaoTalk problem={problem} />,
-        codex: (
+        codex: remote ? (
+          <RemoteWindow app="codex" remote={remote} />
+        ) : (
           <AgentWindow
             agent="codex"
+            answer={answer}
             problem={problem}
             onOpen={openCode}
             onCopy={copyChat}
           />
         ),
-        claude: (
+        claude: remote ? (
+          <RemoteWindow app="claude" remote={remote} />
+        ) : (
           <AgentWindow
             agent="claude"
+            answer={answer}
             problem={problem}
             onOpen={openCode}
             onCopy={copyChat}
@@ -291,7 +306,9 @@ function Orca({
   const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
   const file =
     files.find((entry) => entry.name === studio.opened.at(-1)) ??
-    files.find((entry) => entry.name === getAnswerFile(problem)) ??
+    files.find(
+      (entry) => entry.name === getAnswerFile(problem, studio.files),
+    ) ??
     files[0];
   const secondary = second === studio.active ? null : second;
   const overlay = small || (!!placement && width < 720);
@@ -487,6 +504,7 @@ function Orca({
           {panel && (
             <SidePanel
               key={panel}
+              hasSampleAnswer={!problem.practice}
               {...{
                 panel,
                 studio,
@@ -542,6 +560,7 @@ function Orca({
               ) : (
                 <Editor
                   key={file.name}
+                  hasSampleAnswer={!problem.practice}
                   canEdit={studio.files.includes(file)}
                   {...{ file, hasError, fileButton, onFlip: flip }}
                   onEdit={(text) => editFile({ name: file.name, text })}

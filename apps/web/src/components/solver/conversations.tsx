@@ -426,7 +426,7 @@ export function PromptConversation({
   const optionsId = useId();
   const { active } = studio;
   const chat = studio.chats[active];
-  const answer = getAnswerFile(problem);
+  const answer = getAnswerFile(problem, studio.files);
   const options =
     picker?.kind === 'people'
       ? contacts.filter((contact) =>
@@ -594,7 +594,7 @@ export function PromptConversation({
             {!isStatementOpen && <p>{problem.request}</p>}
             <p>
               {problem.practice
-                ? '문제 설명을 읽고 프로젝트 파일을 작성하세요. 이 대화에서는 과제 내용을 바탕으로 모의 답변을 제공합니다.'
+                ? '이 대화에서는 과제 내용을 바탕으로 모의 답변을 제공합니다.'
                 : TASK}
             </p>
             <div className={styles.shortcuts}>
@@ -604,14 +604,18 @@ export function PromptConversation({
                   문제 설명
                 </button>
               )}
-              <button onClick={() => openFile(CRITERIA)}>
-                <ListChecks size={16} />
-                평가 기준
-              </button>
-              <button onClick={() => openFile(answer)}>
-                <FilePenLine size={16} />
-                {answer} 열기
-              </button>
+              {files.some((file) => file.name === CRITERIA) && (
+                <button onClick={() => openFile(CRITERIA)}>
+                  <ListChecks size={16} />
+                  평가 기준
+                </button>
+              )}
+              {answer && (
+                <button onClick={() => openFile(answer)}>
+                  <FilePenLine size={16} />
+                  {answer} 열기
+                </button>
+              )}
             </div>
             <button className={styles.ask} onClick={ask}>
               @ 담당자에게 묻기
@@ -637,29 +641,31 @@ export function PromptConversation({
             </div>
             <p>{turn.reply}</p>
             <div className={styles.tools}>
-              <button
-                onClick={() => {
-                  const notes = studio.files.find(
-                    (file) => file.name === 'notes.md',
-                  );
-                  if (!notes) {
-                    return;
-                  }
-                  const text = [notes.text, turn.reply]
-                    .filter(Boolean)
-                    .join('\n\n');
-                  const next = {
-                    ...studio,
-                    files: studio.files.map((file) =>
-                      file === notes ? { ...file, text } : file,
-                    ),
-                  };
-                  openFile(notes.name, next);
-                }}
-              >
-                <FileInput size={16} />
-                메모에 추가
-              </button>
+              {studio.files.some((file) => file.name === 'notes.md') && (
+                <button
+                  onClick={() => {
+                    const notes = studio.files.find(
+                      (file) => file.name === 'notes.md',
+                    );
+                    if (!notes) {
+                      return;
+                    }
+                    const text = [notes.text, turn.reply]
+                      .filter(Boolean)
+                      .join('\n\n');
+                    const next = {
+                      ...studio,
+                      files: studio.files.map((file) =>
+                        file === notes ? { ...file, text } : file,
+                      ),
+                    };
+                    openFile(notes.name, next);
+                  }}
+                >
+                  <FileInput size={16} />
+                  메모에 추가
+                </button>
+              )}
               <CopyButton text={turn.reply} />
             </div>
           </article>

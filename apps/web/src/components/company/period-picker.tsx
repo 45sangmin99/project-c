@@ -42,7 +42,7 @@ interface PeriodPickerProps extends ExamPeriod {
   readonly id: string;
   /** YYYY-MM-DD. 이보다 앞선 날은 고를 수 없다. */
   readonly today: string;
-  /** 고른 문제의 제한 시간. 문제를 고르지 않았으면 null이다. */
+  readonly hasFollowUp: boolean;
   readonly timeLimitMinutes: number | null;
   readonly error?: string;
   readonly onChange: (period: Partial<ExamPeriod>) => void;
@@ -55,6 +55,7 @@ export function PeriodPicker({
   endsOn,
   today,
   timeLimitMinutes,
+  hasFollowUp,
   error,
   onChange,
 }: PeriodPickerProps) {
@@ -124,12 +125,11 @@ export function PeriodPicker({
       </div>
       <FieldError id={`${id}-error`}>{error}</FieldError>
       <p className="text-chat mt-3.5 text-muted">
-        {describePeriod(startsOn, endsOn)} 시작하면{' '}
-        {timeLimitMinutes === null
-          ? '문제의 제한 시간 동안'
-          : `${timeLimitMinutes}분 동안`}{' '}
-        풀고, 제출한 뒤 {QUESTION_MINUTES}분 동안 질문 {QUESTION_COUNT}개에
-        답합니다.
+        {describePeriod(startsOn, endsOn)}
+        {timeLimitMinutes !== null &&
+          ` 풀이 제한 시간은 ${timeLimitMinutes}분입니다.`}
+        {hasFollowUp &&
+          ` 제출한 뒤 ${QUESTION_MINUTES}분 동안 질문 ${QUESTION_COUNT}개에 답합니다.`}
       </p>
     </section>
   );

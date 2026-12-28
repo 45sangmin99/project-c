@@ -2,9 +2,6 @@
   "title": "위성 임무 관제 API 완성하기",
   "client": "TechnologyAdvice",
   "job": "백엔드",
-  "difficulty": "어려움",
-  "timeLimitMinutes": 60,
-  "timeNote": "원문에서 안내한 권장 시간은 문제를 읽는 시간까지 약 60분입니다.",
   "request": "기존 Laravel API를 확장해 위성의 발사, 상태 변경, 퇴역에 따라 임무 상태와 경고를 갱신하세요.",
   "sourceUrl": "https://github.com/TechnologyAdvice/traction-engineering-hiring-assessment-2026-public/blob/f47272e938b49a797259ec6a292d1ddf73de8f9c/README.md",
   "sections": [
@@ -49,27 +46,14 @@
         "모든 경로와 응답 구조, 상태 우선순위, 경고 조건을 검증하는 테스트를 작성하세요. NOTES.md에 질문, 접근 방식, 설계 결정과 그 대가, 시간이 더 있다면 개선할 점을 적으세요.",
         "AI 도구 사용을 권장합니다. 사용했다면 어떻게 활용했는지 NOTES.md에 공개하고 제출한 코드를 한 줄씩 설명할 수 있어야 합니다.",
         "선택 과제로 장애 발생 알림이나 오래된 임무와 완료된 임무의 보관 기능을 구현할 수 있습니다. 설계만 해도 되며, 시도한 내용과 범위는 NOTES.md에 남기세요.",
-        "원 전형에서는 커밋 이력을 보존한 비공개 GitHub 저장소에 평가자를 초대하고 채용 담당자에게 링크를 공유합니다. Sphinx에서는 작성한 파일을 연습용으로 제출합니다."
+        "커밋 이력을 보존한 비공개 GitHub 저장소에 평가자를 초대하고 채용 담당자에게 링크를 공유하세요."
       ]
     }
   ],
-  "criteria": [
-    "기존 프로젝트 구조를 살리면서 읽고 수정하기 쉬운 코드로 8개 API를 완성했나요?",
-    "위성 수와 상태 조합이 달라질 때 임무 상태와 경고를 독립적으로 계산하나요?",
-    "성공과 실패 응답의 구조, 경계값, 위성 퇴역 후 재조회를 테스트했나요?",
-    "NOTES.md로 설계 판단과 AI 활용 과정을 설명할 수 있나요?"
-  ],
-  "starters": [
-    "NOTES.md",
-    "app/Http/Controllers/SatelliteController.php",
-    "tests/Feature/SatelliteApiTest.php"
-  ],
-  "questions": [
-    "기존 구현에서 유지한 부분과 수정한 부분을 어떤 기준으로 나눴나요?",
-    "degraded인 위성이 2대일 때와 3대일 때의 상태와 경고를 어떻게 검증했나요?",
-    "offline과 degraded가 동시에 나타날 때 어떤 규칙이 먼저 적용되나요?",
-    "퇴역한 위성이 임무 집계에 남지 않는다는 것을 어떻게 확인했나요?",
-    "한 시간 안에 처리하기 어려워 미룬 작업과 그 이유는 무엇인가요?"
-  ],
-  "files": "files.json"
+  "files": "files.json",
+  "submissionLinks": [
+    {
+      "label": "GitHub 저장소 링크"
+    }
+  ]
 }

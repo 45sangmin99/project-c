@@ -1,0 +1,31 @@
+{
+  "title": "자동차 부품 출고 세 건의 운송비 검산",
+  "client": "OpenAI GDPval",
+  "job": "물류 운영",
+  "request": "창고에서 출고할 부품의 중량을 확인하고 각 주문에 맞는 운송 방식을 고르세요. 영업팀이 고객에게 보여 줄 절감액을 계산하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=214",
+  "sections": [
+    {
+      "title": "창고 자료와 운송 조건 맞추기",
+      "items": [
+        "피킹 지시서의 PT1, PT2, PT3 시트에서 주문별 부품의 단위 중량과 수량을 확인하세요. 주문을 하나씩 원본 출하 명세서에 옮기세요.",
+        "운송 조건표의 중량 구간을 적용해 배송 방식을 선택하세요. 같은 방식에 대한 업계 평균 요금과 실제 요금을 비교해 주문별로 아낀 금액을 표시하세요.",
+        "제공된 출하 명세서 양식을 채워 엑셀 파일로 제출하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[세 주문의 피킹 지시서 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/0c9d7139ad82b8101a10705716fde830/Pick%20Tickets%20062525.xlsx)",
+        "[빈 출하 명세서 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/aa5b2c0f19996b0927ee429972fcfb93/Blank%20Daily%20Shipment%20Manifest.xlsx)",
+        "[중량별 운송 방식과 요금표 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/63edd16ae28e50b012347ea841b03c64/Shipping%20parameters.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "운송비",
+    "배송",
+    "물류"
+  ],
+  "acceptFiles": true
+}

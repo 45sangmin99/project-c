@@ -1,0 +1,72 @@
+{
+  "title": "신규 점포 입지 20곳 비교와 추천",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "오스트리아에서 지점을 늘리는 업체의 조건을 입력받아 후보 지역을 비교하세요. 각 지역의 장단점과 추천 순위를 인터랙티브 HTML 보고서로 보여 주세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/blob/28f33d98bcc12a300483e7366d6de270368ed1da/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/blob/28f33d98bcc12a300483e7366d6de270368ed1da/data/README.md)",
+        "[지역 20곳 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/blob/28f33d98bcc12a300483e7366d6de270368ed1da/data/municipalities.json)",
+        "[지역 20곳 · CSV](https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/blob/28f33d98bcc12a300483e7366d6de270368ed1da/data/municipalities.csv)",
+        "[입력 예시](https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/tree/28f33d98bcc12a300483e7366d6de270368ed1da/data/examples)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "업종, 면적, 목표 고객, 임대료 예산, 선호 지역이 있는 예시 프로필 중 하나 이상을 처리하세요. 파일이나 명령행 등 입력 방식은 자유입니다.",
+        "연령 분포와 목표 고객, 주변 시설 밀도와 업종, 면적당 임대료와 예산, 대중교통과 목표 고객의 적합도를 각각 점수화하세요. 단위와 범위가 다르고 값이 클수록 불리한 지표도 있습니다. 비교 방법과 가중치에 근거를 제시하세요.",
+        "신호별 하위 에이전트와 이를 종합하는 오케스트레이터 구성을 기대합니다. 함수, 클래스, 에이전트 프레임워크, 모델, 휴리스틱 중 구현 방식은 자유입니다. 다른 구조를 택했다면 이유를 설명하세요.",
+        "추천할 지역 수를 정하고 선택 이유를 짧게 밝히세요. 예를 들어 상위 3~5곳입니다. 순위표와 함께 지역별로 각 기준에서 맞는 점과 맞지 않는 점을 설명하세요.",
+        "Python 3.11 이상을 사용하세요. README를 따라 5분 안에 실행할 수 있어야 하며 기본 실행에는 API 키가 없어야 합니다. 설명은 템플릿으로 만들어도 됩니다.",
+        "OSM Overpass 연동, 추가 UI, 평가 세트, 배포, LLM을 활용한 설명과 신뢰구간은 선택입니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[Python 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-standort-agent/blob/28f33d98bcc12a300483e7366d6de270368ed1da/dev/code-review/snippet.py)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 신호의 단위와 방향에 유의하세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 4~6시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README 및 생성된 HTML 보고서 또는 생성 방법를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "점포",
+    "위치",
+    "입지 선정",
+    "교통",
+    "상권",
+    "부동산",
+    "에이전트"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

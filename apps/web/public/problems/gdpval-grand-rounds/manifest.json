@@ -1,0 +1,41 @@
+{
+  "title": "필수 강연과 실습이 겹치지 않는 1년 시간표",
+  "client": "OpenAI GDPval",
+  "job": "일정 조율",
+  "request": "이비인후과의 2025학년도 교육 일정을 편성하세요. 공휴일을 제외한 매주 수요일 오전 7시부터 9시까지 열리는 강연과 실습에 지정 회의, 학생 발표, 필수 주제를 배정해야 합니다.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=78",
+  "sections": [
+    {
+      "title": "배정 순서",
+      "items": [
+        "학년도는 7월 1일부터 이듬해 6월 30일까지이고 분기는 7월, 10월, 1월, 4월에 시작합니다. Grand Rounds Template.xlsx를 복사해 2025 Blank Schedule 시트 이름을 2025 Grand Rounds Schedule로 바꾸세요.",
+        "1행을 제외한 C열의 테두리 있는 칸에 Scheduled Meetings의 모든 일정과 Topics & Labs 시트의 필수 주제·실습을 넣으세요. 남는 칸은 같은 시트에서 선택 항목으로 채우세요.",
+        "일정 우선순위와 조건 문서의 규칙을 모두 따르세요. All Periop 회의와 매월 둘째 수요일 교수 조찬은 옮길 수 없습니다. 의대 4학년 발표는 학생당 15분이며 실습 순환 마지막 주를 우선하고 그 전 주도 허용합니다. 교수 조찬과 겹칠 수 없습니다.",
+        "2월의 마지막 또는 끝에서 두 번째 수요일 오전 7시부터 9시까지 In-Service Study Session을 배정하세요. 다른 주제로 대체하지 마세요."
+      ]
+    },
+    {
+      "title": "대체 날짜와 제출",
+      "items": [
+        "실습은 선행 조건과 간격을 지키고 대체 날짜도 마련하세요. 대체 날짜 옆 비고란에 실습명 뒤에 Alternate를 붙이세요. 1시간 미만인 주제는 소요 시간을 표시하세요. MS4는 발표 인원을 적고 네 명 미만이면 발표 시간도 적으세요.",
+        "쓰지 않은 선택 주제나 실습은 Topics & Labs 시트에 노란색으로 표시하세요. 완성한 엑셀 파일을 Grand Rounds 2025라는 이름으로 저장해 첨부하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[일정 우선순위와 조건 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/fc23517e215f68ad2e6b555d61cc390c/Priorities%20and%20Conditions%20for%20Scheduling%20Grand%20Rounds.docx)",
+        "[고정 회의와 학생별 실습 기간 · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/c2de137bd05465b7d60443c4b3522803/Scheduled%20Meetings.docx)",
+        "[시간표 서식과 주제 목록 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2f471613fd5a1f94d12e0674df9d7c47/Grand%20Rounds%20Template.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "엑셀",
+    "회의 일정",
+    "제약 조건",
+    "시간표",
+    "조율"
+  ],
+  "acceptFiles": true
+}

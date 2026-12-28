@@ -4,7 +4,7 @@ import { IconAlertCircle, IconCpu } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { TOOL_NAMES, type AgentTool } from '../attempt/tool-picker';
-import type { ProblemSummary } from '../problems/problem';
+import type { CatalogEntry } from '@/lib/practice-catalog';
 import { Button, TextButton } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Select, TextInput } from '../ui/fields';
@@ -54,7 +54,7 @@ function focusField(field: ExamField): void {
 export interface ExamFormProps {
   /** 이어서 만들 초안. 새로 만들 때는 넣지 않는다. */
   readonly draft?: ExamDraft;
-  readonly problems: readonly ProblemSummary[];
+  readonly problems: readonly CatalogEntry[];
   readonly modelOptions: ModelOptions;
   readonly userName: string;
   /** YYYY-MM-DD */
@@ -214,6 +214,7 @@ export function ExamForm({
           endsOn={endsOn}
           today={today}
           timeLimitMinutes={problem?.timeLimitMinutes ?? null}
+          hasFollowUp={problem?.hasFollowUp ?? false}
           error={visibleIssues.period}
           onChange={change}
         />
@@ -239,6 +240,7 @@ export function ExamForm({
           startsOn={startsOn}
           endsOn={endsOn}
           timeLimitMinutes={problem?.timeLimitMinutes ?? null}
+          hasFollowUp={problem?.hasFollowUp ?? false}
         />
       </div>
 
@@ -297,7 +299,7 @@ export function ExamForm({
           없습니다.
         </p>
         <p className="mt-2.5">
-          AI 백준은 지원자에게 메일을 보내지 않습니다. 시험 목록에서 링크를
+          Sphinx는 지원자에게 메일을 보내지 않습니다. 시험 목록에서 링크를
           복사해 직접 전해 주세요.
         </p>
         <ActionRow>

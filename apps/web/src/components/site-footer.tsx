@@ -10,8 +10,8 @@ export function SiteFooter() {
   return (
     <footer className={styles.footer}>
       <div className={`container text-caption ${styles.content}`}>
-        <strong>AI 백준</strong>
-        <p>요구사항을 알아내는 것부터 평가하는 AI 코딩 연습장</p>
+        <strong>Sphinx</strong>
+        <p>요구사항 파악부터 결과 검증까지 연습하는 AI 실무 문제집</p>
       </div>
     </footer>
   );

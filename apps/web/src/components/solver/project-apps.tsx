@@ -15,6 +15,7 @@ import {
   Lock,
   RotateCw,
 } from 'lucide-react';
+import { getSourceLabel } from '@/lib/practice-source';
 import { AppIcon } from './desktop-art';
 import { DocumentPreview } from './files';
 import {
@@ -28,6 +29,7 @@ import {
 } from './solver';
 
 interface ProjectProps {
+  readonly editable: WorkFile[];
   readonly problem: Problem;
   readonly files: WorkFile[];
   readonly onOpen: (name: string) => void;
@@ -92,7 +94,12 @@ function Dashboard({ onDetails }: { readonly onDetails: () => void }) {
     </>
   );
 }
-export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
+export function BrowserWindow({
+  problem,
+  files,
+  editable,
+  onOpen,
+}: ProjectProps) {
   const [history, setHistory] = useState([0]);
   const [index, setIndex] = useState(0);
   const page = history[index];
@@ -101,7 +108,8 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
   const labels = calls
     ? ['현황', '상담 기록', '개선안']
     : ['개요', '자료', '답안'];
-  const answer = files.find((f) => f.name === getAnswerFile(problem));
+  const answerName = getAnswerFile(problem, editable);
+  const answer = editable.find((f) => f.name === answerName);
   function go(next: number) {
     if (next !== page) {
       setHistory([...history.slice(0, index + 1), next]);
@@ -197,7 +205,7 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
                     rel="noreferrer"
                     href={problem.practice.sourceUrl}
                   >
-                    GitHub 원문
+                    {getSourceLabel(problem.practice.sourceUrl)}
                     <ArrowUpRight size={14} />
                   </a>
                 )}
@@ -251,12 +259,14 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
                 '작성된 답안이 없습니다.'
               )}
             </article>
-            <button
-              className={LINK + ' mt-4'}
-              onClick={() => onOpen(getAnswerFile(problem))}
-            >
-              VS Code에서 수정 <ArrowUpRight size={14} />
-            </button>
+            {answer && (
+              <button
+                className={LINK + ' mt-4'}
+                onClick={() => onOpen(answer.name)}
+              >
+                VS Code에서 수정 <ArrowUpRight size={14} />
+              </button>
+            )}
           </>
         )}
       </div>
@@ -264,27 +274,27 @@ export function BrowserWindow({ problem, files, onOpen }: ProjectProps) {
   );
 }
 
-export function Repository({
-  files,
-  editable,
-  problem,
-  onOpen,
-}: ProjectProps & { readonly editable: WorkFile[] }) {
+export function Repository({ files, editable, problem, onOpen }: ProjectProps) {
   const [tab, setTab] = useState(0);
   const changed = editable.filter((file) => file.text);
-  const issues =
-    problem.id === '1007'
+  const issues = problem.practice?.sourceUrl
+    ? problem.practice.sections.map((section) => section.title)
+    : problem.id === '1007'
       ? [
           '평균 대기 시간이 가장 긴 시간대 확인',
           '상담 기록이 없을 때 예외 처리',
           '배치 변경 전후 대기 시간 비교',
         ]
       : ['요구사항 확인', '자료 확인', '테스트 확인'];
-  const captions = [
-    problem.request,
-    problem.materials.map((f) => f.path).join(', '),
-    getTask(problem),
-  ];
+  const captions = problem.practice?.sourceUrl
+    ? problem.practice.sections.map((section) =>
+        [section.intro, ...section.items].filter(Boolean).join('\n'),
+      )
+    : [
+        problem.request,
+        problem.materials.map((f) => f.path).join(', '),
+        getTask(problem),
+      ];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 bg-(--pale) px-4 pt-3 pb-2">
@@ -300,12 +310,17 @@ export function Repository({
             rel="noreferrer"
             className={LINK + ' ml-auto shrink-0'}
           >
-            GitHub 원문 <ArrowUpRight size={14} />
+            {getSourceLabel(problem.practice.sourceUrl)}{' '}
+            <ArrowUpRight size={14} />
           </a>
         )}
       </div>
       <div className="flex gap-1 border-b border-(--edge) bg-(--pale) px-3">
-        {['Code', 'Issues', '변경 사항'].map((name, i) => {
+        {[
+          'Code',
+          problem.practice?.sourceUrl ? '문제 설명' : 'Issues',
+          '변경 사항',
+        ].map((name, i) => {
           const Glyph = [CodeXml, CircleDot, FileDiff][i];
           return (
             <button
@@ -354,7 +369,9 @@ export function Repository({
           issues.map((name, i) => (
             <details key={name} className="border-b border-(--edge) py-2">
               <summary className="cursor-pointer">{name}</summary>
-              <p className="mt-2 pl-3 text-(--sub)">{captions[i]}</p>
+              <p className="mt-2 pl-3 whitespace-pre-line text-(--sub)">
+                {captions[i]}
+              </p>
             </details>
           ))}
         {tab === 2 &&
@@ -380,12 +397,14 @@ export function Repository({
 
 type AgentWindowProps = {
   readonly agent: 'claude' | 'codex';
+  readonly answer?: string;
   readonly problem: Problem;
   readonly onOpen: (name: string) => void;
   readonly onCopy: (chat: Chat) => void;
 };
 export function AgentWindow({
   agent,
+  answer,
   problem,
   onOpen,
   onCopy,
@@ -396,21 +415,24 @@ export function AgentWindow({
     name = isCode ? 'Codex' : 'Claude';
   const ref = isCode
     ? (problem.materials[0]?.path ?? STATEMENT)
-    : getAnswerFile(problem);
-  const options = isCode
-    ? [
-        problem.id === '1007' ? '상담 기록 분석하기' : '문제 자료 확인하기',
-        '예외 처리 테스트 작성하기',
-      ]
-    : ['개선안 검토하기', '담당자 질문 정리하기'];
+    : (answer ?? STATEMENT);
+  const options = problem.practice?.sourceUrl
+    ? ['문제 자료 확인하기', '요구사항 확인하기']
+    : isCode
+      ? [
+          problem.id === '1007' ? '상담 기록 분석하기' : '문제 자료 확인하기',
+          '예외 처리 테스트 작성하기',
+        ]
+      : ['개선안 검토하기', '담당자 질문 정리하기'];
   function send(value: string) {
     const question = value.trim();
     if (!question) return;
     let reply: string;
     if (problem.practice) {
-      reply = /테스트|예외|검증/.test(question)
-        ? problem.practice.criteria.join('\n')
-        : problem.request;
+      reply =
+        problem.practice.sourceUrl && /요구사항|조건|제출/.test(question)
+          ? getTask(problem)
+          : problem.request;
     } else if (isCode) {
       reply = /테스트|예외/.test(question)
         ? '자료가 비어 있거나 값이 같은 경우도 테스트해 보세요.'

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AREA_VIEWS, type SiteArea } from './site-area';
+import { AREA_VIEWS, isSectionActive, type SiteArea } from './site-area';
 import styles from './site-header.module.css';
 
 interface SiteNavProps {
@@ -14,12 +14,7 @@ export function SiteNav({ area }: SiteNavProps) {
   return (
     <nav className={`label-nav ${styles.nav}`} aria-label="주요 메뉴">
       {AREA_VIEWS[area].menus.map(({ href, label, sections }) => {
-        const isCurrent =
-          pathname === href ||
-          sections.some(
-            (section) =>
-              pathname === section || pathname.startsWith(`${section}/`),
-          );
+        const isCurrent = isSectionActive(pathname, sections);
         return (
           <Link
             key={href}
