@@ -14,6 +14,7 @@ import {
   examInvites,
   exams,
   identityUsers,
+  memberships,
   organizations,
 } from '@project-c/database';
 import { sql } from 'drizzle-orm';
@@ -142,4 +143,29 @@ export async function createInvite(
     );
   }
   return token;
+}
+
+export interface Reviewer extends Member {
+  readonly organizationId: string;
+  readonly examId: string;
+}
+
+/** 기업 하나에 속한 담당자. registerInvite로 넣은 초대만 볼 수 있다. */
+export async function createReviewer(db: Database): Promise<Reviewer> {
+  const member = await createMember(db);
+  const { id: examId, organizationId } = await createExamRow(db);
+  await db.insert(memberships).values({ organizationId, userId: member.id });
+  return { ...member, organizationId, examId };
+}
+
+/** 감독 세션을 직접 만드는 테스트에서 쓴다. 이 담당자의 기업이 보낸 초대로 만든다. */
+export async function registerInvite(
+  db: Database,
+  { examId }: Reviewer,
+  token: string,
+): Promise<void> {
+  await db
+    .insert(examInvites)
+    .values({ examId, token, applicantName: '지원자' })
+    .onConflictDoNothing();
 }

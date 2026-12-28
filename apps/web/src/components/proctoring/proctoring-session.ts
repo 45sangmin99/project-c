@@ -1,5 +1,7 @@
 import {
+  COMPUTER_BEAT_MS,
   type ComputerChannel,
+  type ComputerHeartbeat,
   type CreateProctoringSession,
   type PhoneStatus,
   proctoringModeSchema,
@@ -30,6 +32,7 @@ import {
   findPhoneStatus,
   findSession,
   RequestError,
+  sendComputerHeartbeat,
   startSession,
 } from './proctoring-api';
 import { createStoredSegment } from './recorded-segment';
@@ -137,6 +140,12 @@ let faceCounter: FaceCounter | null = null;
 let faceWatcher = new FaceWatcher();
 /** 연습에서 찍은 얼굴 사진. 이 탭의 메모리에만 두고, 끝나면 버린다. */
 let practiceFace: Blob | null = null;
+/** 마지막으로 알린 상태. 시험을 시작할 때마다 비운다. */
+let lastBeat: { readonly sentAt: number } & ComputerHeartbeat = {
+  sentAt: 0,
+  isRecording: false,
+  isFaceAway: false,
+};
 /** 시험 중에 전체 화면을 풀고 아직 돌아오지 않았는지 */
 let hasLeftFullscreen = false;
 const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -355,14 +364,16 @@ function forgetPreparation(): void {
   updateState({ prepared: null });
 }
 
-/** 휴대폰의 상태를 되풀이해서 묻는다. 그만둘 때 부를 함수를 돌려준다. */
+/** 휴대폰의 상태를 되풀이해서 묻는다. 시험 중에는 컴퓨터의 상태를 알릴 때 함께 받으므로 묻지 않는다. 그만둘 때 부를 함수를 돌려준다. */
 export function watchPhone(sessionId: string): () => void {
   let isWatching = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   async function check(): Promise<void> {
+    const { active } = state;
+    const isInExam = active?.mode === 'exam' && active.id === sessionId;
     try {
-      const phone = await findPhoneStatus(sessionId);
+      const phone = isInExam ? state.phone : await findPhoneStatus(sessionId);
       if (isWatching && phone !== state.phone) {
         updateState({ phone });
       }
@@ -419,6 +430,7 @@ export async function startPractice(problemId: string): Promise<void> {
 function activate(active: ActiveSession): void {
   writeStored('sessionStorage', ACTIVE_KEY, active);
   eventTracker = createEventTracker(active);
+  lastBeat = { ...lastBeat, sentAt: 0 };
   updateState({ active });
   recordConnectedChannels();
 }
@@ -521,6 +533,7 @@ export function trackEvents({
   }
   // 얼굴을 더 세지 못하게 되면 새 장면이 오지 않으므로 여기서도 확인한다.
   updateFaceAway();
+  beatIfNeeded();
   const reason = findCoverReason(state);
   // 화면을 다시 공유하면 브라우저가 전체 화면을 푼다. 응시자가 푼 것만 이탈로 본다.
   hasLeftFullscreen =
@@ -537,6 +550,32 @@ function updateFaceAway(): void {
   if (state.isFaceAway !== isFaceAway) {
     updateState({ isFaceAway });
   }
+}
+
+/** 담당자의 현황판에 지금 상태를 알린다. 바뀌었으면 바로, 그대로면 정해진 간격마다 보낸다. */
+function beatIfNeeded(): void {
+  const { active, streams, isFaceAway } = state;
+  if (active?.mode !== 'exam') {
+    return;
+  }
+  const isRecording = streams.screen !== null && streams.camera !== null;
+  const now = Date.now();
+  if (
+    now - lastBeat.sentAt < COMPUTER_BEAT_MS &&
+    lastBeat.isRecording === isRecording &&
+    lastBeat.isFaceAway === isFaceAway
+  ) {
+    return;
+  }
+  lastBeat = { sentAt: now, isRecording, isFaceAway };
+  sendComputerHeartbeat(active.id, { isRecording, isFaceAway })
+    .then((phone) => {
+      if (state.active?.id === active.id && state.phone !== phone) {
+        updateState({ phone });
+      }
+    })
+    // 네트워크가 끊겼으면 다음 간격에 그때의 상태를 보낸다. 10초가 지나면 서버가 끊긴 것으로 본다.
+    .catch(() => undefined);
 }
 
 function createEventTracker(active: ActiveSession): EventTracker {
@@ -559,6 +598,8 @@ function watchFaces(sample: FaceSample): void {
   // 준비하는 동안에는 자리를 비워도 된다.
   const type = state.active && faceWatcher.track(sample);
   updateFaceAway();
+  // 응시자가 다른 창을 오래 보면 화면의 타이머가 늦어지지만, 얼굴은 Worker가 세므로 제때 온다.
+  beatIfNeeded();
   if (sample.count > 0) {
     hideNotice('no-face');
   }

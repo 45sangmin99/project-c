@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
@@ -6,16 +7,18 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { watchAttemptsSchema } from '@project-c/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AccessTokenVerifier } from '../identity/access-token.js';
 import { type Phone, PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
-import { ReviewerAuth } from './reviewer/reviewer-auth.js';
+import { ReviewerAccess } from './reviewer/reviewer-access.js';
 import { readAccessToken, readPhoneToken } from './session-access.js';
 
 // 가드는 매개변수를 검증하는 파이프보다 먼저 실행되므로 주소의 ID를 직접 확인한다.
 const sessionIdSchema = z.uuid();
+const inviteTokenSchema = z.string().max(200);
 
 /**
  * 감독을 준비한 브라우저만 통과시킨다. 다른 사람에게는 감독이 있는지도 알리지 않는다.
@@ -85,17 +88,46 @@ export class ConnectedPhoneGuard implements CanActivate {
   }
 }
 
-/** 로그인한 담당자만 통과시킨다. 401로 알려 비밀번호를 묻게 한다. */
+/**
+ * 주소의 감독이나 초대, 본문의 초대 목록이 자기 기업의 것인 담당자만 통과시킨다.
+ * 로그인하지 않았으면 401, 다른 기업의 것이면 있는지도 알리지 않고 404다.
+ */
 @Injectable()
 export class ReviewerGuard implements CanActivate {
-  constructor(private readonly reviewer: ReviewerAuth) {}
+  constructor(
+    private readonly reviewers: ReviewerAccess,
+    private readonly tokens: AccessTokenVerifier,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    if (await this.reviewer.isReviewer(request)) {
+    const user = await this.tokens.findUser(request);
+    if (!user) {
+      throw new UnauthorizedException('로그인해야 합니다.');
+    }
+    if (await this.canReview(user.id, request)) {
       return true;
     }
-    throw new UnauthorizedException('담당자로 로그인해야 합니다.');
+    throw new NotFoundException();
+  }
+
+  private canReview(userId: string, request: Request): Promise<boolean> {
+    const { sessionId, inviteToken } = request.params;
+    if (sessionId !== undefined) {
+      return canReviewSession(this.reviewers, request, userId);
+    }
+    if (inviteToken !== undefined) {
+      const token = inviteTokenSchema.safeParse(inviteToken);
+      if (!token.success) {
+        throw new BadRequestException();
+      }
+      return this.reviewers.canReviewInvites(userId, [token.data]);
+    }
+    const body = watchAttemptsSchema.safeParse(request.body);
+    if (!body.success) {
+      throw new BadRequestException();
+    }
+    return this.reviewers.canReviewInvites(userId, body.data.inviteTokens);
   }
 }
 
@@ -104,17 +136,18 @@ export class ReviewerGuard implements CanActivate {
 export class RecordViewerGuard implements CanActivate {
   constructor(
     private readonly proctoring: ProctoringService,
-    private readonly reviewer: ReviewerAuth,
+    private readonly reviewers: ReviewerAccess,
     private readonly tokens: AccessTokenVerifier,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
-    if (await this.reviewer.isReviewer(request)) {
-      return true;
-    }
     const user = await this.tokens.findUser(request);
-    if (user && (await isSessionUser(this.proctoring, request, user.id))) {
+    if (
+      user &&
+      ((await isSessionUser(this.proctoring, request, user.id)) ||
+        (await canReviewSession(this.reviewers, request, user.id)))
+    ) {
       return true;
     }
     throw new NotFoundException();
@@ -139,6 +172,17 @@ async function isSessionUser(
 ): Promise<boolean> {
   const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
   return sessionId.success && proctoring.isUserSession(sessionId.data, userId);
+}
+
+async function canReviewSession(
+  reviewers: ReviewerAccess,
+  request: Request,
+  userId: string,
+): Promise<boolean> {
+  const sessionId = sessionIdSchema.safeParse(request.params.sessionId);
+  return (
+    sessionId.success && reviewers.canReviewSession(userId, sessionId.data)
+  );
 }
 
 async function findKnownPhone(

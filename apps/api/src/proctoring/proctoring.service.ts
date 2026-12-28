@@ -44,6 +44,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DATABASE } from '../database/database.module.js';
 import { InvitesService } from '../exams/invites.service.js';
 import {
@@ -82,6 +83,8 @@ import {
   type SessionState,
   sessionColumns,
 } from './session-state.js';
+import { canChangeFlags, NEARBY_MS } from './status/segment-facts.js';
+import { StatusService } from './status/status.service.js';
 
 /** 제한 시간이 가장 긴 문제의 조각 수보다 넉넉하게 잡는다. */
 const MAX_SEGMENTS = 10_000;
@@ -154,6 +157,7 @@ export class ProctoringService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly storage: RecordingStorage,
     private readonly invites: InvitesService,
+    private readonly status: StatusService,
   ) {}
 
   /** 기업 시험은 이 회원에게 묶인 초대이고 지금 응시할 수 있을 때만 만든다. */
@@ -334,6 +338,7 @@ export class ProctoringService {
         );
     });
     await this.deleteLateFiles(sessionId);
+    await this.status.markFactsChanged(sessionId);
   }
 
   /**
@@ -527,6 +532,59 @@ export class ProctoringService {
     if (confirmed.length === 0) {
       throw new GoneException('더 받을 수 없는 영상입니다.');
     }
+    if (await this.canChangeFlags(sessionId, segmentId)) {
+      await this.status.markFactsChanged(sessionId);
+    }
+  }
+
+  private async canChangeFlags(
+    sessionId: string,
+    segmentId: string,
+  ): Promise<boolean> {
+    const added = alias(proctoringSegments, 'added');
+    const nearbyMs = sql`make_interval(secs => ${NEARBY_MS / 1000})`;
+    const segments = await this.db
+      .select({
+        id: proctoringSegments.id,
+        channel: proctoringSegments.channel,
+        startedAt: proctoringSegments.startedAt,
+        durationMs: proctoringSegments.durationMs,
+        faceCounts: proctoringSegments.faceCounts,
+        faceSimilarity: proctoringSegments.faceSimilarity,
+        session: {
+          startedAt: proctoringSessions.startedAt,
+          endedAt: proctoringSessions.endedAt,
+          hasPhone: sql<boolean>`exists (${this.db
+            .select({ id: proctoringPhones.id })
+            .from(proctoringPhones)
+            .where(eq(proctoringPhones.sessionId, sessionId))})`,
+        },
+      })
+      .from(added)
+      .innerJoin(proctoringSessions, eq(proctoringSessions.id, added.sessionId))
+      .innerJoin(
+        proctoringSegments,
+        and(
+          eq(proctoringSegments.sessionId, added.sessionId),
+          isNotNull(proctoringSegments.uploadedAt),
+          sql`${proctoringSegments.startedAt} between ${added.startedAt} - ${nearbyMs} and ${added.startedAt} + ${nearbyMs}`,
+        ),
+      )
+      .where(and(eq(added.id, segmentId), eq(added.sessionId, sessionId)));
+    const segment = segments.find(({ id }) => id === segmentId);
+    if (!segment?.session.startedAt) {
+      return false;
+    }
+    const { startedAt, endedAt, hasPhone } = segment.session;
+    return canChangeFlags(
+      segment,
+      segments.filter(({ id }) => id !== segmentId),
+      {
+        startedAt,
+        endedAt,
+        channels: hasPhone ? recordingChannelSchema.options : COMPUTER_CHANNELS,
+      },
+    );
   }
 
   async createVideoUrl(sessionId: string, segmentId: string): Promise<string> {

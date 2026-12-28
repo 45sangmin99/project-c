@@ -23,6 +23,8 @@ import {
   setFlagVerdictSchema,
 } from '@project-c/contracts';
 import { z } from 'zod';
+import type { CurrentUser } from '../../identity/access-token.js';
+import { User, UserGuard } from '../../identity/user.guard.js';
 import { ReviewerGuard, SessionOwnerGuard } from '../session-guards.js';
 import { FlagsService } from './flags.service.js';
 
@@ -63,12 +65,15 @@ export class FlagsController {
   }
 
   @Get('flags/false-positive-rates')
-  @UseGuards(ReviewerGuard)
+  @UseGuards(UserGuard)
   @ApiOperation({
-    summary: '판단한 장면 중 “문제 없음”의 비율. 종류별 (담당자용)',
+    summary:
+      '판단한 장면 중 “문제 없음”의 비율. 내가 속한 기업의 지원자만 센다 (담당자용)',
   })
   @ApiOkResponse({ standardSchema: falsePositiveRatesSchema })
-  async findFalsePositiveRates(): Promise<FalsePositiveRates> {
-    return { rates: await this.flags.findFalsePositiveRates() };
+  async findFalsePositiveRates(
+    @User() user: CurrentUser,
+  ): Promise<FalsePositiveRates> {
+    return { rates: await this.flags.findFalsePositiveRates(user.id) };
   }
 }

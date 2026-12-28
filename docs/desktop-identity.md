@@ -42,7 +42,7 @@ API 서버는 `WEB_ORIGIN`(로컬 기본값 `http://127.0.0.1:3000`)의 `/api/au
 - 초대는 처음 동의한 계정에 묶인다(`exam_invites.user_id`). 다른 계정은 403으로 거절한다. 동의한 항목과 안내의 버전은 `exam_consents`에 남는다. 안내 문구를 바꾸면 `packages/contracts`의 `CONSENT_NOTICE_VERSION`도 바꾼다.
 - 감독을 시작하면 초대는 진행 중이 되고, 끝내면 완료가 되어 다시 쓸 수 없다. 시작하고 끝내지 않은 시험은 같은 계정으로 이어서 볼 수 있다.
 - 감독 쿠키는 영상과 사건을 올리고 상태를 확인하는 데만 쓴다. 시작, 기록 보기, 삭제에는 로그인도 필요하다. 그래서 시험 중에 로그인이 풀려도 녹화는 이어지고, 같은 컴퓨터를 쓰는 다음 사람은 기록을 볼 수 없다.
-- 기업의 담당자는 `memberships`로 구별한다. 속한 기업의 시험만 보인다.
+- 기업의 담당자는 `memberships`로 구별한다. 속한 기업의 시험, 영상, 현황만 볼 수 있고, 다른 기업의 것은 있는지도 알리지 않고 404로 답한다. 소속은 요청마다 DB에서 확인하므로 담당자에서 빼면 다음 요청부터 막힌다. 이미 열어 둔 현황판은 최대 30분 뒤에 끊긴다.
 
 ## 로컬에서 로그인하기
 
@@ -93,7 +93,8 @@ GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at)
 GRANT SELECT, INSERT ON public.exam_consents TO sphinx_api;
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.proctoring_sessions, public.proctoring_phones, public.proctoring_segments,
-     public.proctoring_events, public.proctoring_verdicts, public.proctoring_photos TO sphinx_api;
+     public.proctoring_events, public.proctoring_verdicts, public.proctoring_photos,
+     public.proctoring_statuses TO sphinx_api;
 ```
 
 3. RDS에서는 [AWS가 제공하는 CA 번들](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)을 읽기 전용으로 제공한다. DB 호스트에 RDS 엔드포인트 이름을 쓰고 [연결 URL](https://node-postgres.com/features/ssl)에 `sslmode=verify-full&sslrootcert=/run/certs/rds-bundle.pem`을 지정한다. 실제 마운트 경로에 맞춘다. 웹과 마이그레이션 모두 인증서 체인과 호스트 이름을 검증해야 한다. 이 설정은 운영자가 지정해야 한다.

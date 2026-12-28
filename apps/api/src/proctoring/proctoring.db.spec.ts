@@ -25,11 +25,12 @@ import {
   createMember,
   type Member,
   testKeys,
+  createReviewer,
+  type Reviewer,
 } from '../identity/members.fixture.js';
 import { ProctoringService } from './proctoring.service.js';
 import { pretendPreparation } from './photos/pretend-preparation.fixture.js';
 import { RecordingStorage } from './recording-storage.js';
-import { createReviewerHeaders } from './reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -38,7 +39,7 @@ const VIDEO = Buffer.from('영상 대신 쓰는 내용');
 let app: INestApplication;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
 /** 로그인한 응시자 */
 let member: Member;
 
@@ -54,8 +55,8 @@ beforeAll(async () => {
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
   member = await createMember(app.get<Database>(DATABASE));
+  reviewer = await createReviewer(app.get<Database>(DATABASE));
 });
 
 afterAll(async () => {
@@ -100,7 +101,9 @@ const practice: CreateProctoringSession = {
 const createExam = async (): Promise<CreateProctoringSession> => ({
   mode: 'exam',
   problemId: '1003',
-  inviteToken: await createInvite(app.get<Database>(DATABASE), member),
+  inviteToken: await createInvite(app.get<Database>(DATABASE), member, {
+    organizationId: reviewer.organizationId,
+  }),
 });
 
 function createSegment(startedAt: string, durationMs = 10_000) {
@@ -271,12 +274,13 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   await start(first);
   const client = await createClient(input);
   const startedAt = await start(client);
-  const segment = createSegment(startedAt);
+  // 웹캠만 40초 동안 왔다.
+  const segment = createSegment(startedAt, 40_000);
   await upload(await reserve(client, segment), VIDEO);
   await client.send('POST', `/segments/${segment.id}/confirm`);
 
   const response = await fetch(`${baseUrl}/invites/${inviteToken}/record`, {
-    headers: reviewer,
+    headers: { cookie: reviewer.cookie },
   });
   const record = proctoringRecordSchema.parse(await response.json());
 

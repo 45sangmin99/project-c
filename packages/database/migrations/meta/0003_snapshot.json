@@ -1,5 +1,5 @@
 {
-  "id": "e856dfb2-587f-4973-9d0a-f6622786397c",
+  "id": "dc4af213-a94e-4cf4-b36d-3f0f83fef029",
   "prevId": "30be9df0-f1f7-4f30-b68f-6f75d9ffdc60",
   "version": "7",
   "dialect": "postgresql",
@@ -75,406 +75,6 @@
         "attempt_snapshots_value_check": {
           "name": "attempt_snapshots_value_check",
           "value": "jsonb_typeof(\"attempt_snapshots\".\"value\") = 'object'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.exam_consents": {
-      "name": "exam_consents",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "exam_consents_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "invite_id": {
-          "name": "invite_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notice_version": {
-          "name": "notice_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agreed_at": {
-          "name": "agreed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exam_consents_user_id_index": {
-          "name": "exam_consents_user_id_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exam_consents_invite_id_exam_invites_id_fk": {
-          "name": "exam_consents_invite_id_exam_invites_id_fk",
-          "tableFrom": "exam_consents",
-          "tableTo": "exam_invites",
-          "columnsFrom": [
-            "invite_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "exam_consents_user_id_identity_users_id_fk": {
-          "name": "exam_consents_user_id_identity_users_id_fk",
-          "tableFrom": "exam_consents",
-          "tableTo": "identity_users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "exam_consents_once_unique": {
-          "name": "exam_consents_once_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "invite_id",
-            "kind",
-            "notice_version"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "exam_consents_kind_check": {
-          "name": "exam_consents_kind_check",
-          "value": "\"exam_consents\".\"kind\" in ('records', 'recording', 'photos', 'desk')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.exam_invites": {
-      "name": "exam_invites",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "exam_id": {
-          "name": "exam_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "applicant_name": {
-          "name": "applicant_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "claimed_at": {
-          "name": "claimed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'not-started'"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exam_invites_exam_id_index": {
-          "name": "exam_invites_exam_id_index",
-          "columns": [
-            {
-              "expression": "exam_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "exam_invites_user_id_index": {
-          "name": "exam_invites_user_id_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exam_invites_exam_id_exams_id_fk": {
-          "name": "exam_invites_exam_id_exams_id_fk",
-          "tableFrom": "exam_invites",
-          "tableTo": "exams",
-          "columnsFrom": [
-            "exam_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "exam_invites_user_id_identity_users_id_fk": {
-          "name": "exam_invites_user_id_identity_users_id_fk",
-          "tableFrom": "exam_invites",
-          "tableTo": "identity_users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "exam_invites_token_unique": {
-          "name": "exam_invites_token_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "exam_invites_claimed_check": {
-          "name": "exam_invites_claimed_check",
-          "value": "(\"exam_invites\".\"user_id\" is null) = (\"exam_invites\".\"claimed_at\" is null)"
-        },
-        "exam_invites_state_check": {
-          "name": "exam_invites_state_check",
-          "value": "(\"exam_invites\".\"state\" = 'not-started' and \"exam_invites\".\"started_at\" is null and \"exam_invites\".\"finished_at\" is null) or (\"exam_invites\".\"state\" = 'in-progress' and \"exam_invites\".\"started_at\" is not null and \"exam_invites\".\"finished_at\" is null) or (\"exam_invites\".\"state\" = 'completed' and \"exam_invites\".\"started_at\" is not null and \"exam_invites\".\"finished_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.exams": {
-      "name": "exams",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "problem_id": {
-          "name": "problem_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "problem_title": {
-          "name": "problem_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "time_limit_minutes": {
-          "name": "time_limit_minutes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "is_proctored": {
-          "name": "is_proctored",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "starts_on": {
-          "name": "starts_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ends_on": {
-          "name": "ends_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "weights": {
-          "name": "weights",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retention_days": {
-          "name": "retention_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "exams_organization_id_index": {
-          "name": "exams_organization_id_index",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "exams_organization_id_organizations_id_fk": {
-          "name": "exams_organization_id_organizations_id_fk",
-          "tableFrom": "exams",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "exams_period_check": {
-          "name": "exams_period_check",
-          "value": "\"exams\".\"starts_on\" <= \"exams\".\"ends_on\""
-        },
-        "exams_time_limit_check": {
-          "name": "exams_time_limit_check",
-          "value": "\"exams\".\"time_limit_minutes\" > 0"
-        },
-        "exams_retention_days_check": {
-          "name": "exams_retention_days_check",
-          "value": "\"exams\".\"retention_days\" > 0"
         }
       },
       "isRLSEnabled": false
@@ -605,128 +205,6 @@
           "value": "\"identity_users\".\"provider\" in ('google', 'github')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.memberships": {
-      "name": "memberships",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "memberships_user_id_index": {
-          "name": "memberships_user_id_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "memberships_organization_id_organizations_id_fk": {
-          "name": "memberships_organization_id_organizations_id_fk",
-          "tableFrom": "memberships",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "memberships_user_id_identity_users_id_fk": {
-          "name": "memberships_user_id_identity_users_id_fk",
-          "tableFrom": "memberships",
-          "tableTo": "identity_users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "memberships_organization_id_user_id_pk": {
-          "name": "memberships_organization_id_user_id_pk",
-          "columns": [
-            "organization_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.organizations": {
-      "name": "organizations",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "contact": {
-          "name": "contact",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.proctoring_events": {
@@ -1194,12 +672,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "access_token_hash": {
           "name": "access_token_hash",
           "type": "text",
@@ -1302,21 +774,6 @@
           "method": "btree",
           "with": {}
         },
-        "proctoring_sessions_user_id_index": {
-          "name": "proctoring_sessions_user_id_index",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "proctoring_sessions_expires_at_index": {
           "name": "proctoring_sessions_expires_at_index",
           "columns": [
@@ -1349,21 +806,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "proctoring_sessions_user_id_identity_users_id_fk": {
-          "name": "proctoring_sessions_user_id_identity_users_id_fk",
-          "tableFrom": "proctoring_sessions",
-          "tableTo": "identity_users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "proctoring_sessions_phone_pairing_hash_unique": {
@@ -1397,6 +840,84 @@
           "value": "\"proctoring_sessions\".\"files_deleted_at\" is null or \"proctoring_sessions\".\"files_discard_reason\" is not null"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.proctoring_statuses": {
+      "name": "proctoring_statuses",
+      "schema": "",
+      "columns": {
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "computer_seen_at": {
+          "name": "computer_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recording_stopped_at": {
+          "name": "recording_stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "face_away_at": {
+          "name": "face_away_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "facts_version": {
+          "name": "facts_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "flags_version": {
+          "name": "flags_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "flag_count": {
+          "name": "flag_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "last_flag": {
+          "name": "last_flag",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "proctoring_statuses_session_id_proctoring_sessions_id_fk": {
+          "name": "proctoring_statuses_session_id_proctoring_sessions_id_fk",
+          "tableFrom": "proctoring_statuses",
+          "tableTo": "proctoring_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.proctoring_verdicts": {

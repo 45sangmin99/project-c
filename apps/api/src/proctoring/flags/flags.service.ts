@@ -16,12 +16,15 @@ import {
 import {
   type Database,
   proctoringEvents,
+  proctoringSessions,
   proctoringVerdicts,
 } from '@project-c/database';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ProctoringService } from '../proctoring.service.js';
+import { ReviewerAccess } from '../reviewer/reviewer-access.js';
 import { lockOpenFiles } from '../session-files.js';
+import { StatusService } from '../status/status.service.js';
 import { groupBySession } from './group-by-session.js';
 import { addVerdicts, replaceVerdict } from './match-verdicts.js';
 
@@ -34,6 +37,8 @@ export class FlagsService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly proctoring: ProctoringService,
+    private readonly status: StatusService,
+    private readonly reviewers: ReviewerAccess,
   ) {}
 
   /**
@@ -67,6 +72,7 @@ export class FlagsService {
           isNull(proctoringEvents.endedAt),
         ),
       });
+    await this.status.markFactsChanged(sessionId);
   }
 
   /**
@@ -126,14 +132,19 @@ export class FlagsService {
    * 지금 기준으로도 장면인 것만 센다. 기준을 바꾸거나 늦게 온 영상으로 사라진 장면의 판단은 빼야
    * 지금 기준의 오탐률이 나온다.
    */
-  async findFalsePositiveRates(): Promise<FalsePositiveRate[]> {
+  async findFalsePositiveRates(userId: string): Promise<FalsePositiveRate[]> {
     const verdicts = await this.db
       .select({
         sessionId: proctoringVerdicts.sessionId,
         flagKey: proctoringVerdicts.flagKey,
         verdict: proctoringVerdicts.verdict,
       })
-      .from(proctoringVerdicts);
+      .from(proctoringVerdicts)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringVerdicts.sessionId),
+      )
+      .where(this.reviewers.isReviewedBy(userId));
     const verdictsById = groupBySession(verdicts);
     const sessionIds = [...verdictsById.keys()];
     const flagged: ProctoringFlag[] = [];

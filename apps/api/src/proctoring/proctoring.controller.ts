@@ -19,10 +19,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  type ComputerHeartbeat,
+  computerHeartbeatSchema,
   type CreateProctoringSession,
   createProctoringSessionSchema,
   type EndProctoringSession,
   endProctoringSessionSchema,
+  type PhoneConnection,
+  phoneConnectionSchema,
   type ProctoringRecord,
   proctoringRecordSchema,
   type ProctoringSession,
@@ -50,6 +54,7 @@ import {
   SessionUserGuard,
 } from './session-guards.js';
 import { toSessionResponse } from './session-state.js';
+import { StatusService } from './status/status.service.js';
 
 const idSchema = z.uuid();
 const inviteTokenSchema = z.string().max(200);
@@ -60,6 +65,7 @@ export class ProctoringController {
   constructor(
     private readonly proctoring: ProctoringService,
     private readonly files: FileRetentionService,
+    private readonly status: StatusService,
   ) {}
 
   @Post('sessions')
@@ -106,6 +112,20 @@ export class ProctoringController {
     @Param('sessionId', { schema: idSchema }) sessionId: string,
   ): Promise<ProctoringSession> {
     return toSessionResponse(await this.proctoring.startSession(sessionId));
+  }
+
+  @Post('sessions/:sessionId/heartbeat')
+  @HttpCode(200)
+  @UseGuards(SessionOwnerGuard)
+  @ApiOperation({
+    summary: '시험 중인 컴퓨터의 상태를 알리고 휴대폰의 상태를 받는다',
+  })
+  @ApiOkResponse({ standardSchema: phoneConnectionSchema })
+  async recordHeartbeat(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Body({ schema: computerHeartbeatSchema }) heartbeat: ComputerHeartbeat,
+  ): Promise<PhoneConnection> {
+    return { status: await this.status.recordHeartbeat(sessionId, heartbeat) };
   }
 
   @Post('sessions/:sessionId/end')

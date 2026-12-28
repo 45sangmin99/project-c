@@ -1,6 +1,6 @@
 const listeners = new Set<() => void>();
 
-/** 담당자용 요청이 401로 거절되면 부른다. 보고 있는 동안 로그인이 만료되면 비밀번호를 다시 묻게 한다. */
+/** 담당자용 요청이 401로 거절되면 부른다. 보고 있는 동안 로그인이 풀리면 다시 로그인하게 한다. */
 export function announceLocked(): void {
   listeners.forEach((listener) => listener());
 }

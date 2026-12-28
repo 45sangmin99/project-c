@@ -8,5 +8,4 @@ export * from './proctoring-flags.js';
 export * from './proctoring-monitor.js';
 export * from './proctoring-phone.js';
 export * from './proctoring-photos.js';
-export * from './proctoring-reviewer.js';
 export * from './proctoring.js';

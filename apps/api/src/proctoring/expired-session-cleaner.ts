@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { hideQueryValues } from '../database/query-error.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { ProctoringService } from './proctoring.service.js';
 
@@ -18,7 +19,9 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
   /** 테스트와 다른 실행에서는 지우지 않도록 main.ts에서만 부른다. */
   start(): void {
     const clean = () => {
-      this.clean().catch((error: unknown) => this.logger.error(error));
+      this.clean().catch((error: unknown) =>
+        this.logger.error(hideQueryValues(error)),
+      );
     };
     clean();
     this.timer = setInterval(clean, INTERVAL_MS);
@@ -55,7 +58,7 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
     try {
       await task();
     } catch (error) {
-      this.logger.error(error);
+      this.logger.error(hideQueryValues(error));
     }
   }
 }

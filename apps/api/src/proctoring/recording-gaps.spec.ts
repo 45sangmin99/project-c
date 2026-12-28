@@ -61,15 +61,18 @@ test('영상이 하나도 없으면 전체가 빈 구간이다', () => {
   expect(gaps).toEqual([gap('screen', 0, 30)]);
 });
 
-test('끝내지 않고 나갔으면 마지막 영상까지만 본다', () => {
-  const gaps = findRecordingGaps({
-    startedAt: at(0),
-    endedAt: null,
-    channels: ['camera', 'screen'],
-    segments: [segment('camera', 0, 30), segment('screen', 0, 20)],
-  });
+test('끝내지 않았으면 마지막 영상까지만 보고, 다른 영상이 30초 넘게 오지 않아야 빈 구간이다', () => {
+  const find = (screenUntil: number) =>
+    findRecordingGaps({
+      startedAt: at(0),
+      endedAt: null,
+      channels: ['camera', 'screen'],
+      segments: [segment('camera', 0, 60), segment('screen', 0, screenUntil)],
+    });
 
-  expect(gaps).toEqual([gap('screen', 20, 30)]);
+  // 조각마다 도착하는 때가 조금씩 다르다.
+  expect(find(40)).toEqual([]);
+  expect(find(20)).toEqual([gap('screen', 20, 60)]);
 });
 
 test('휴대폰은 시작을 늦게 알므로 시작할 때만 조금 더 기다려 준다', () => {

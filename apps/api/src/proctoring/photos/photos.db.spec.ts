@@ -31,10 +31,11 @@ import {
   createMember,
   type Member,
   testKeys,
+  createReviewer,
+  type Reviewer,
 } from '../../identity/members.fixture.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { RecordingStorage } from '../recording-storage.js';
-import { createReviewerHeaders } from '../reviewer/reviewer-headers.fixture.js';
 
 // 로컬 PostgreSQL과 저장소가 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
 
@@ -43,7 +44,7 @@ const IMAGE = Buffer.from('사진 대신 쓰는 내용');
 let app: INestApplication;
 let baseUrl: string;
 /** 담당자로 로그인한 브라우저 */
-let reviewer: { readonly cookie: string };
+let reviewer: Reviewer;
 let db: Database;
 /** 로그인한 응시자 */
 let member: Member;
@@ -60,9 +61,9 @@ beforeAll(async () => {
   await app.get(RecordingStorage).createLocalBucket();
   await app.listen(0, '127.0.0.1');
   baseUrl = `${await app.getUrl()}/api/proctoring`;
-  reviewer = await createReviewerHeaders(app);
   db = app.get<Database>(DATABASE);
   member = await createMember(db);
+  reviewer = await createReviewer(db);
 });
 
 afterAll(async () => {
@@ -116,7 +117,9 @@ async function createExam(): Promise<CreateProctoringSession> {
   return {
     mode: 'exam',
     problemId: '1003',
-    inviteToken: await createInvite(db, member),
+    inviteToken: await createInvite(db, member, {
+      organizationId: reviewer.organizationId,
+    }),
   };
 }
 
@@ -753,7 +756,8 @@ test('휴대폰을 바꾸는 중에 시작하면, 촬영하지 않는 새 휴대
 test('담당자는 초대로 마지막 응시의 사진을 보고, 로그인하지 않으면 볼 수 없다', async () => {
   const exam = await createExam();
   const path = `/invites/${exam.inviteToken}/photos`;
-  const findAsReviewer = () => request('GET', path, { headers: reviewer });
+  const findAsReviewer = () =>
+    request('GET', path, { headers: { cookie: reviewer.cookie } });
   const startExam = async () => {
     const computer = await createComputer(exam);
     const phone = await connectPhone(computer);
@@ -784,7 +788,9 @@ test('담당자는 초대로 마지막 응시의 사진을 보고, 로그인하�
   );
   expect(found.deskClearedAt).not.toBeNull();
   const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
-  const viewed = await request('GET', image, { headers: reviewer });
+  const viewed = await request('GET', image, {
+    headers: { cookie: reviewer.cookie },
+  });
   expect(viewed.status).toBe(302);
   expect((await request('GET', path)).status).toBe(401);
   expect((await request('GET', image)).status).toBe(404);
@@ -802,7 +808,7 @@ test('보관 기간이 지나면 사진도 볼 수 없고, 감독과 함께 지�
     .where(eq(proctoringSessions.id, computer.sessionId));
 
   const image = `/sessions/${computer.sessionId}/photos/${idCardId}/image`;
-  const asReviewer = { headers: reviewer };
+  const asReviewer = { headers: { cookie: reviewer.cookie } };
   expect((await request('GET', image, asReviewer)).status).toBe(404);
 
   await app.get(ProctoringService).deleteExpiredSessions();

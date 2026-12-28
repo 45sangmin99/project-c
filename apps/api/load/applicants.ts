@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { PhoneConnection, SegmentUpload } from '@project-c/contracts';
+import { COMPUTER_BEAT_MS, type SegmentUpload } from '@project-c/contracts';
 import {
   type Applicant,
   type ApplicantMessage,
@@ -12,10 +12,10 @@ import {
   SEGMENT_MS,
   sleepUntil,
 } from './plan.ts';
+import { sendHttp } from './http.ts';
 
 // 브라우저 대신 응시자의 요청을 보낸다. 간격은 apps/web의 시험 중 값과 같다.
 const PHONE_BEAT_MS = 4000;
-const PHONE_CHECK_MS = 5000;
 /** 영상은 저장소로 바로 가고 API를 거치지 않으므로 작은 파일로 대신한다. */
 const VIDEO = Buffer.alloc(64);
 
@@ -84,8 +84,8 @@ class SimulatedApplicant {
       this.repeat(SEGMENT_MS, phaseMs, (at) => this.sendSegment('screen', at)),
       this.repeat(SEGMENT_MS, phaseMs, (at) => this.sendSegment('phone', at)),
       this.repeat(PHONE_BEAT_MS, phaseMs % PHONE_BEAT_MS, () => this.beat()),
-      this.repeat(PHONE_CHECK_MS, phaseMs % PHONE_CHECK_MS, () =>
-        this.checkPhone(),
+      this.repeat(COMPUTER_BEAT_MS, (phaseMs * 7) % COMPUTER_BEAT_MS, () =>
+        this.beatComputer(),
       ),
       this.runIncident(),
     ]);
@@ -157,8 +157,8 @@ class SimulatedApplicant {
     this.lastBeatAt = Date.now();
   }
 
-  private async checkPhone(): Promise<void> {
-    await this.request<PhoneConnection>('GET', 'phone');
+  private async beatComputer(): Promise<void> {
+    await this.post('heartbeat', { isRecording: true, isFaceAway: false });
   }
 
   /** at에 녹화를 마친 조각을 올린다. */
@@ -189,16 +189,15 @@ class SimulatedApplicant {
     if (!upload?.uploadUrl) {
       return;
     }
-    const stored = await fetch(upload.uploadUrl, {
+    const stored = await sendHttp(upload.uploadUrl, {
       method: 'PUT',
       body: VIDEO,
       headers: { 'content-type': 'video/webm', 'if-none-match': '*' },
     }).catch(() => null);
-    if (!stored?.ok) {
+    if (stored?.status !== 200) {
       countFailure('저장소');
       return;
     }
-    await stored.arrayBuffer();
     await this.post(`${path}/${id}/confirm`);
   }
 
@@ -214,7 +213,7 @@ class SimulatedApplicant {
     const { sessionId, computerToken, phoneToken } = this.applicant;
     const startedAt = performance.now();
     try {
-      const response = await fetch(
+      const { status, text } = await sendHttp(
         `${this.plan.apiUrl}/api/proctoring/sessions/${sessionId}/${path}`,
         {
           method,
@@ -223,13 +222,11 @@ class SimulatedApplicant {
             cookie: `proctoring_${sessionId}=${computerToken}; proctoring_phone_${sessionId}=${phoneToken}`,
             ...(body ? { 'content-type': 'application/json' } : {}),
           },
-          signal: AbortSignal.timeout(15_000),
         },
       );
-      const text = await response.text();
       requestMs.push(performance.now() - startedAt);
-      if (!response.ok) {
-        countFailure(`${path.split('/')[0]} ${response.status}`);
+      if (status >= 400) {
+        countFailure(`${path.split('/')[0]} ${status}`);
         return null;
       }
       return text ? (JSON.parse(text) as T) : null;

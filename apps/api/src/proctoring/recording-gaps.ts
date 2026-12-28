@@ -1,9 +1,11 @@
 import type { RecordingChannel, RecordingGap } from '@project-c/contracts';
 
 /** 녹화를 시작하고 끝낼 때와 조각을 바꿀 때 생기는 짧은 틈은 세지 않는다. */
-const TOLERANCE_MS = 2000;
+export const TOLERANCE_MS = 2000;
 /** 휴대폰은 시작한 것을 서버에 물어서 알므로 더 늦게 시작할 수 있다. */
 const PHONE_START_TOLERANCE_MS = 4000;
+/** 응시 중에는 종류마다 조각이 다른 때에 도착한다. 이만큼 오지 않아야 마지막 조각 뒤를 빈 구간으로 본다. */
+export const ONGOING_TOLERANCE_MS = 30_000;
 
 interface SegmentTime {
   readonly channel: RecordingChannel;
@@ -36,10 +38,13 @@ export function findRecordingGaps({
     const gaps: RecordingGap[] = [];
     let coveredUntil = startedAt.getTime();
 
-    function addGapUntil(time: number): void {
+    function addGapUntil(time: number, minTolerance = 0): void {
       const isPhoneStart =
         channel === 'phone' && coveredUntil === startedAt.getTime();
-      const tolerance = isPhoneStart ? PHONE_START_TOLERANCE_MS : TOLERANCE_MS;
+      const tolerance = Math.max(
+        minTolerance,
+        isPhoneStart ? PHONE_START_TOLERANCE_MS : TOLERANCE_MS,
+      );
       if (time - coveredUntil > tolerance) {
         gaps.push({
           channel,
@@ -57,7 +62,7 @@ export function findRecordingGaps({
       addGapUntil(Math.min(segment.startedAt.getTime(), periodEnd));
       coveredUntil = Math.max(coveredUntil, getSegmentEnd(segment));
     }
-    addGapUntil(periodEnd);
+    addGapUntil(periodEnd, endedAt === null ? ONGOING_TOLERANCE_MS : 0);
     return gaps;
   });
 }
