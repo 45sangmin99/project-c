@@ -312,6 +312,17 @@ export function PracticeWorkspace(props: PracticeProps) {
   }
   return (
     <Page title={labels[attempt.state]}>
+      {attempt.state === 'PREPARING' && (
+        <div className="flex items-center gap-3 text-cell">
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-full border-2 border-divider border-t-ink motion-safe:animate-spin"
+          />
+          {attempt.pausedAt
+            ? '파일을 복원하는 동안 풀이 시간은 차감되지 않아요.'
+            : '처음 실행할 때는 약 1분이 걸려요. 아직 풀이 시간은 차감되지 않아요.'}
+        </div>
+      )}
       <p role="status">
         {notice ||
           attempt.notice ||
