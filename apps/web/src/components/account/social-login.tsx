@@ -2,12 +2,20 @@ import type { Provider } from '@/lib/server/identity-config';
 import { Button } from '../ui/button';
 import { SocialLoginButton } from './social-login-button';
 
+type LoginError = 'oauth' | 'suspended';
+
+const ERROR_TEXTS: Readonly<Record<LoginError, string>> = {
+  oauth: '로그인을 완료하지 못했습니다. 계정을 확인하고 다시 시도해 주세요.',
+  suspended:
+    '이용이 정지된 계정입니다. 잘못된 것 같으면 Sphinx 운영자에게 알려 주세요.',
+};
+
 interface SocialLoginProps {
   readonly providers: readonly Provider[];
   /** 로컬 개발에서만 true다. */
   readonly hasDevLogin: boolean;
   readonly nextHref: string;
-  readonly hasError: boolean;
+  readonly error: LoginError | null;
   readonly isPreparing: boolean;
 }
 
@@ -15,7 +23,7 @@ export function SocialLogin({
   providers,
   hasDevLogin,
   nextHref,
-  hasError,
+  error,
   isPreparing,
 }: SocialLoginProps) {
   return (
@@ -36,9 +44,9 @@ export function SocialLogin({
         </p>
       </div>
       <div className="grid gap-3 empty:hidden">
-        {hasError && (
+        {error && (
           <p role="alert" className="text-cell text-(--chat-error)">
-            로그인을 완료하지 못했습니다. 계정을 확인하고 다시 시도해 주세요.
+            {ERROR_TEXTS[error]}
           </p>
         )}
         {providers.map((provider) => (

@@ -101,12 +101,14 @@ async function enter(
   returnTo: string,
 ): Promise<NextResponse> {
   const session = await startSession(config, profile);
-  const response = redirect(
-    new URL(getReturnPath(config.origin, returnTo), config.origin),
-  );
-  response.cookies.set(config.sessionCookie, session, {
+  const path =
+    session === null
+      ? '/login?error=suspended'
+      : getReturnPath(config.origin, returnTo);
+  const response = redirect(new URL(path, config.origin));
+  response.cookies.set(config.sessionCookie, session ?? '', {
     ...config.cookieOptions,
-    maxAge: SESSION_SECONDS,
+    maxAge: session === null ? 0 : SESSION_SECONDS,
   });
   // 앞서 로그인한 다른 계정의 토큰이 남아 있으면 만료될 때까지 그 계정으로 보인다.
   for (const name of [config.accessCookie, config.flowCookie]) {

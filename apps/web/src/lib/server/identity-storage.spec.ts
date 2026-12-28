@@ -69,11 +69,12 @@ test('웹 인증과 풀이 API가 같은 SQLite 파일을 공유하고 재시작
   }
   expect(checkPlaygroundStorage()).toBe(true);
   expect(getDatabase(config)).toBe(globalThis.sphinxPlaygroundDb);
-  session.token = await startSession(config, {
-    provider: 'github',
-    subject: '123',
-    name: '회원',
-  });
+  session.token =
+    (await startSession(config, {
+      provider: 'github',
+      subject: '123',
+      name: '회원',
+    })) ?? '';
   const renewal = await renewAccessToken(config, {
     accessToken: undefined,
     refreshToken: session.token,

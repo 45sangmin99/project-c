@@ -184,6 +184,25 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
   expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
 });
 
+test('이용이 정지된 회원은 세션 없이 로그인 화면으로 보내고 이유를 알린다', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('AUTH_URL', 'http://127.0.0.1:3000');
+  vi.mocked(issueIdentitySession).mockResolvedValueOnce(null);
+  const response = await loginForDevelopment(
+    new NextRequest('http://127.0.0.1:3000/api/auth/login/dev?as=applicant', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:3000' },
+    }),
+  );
+  expect(response.headers.get('location')).toBe(
+    'http://127.0.0.1:3000/login?error=suspended',
+  );
+  expect(response.cookies.get('sphinx-session')).toMatchObject({
+    value: '',
+    maxAge: 0,
+  });
+});
+
 test('로그인에 실패하면 인증 코드와 토큰 없이 이유만 기록한다', async () => {
   const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
   const attempt = async (query: string) => {

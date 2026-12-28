@@ -1,8 +1,7 @@
 import type { AdminProblemSummary } from '@project-c/contracts';
-import { IconCircleCheck, IconRotate } from '@tabler/icons-react';
 import type { Metadata } from 'next';
+import { ReviewStateChip } from '@/components/operator/review-state-chip';
 import { ButtonLink } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/layout';
 import { ListRow } from '@/components/ui/list-row';
 import { formatKoreanTime } from '@/lib/korean-time';
@@ -75,15 +74,7 @@ function DecidedRow({ problem }: DecidedRowProps) {
         `${formatKoreanTime(decidedAt ?? requestedAt)} 처리`,
       ]}
     >
-      {state === 'approved' ? (
-        <Chip icon={IconCircleCheck} tone="done">
-          승인함
-        </Chip>
-      ) : (
-        <Chip icon={IconRotate} tone="warning">
-          돌려보냄
-        </Chip>
-      )}
+      <ReviewStateChip state={state} />
       <ButtonLink
         size="small"
         href={`/operator/reviews/${id}`}
