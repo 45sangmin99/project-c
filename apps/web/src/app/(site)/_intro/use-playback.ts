@@ -10,61 +10,54 @@ import {
 
 // 장면과 카메라는 하나의 시계를 사용한다. 일시정지 후에도 같은 배속을 유지한다.
 const PLAYBACK_RATE = 1.7;
+const FIRST_REQUEST = 1.25;
 
-export function usePlayback(onFinish: () => void) {
-  const clock = useMotionValue(0);
+export function usePlayback(visible: boolean, reduced: boolean) {
+  const clock = useMotionValue(reduced ? STEPS[0].reviewAt : FIRST_REQUEST);
   const [step, setStep] = useState<ExampleFrame['step']>(STEPS[0]);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(reduced);
   const result = step.at === RESULT_AT;
   useMotionValueEvent(clock, 'change', (time) =>
     setStep(exampleFrame(time).step),
   );
 
   useEffect(() => {
-    if (result) {
-      const timer = window.setTimeout(onFinish, 600);
-      return () => window.clearTimeout(timer);
-    }
-
-    function play() {
+    if (!visible || paused) return;
+    let timer: number;
+    function sync() {
+      window.clearTimeout(timer);
+      clock.stop();
+      if (document.hidden) return;
+      if (clock.get() >= RESULT_AT) {
+        timer = window.setTimeout(() => clock.set(FIRST_REQUEST), 950);
+        return;
+      }
       animate(clock, RESULT_AT, {
         duration: (RESULT_AT - clock.get()) / PLAYBACK_RATE,
         ease: 'linear',
       });
     }
-    if (!paused) play();
-    function handleKey(event: KeyboardEvent) {
-      if (event.altKey || event.metaKey || event.ctrlKey || event.isComposing)
-        return;
-      if (event.key === ' ' && !(event.target instanceof HTMLButtonElement)) {
-        event.preventDefault();
-        if (!event.repeat) setPaused((value) => !value);
-      }
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault();
-        const time = clock.get();
-        const next = seekStep({
-          time,
-          direction: event.key === 'ArrowLeft' ? -1 : 1,
-          paused,
-        });
-        if (time === next) return;
-        clock.stop();
-        clock.set(next);
-        if (!paused && next < RESULT_AT) play();
-      }
-    }
-    window.addEventListener('keydown', handleKey);
+    sync();
+    document.addEventListener('visibilitychange', sync);
     return () => {
+      window.clearTimeout(timer);
       clock.stop();
-      window.removeEventListener('keydown', handleKey);
+      document.removeEventListener('visibilitychange', sync);
     };
-  }, [clock, paused, result, onFinish]);
+  }, [clock, paused, result, visible]);
+
+  function seek(direction: -1 | 1) {
+    const time = clock.get();
+    clock.stop();
+    setPaused(true);
+    clock.set(seekStep({ time, direction, paused: true }));
+  }
   return {
     clock,
     step,
     result,
     paused,
+    seek,
     toggle: () => setPaused((value) => !value),
   };
 }

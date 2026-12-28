@@ -3,23 +3,6 @@
   font-optical-sizing: auto;
   -webkit-tap-highlight-color: transparent;
 }
-.yl-tide {
-  background: var(--yl-wallpaper) center / max(100%, 100dvh * var(--yl-ratio))
-    100% no-repeat;
-  position: relative;
-}
-.yl-tide::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    #09152b6b,
-    #06193f36 20%,
-    transparent 53%,
-    #050f2e96
-  );
-  transition: opacity 0.48s ease-out;
-}
 .yl-art {
   display: grid;
   place-items: center;
@@ -67,27 +50,6 @@
 }
 .yl-thread svg {
   flex-shrink: 0;
-}
-.yl-lock {
-  padding-top: max(100dvh * 0.16, var(--space-20) + env(safe-area-inset-top));
-  padding-bottom: max(100dvh * 0.15, 16px + env(safe-area-inset-bottom));
-  gap: var(--space-24);
-}
-.yl-clock {
-  font-size: clamp(1.0625rem, min(100vw, 100dvh) * 0.026, 1.5rem);
-  font-weight: 560;
-  letter-spacing: -0.03em;
-  text-shadow:
-    0 1px 4px #06193f26,
-    0 2px 20px #06193f31;
-}
-.yl-clock span {
-  font-family: -apple-system, BlinkMacSystemFont, var(--font-sans);
-  font-size: clamp(calc(1.5625rem * 3), min(100vw * 0.27, 100dvh * 0.17), 9rem);
-  font-weight: 620;
-  line-height: 1.05;
-  letter-spacing: -0.025em;
-  opacity: 0.96;
 }
 .yl,
 .yl * {
@@ -195,14 +157,9 @@
 }
 .yl-replay {
   isolation: isolate;
-  padding: calc(var(--space-18) + env(safe-area-inset-top)) var(--page-margin)
-    calc(var(--space-24) + env(safe-area-inset-bottom));
-  gap: var(--space-20);
-}
-.yl-demo-wallpaper {
-  z-index: -2;
-  background: var(--yl-wallpaper) center / max(100%, 100dvh * var(--yl-ratio))
-    100% no-repeat;
+  padding: 14px clamp(12px, 2vw, 26px);
+  gap: 12px;
+  background: transparent;
 }
 .yl-replay::before {
   content: '';
@@ -242,8 +199,8 @@
 }
 .yl-demo-lens,
 .yl-demo-plane {
-  width: round(down, min(100cqw, 82vw, 1320px), 2px);
-  height: round(down, min(100cqh, 72dvh, 760px), 2px);
+  width: round(down, min(100cqw, 82vw, 1080px), 2px);
+  height: round(down, 100cqh, 2px);
 }
 @media (width < 960px) {
   .yl-demo-lens,
@@ -583,7 +540,7 @@
 @media (width < 701px) {
   .yl-replay {
     padding-inline: var(--space-12);
-    padding-bottom: max(18px, env(safe-area-inset-bottom));
+    padding-bottom: 12px;
     gap: var(--space-12);
   }
   .yl-demo-title {

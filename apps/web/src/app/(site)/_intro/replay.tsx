@@ -7,7 +7,14 @@ import {
   useTransform,
   type MotionValue,
 } from 'motion/react';
-import { FileText, PanelsTopLeft, Pause, Play } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  PanelsTopLeft,
+  Pause,
+  Play,
+} from 'lucide-react';
 import { WindowBody, WindowName } from './window-ui';
 import { APPS, TITLES, type App } from './chrome';
 import { OVERVIEW_AT, RESULT_AT, exampleFrame, STEPS } from './example';
@@ -18,6 +25,8 @@ import {
   isEnlarged,
   sceneTime,
 } from './replay-camera';
+import './pane.css';
+import './replay.css';
 import { usePlayback } from './use-playback';
 import { FILES } from './task';
 import {
@@ -32,7 +41,7 @@ import {
 interface ReplayProps {
   readonly name: string;
   readonly reduced: boolean;
-  readonly onFinish: () => void;
+  readonly visible: boolean;
 }
 
 const TRAVEL = cubicBezier(0.32, 0, 0.16, 1);
@@ -136,7 +145,7 @@ function Plane({
   reduced,
   result,
 }: PlaneProps) {
-  const [time, setTime] = useState(() => sceneTime(app, 0));
+  const [time, setTime] = useState(() => sceneTime(app, clock.get()));
   const frame = useTransform(() => {
     const seconds = sceneTime(app, clock.get());
     // 카메라는 매 프레임 움직이고, 창의 내용은 글자나 상태가 바뀔 때만 갱신한다.
@@ -284,32 +293,25 @@ function ReplayStage({
   );
 }
 
-export function Replay({ reduced, name, onFinish }: ReplayProps) {
-  const { clock, step, result, paused, toggle } = usePlayback(onFinish);
+export function Replay({ reduced, name, visible }: ReplayProps) {
+  const { clock, step, result, paused, toggle, seek } = usePlayback(
+    visible,
+    reduced,
+  );
   const camera = useCamera(clock, reduced);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const progress = useTransform(clock, [0, RESULT_AT], [0, 1]);
-  useLayoutEffect(() => {
-    titleRef.current?.focus({ preventScroll: true });
-  }, []);
 
   return (
     <section
       aria-label="예시 문제풀이"
-      data-complete={result}
-      aria-keyshortcuts="ArrowLeft ArrowRight Space Escape"
-      className="yl-replay absolute inset-0 flex flex-col overflow-clip text-on-fill"
+
+      className="yl yl-replay absolute inset-0 flex flex-col overflow-clip text-on-fill"
     >
-      <div className="yl-demo-wallpaper absolute inset-0" aria-hidden="true" />
       <div className="yl-example-top flex shrink-0 items-center">
-        <h2
-          ref={titleRef}
-          tabIndex={-1}
-          className="label-field flex items-center gap-2 text-on-fill outline-none"
-        >
+        <h3 className="label-field flex items-center gap-2 text-on-fill outline-none">
           <PanelsTopLeft size={18} aria-hidden="true" />
           예시 문제풀이
-        </h2>
+        </h3>
       </div>
       <ReplayStage
         active={step.app}
@@ -320,28 +322,45 @@ export function Replay({ reduced, name, onFinish }: ReplayProps) {
         reduced={reduced}
       />
       <div className="yl-demo-bottom flex shrink-0 items-center justify-center">
-        <div className="yl-demo-glass flex w-full max-w-[32rem] items-center gap-3 rounded-full py-1.5 pr-6 pl-1.5">
+        <div className="yl-demo-glass flex w-full max-w-[32rem] items-center gap-2 rounded-full p-1.5">
           <button
             type="button"
             className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-on-fill/15"
-            aria-label={paused ? '재생' : '일시정지'}
+            aria-label={paused ? '예시 풀이 재생' : '예시 풀이 일시정지'}
             onClick={toggle}
-            disabled={result}
           >
-            {paused && !result ? (
+            {paused ? (
               <Play size={17} fill="currentColor" />
             ) : (
               <Pause size={17} fill="currentColor" />
             )}
           </button>
-          <span className="label-field shrink-0" role="status">
-            {step.title}
-          </span>
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-on-fill/30">
+          <span className="label-field shrink-0">{step.title}</span>
+          <div className="mx-1 h-1 flex-1 overflow-hidden rounded-full bg-on-fill/30">
             <motion.div
               className="size-full origin-left bg-on-fill"
               style={{ scaleX: progress }}
             />
+          </div>
+          <div className="flex shrink-0">
+            <button
+              type="button"
+              className="grid size-11 place-items-center rounded-full hover:bg-on-fill/15 disabled:opacity-40"
+              disabled={step === STEPS[0]}
+              onClick={() => seek(-1)}
+              aria-label="이전 장면"
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              type="button"
+              className="grid size-11 place-items-center rounded-full hover:bg-on-fill/15 disabled:opacity-40"
+              disabled={result}
+              onClick={() => seek(1)}
+              aria-label="다음 장면"
+            >
+              <ChevronRight size={20} />
+            </button>
           </div>
         </div>
       </div>

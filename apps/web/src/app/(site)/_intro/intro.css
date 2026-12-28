@@ -56,13 +56,51 @@ body:has(.sphinx-intro[open]) {
   background: var(--soft);
   color: var(--body);
 }
-.sphinx-intro:has(.yl-lock:not([inert] *), .yl-replay) .intro-skip {
+.sphinx-intro:has(.yl-lock:not([inert] *)) .intro-skip {
   background: #06142f8f;
   color: var(--on-fill);
 }
 .sphinx-intro .intro-skip:hover {
   background: var(--ink);
   color: var(--on-fill);
+}
+.yl-tide {
+  background: var(--yl-wallpaper) center / max(100%, 100dvh * var(--yl-ratio))
+    100% no-repeat;
+  position: relative;
+}
+.yl-tide::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    #09152b6b,
+    #06193f36 20%,
+    transparent 53%,
+    #050f2e96
+  );
+  transition: opacity 0.48s ease-out;
+}
+.yl-lock {
+  padding-top: max(100dvh * 0.16, var(--space-20) + env(safe-area-inset-top));
+  padding-bottom: max(100dvh * 0.15, 16px + env(safe-area-inset-bottom));
+  gap: var(--space-24);
+}
+.yl-clock {
+  font-size: clamp(1.0625rem, min(100vw, 100dvh) * 0.026, 1.5rem);
+  font-weight: 560;
+  letter-spacing: -0.03em;
+  text-shadow:
+    0 1px 4px #06193f26,
+    0 2px 20px #06193f31;
+}
+.yl-clock span {
+  font-family: -apple-system, BlinkMacSystemFont, var(--font-sans);
+  font-size: clamp(calc(1.5625rem * 3), min(100vw * 0.27, 100dvh * 0.17), 9rem);
+  font-weight: 620;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  opacity: 0.96;
 }
 .sphinx-intro .yl-lock {
   width: 100%;
@@ -88,29 +126,12 @@ body:has(.sphinx-intro[open]) {
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sphinx-intro:has(.yl-replay[data-complete='true']) {
-    animation: intro-out 0.28s 0.27s ease-in forwards;
-  }
-  @keyframes intro-out {
-    to {
-      opacity: 0;
-    }
-  }
   .intro-start svg {
     animation: intro-lift 1.6s ease-in-out infinite;
   }
   @keyframes intro-lift {
     50% {
       transform: translateY(-6px);
-    }
-  }
-  .sphinx-intro .yl-replay {
-    animation: intro-show 0.18s ease-out;
-  }
-  @keyframes intro-show {
-    from {
-      opacity: 0;
-      transform: translateY(12px);
     }
   }
 }

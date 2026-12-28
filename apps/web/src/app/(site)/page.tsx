@@ -88,9 +88,9 @@ function PracticeIntro() {
             <span className="home-ai">Sphinx</span>에서 연습하세요.
           </h2>
           <p className="max-w-[490px] text-[1.0625rem] leading-[1.7] text-pretty max-md:text-base">
-            버스 정류장을 어디에 설치할까요? 교통과에 조건을 묻고, AI에 노선
-            파일을 건네 보세요. AI가 놓친 조건을 짚어 주고 후보지 비교표까지
-            만들어 보세요.
+            고객에게 보낼 점검 공지를 120자 이내로 작성해야 해요. 담당자에게
+            일정을 확인하고, AI와 함께 초안을 한 문장으로 다듬는 과정을
+            살펴보세요.
           </p>
         </div>
         <WorkspaceDemo />
@@ -104,8 +104,8 @@ function PracticeIntro() {
                 사용자 피드백으로 다듬는 실무 문제
               </h3>
               <p className="mt-1.5 leading-[1.7] text-pretty">
-                먼저 풀어본 사람들의 질문과 피드백을 과제에 반영해요. 이번
-                과제에서는 두 버스 노선이 모두 지나는 곳 중 주민들의 평균 도보
+                먼저 풀어본 사람들의 질문과 피드백을 과제에 반영해요. 예를 들어
+                버스 정류장 과제에서는 두 노선이 모두 지나는 곳 중 평균 도보
                 거리가 가장 짧은 곳을 찾아야 해요.
               </p>
             </div>
