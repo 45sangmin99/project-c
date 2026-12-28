@@ -24,6 +24,8 @@ export const identityUsers = pgTable(
     role: text('role', { enum: ['user', 'admin'] })
       .notNull()
       .default('user'),
+    /** 처음 로그인한 시각. 이 컬럼이 생기기 전에 가입했으면 알 수 없어 null이다. */
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   },
   (user) => [
     unique().on(user.provider, user.subject),
@@ -49,3 +51,20 @@ export const identitySessions = pgTable(
     index('identity_sessions_expiry_idx').on(session.expiresAt),
   ],
 );
+
+/**
+ * 이용을 정지한 회원. 행이 있으면 정지한 것이고, 풀면 지운다.
+ * API의 DB 계정이 회원의 역할을 바꿀 수 없도록 identity_users와 나눴다. 정지한 사람과 푼 사람은 admin_logs에 남는다.
+ */
+export const identitySuspensions = pgTable('identity_suspensions', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => identityUsers.id, { onDelete: 'cascade' }),
+  /** 관리자만 본다. */
+  reason: text('reason').notNull(),
+  /** 이때부터 로그인할 수 없다. 응시 중에 정지하면 그 시험이 끝날 시각이다. */
+  effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
