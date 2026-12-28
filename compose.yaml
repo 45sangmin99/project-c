@@ -14,5 +14,18 @@ services:
       test: ['CMD', 'pg_isready', '-U', 'postgres', '-h', '127.0.0.1']
       interval: 1s
       retries: 30
+  # S3 대신 쓰는 로컬 저장소. 브라우저가 영상을 바로 올릴 수 있도록 다른 주소의 요청을 허용한다.
+  storage:
+    image: rustfs/rustfs:1.1.0-glibc
+    environment:
+      RUSTFS_ACCESS_KEY: local
+      RUSTFS_SECRET_KEY: localsecret
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_CORS_ALLOWED_ORIGINS: '*'
+    ports:
+      - '127.0.0.1:9190:9000'
+    volumes:
+      - storage:/data
 volumes:
   postgres:
+  storage:

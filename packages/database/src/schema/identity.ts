@@ -17,6 +17,13 @@ export const identityUsers = pgTable(
     provider: text('provider', { enum: ['google', 'github'] }).notNull(),
     subject: text('subject').notNull(),
     name: text('name').notNull(),
+    /**
+     * 서비스 전체의 권한. 운영자가 명령어로만 바꾼다.
+     * 기업의 담당자인지는 memberships에 있다. 한 사람이 어느 기업의 담당자이면서 다른 기업의 지원자일 수 있다.
+     */
+    role: text('role', { enum: ['user', 'admin'] })
+      .notNull()
+      .default('user'),
   },
   (user) => [
     unique().on(user.provider, user.subject),
@@ -24,6 +31,7 @@ export const identityUsers = pgTable(
       'identity_users_provider_check',
       sql`${user.provider} in ('google', 'github')`,
     ),
+    check('identity_users_role_check', sql`${user.role} in ('user', 'admin')`),
   ],
 );
 

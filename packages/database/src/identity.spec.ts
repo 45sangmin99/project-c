@@ -6,6 +6,7 @@ import {
   findIdentityUser,
   identitySessions,
   identityUsers,
+  isAdmin,
   issueIdentitySession,
   revokeIdentitySession,
 } from './index.js';
@@ -27,6 +28,12 @@ test('같은 이름과 식별자라도 제공자별로 분리하고 세션을 �
       .from(identitySessions)
       .where(eq(identitySessions.tokenHash, first));
     expect(stored).toEqual([]);
+    const userId = user?.id ?? '';
+    expect(await isAdmin(db, userId)).toBe(false);
+    await db
+      .update(identityUsers)
+      .set({ role: 'admin' })
+      .where(eq(identityUsers.id, userId));
     const second = await issueIdentitySession(db, {
       profile: { ...profile, name: '새 이름' },
       previousToken: first,
@@ -37,6 +44,9 @@ test('같은 이름과 식별자라도 제공자별로 분리하고 세션을 �
       id: user?.id,
       name: '새 이름',
     });
+
+    // 다시 로그인해도 역할은 그대로다.
+    expect(await isAdmin(db, userId)).toBe(true);
 
     const other = await issueIdentitySession(db, {
       profile: { ...profile, provider: 'github' },

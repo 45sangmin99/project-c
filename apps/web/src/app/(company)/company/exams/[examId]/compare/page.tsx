@@ -5,7 +5,6 @@ import {
   findSamplePairSummary,
   getSampleResults,
 } from '@/app/sample-applicant-results';
-import { findSampleExam } from '@/app/sample-exams';
 import { findSampleProblem } from '@/app/sample-problems';
 import { ApplicantPicker } from '@/components/company/applicant-picker';
 import {
@@ -20,6 +19,8 @@ import { UnscoredRecords } from '@/components/company/unscored-records';
 import { WeightedTotals } from '@/components/company/weighted-totals';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
+import { findCompanyExam } from '@/lib/server/exams';
+import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '지원자 비교' };
 
@@ -27,7 +28,9 @@ export default async function ComparePage({
   params,
   searchParams,
 }: PageProps<'/company/exams/[examId]/compare'>) {
-  const exam = findSampleExam((await params).examId);
+  const { examId } = await params;
+  await requireLogin(`/company/exams/${examId}/compare`);
+  const exam = await findCompanyExam(examId);
   if (!exam) {
     notFound();
   }

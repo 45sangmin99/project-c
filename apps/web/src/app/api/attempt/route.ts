@@ -7,6 +7,10 @@ import {
 } from '@project-c/database';
 import { z } from 'zod';
 import { remoteSchema } from '../../../lib/desktop';
+import {
+  draftSchema,
+  submissionSchema,
+} from '../../../components/solver/attempt-schema';
 import { studioSchema } from '../../../components/solver/solver';
 import { currentUser, getDatabase } from '../../../lib/server/identity';
 import {
@@ -45,23 +49,19 @@ const safeStudio = studioSchema.refine(
         !chat.attachment || safeFile.safeParse(chat.attachment.name).success,
     ),
 );
-const draftSchema = z.strictObject({
-  studio: safeStudio,
-  remaining: z.number().nonnegative(),
-  deadline: z.number().nullable(),
-  submitted: z.boolean(),
-  remote: remoteSchema
-    .refine(({ revision }) =>
-      Object.keys(revision).every((name) => safeFile.safeParse(name).success),
-    )
-    .optional(),
-});
-const submissionSchema = z.strictObject({
-  studio: safeStudio,
-  submittedAt: z.number(),
-  usedSeconds: z.number().nonnegative(),
-  answers: z.array(z.string()).nullable(),
-});
+const safeDraftSchema = draftSchema
+  .extend({
+    studio: safeStudio,
+    remote: remoteSchema
+      .refine(({ revision }) =>
+        Object.keys(revision).every((name) => safeFile.safeParse(name).success),
+      )
+      .optional(),
+  })
+  .strict();
+const safeSubmissionSchema = submissionSchema
+  .extend({ studio: safeStudio })
+  .strict();
 function empty(status: number) {
   return new Response(null, { status, headers: HEADERS });
 }
@@ -70,7 +70,7 @@ function json(result: unknown) {
 }
 function parseAttempt(key: string, value: unknown) {
   if (key.startsWith('project-c:submission:')) {
-    const parsed = submissionSchema.safeParse(value);
+    const parsed = safeSubmissionSchema.safeParse(value);
     if (!parsed.success) {
       return null;
     }
@@ -79,7 +79,7 @@ function parseAttempt(key: string, value: unknown) {
       state: parsed.data.answers ? 'completed' : 'submitted',
     } as const;
   }
-  const parsed = draftSchema.safeParse(value);
+  const parsed = safeDraftSchema.safeParse(value);
   if (!parsed.success) {
     return null;
   }
@@ -198,6 +198,15 @@ export async function POST(request: Request): Promise<Response> {
       const { answers, submittedAt } = attempt.value;
       if (!answers || submittedAt !== body.expectedSubmittedAt) {
         return empty(400);
+      }
+      if (answers.length === 0) {
+        // 질문이 없는 문제는 제출하면서 바로 끝난다. 답을 더할 앞의 제출이 없다.
+        await saveAttempt(getDatabase(config), {
+          userId: user.id,
+          key: body.key,
+          ...attempt,
+        });
+        return empty(204);
       }
       const saved = await completeAttempt(getDatabase(config), {
         userId: user.id,

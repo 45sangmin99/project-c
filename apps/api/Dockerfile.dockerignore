@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!apps/api/package.json
+!apps/web/package.json
+!packages/contracts/package.json
+!packages/database/package.json
+!packages/contracts/dist/**
+!packages/database/dist/**
+!packages/database/migrations/**
+!apps/api/dist/**
+**/.env
+**/.env.*

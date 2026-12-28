@@ -3,12 +3,9 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import {
-  remoteSchema,
-  type DesktopAccess,
-  type DesktopProvider,
-} from '@/lib/desktop';
+import { type DesktopAccess, type DesktopProvider } from '@/lib/desktop';
 import { SubmitDialog } from '../attempt/submit-dialog';
+import { setDeadline } from '../proctoring/deadline';
 import { Button } from '../ui/button';
 import {
   archiveStudio,
@@ -16,7 +13,6 @@ import {
   getMissingFiles,
   reviewSubmission,
   removeEmptyTemplates,
-  studioSchema,
   type Problem,
 } from './solver';
 import {
@@ -24,6 +20,7 @@ import {
   discardAttachments,
   type Attachment,
 } from './submission-files';
+import { draftSchema } from './attempt-schema';
 import { getSubmissionFields, submissionError } from './submission-fields';
 import { readPracticeRecord, savePracticeRecord } from './practice-record';
 import { PromptStudio } from './studio';
@@ -31,14 +28,6 @@ import { useAttemptState } from './use-attempt-state';
 import { command, desktopAccess, readRemote, seed } from './desktop-client';
 import type { TerminalSession } from './cli-terminal';
 
-const draftSchema = z.object({
-  studio: studioSchema,
-  version: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
-  remaining: z.number().nonnegative().nullable(),
-  deadline: z.number().nullable(),
-  submitted: z.boolean(),
-  remote: remoteSchema.optional(),
-});
 type Draft = z.infer<typeof draftSchema>;
 const nullableDraft = draftSchema.nullable();
 
@@ -149,8 +138,12 @@ function AttemptWorkspace({
       setRemaining(Math.max(0, Math.ceil((endTime - Date.now()) / 1000)));
     }
     tick();
+    setDeadline(deadline);
     const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      setDeadline(null);
+    };
   }, [isReady]);
 
   async function run(task: (current: Draft) => Promise<void>) {

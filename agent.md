@@ -45,7 +45,7 @@ npm run build:apps
 ```
 
 - DB를 수정했으면 [저장소 규칙](AGENTS.md)에 따라 DB 테스트를 실행한다. 배포 변경은 [배포 테스트와 서버 반영 절차](deploy/README.md)도 확인한다. EC2에 설치된 서비스와 SSM 명령 문서는 푸시만으로 갱신되지 않는다.
-- 웹을 바꿨으면 빌드 후 `npm start`로 홈과 변경한 화면을 직접 열고 새로고침, 메뉴 이동, CSS 로딩을 확인한다. 자동 배포 대상은 `apps/web`뿐이다. 새 API나 DB가 필요하면 실제 연결 가능 여부를 따로 확인한다.
+- 웹을 바꿨으면 빌드 후 `npm start`로 홈과 변경한 화면을 직접 열고 새로고침, 메뉴 이동, CSS 로딩을 확인한다. 자동 배포 대상은 `apps/web`과 `apps/api`다. API는 서버에 설정이 있을 때만 켜지고, 마이그레이션은 [직접 적용](deploy/README.md#시험-감독-api)한다.
 - 충돌을 해결한 병합은 `git merge --continue`로 마친다. `git diff --check origin/dev...HEAD`와 PR의 변경 파일을 확인한다. 비밀키, `.env`, 빌드 산출물이 섞이지 않아야 한다.
 - 병합 직전에 `git fetch origin dev`로 최신 상태를 확인한다. 검사 후 `dev`나 PR에 새 커밋이 추가됐다면 최신 조합으로 다시 검사한다. PR의 최신 `verify`가 성공해야 병합한다.
 

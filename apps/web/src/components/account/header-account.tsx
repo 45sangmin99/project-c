@@ -24,7 +24,8 @@ interface HeaderAccountProps {
 }
 
 const statusSchema = z.object({
-  providers: z.array(z.enum(['google', 'github'])),
+  /** false면 로그인을 켜지 않은 서버다. 예시 계정을 보여 준다. */
+  isEnabled: z.boolean(),
   user: z.object({ name: z.string() }).nullable(),
 });
 
@@ -84,7 +85,7 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   if (status === 'unavailable') {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
-  const demo = status.providers.length === 0;
+  const demo = !status.isEnabled;
   const viewer = demo
     ? account
     : status.user && { name: status.user.name, note: 'Sphinx 계정' };

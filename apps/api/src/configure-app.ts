@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
+import { QueryErrorFilter } from './database/query-error.js';
 
 export interface AppOptions {
   /** API 문서를 /api/docs에 연다. 운영 환경에서는 켜지 않는다. */
@@ -14,6 +15,7 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
   app.setGlobalPrefix('api');
   // 이 파이프가 없으면 @Body({ schema })는 문서만 만들고 검증하지 않는다.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.useGlobalFilters(new QueryErrorFilter(app.getHttpAdapter()));
   app.enableShutdownHooks();
 
   if (options.hasDocs) {

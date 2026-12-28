@@ -10,6 +10,8 @@ const PROVIDERS = {
 
 interface SocialLoginProps {
   readonly providers: readonly Provider[];
+  /** 로컬 개발에서만 true다. */
+  readonly hasDevLogin: boolean;
   readonly nextHref: string;
   readonly hasError: boolean;
   readonly isPreparing: boolean;
@@ -17,6 +19,7 @@ interface SocialLoginProps {
 
 export function SocialLogin({
   providers,
+  hasDevLogin,
   nextHref,
   hasError,
   isPreparing,
@@ -38,7 +41,7 @@ export function SocialLogin({
               : '처음 로그인하면 Sphinx 계정이 만들어집니다.'}
         </p>
       </div>
-      <div className="grid gap-3">
+      <div className="grid gap-3 empty:hidden">
         {hasError && (
           <p role="alert" className="text-cell text-(--chat-error)">
             로그인을 완료하지 못했습니다. 계정을 확인하고 다시 시도해 주세요.
@@ -75,6 +78,7 @@ export function SocialLogin({
           </p>
         )}
       </div>
+      {hasDevLogin && <DevLogin nextHref={nextHref} />}
       <div className="border-t border-line pt-5">
         <h2 className="label-field">AI 도구에는 따로 로그인합니다</h2>
         <p className="text-cell mt-1.5">
@@ -83,5 +87,40 @@ export function SocialLogin({
         </p>
       </div>
     </section>
+  );
+}
+
+const DEV_ACCOUNTS = [
+  { role: 'applicant', label: '지원자' },
+  { role: 'company', label: '담당자' },
+  { role: 'admin', label: '관리자' },
+];
+
+interface DevLoginProps {
+  readonly nextHref: string;
+}
+
+/** 소셜 로그인 키가 없는 팀원도 로컬에서 응시와 담당자 화면을 열 수 있게 한다. */
+function DevLogin({ nextHref }: DevLoginProps) {
+  return (
+    <div className="border-t border-line pt-5">
+      <h2 className="label-field">개발용 계정으로 로그인</h2>
+      <p className="text-cell mt-1.5 mb-3">
+        npm run dev로 켠 로컬 서버에서만 보입니다.
+      </p>
+      <div className="grid grid-cols-3 gap-3">
+        {DEV_ACCOUNTS.map(({ role, label }) => (
+          <form
+            key={role}
+            method="post"
+            action={`/api/auth/login/dev?${new URLSearchParams({ as: role, returnTo: nextHref })}`}
+          >
+            <Button type="submit" className="w-full">
+              {label}
+            </Button>
+          </form>
+        ))}
+      </div>
+    </div>
   );
 }

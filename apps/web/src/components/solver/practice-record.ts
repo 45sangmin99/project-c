@@ -2,21 +2,9 @@ import { z } from 'zod';
 import type { AttemptState } from '../attempt/attempt-status';
 import { desktopAccess } from './desktop-client';
 import { loadValue, persist } from './attempt-store';
-import { studioSchema } from './solver';
+import { submissionSchema } from './attempt-schema';
 
-const recordSchema = z.object({
-  submittedAt: z.number(),
-  usedSeconds: z.number().nonnegative().nullable(),
-  studio: studioSchema,
-  answers: z.array(z.string()).nullable(),
-  implementation: z
-    .object({
-      languages: z.array(z.string()),
-      missing: z.array(z.string()),
-    })
-    .optional(),
-});
-export type PracticeRecord = z.infer<typeof recordSchema>;
+export type PracticeRecord = z.infer<typeof submissionSchema>;
 
 function demoState(id: string): AttemptState {
   try {
@@ -29,7 +17,7 @@ function demoState(id: string): AttemptState {
     }
     const raw = localStorage.getItem('project-c:submission:' + id);
     if (raw)
-      return recordSchema.parse(JSON.parse(raw)).answers
+      return submissionSchema.parse(JSON.parse(raw)).answers
         ? 'completed'
         : 'submitted';
   } catch {
@@ -75,7 +63,7 @@ export async function readPracticeRecord(
     return { owner, record: null };
   }
   const raw = await loadValue(owner, 'project-c:submission:' + id);
-  return { owner, record: recordSchema.nullable().parse(raw) };
+  return { owner, record: submissionSchema.nullable().parse(raw) };
 }
 
 export function savePracticeRecord(

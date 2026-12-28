@@ -35,11 +35,18 @@ interface OpenExamProps {
   readonly exam: CompanyExam;
   /** YYYY-MM-DD */
   readonly today: string;
+  /** 응시 현황을 볼 수 있는지 */
+  readonly canMonitor: boolean;
   readonly onCopyLink: (applicant: ExamApplicant) => void;
 }
 
 /** 응시 기간을 하루 한 칸으로 놓고 지원자를 한 줄씩 얹는다. */
-export function OpenExam({ exam, today, onCopyLink }: OpenExamProps) {
+export function OpenExam({
+  exam,
+  today,
+  canMonitor,
+  onCopyLink,
+}: OpenExamProps) {
   const { startsOn, endsOn, applicants } = exam;
   if (!startsOn || !endsOn) {
     throw new Error(`응시 기간이 없는 진행 중인 시험: ${exam.id}`);
@@ -82,11 +89,18 @@ export function OpenExam({ exam, today, onCopyLink }: OpenExamProps) {
             {describeTimeLeft(period)}
           </p>
         </div>
-        {completedCount > 1 && (
-          <ButtonLink href={compareHref} size="large">
-            완료한 {completedCount}명 비교하기
-          </ButtonLink>
-        )}
+        <div className="flex flex-wrap gap-2.5">
+          {canMonitor && (
+            <ButtonLink href={`/company/exams/${exam.id}/monitor`} size="large">
+              응시 현황 보기
+            </ButtonLink>
+          )}
+          {completedCount > 1 && (
+            <ButtonLink href={compareHref} size="large">
+              완료한 {completedCount}명 비교하기
+            </ButtonLink>
+          )}
+        </div>
       </div>
       <div
         className={joinClassNames(LANE_GRID, 'mt-[30px] border-b border-ink')}
