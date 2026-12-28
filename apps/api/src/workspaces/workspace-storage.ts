@@ -1,0 +1,294 @@
+import { gzip, gunzip } from 'node:zlib';
+import { promisify } from 'node:util';
+import {
+  CopyObjectCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
+import {
+  workspaceBatch,
+  workspaceManifest,
+  type WorkspaceBatch,
+  type WorkspaceManifest,
+} from '@project-c/contracts';
+import { WorkspaceConfig } from './workspace-config.js';
+import { type Attempt, fail, hash, required } from './workspace-policy.js';
+
+const compress = promisify(gzip);
+const decompress = promisify(gunzip);
+const checksum = (hex: string) => Buffer.from(hex, 'hex').toString('base64');
+type Entry = WorkspaceManifest['files'][number];
+
+export function prefix(id: string): string {
+  return 'workspaces/' + id + '/';
+}
+function objectKey(root: string, sha: string): string {
+  return root + 'objects/' + sha;
+}
+function backup(id: string): string {
+  return prefix(id) + 'backup/';
+}
+function submitted(w: Attempt): string {
+  return prefix(w.id) + 'submissions/' + required(w.submissionId) + '/';
+}
+export function sizeOf(manifest: WorkspaceManifest): number {
+  return manifest.files.reduce((s, f) => s + f.size, 0);
+}
+function safeFile(f: Entry): boolean {
+  return (
+    f.size <= 100 * 1024 * 1024 &&
+    !/(^|\/)(node_modules|\.git|\.ssh|\.aws|\.config|\.cache|\.local|\.gemini|\.antigravity|\.agy|\.env(?:\..*)?|\.npmrc|\.netrc|auth\.json|credentials(?:\.json)?|__pycache__|\.venv|venv|dist|build|target|coverage|\.next)(\/|$)|\.(?:key|pem|p12|pfx|pyc)$/i.test(
+      f.path,
+    )
+  );
+}
+async function each<T>(
+  items: T[],
+  fn: (item: T) => Promise<void>,
+): Promise<void> {
+  for (let i = 0; i < items.length; i += 12)
+    await Promise.all(items.slice(i, i + 12).map(fn));
+}
+
+@Injectable()
+export class WorkspaceStorage implements OnApplicationShutdown {
+  private readonly s3: S3Client;
+  private readonly bucket: string;
+  constructor(config: WorkspaceConfig) {
+    this.bucket = config.bucket;
+    this.s3 = new S3Client({
+      region: config.region,
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      maxAttempts: 3,
+      requestHandler: { connectionTimeout: 4000, requestTimeout: 30000 },
+    });
+  }
+  onApplicationShutdown(): void {
+    this.s3.destroy();
+  }
+
+  async put(key: string, data: Buffer): Promise<void> {
+    const sha = hash(data);
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: data,
+        ChecksumSHA256: checksum(sha),
+        CacheControl: 'private, no-store',
+      }),
+    );
+    await this.verify(key, sha, data.length);
+  }
+  async get(key: string): Promise<Buffer> {
+    const response = await this.s3.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ChecksumMode: 'ENABLED',
+      }),
+    );
+    return Buffer.from(await required(response.Body).transformToByteArray());
+  }
+  async savedAt(key: string): Promise<Date> {
+    const meta = await this.s3.send(
+      new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    return required(meta.LastModified);
+  }
+  async verify(key: string, sha: string, size: number): Promise<void> {
+    const meta = await this.s3.send(
+      new HeadObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ChecksumMode: 'ENABLED',
+      }),
+    );
+    if (meta.ContentLength !== size || meta.ChecksumSHA256 !== checksum(sha)) {
+      fail('INTEGRITY', '저장된 파일을 다시 확인하고 있습니다.', 503);
+    }
+  }
+  async writeBatch(data: WorkspaceBatch, digest: string): Promise<string> {
+    const key =
+      prefix(data.attemptId) +
+      'logs/' +
+      data.batchNumber +
+      '-' +
+      digest +
+      '.json.gz';
+    await this.put(key, await compress(JSON.stringify(data)));
+    return key;
+  }
+  async readBatch(key: string): Promise<WorkspaceBatch> {
+    return workspaceBatch.parse(
+      JSON.parse((await decompress(await this.get(key))).toString()),
+    );
+  }
+  async manifest(key: string): Promise<WorkspaceManifest> {
+    const manifest = workspaceManifest.parse(
+      JSON.parse((await this.get(key)).toString()),
+    );
+    if (!manifest.files.every(safeFile))
+      fail('EXCLUDED', '보관할 수 없는 파일이 포함되어 있습니다.', 409);
+    return manifest;
+  }
+
+  // 서명 URL은 사이드카에만 발급한다. 같은 해시의 객체를 다른 바이트로 바꿀 수 없다.
+  async uploads(id: string, hashes: string[]): Promise<Record<string, string>> {
+    const urls: Record<string, string> = {};
+    await each(hashes, async (sha) => {
+      urls[sha] = await getSignedUrl(
+        this.s3,
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: objectKey(backup(id), sha),
+          ChecksumSHA256: checksum(sha),
+        }),
+        { expiresIn: 300 },
+      );
+    });
+    return urls;
+  }
+  async downloads(
+    w: Attempt,
+    hashes: string[],
+  ): Promise<Record<string, string>> {
+    const isRestore = !!w.lastCheckpoint;
+    const key = w.lastCheckpoint ?? w.materialsKey;
+    const root = isRestore
+      ? backup(w.id)
+      : key.slice(0, key.lastIndexOf('/') + 1);
+    const allowed = new Set(
+      (await this.manifest(key)).files.map((f) => f.sha256),
+    );
+    const urls: Record<string, string> = {};
+    await each(hashes, async (sha) => {
+      if (!allowed.has(sha))
+        fail('FORBIDDEN', '자료 목록에 없는 파일입니다.', 403);
+      urls[sha] = await getSignedUrl(
+        this.s3,
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: objectKey(root, sha),
+        }),
+        { expiresIn: 300 },
+      );
+    });
+    return urls;
+  }
+
+  async checkpoint(w: Attempt, manifest: WorkspaceManifest): Promise<string> {
+    if (!manifest.files.every(safeFile))
+      fail('EXCLUDED', '제외 대상 파일은 저장할 수 없습니다.');
+    const data = Buffer.from(JSON.stringify(manifest));
+    const key = backup(w.id) + 'manifests/' + hash(data) + '.json';
+    if (key === w.lastCheckpoint) return key;
+    const previous = w.lastCheckpoint
+      ? await this.manifest(w.lastCheckpoint)
+      : { files: [] };
+    const known = new Set(previous.files.map((f) => f.sha256 + ':' + f.size));
+    await each(
+      manifest.files.filter((f) => !known.has(f.sha256 + ':' + f.size)),
+      async (f) =>
+        this.verify(objectKey(backup(w.id), f.sha256), f.sha256, f.size),
+    );
+    await this.put(key, data);
+    return key;
+  }
+  async collect(w: Attempt): Promise<void> {
+    const keep = new Set<string>();
+    for (const key of [w.lastCheckpoint, w.previousCheckpoint, w.lastValid]) {
+      if (!key || keep.has(key)) continue;
+      keep.add(key);
+      const list = await this.manifest(key);
+      for (const f of list.files) keep.add(objectKey(backup(w.id), f.sha256));
+    }
+    // 방금 전송을 시작한 사본이 다음 manifest에 포함될 수 있다.
+    await this.remove(backup(w.id), keep, Date.now() - 10 * 60_000);
+  }
+  async finalize(w: Attempt, key: string): Promise<string> {
+    const list = await this.manifest(key);
+    if (sizeOf(list) > w.submissionLimit)
+      fail('OVERSIZE', '제출 가능한 크기를 넘었습니다.', 413);
+    const root = submitted(w);
+    await each(
+      Array.from(new Map(list.files.map((f) => [f.sha256, f])).values()),
+      async (f) => {
+        const target = objectKey(root, f.sha256);
+        await this.s3.send(
+          new CopyObjectCommand({
+            Bucket: this.bucket,
+            Key: target,
+            ChecksumAlgorithm: 'SHA256',
+            CopySource: this.bucket + '/' + objectKey(backup(w.id), f.sha256),
+          }),
+        );
+        await this.verify(target, f.sha256, f.size);
+      },
+    );
+    const ref = root + 'manifest.json';
+    await this.put(ref, Buffer.from(JSON.stringify(list)));
+    return ref;
+  }
+  async open(
+    w: Attempt,
+    path: string,
+  ): Promise<{ path: string; text: string }> {
+    const list = await this.manifest(required(w.submissionRef));
+    const file = list.files.find((f) => f.path === path);
+    if (!file) fail('NOT_FOUND', '목록에 없는 파일입니다.', 404);
+    if (file.size > 2 * 1024 * 1024)
+      fail('PREVIEW_LIMIT', '2MB 이하의 텍스트 파일만 열 수 있습니다.', 413);
+    const data = await this.get(objectKey(submitted(w), file.sha256));
+    if (hash(data) !== file.sha256)
+      fail('INTEGRITY', '파일을 확인할 수 없습니다.', 503);
+    if (data.includes(0))
+      fail('BINARY', '바이너리 파일은 텍스트로 열 수 없습니다.', 415);
+    return { path, text: data.toString('utf8') };
+  }
+  async cleanup(w: Attempt): Promise<void> {
+    await this.remove(w.state === 'SUBMITTED' ? backup(w.id) : prefix(w.id));
+  }
+  async eraseTraining(userId: string): Promise<void> {
+    await this.remove('training/' + userId + '/');
+  }
+  private async remove(
+    root: string,
+    keep = new Set<string>(),
+    before = Infinity,
+  ): Promise<void> {
+    let token: string | undefined;
+    do {
+      const page = await this.s3.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: root,
+          ContinuationToken: token,
+        }),
+      );
+      const objects =
+        page.Contents?.flatMap(({ Key, LastModified }) =>
+          Key && !keep.has(Key) && (LastModified?.getTime() ?? 0) < before
+            ? [{ Key }]
+            : [],
+        ) ?? [];
+      if (objects.length) {
+        const removed = await this.s3.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: objects, Quiet: true },
+          }),
+        );
+        if (removed.Errors?.length)
+          fail('CLEANUP', '임시 파일 정리를 재시도합니다.', 503);
+      }
+      token = page.NextContinuationToken;
+    } while (token);
+  }
+}

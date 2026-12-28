@@ -4,6 +4,8 @@ import {
 } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
+import { json } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import { QueryErrorFilter } from './database/query-error.js';
 
 export interface AppOptions {
@@ -12,7 +14,15 @@ export interface AppOptions {
 }
 
 export function configureApp(app: INestApplication, options: AppOptions): void {
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', { exclude: ['internal/v1/attempts/:id/*rest'] });
+  app.use(
+    ['/api/v1/attempts', '/internal/v1/attempts'],
+    (_req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      next();
+    },
+  );
+  app.use('/internal/v1/attempts', json({ limit: '16mb' }));
   // 이 파이프가 없으면 @Body({ schema })는 문서만 만들고 검증하지 않는다.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(new QueryErrorFilter(app.getHttpAdapter()));

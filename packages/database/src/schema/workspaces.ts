@@ -1,0 +1,192 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { identityUsers } from './identity.js';
+
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+const member = () =>
+  uuid('user_id')
+    .notNull()
+    .references(() => identityUsers.id, { onDelete: 'cascade' });
+
+export const workspaceConsents = pgTable('workspace_consents', {
+  userId: member().primaryKey(),
+  version: text('version').notNull(),
+  training: boolean('training').notNull(),
+  acceptedAt: instant('accepted_at').notNull().defaultNow(),
+  revokedAt: instant('revoked_at'),
+  erasePending: boolean('erase_pending').notNull().default(false),
+});
+
+export const workspaces = pgTable(
+  'workspaces',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: member(),
+    problemId: text('problem_id').notNull(),
+    state: text('state', {
+      enum: [
+        'PREPARING',
+        'READY',
+        'RUNNING',
+        'SAVING',
+        'AWAY',
+        'RECOVERING',
+        'SUBMITTING',
+        'SUBMITTED',
+        'ABANDONED',
+        'INVALIDATED',
+      ],
+    }).notNull(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    endedAt: instant('ended_at'),
+    consentVersion: text('consent_version').notNull(),
+    consentAt: instant('consent_at').notNull(),
+    training: boolean('training').notNull(),
+    durationSeconds: integer('duration_seconds').notNull(),
+    submissionLimit: integer('submission_limit').notNull(),
+    materialsKey: text('materials_key').notNull(),
+    generation: integer('generation').notNull().default(1),
+    taskId: text('task_id'),
+    loginReady: boolean('login_ready').notNull().default(false),
+    prepareUntil: instant('prepare_until'),
+    extended: boolean('extended').notNull().default(false),
+    provider: text('provider'),
+    model: text('model'),
+    startedAt: instant('started_at'),
+    deadlineAt: instant('deadline_at'),
+    disconnectedAt: instant('disconnected_at'),
+    pausedAt: instant('paused_at'),
+    faultAt: instant('fault_at'),
+    recoveries: integer('recoveries').notNull().default(0),
+    backupErrorAt: instant('backup_error_at'),
+    heartbeatAt: instant('heartbeat_at'),
+    lastCheckpoint: text('last_checkpoint'),
+    previousCheckpoint: text('previous_checkpoint'),
+    lastValid: text('last_valid'),
+    lastValidAt: instant('last_valid_at'),
+    submissionId: uuid('submission_id').unique(),
+    submittingAt: instant('submitting_at'),
+    submissionRef: text('submission_ref'),
+    fallbackAt: instant('fallback_at'),
+    logsIncomplete: boolean('logs_incomplete').notNull().default(false),
+    lastSequence: integer('last_sequence').notNull().default(0),
+    lastBatch: integer('last_batch').notNull().default(0),
+    notice: text('notice'),
+    // 짧은 작업 임대. AWS 호출 동안 DB 트랜잭션을 열어 두지 않는다.
+    lease: uuid('lease'),
+    leaseUntil: instant('lease_until'),
+    wakeAt: instant('wake_at').defaultNow(),
+    cleanedAt: instant('cleaned_at'),
+  },
+  (w) => [
+    uniqueIndex('workspaces_active_member')
+      .on(w.userId)
+      .where(sql`${w.endedAt} is null`),
+    index('workspaces_history').on(w.userId, w.problemId, w.createdAt),
+    index('workspaces_due')
+      .on(w.wakeAt)
+      .where(sql`${w.cleanedAt} is null`),
+    check(
+      'workspaces_state_check',
+      sql`${w.state} in ('PREPARING','READY','RUNNING','SAVING','AWAY','RECOVERING','SUBMITTING','SUBMITTED','ABANDONED','INVALIDATED')`,
+    ),
+    check(
+      'workspaces_end_check',
+      sql`(${w.endedAt} is not null) = (${w.state} in ('SUBMITTED','ABANDONED','INVALIDATED'))`,
+    ),
+    check(
+      'workspaces_limit_check',
+      sql`${w.durationSeconds}>0 and ${w.submissionLimit} between 1 and 1073741824`,
+    ),
+  ],
+);
+
+const attempt = () =>
+  uuid('attempt_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' });
+
+// 실행 조건을 먼저 영속화한다. 응답 유실 후에도 clientToken과 모든 조건이 같다.
+export const workspaceTasks = pgTable(
+  'workspace_tasks',
+  {
+    attemptId: attempt(),
+    generation: integer('generation').notNull(),
+    launchId: uuid('launch_id').notNull().unique().defaultRandom(),
+    cluster: text('cluster').notNull(),
+    definition: text('definition').notNull(),
+    subnet: text('subnet').notNull(),
+    securityGroup: text('security_group').notNull(),
+    taskId: text('task_id').unique(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    requestedAt: instant('requested_at'),
+    closedAt: instant('closed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.attemptId, t.generation] })],
+);
+
+export const workspaceTickets = pgTable(
+  'workspace_tickets',
+  {
+    hash: text('hash').primaryKey(),
+    attemptId: attempt(),
+    generation: integer('generation').notNull(),
+    expiresAt: instant('expires_at').notNull(),
+  },
+  (t) => [
+    index('workspace_ticket_expiry').on(t.expiresAt),
+    index('workspace_ticket_attempt').on(t.attemptId),
+  ],
+);
+
+export const workspaceRequests = pgTable(
+  'workspace_requests',
+  {
+    userId: member(),
+    key: text('key').notNull(),
+    digest: text('digest').notNull(),
+    attemptId: attempt(),
+    result: jsonb('result')
+      .$type<{ attemptId: string; state: string; submissionId?: string }>()
+      .notNull(),
+  },
+  (r) => [
+    primaryKey({ columns: [r.userId, r.key] }),
+    index('workspace_request_attempt').on(r.attemptId),
+  ],
+);
+
+export const workspaceBatches = pgTable(
+  'workspace_batches',
+  {
+    attemptId: attempt(),
+    batchNumber: integer('batch_number').notNull(),
+    digest: text('digest').notNull(),
+    objectKey: text('object_key').notNull(),
+    firstSequence: integer('first_sequence').notNull(),
+    lastSequence: integer('last_sequence').notNull(),
+    acceptedThrough: integer('accepted_through').notNull(),
+    missing: jsonb('missing').$type<[number, number][]>().notNull(),
+    receivedAt: instant('received_at').notNull().defaultNow(),
+  },
+  (b) => [
+    primaryKey({ columns: [b.attemptId, b.batchNumber] }),
+    uniqueIndex('workspace_event_start').on(b.attemptId, b.firstSequence),
+    check(
+      'workspace_event_range',
+      sql`${b.firstSequence}>0 and ${b.lastSequence}>=${b.firstSequence} and ${b.batchNumber}>0`,
+    ),
+  ],
+);

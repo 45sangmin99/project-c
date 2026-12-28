@@ -4,3 +4,4 @@ export * from './exams.js';
 export * from './identity.js';
 export * from './organizations.js';
 export * from './proctoring.js';
+export * from './workspaces.js';

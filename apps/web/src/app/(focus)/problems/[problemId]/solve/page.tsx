@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { sampleAttempts } from '@/app/sample-attempts';
-import { getProblemWithStatement } from '@/lib/practice-catalog';
+import { getProblem, getProblemWithStatement } from '@/lib/practice-catalog';
+import { usesWorkspace } from '@/lib/server/practice-environment';
+import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
 import { TOOL_NAMES } from '@/components/attempt/tool-picker';
 import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
 import { Workspace } from '@/components/solver/workspace';
@@ -17,19 +19,42 @@ export default async function SolvePage({
   searchParams,
 }: PageProps<'/problems/[problemId]/solve'>) {
   const { problemId } = await params;
-  const problem = await getProblemWithStatement(problemId, true);
-  if (!problem) notFound();
-
   const query = await searchParams;
   const { tool, mode, invite: token } = query;
+  const personal =
+    mode !== 'exam' && !token && (await usesWorkspace(problemId));
+  const problem = personal
+    ? await getProblem(problemId)
+    : await getProblemWithStatement(problemId, true);
+  if (!problem) notFound();
   const search = new URLSearchParams(
     Object.entries(query).flatMap(([name, value]) =>
       typeof value === 'string' ? [[name, value]] : [],
     ),
   );
-  await requireLogin(
+  const user = await requireLogin(
     `/problems/${problem.id}/solve${search.size > 0 ? `?${search}` : ''}`,
   );
+  if (personal) {
+    if (!user)
+      return (
+        <main className="container py-12" role="alert">
+          이 환경에서는 웹 로그인이 필요합니다.
+        </main>
+      );
+    return (
+      <PracticeWorkspace
+        key={problem.id}
+        problemId={problem.id}
+        title={problem.title}
+        client={problem.client}
+        request={problem.request}
+        initialId={
+          typeof query.attempt === 'string' ? query.attempt : undefined
+        }
+      />
+    );
+  }
   const agent = TOOL_NAMES[tool === 'claude-code' ? 'claude-code' : 'codex'];
   const isExam = mode === 'exam';
   const paused =

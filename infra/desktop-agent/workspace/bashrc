@@ -1,0 +1,7 @@
+# bash PS0는 입력이 완성된 뒤 실제 명령을 실행하기 직전에 평가된다.
+umask 0002
+HISTCONTROL=
+HISTFILE=/dev/null
+PS1='\u@workspace:\w\$ '
+PS0='$(printf "\033]777;begin;%s\007" "$(HISTTIMEFORMAT= builtin history 1 | sed -E "s/^[[:space:]]*[0-9]+[[:space:]]*//" | base64 -w0)")'
+PROMPT_COMMAND='printf "\033]777;end;%s\007" "$?"'

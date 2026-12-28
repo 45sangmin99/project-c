@@ -1,0 +1,162 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import {
+  type WorkspaceBatch,
+  type WorkspaceManifest,
+  workspaceBatch,
+  workspaceHeartbeat,
+  workspaceManifest,
+  workspaceObjects,
+} from '@project-c/contracts';
+import { workspaces as w } from '@project-c/database';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { WorkspaceEvents } from './workspace-events.js';
+import { type Attempt, fail } from './workspace-policy.js';
+import { WorkspaceStorage, sizeOf } from './workspace-storage.js';
+import { WorkspaceStore } from './workspace-store.js';
+
+const idSchema = z.uuid();
+type HeadersMap = Record<string, string | undefined>;
+function canStore(a: Attempt): void {
+  if (!a.startedAt || !['RUNNING', 'SAVING', 'SUBMITTING'].includes(a.state)) {
+    fail('FORBIDDEN', '지금은 파일을 저장할 수 없습니다.', 403);
+  }
+}
+
+@ApiExcludeController()
+@Controller('internal/v1/attempts/:id')
+export class CollectorController {
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly files: WorkspaceStorage,
+    private readonly events: WorkspaceEvents,
+  ) {}
+  private authenticate(id: string, headers: HeadersMap): Promise<Attempt> {
+    return this.store.collector(
+      id,
+      headers['x-task-id'],
+      headers.authorization,
+    );
+  }
+
+  @Post('event-batches')
+  @HttpCode(200)
+  async batch(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: workspaceBatch }) body: WorkspaceBatch,
+  ) {
+    const a = await this.authenticate(id, headers);
+    return this.events.receive(a, body);
+  }
+
+  @Post('heartbeat')
+  @HttpCode(200)
+  async heartbeat(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: workspaceHeartbeat })
+    body: z.infer<typeof workspaceHeartbeat>,
+  ) {
+    const a = await this.authenticate(id, headers);
+    const [row] = await this.store.db
+      .update(w)
+      .set({
+        heartbeatAt: new Date(),
+        backupErrorAt:
+          body.backup === 'failed'
+            ? sql`coalesce(${w.backupErrorAt},now())`
+            : body.backup === 'ok'
+              ? null
+              : undefined,
+        lastSequence: sql`greatest(${w.lastSequence},${body.sequence})`,
+        lastBatch: sql`greatest(${w.lastBatch},${body.batchNumber})`,
+      })
+      .where(
+        and(eq(w.id, id), eq(w.generation, a.generation), isNull(w.endedAt)),
+      )
+      .returning({ id: w.id });
+    if (!row) fail('STALE', '이전 환경입니다.', 403);
+    // ACK를 받지 못한 묶음이 디스크에 남아 있다면 같은 번호로 재전송하게 한다.
+    const missing = await this.events.gaps({
+      ...a,
+      lastSequence: Math.max(a.lastSequence, body.sequence),
+    });
+    return { ok: true, missing };
+  }
+
+  @Get('restore')
+  async restore(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+  ) {
+    const a = await this.authenticate(id, headers);
+    if (!a.startedAt) fail('NOT_STARTED', '문제가 시작되지 않았습니다.', 403);
+    return this.files.manifest(a.lastCheckpoint ?? a.materialsKey);
+  }
+
+  @Post('download-urls')
+  @HttpCode(200)
+  async download(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: workspaceObjects }) body: z.infer<typeof workspaceObjects>,
+  ) {
+    const a = await this.authenticate(id, headers);
+    if (!a.startedAt) fail('NOT_STARTED', '문제가 시작되지 않았습니다.', 403);
+    return this.files.downloads(a, body.hashes);
+  }
+  @Post('upload-urls')
+  @HttpCode(200)
+  async upload(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: workspaceObjects }) body: z.infer<typeof workspaceObjects>,
+  ) {
+    const a = await this.authenticate(id, headers);
+    canStore(a);
+    return this.files.uploads(a.id, body.hashes);
+  }
+  @Post('checkpoint')
+  @HttpCode(200)
+  async checkpoint(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: workspaceManifest }) body: WorkspaceManifest,
+  ) {
+    const a = await this.authenticate(id, headers);
+    canStore(a);
+    const key = await this.files.checkpoint(a, body);
+    const valid = sizeOf(body) <= a.submissionLimit;
+    const [updated] = await this.store.db
+      .update(w)
+      .set({
+        previousCheckpoint: sql`case when ${w.lastCheckpoint} is distinct from ${key} then ${w.lastCheckpoint} else ${w.previousCheckpoint} end`,
+        lastCheckpoint: key,
+        lastValid: valid ? key : undefined,
+        lastValidAt: valid ? new Date() : undefined,
+        heartbeatAt: new Date(),
+        backupErrorAt: null,
+      })
+      .where(
+        and(
+          eq(w.id, id),
+          eq(w.generation, a.generation),
+          isNull(w.endedAt),
+          eq(w.taskId, headers['x-task-id'] ?? ''),
+        ),
+      )
+      .returning({ savedAt: w.lastValidAt });
+    if (!updated) fail('STALE', '다른 환경으로 교체됐습니다.', 403);
+    return { valid, savedAt: updated.savedAt?.toISOString() };
+  }
+}

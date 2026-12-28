@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Clock3, FileText, LogOut, LayoutGrid } from 'lucide-react';
+import { Clock3, FileText, LogOut, LayoutGrid, Orbit } from 'lucide-react';
 import { AppIcon } from './desktop-art';
 import {
   APP_NAMES,
@@ -22,7 +22,12 @@ import './mac-desktop/solver.css';
 
 type DesktopProps = {
   readonly windows: Windows;
-  readonly contents: Record<AppId, AppFrameProps['children']>;
+  readonly contents: Partial<Record<AppId, AppFrameProps['children']>>;
+  readonly practice?: {
+    readonly preparing: boolean;
+    readonly disabled: boolean;
+    readonly notice?: string;
+  };
   readonly title: string;
   readonly clock: string | null;
   readonly onExit?: () => void;
@@ -39,7 +44,31 @@ export function Desktop({
   onSubmit,
   onProblem,
   hasError,
+  practice,
 }: DesktopProps) {
+  const apps: readonly AppId[] = practice
+    ? practice.preparing
+      ? ['orca']
+      : ['slack', 'files', 'vsc', 'orca', 'browser']
+    : DOCK;
+  const titles = practice
+    ? {
+        ...APP_NAMES,
+        orca: 'Antigravity',
+        slack: '담당자',
+        vsc: '편집기와 터미널',
+        browser: '저장한 HTML',
+      }
+    : APP_NAMES;
+  function artwork(app: AppId, size = 18) {
+    return practice && app === 'orca' ? (
+      <span className="grid size-full place-items-center rounded-panel bg-ink text-on-fill">
+        <Orbit className="size-3/4" aria-hidden="true" />
+      </span>
+    ) : (
+      <AppIcon app={app} size={size} />
+    );
+  }
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
   const compact = useCompact();
@@ -120,18 +149,16 @@ export function Desktop({
         key={app}
         area={areaRef}
         app={app}
-        title={APP_NAMES[app]}
+        title={titles[app]}
         caption={
-          app !== 'vsc' && (
+          (practice || app !== 'vsc') && (
             <>
-              <span className="yl-art size-icon-xl">
-                <AppIcon app={app} size={24} />
-              </span>
-              {APP_NAMES[app]}
+              <span className="yl-art size-icon-xl">{artwork(app, 24)}</span>
+              {titles[app]}
             </>
           )
         }
-        hasCustomTools={app === 'orca' || app === 'vsc'}
+        hasCustomTools={!practice && (app === 'orca' || app === 'vsc')}
         compact={compact}
         tile={tiled ? 'grid' : undefined}
         sidebarInTiles
@@ -172,8 +199,8 @@ export function Desktop({
           <button
             type="button"
             className="grid size-icon-button shrink-0 place-items-center rounded-panel"
-            aria-label="저장 후 나가기"
-            title="저장 후 나가기"
+            aria-label={practice ? '나가기' : '저장 후 나가기'}
+            title={practice ? '나가기' : '저장 후 나가기'}
             onClick={onExit}
           >
             <LogOut size={18} />
@@ -183,13 +210,22 @@ export function Desktop({
           <button
             type="button"
             className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
-            title={title + ' · 문제 설명 열기'}
+            title={
+              practice?.preparing
+                ? 'Antigravity 열기'
+                : title + ' · 문제 설명 열기'
+            }
             onClick={onProblem}
           >
             <FileText className="shrink-0" size={16} />
             <span className="truncate">{title}</span>
           </button>
         </h1>
+        {practice?.notice && (
+          <span role="status" className="truncate text-cell max-sm:hidden">
+            {practice.notice}
+          </span>
+        )}
         {clock !== null && (
           <time
             className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums"
@@ -205,9 +241,10 @@ export function Desktop({
             'min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill'
           }
           aria-haspopup="dialog"
+          disabled={practice?.disabled}
           onClick={onSubmit}
         >
-          제출하기
+          {practice?.preparing ? '문제 시작' : '제출하기'}
         </button>
       </header>
       <div
@@ -219,16 +256,16 @@ export function Desktop({
         )}
         inert={hidden}
       >
-        {DOCK.map(renderWindow)}
+        {apps.map(renderWindow)}
       </div>
       <Dock
-        apps={compact ? MAIN_APPS : DOCK}
-        titles={APP_NAMES}
+        apps={practice ? apps : compact ? MAIN_APPS : DOCK}
+        titles={titles}
         shortLabels={compact ? { files: '파일' } : undefined}
         unread={windows.unread ? 'slack' : undefined}
         artwork={(app) => (
           <>
-            <AppIcon app={app} />
+            {artwork(app)}
             {app === 'slack' && windows.unread && (
               <span
                 className="mac-badge absolute grid size-4.5 place-items-center rounded-round bg-red-hover text-on-fill"
@@ -251,10 +288,11 @@ export function Desktop({
           }
           windows.showDesktop();
         }}
-        onReview={compact ? undefined : onSubmit}
+        onReview={compact || practice ? undefined : onSubmit}
         onOpen={openFromDock}
         onMinimize={(app) => close(app, true)}
         extraTool={(props) =>
+          !practice &&
           compact && (
             <DockItem
               {...props}
@@ -269,7 +307,7 @@ export function Desktop({
           )
         }
       />
-      {compact && (
+      {!practice && compact && (
         <div
           id="solver-more-apps"
           popover="auto"

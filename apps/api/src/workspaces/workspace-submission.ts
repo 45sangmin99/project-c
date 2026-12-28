@@ -1,0 +1,131 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable, Logger } from '@nestjs/common';
+import { z } from 'zod';
+import { GatewayLink } from './gateway-link.js';
+import { WorkspaceEvents } from './workspace-events.js';
+import { type Attempt, elapsed, minute } from './workspace-policy.js';
+import { WorkspaceStorage } from './workspace-storage.js';
+import { WorkspaceStore } from './workspace-store.js';
+
+const flush = z.object({ complete: z.boolean() });
+const saved = z.object({ valid: z.boolean() });
+
+@Injectable()
+export class WorkspaceSubmission {
+  private readonly logger = new Logger(WorkspaceSubmission.name);
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly files: WorkspaceStorage,
+    private readonly events: WorkspaceEvents,
+    private readonly gateway: GatewayLink,
+  ) {}
+
+  async automatic(a: Attempt): Promise<void> {
+    await this.store.update(a, {
+      state: 'SUBMITTING',
+      submissionId: a.submissionId ?? randomUUID(),
+      submittingAt: new Date(),
+      notice: '풀이가 끝나 자동 제출하고 있습니다.',
+    });
+  }
+  async finish(a: Attempt): Promise<void> {
+    const attached = !!a.taskId;
+    const frozen =
+      attached &&
+      (await this.gateway.command(a, 'freeze', { manual: false }).then(
+        () => true,
+        () => false,
+      ));
+    const [files, firstFlush] = await Promise.all([
+      frozen
+        ? this.gateway.call(a, 'save', saved, {}, 65000).catch(() => null)
+        : null,
+      frozen
+        ? this.gateway.call(a, 'flush', flush, {}, 10000).catch(() => null)
+        : null,
+    ]);
+    const logs =
+      frozen && firstFlush?.complete
+        ? await this.gateway
+            .call(a, 'flush', flush, {}, 10000)
+            .catch(() => null)
+        : firstFlush;
+    const current = await this.store.owned(a.userId, a.id);
+    if (current.lease !== a.lease || current.state !== 'SUBMITTING') return;
+    const gaps = await this.events.gaps(current);
+    const waiting = elapsed(a.submittingAt) < minute;
+    const missing = !!gaps.length || (attached && !logs?.complete);
+    const needsFallback = !files?.valid;
+    if (waiting && (missing || (attached && !files))) {
+      await this.store.update(current, {
+        notice: '제출 파일 또는 행동 기록을 다시 저장하고 있습니다.',
+      });
+      return;
+    }
+    const copy = needsFallback ? current.lastValid : current.lastCheckpoint;
+    if (!copy) {
+      // 원본을 확보하지 못했다면 빈 제출본을 만들거나 유일한 작업 공간을 버리지 않는다.
+      this.logger.error('유효한 제출용 사본 없음 ' + a.id);
+      await this.store.update(current, {
+        notice: '제출 가능한 사본을 찾고 있습니다. 운영자 확인이 필요합니다.',
+      });
+      return;
+    }
+    let ref: string;
+    let fallbackAt = needsFallback ? current.lastValidAt : null;
+    try {
+      ref = await this.files.finalize(current, copy);
+    } catch {
+      if (!waiting) this.logger.error('제출 검증 실패 ' + a.id);
+      if (
+        waiting ||
+        !current.previousCheckpoint ||
+        current.previousCheckpoint === copy
+      ) {
+        await this.store.update(current, {
+          notice: '제출 파일을 다시 검증하고 있습니다.',
+        });
+        return;
+      }
+      const prior = await this.files.manifest(current.previousCheckpoint);
+      if (prior.files.reduce((s, f) => s + f.size, 0) > a.submissionLimit)
+        return;
+      ref = await this.files.finalize(current, current.previousCheckpoint);
+      fallbackAt = await this.files.savedAt(current.previousCheckpoint);
+    }
+    await this.store.update(current, {
+      state: 'SUBMITTED',
+      endedAt: new Date(),
+      submissionRef: ref,
+      logsIncomplete: current.logsIncomplete || missing,
+      fallbackAt,
+      notice: fallbackAt
+        ? '마지막으로 확인된 사본을 제출했습니다.'
+        : '제출 파일 저장을 확인했습니다.',
+    });
+  }
+  async park(a: Attempt): Promise<void> {
+    await this.gateway.command(a, 'freeze', { manual: false });
+    const [, log] = await Promise.all([
+      this.gateway.call(a, 'save', saved, {}, 65000),
+      this.gateway.call(a, 'flush', flush, {}, 10000),
+    ]);
+    if (
+      !log.complete ||
+      !(await this.gateway.call(a, 'flush', flush, {}, 10000)).complete
+    )
+      return;
+    const fresh = await this.store.owned(a.userId, a.id);
+    if (
+      fresh.state !== 'SAVING' ||
+      fresh.lease !== a.lease ||
+      !fresh.lastCheckpoint
+    )
+      return;
+    await this.store.update(fresh, {
+      state: 'AWAY',
+      loginReady: false,
+      notice: '파일과 대화를 보관했습니다. 풀이 시간은 계속 흐릅니다.',
+    });
+  }
+}

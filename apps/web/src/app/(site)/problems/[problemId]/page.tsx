@@ -1,4 +1,5 @@
 import { PracticeDetail } from '@/components/problems/practice-detail';
+import { usesWorkspace } from '@/lib/server/practice-environment';
 import {
   IconFileCode,
   IconFileText,
@@ -61,8 +62,15 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
   if (!problem) {
     notFound();
   }
+  const workspace = await usesWorkspace(problem.id);
   if (problem.practice) {
-    return <PracticeDetail id={problem.id} practice={problem.practice} />;
+    return (
+      <PracticeDetail
+        id={problem.id}
+        practice={problem.practice}
+        workspace={workspace}
+      />
+    );
   }
   return (
     <main className="sphinx-page pt-9 max-md:pt-6">
@@ -70,7 +78,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
         <BackLink href="/problems">문제 목록</BackLink>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">
           <ProblemRequest problem={problem} />
-          <AttemptConditions problem={problem} />
+          <AttemptConditions problem={problem} workspace={workspace} />
         </div>
       </div>
       <div className="mt-12 max-md:mt-8">

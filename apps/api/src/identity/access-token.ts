@@ -14,7 +14,7 @@ import {
   SECURE_COOKIE_PREFIX,
 } from '@project-c/contracts';
 import { parseCookie } from 'cookie';
-import type { Request } from 'express';
+import type { IncomingMessage } from 'node:http';
 import { errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 /** 서명을 확인할 공개 키를 찾는 함수. 테스트에서는 다른 키로 바꾼다. */
@@ -36,7 +36,7 @@ export class AccessTokenVerifier {
    * 쿠키의 토큰으로 회원을 찾는다. 토큰이 없거나, 만료됐거나, 서명이 틀리면 null이다.
    * 공개 키를 받지 못하면 로그인이 풀린 것으로 보이지 않게 503으로 실패한다.
    */
-  async findUser(request: Request): Promise<CurrentUser | null> {
+  async findUser(request: IncomingMessage): Promise<CurrentUser | null> {
     const token = readToken(request);
     if (token === undefined) {
       return null;
@@ -60,7 +60,7 @@ export class AccessTokenVerifier {
   }
 }
 
-function readToken(request: Request): string | undefined {
+function readToken(request: IncomingMessage): string | undefined {
   const cookies = parseCookie(request.headers.cookie ?? '');
   return (
     cookies[SECURE_COOKIE_PREFIX + ACCESS_COOKIE_SUFFIX] ??

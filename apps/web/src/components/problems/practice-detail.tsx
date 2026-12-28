@@ -21,16 +21,23 @@ import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { OriginalStatement } from './original-statement';
 import { PracticeItem } from './practice-item';
+import { PracticeEntry } from '../solver/practice/practice-entry';
 
 export interface PracticeDetailProps {
   readonly id: string;
   readonly practice: PracticeManifest;
+  readonly workspace?: boolean;
 }
 
-export function PracticeDetail({ id, practice }: PracticeDetailProps) {
+export function PracticeDetail({
+  id,
+  practice,
+  workspace,
+}: PracticeDetailProps) {
   const [state, setState] = useState<AttemptState | null>(null);
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
+    if (workspace) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -38,7 +45,7 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, workspace]);
   const href = '/problems/' + id;
   const archiveUrl = getArchiveUrl(practice.sourceUrl);
   const canResume = state === 'paused' || state === 'in-progress';
@@ -75,21 +82,25 @@ export function PracticeDetail({ id, practice }: PracticeDetailProps) {
             </p>
           )}
           <div className="grid gap-2">
-            <ButtonLink
-              href={pendingAnswers ? href + '/questions' : href + '/solve'}
-              prefetch={false}
-              variant="primary"
-              size="large"
-            >
-              {pendingAnswers
-                ? '제출 후 질문에 답하기'
-                : canResume
-                  ? '이어 풀기'
-                  : completed || submitted
-                    ? '다시 풀기'
-                    : '풀이 시작하기'}
-              <Icon icon={IconArrowRight} size={17} />
-            </ButtonLink>
+            {workspace ? (
+              <PracticeEntry problemId={id} />
+            ) : (
+              <ButtonLink
+                href={pendingAnswers ? href + '/questions' : href + '/solve'}
+                prefetch={false}
+                variant="primary"
+                size="large"
+              >
+                {pendingAnswers
+                  ? '제출 후 질문에 답하기'
+                  : canResume
+                    ? '이어 풀기'
+                    : completed || submitted
+                      ? '다시 풀기'
+                      : '풀이 시작하기'}
+                <Icon icon={IconArrowRight} size={17} />
+              </ButtonLink>
+            )}
             {(completed || submitted) && (
               <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
             )}
