@@ -57,11 +57,9 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
 
   return (
     <>
-      <div className="container flex flex-wrap items-center justify-between gap-x-8 gap-y-5 pt-12 pb-8 max-md:pt-8 max-md:pb-6">
+      <div className="container flex flex-wrap items-center justify-between gap-x-8 gap-y-5 pt-10 pb-5 max-md:pt-8 max-md:pb-2">
         <div>
-          <h1 className="sphinx-title">
-            <span className="home-highlight">문제 출제</span>
-          </h1>
+          <h1 className="sphinx-title">문제 출제</h1>
           <p className="sphinx-lede">
             {todoCount > 0
               ? `문제 ${todoCount}개를 수정하면 공개를 신청할 수 있어요.`

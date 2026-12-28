@@ -42,6 +42,7 @@ const GUIDE_LINK: ProfileLink = {
   href: '/guide',
   label: '이용 가이드',
   icon: IconHelpCircle,
+  sections: ['/guide'],
 };
 
 export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {

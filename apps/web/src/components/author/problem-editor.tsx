@@ -282,13 +282,11 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
           <div>
             <BackLink href="/author">내 문제 목록</BackLink>
             <h1 className="sphinx-title mt-3">
-              <span className="home-highlight">
-                {isReadOnly
-                  ? '문제 확인'
-                  : problem
-                    ? '문제 수정'
-                    : '새 문제 만들기'}
-              </span>
+              {isReadOnly
+                ? '문제 확인'
+                : problem
+                  ? '문제 수정'
+                  : '새 문제 만들기'}
             </h1>
           </div>
           {!isReadOnly && (

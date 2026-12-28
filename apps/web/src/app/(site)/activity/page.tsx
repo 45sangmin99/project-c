@@ -9,10 +9,11 @@ export const metadata: Metadata = { title: '내 활동' };
 export default async function ActivityPage() {
   await connection();
   return (
-    <main className="sphinx-page container pt-12 pb-16 max-md:pt-8">
-      <h1 className="sphinx-title">
-        <span className="home-highlight">내 활동</span>
-      </h1>
+    <main className="personal-page container pt-10 pb-18 max-md:pt-8">
+      <h1 className="sphinx-title">내 활동</h1>
+      <p className="sphinx-lede">
+        풀던 문제를 이어서 풀고, 응시 기록과 역량 변화를 확인하세요.
+      </p>
       <ActivityOverview initialAttempts={sampleAttempts} />
       {process.env.WORKSPACES_ENABLED === 'true' && <TrainingPreference />}
     </main>

@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: '문제 출제' };
 export default async function AuthorPage() {
   const user = await requireLogin('/author');
   return (
-    <main className="sphinx-page">
+    <main className="personal-page">
       {user ? (
         <MyProblems initialProblems={await findMyProblems()} />
       ) : (
