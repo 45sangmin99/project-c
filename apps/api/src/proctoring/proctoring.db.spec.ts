@@ -254,7 +254,8 @@ test('담당자는 초대로 마지막 응시를 찾고 빈 구간을 본다', a
   await start(first);
   const client = await createClient(input);
   const startedAt = await start(client);
-  const segment = createSegment(startedAt);
+  // 웹캠만 40초 동안 왔다.
+  const segment = createSegment(startedAt, 40_000);
   await upload(await reserve(client, segment), VIDEO);
   await client.send('POST', `/segments/${segment.id}/confirm`);
 

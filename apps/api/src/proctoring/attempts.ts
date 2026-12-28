@@ -7,7 +7,7 @@ import { and, eq, isNotNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { isNotExpired } from './session-state.js';
 
 /** 끝내지 않은 응시에서 이만큼 소식이 없으면 나간 것으로 본다. */
-const ABANDONED_AFTER_MINUTES = 30;
+export const ABANDONED_AFTER_MINUTES = 30;
 
 const lastUploadedAt = sql`(select max(${proctoringSegments.uploadedAt}) from ${proctoringSegments} where ${proctoringSegments.sessionId} = ${proctoringSessions.id})`;
 const lastSeenAt = sql`(select max(${proctoringPhones.seenAt}) from ${proctoringPhones} where ${proctoringPhones.sessionId} = ${proctoringSessions.id})`;

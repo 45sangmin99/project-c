@@ -1,11 +1,5 @@
-import { setTimeout as sleep } from 'node:timers/promises';
-import type { MonitoredAttempt, MonitoredAttempts } from '@project-c/contracts';
+import type { MonitoredAttempt, MonitorMessage } from '@project-c/contracts';
 import { sleepUntil } from './plan.ts';
-
-/** 담당자의 현황판이 새로 읽는 간격. apps/web의 attempt-board.tsx와 같다. */
-const REFRESH_MS = 10_000;
-/** API가 한 번에 받는 수. 더 많으면 지금 화면은 실패하므로 나눠 읽는다고 보고 잰다. */
-const MAX_TOKENS = 200;
 
 interface ReviewerOptions {
   readonly apiUrl: string;
@@ -17,53 +11,56 @@ interface ReviewerOptions {
     attempts: readonly MonitoredAttempt[],
     seenAt: number,
   ) => void;
-  /** 현황판을 한 번 다 읽는 데 걸린 시간 */
-  readonly onRead: (elapsedMs: number) => void;
+  /** 현황판을 열고 처음으로 전체를 받을 때까지 걸린 시간 */
+  readonly onOpened: (elapsedMs: number) => void;
   readonly onFailure: (reason: string) => void;
 }
 
-/** 지금의 현황판처럼 모두를 읽고, 다 읽은 다음 10초를 쉰다. */
-export async function pollBoard(options: ReviewerOptions): Promise<void> {
-  await sleepUntil(options.startsAt);
-  while (!options.signal.aborted) {
-    const startedAt = performance.now();
-    try {
-      const attempts = await readBoard(options);
-      options.onAttempts(attempts, Date.now());
-      options.onRead(performance.now() - startedAt);
-    } catch (error) {
-      if (!options.signal.aborted) {
-        options.onFailure(error instanceof Error ? error.message : 'unknown');
-      }
-    }
-    await sleep(REFRESH_MS, undefined, { signal: options.signal }).catch(
-      () => undefined,
-    );
-  }
-}
-
-async function readBoard({
+/** 현황판처럼 한 번 연결해 바뀐 응시자를 이어서 받는다. */
+export async function watchBoard({
   apiUrl,
   cookie,
   inviteTokens,
+  startsAt,
   signal,
-}: ReviewerOptions): Promise<MonitoredAttempt[]> {
-  const attempts: MonitoredAttempt[] = [];
-  for (let start = 0; start < inviteTokens.length; start += MAX_TOKENS) {
-    const response = await fetch(`${apiUrl}/api/proctoring/monitor`, {
+  onAttempts,
+  onOpened,
+  onFailure,
+}: ReviewerOptions): Promise<void> {
+  await sleepUntil(startsAt);
+  const openedAt = performance.now();
+  try {
+    const response = await fetch(`${apiUrl}/api/proctoring/monitor/stream`, {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        inviteTokens: inviteTokens.slice(start, start + MAX_TOKENS),
-      }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      body: JSON.stringify({ inviteTokens }),
+      signal,
     });
-    if (!response.ok) {
+    if (!response.ok || !response.body) {
       throw new Error(`현황 ${response.status}`);
     }
-    // 화면에 그릴 때가 아니라 다 읽은 때를 잰다.
-    const page = (await response.json()) as MonitoredAttempts;
-    attempts.push(...page.attempts);
+    let rest = '';
+    for await (const chunk of response.body.pipeThrough(
+      new TextDecoderStream(),
+    )) {
+      const parts = (rest + chunk).split('\n\n');
+      rest = parts.pop() ?? '';
+      for (const part of parts) {
+        const message = JSON.parse(
+          part.slice('data: '.length),
+        ) as MonitorMessage;
+        if (message.type === 'snapshot') {
+          onOpened(performance.now() - openedAt);
+        }
+        if (message.type !== 'alive') {
+          onAttempts(message.attempts, Date.now());
+        }
+      }
+    }
+    onFailure('연결이 끝남');
+  } catch (error) {
+    if (!signal.aborted) {
+      onFailure(error instanceof Error ? error.message : 'unknown');
+    }
   }
-  return attempts;
 }

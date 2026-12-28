@@ -64,6 +64,10 @@ export async function seedApplicants(
     select gen_random_uuid(), id, 'window-left',
       started + make_interval(mins => m), started + make_interval(mins => m, secs => 5)
     from seeded cross join (values (10), (30), (50)) t(m)`);
+  // 요약은 응시하는 동안 계산되어 있다. 측정하는 동안 바뀐 것만 다시 계산한다.
+  await db.execute(sql`
+    insert into proctoring_statuses (session_id, computer_seen_at)
+    select id, ${new Date(startsAt).toISOString()}::timestamptz from seeded`);
   await db.execute(sql`drop table seeded`);
   await db.execute(sql`vacuum analyze`);
   return applicants;

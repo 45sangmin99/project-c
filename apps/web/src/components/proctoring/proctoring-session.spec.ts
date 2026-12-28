@@ -8,6 +8,7 @@ import {
   findPhoneStatus,
   findSession,
   RequestError,
+  sendComputerHeartbeat,
   startSession,
   endSession,
 } from './proctoring-api';
@@ -28,6 +29,7 @@ vi.mock('./proctoring-api', async (importOriginal) => ({
   findSession: vi.fn(),
   startSession: vi.fn(),
   endSession: vi.fn(async () => undefined),
+  sendComputerHeartbeat: vi.fn(async () => 'active'),
   sendEvent: vi.fn(async () => undefined),
   uploadSegment: vi.fn(async () => undefined),
 }));
@@ -461,6 +463,51 @@ test('시험에서 얼굴이 3초 동안 없으면 자리를 벗어난 것으로
   expect(proctoring.useProctoring().isFaceAway).toBe(false);
 });
 
+test('시험 중에는 휴대폰의 상태를 따로 묻지 않고, 상태를 알릴 때 함께 받는다', async () => {
+  vi.useFakeTimers();
+  vi.mocked(findPhoneStatus).mockResolvedValue('active');
+  const proctoring = await startRecording();
+  const stop = proctoring.watchPhone(FIRST_ID);
+  vi.mocked(sendComputerHeartbeat).mockResolvedValue('lost');
+  await vi.advanceTimersByTimeAsync(5000);
+  track(proctoring, true, true);
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(proctoring.useProctoring().phone).toBe('lost');
+  expect(findPhoneStatus).not.toHaveBeenCalled();
+  stop();
+  vi.mocked(sendComputerHeartbeat).mockResolvedValue('active');
+});
+
+test('시험 중에는 4초마다, 녹화가 끊기거나 얼굴이 사라지면 바로 상태를 알린다', async () => {
+  vi.useFakeTimers();
+  const proctoring = await reload();
+  await proctoring.prepareProctoring(exam);
+  const stopSharing = await connectAll(proctoring);
+  vi.mocked(startSession).mockResolvedValueOnce(createResponse(FIRST_ID));
+  await proctoring.startProctoring(exam);
+  const beats = () =>
+    vi.mocked(sendComputerHeartbeat).mock.calls.map(([, beat]) => beat);
+  const look = (count: number) => {
+    counters[0].sample({ takenAt: Date.now(), count, similarity: null });
+    vi.advanceTimersByTime(1000);
+  };
+  const fine = { isRecording: true, isFaceAway: false };
+
+  Array.from({ length: 8 }, () => look(1));
+  expect(beats()).toEqual([fine, fine]);
+  vi.mocked(sendComputerHeartbeat).mockClear();
+  look(1);
+  Array.from({ length: 4 }, () => look(0));
+  expect(beats()).toEqual([fine, { ...fine, isFaceAway: true }]);
+
+  vi.mocked(sendComputerHeartbeat).mockClear();
+  look(1);
+  stopSharing();
+  track(proctoring, true, true);
+  expect(beats()).toEqual([fine, { isRecording: false, isFaceAway: false }]);
+});
+
 test('끝내면 이어지던 사건도 같은 시각에 끝낸다', async () => {
   vi.useFakeTimers();
   const proctoring = await startRecording();
@@ -587,6 +634,7 @@ test('연습은 알리기만 하고, 녹화하거나 서버에 보내거나 디�
     saveEvent,
     saveSegment,
     saveEnding,
+    sendComputerHeartbeat,
   ]) {
     expect(request).not.toHaveBeenCalled();
   }
@@ -619,6 +667,7 @@ test('휴대폰까지 연결한 연습도 저장하지 않고, 얼굴 사진은 
     saveEvent,
     saveSegment,
     saveEnding,
+    sendComputerHeartbeat,
   ]) {
     expect(request).not.toHaveBeenCalled();
   }

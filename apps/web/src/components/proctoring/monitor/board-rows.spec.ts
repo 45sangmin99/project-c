@@ -4,12 +4,14 @@ import {
   createBoardRows,
   describeBoard,
   describeLastFlag,
+  describeSince,
   describeTime,
+  keepOrder,
 } from './board-rows';
 
-const NOW = '2026-12-28T10:00:00.000Z';
+const NOW = Date.parse('2026-12-28T10:00:00.000Z');
 const minutesAgo = (minutes: number) =>
-  new Date(Date.parse(NOW) - minutes * 60_000).toISOString();
+  new Date(NOW - minutes * 60_000).toISOString();
 
 const createAttempt = (
   inviteToken: string,
@@ -37,7 +39,7 @@ test('문제가 있는 응시자가 맨 위에 오고, 같으면 목록의 순�
     createAttempt('b', { state: 'ended' }),
     createAttempt('c'),
     createAttempt('d', { state: 'preparing', startedAt: null }),
-    createAttempt('e', { issues: ['no-face'] }),
+    createAttempt('e', { issues: [{ type: 'no-face', since: null }] }),
     createAttempt('f'),
     createAttempt('g', { state: 'left' }),
   ]);
@@ -83,4 +85,35 @@ test.each([
     endedAt: minutesAgo(minutes),
   } as const;
   expect(describeLastFlag(flag, NOW)).toBe(text);
+});
+
+test('문제가 여럿이면 새로 생긴 사람이 맨 위에 오고, 누르려는 동안에는 순서를 지킨다', () => {
+  const troubled = (token: string, minutes: number) =>
+    createAttempt(token, {
+      issues: [
+        { type: 'phone-camera-off', since: null },
+        { type: 'window-left', since: minutesAgo(minutes) },
+      ],
+    });
+  const applicants = createApplicants('abc');
+  const list = (rows: ReturnType<typeof createBoardRows>) =>
+    rows.map(({ applicant }) => applicant.id).join('');
+  const rows = createBoardRows(applicants, [
+    troubled('a', 3),
+    createAttempt('b'),
+    troubled('c', 1),
+  ]);
+
+  expect(list(rows)).toBe('cab');
+  expect(list(keepOrder(rows, ['b', 'a', 'c']))).toBe('bac');
+});
+
+test('문제가 이어진 시간을 적고, 언제부터인지 모르면 적지 않는다', () => {
+  const describe = (since: string | null) =>
+    describeSince({ type: 'phone-lost', since }, NOW);
+  expect(describe(minutesAgo(0.2))).toBe('12초째');
+  expect(describe(minutesAgo(3.7))).toBe('3분째');
+  // 서버보다 이 컴퓨터가 조금 빠를 수 있다.
+  expect(describe(minutesAgo(-1))).toBe('1초째');
+  expect(describe(null)).toBeNull();
 });

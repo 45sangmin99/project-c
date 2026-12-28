@@ -31,7 +31,7 @@ import {
   planIncidents,
   sleepUntil,
 } from './plan.ts';
-import { pollBoard } from './reviewers.ts';
+import { watchBoard } from './reviewers.ts';
 import { seedApplicants } from './seed.ts';
 
 const DB_PORT = 5497;
@@ -88,6 +88,8 @@ async function startDatabase(): Promise<void> {
     '--env=POSTGRES_DB=load',
     `--publish=127.0.0.1:${DB_PORT}:5432`,
     'postgres:17-alpine',
+    '-c',
+    'shared_preload_libraries=pg_stat_statements',
   ]);
   await waitFor(() =>
     // 처음 만드는 동안에는 소켓으로만 열리므로 TCP로 확인한다.
@@ -103,6 +105,30 @@ async function startDatabase(): Promise<void> {
     cwd: ROOT,
     env: { ...process.env, DATABASE_URL },
   });
+  await queryDb('create extension pg_stat_statements');
+}
+
+async function queryDb(query: string): Promise<string> {
+  const { stdout } = await execFileAsync('docker', [
+    'exec',
+    CONTAINER,
+    'psql',
+    '--username=postgres',
+    '--dbname=load',
+    '--tuples-only',
+    '--no-align',
+    `--command=${query}`,
+  ]);
+  return stdout.trim();
+}
+
+/** 측정하는 동안 DB의 시간을 많이 쓴 쿼리 */
+async function findHeavyQueries(): Promise<string[]> {
+  const rows = await queryDb(`
+    select round(total_exec_time)::text || 'ms / ' || calls || '번: ' ||
+      left(regexp_replace(query, '\\s+', ' ', 'g'), 140)
+    from pg_stat_statements order by total_exec_time desc limit 8`);
+  return rows.split('\n');
 }
 
 /** 개발 서버가 dist를 다시 만들어도 되도록 복사본을 켠다. */
@@ -159,10 +185,10 @@ async function measure(
   const cookie = await login();
   const tracker = new IncidentTracker();
   const stopped = new AbortController();
-  const readMs: number[] = [];
+  const openedMs: number[] = [];
   const failures: Record<string, number> = {};
   const reviewers = Array.from({ length: reviewerCount }, (_, index) =>
-    pollBoard({
+    watchBoard({
       apiUrl: API_URL,
       cookie,
       inviteTokens: applicants.map(({ inviteToken }) => inviteToken),
@@ -170,7 +196,7 @@ async function measure(
       startsAt: startsAt + index * 1000,
       signal: stopped.signal,
       onAttempts: (attempts, seenAt) => tracker.see(index, attempts, seenAt),
-      onRead: (elapsedMs) => readMs.push(elapsedMs),
+      onOpened: (elapsedMs) => openedMs.push(elapsedMs),
       onFailure: (reason) => {
         failures[reason] = (failures[reason] ?? 0) + 1;
       },
@@ -189,9 +215,11 @@ async function measure(
   await sleepUntil(startsAt);
   const loopDelay = monitorEventLoopDelay({ resolution: 10 });
   loopDelay.enable();
+  await queryDb('select pg_stat_statements_reset()');
   const usage = await UsageMeter.start(apiPid);
   await sleepUntil(startsAt + MEASURE_MS);
   const measuredUsage = await usage.stop();
+  const heavyQueries = await findHeavyQueries();
   loopDelay.disable();
   stopped.abort();
   await Promise.all(reviewers);
@@ -199,10 +227,11 @@ async function measure(
     applicants: count,
     reviewers: reviewerCount,
     delayMs: tracker.summarize(reviewerCount),
-    boardReadMs: getPercentiles(readMs),
+    boardOpenMs: getPercentiles(openedMs),
     boardFailures: failures,
     applicantRequests: await finished,
     usage: measuredUsage,
+    heavyQueries,
     measurerLoopDelayP99Ms: Math.round(loopDelay.percentile(99) / 1e6),
   };
 }
@@ -281,7 +310,7 @@ class IncidentTracker {
       const incident = this.incidents.get(inviteToken);
       if (
         incident &&
-        issues.includes(incident.type) &&
+        issues.some(({ type }) => type === incident.type) &&
         !incident.seenAt.has(reviewer)
       ) {
         incident.seenAt.set(reviewer, seenAt);

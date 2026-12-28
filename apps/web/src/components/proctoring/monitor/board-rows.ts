@@ -1,4 +1,4 @@
-import type { MonitoredAttempt, MonitoredAttempts } from '@project-c/contracts';
+import type { AttemptIssue, MonitoredAttempt } from '@project-c/contracts';
 import type { AttemptState } from '../../attempt/attempt-status';
 import { formatLength, SCENE_NAMES } from '../flags/scene-text';
 
@@ -16,7 +16,7 @@ export interface BoardRow {
   readonly attempt: MonitoredAttempt | null;
 }
 
-/** 먼저 봐야 하는 순서. 같으면 지원자 목록의 순서를 지킨다. */
+/** 먼저 봐야 하는 순서. 문제가 있으면 새로 생긴 것부터, 나머지는 지원자 목록의 순서를 지킨다. */
 export function createBoardRows(
   applicants: readonly BoardApplicant[],
   attempts: readonly MonitoredAttempt[],
@@ -29,7 +29,31 @@ export function createBoardRows(
       applicant,
       attempt: attemptsByToken.get(applicant.inviteToken) ?? null,
     }))
-    .toSorted((a, b) => getRank(a.attempt) - getRank(b.attempt));
+    .toSorted(
+      (a, b) =>
+        getRank(a.attempt) - getRank(b.attempt) ||
+        getLatestIssueMs(b.attempt) - getLatestIssueMs(a.attempt),
+    );
+}
+
+/** 보고 있던 순서를 지킨다. 누르려는 사이에 줄이 움직이지 않게 한다. */
+export function keepOrder(
+  rows: readonly BoardRow[],
+  applicantIds: readonly string[],
+): BoardRow[] {
+  const places = new Map(applicantIds.map((id, index) => [id, index]));
+  const getPlace = ({ applicant }: BoardRow) =>
+    places.get(applicant.id) ?? Infinity;
+  return rows.toSorted((a, b) => getPlace(a) - getPlace(b));
+}
+
+function getLatestIssueMs(attempt: MonitoredAttempt | null): number {
+  return Math.max(
+    0,
+    ...(attempt?.issues ?? []).map(({ since }) =>
+      since === null ? 0 : Date.parse(since),
+    ),
+  );
 }
 
 function getRank(attempt: MonitoredAttempt | null): number {
@@ -70,7 +94,7 @@ export function describeBoard(rows: readonly BoardRow[]): string {
 /** 시작한 뒤 지난 시간. 끝났으면 끝날 때까지 걸린 시간이고, 언제 나갔는지 모르면 null이다. */
 export function describeTime(
   { state, startedAt, endedAt }: MonitoredAttempt,
-  serverTime: string,
+  nowMs: number,
   timeLimitMinutes: number,
 ): string | null {
   if (startedAt === null || state === 'left') {
@@ -79,7 +103,9 @@ export function describeTime(
   const minutes = Math.max(
     0,
     Math.floor(
-      (Date.parse(endedAt ?? serverTime) - Date.parse(startedAt)) / 60_000,
+      ((endedAt === null ? nowMs : Date.parse(endedAt)) -
+        Date.parse(startedAt)) /
+        60_000,
     ),
   );
   return `${timeLimitMinutes}분 중 ${minutes}분`;
@@ -88,9 +114,9 @@ export function describeTime(
 /** 예: 창 이탈, 2분 전 */
 export function describeLastFlag(
   { type, endedAt }: NonNullable<MonitoredAttempt['lastFlag']>,
-  serverTime: MonitoredAttempts['serverTime'],
+  nowMs: number,
 ): string {
-  const elapsedMs = Date.parse(serverTime) - Date.parse(endedAt);
+  const elapsedMs = nowMs - Date.parse(endedAt);
   const minutes = Math.floor(elapsedMs / 60_000);
   const hours = Math.floor(minutes / 60);
   const name = SCENE_NAMES[type];
@@ -103,4 +129,16 @@ export function describeLastFlag(
   return elapsedMs < 1000
     ? `${name}, 방금`
     : `${name}, ${formatLength(minutes >= 1 ? minutes * 60_000 : elapsedMs)} 전`;
+}
+
+/** 문제가 이어진 시간. 예: 12초째. 언제부터인지 모르면 null이다. */
+export function describeSince(
+  { since }: AttemptIssue,
+  nowMs: number,
+): string | null {
+  if (since === null) {
+    return null;
+  }
+  const elapsedMs = Math.max(1000, nowMs - Date.parse(since));
+  return `${formatLength(elapsedMs < 60_000 ? elapsedMs : Math.floor(elapsedMs / 60_000) * 60_000)}째`;
 }

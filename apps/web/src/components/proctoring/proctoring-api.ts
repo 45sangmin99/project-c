@@ -1,9 +1,8 @@
 import {
+  type ComputerHeartbeat,
   type CreateProctoringSession,
   type EndProctoringSession,
   type FlagVerdict,
-  type MonitoredAttempts,
-  monitoredAttemptsSchema,
   phoneConnectionSchema,
   type PhoneHeartbeat,
   type PhonePairing,
@@ -77,11 +76,35 @@ export async function loginReviewer(password: string): Promise<void> {
 }
 
 /** 담당자가 부른다. */
-export async function findMonitoredAttempts(
+/** 담당자가 부른다. 응시자들의 현황을 이어서 받는다. */
+export async function openMonitorStream(
   inviteTokens: readonly string[],
-): Promise<MonitoredAttempts> {
-  const response = await send('/monitor', 'POST', { inviteTokens });
-  return monitoredAttemptsSchema.parse(await response.json());
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const response = await send(
+    '/monitor/stream',
+    'POST',
+    { inviteTokens },
+    { signal },
+  );
+  if (!response.body) {
+    throw new Error('응시 현황을 받을 수 없습니다.');
+  }
+  return response.body;
+}
+
+/** 시험 중인 컴퓨터의 상태를 알리고 휴대폰의 상태를 받는다. */
+export async function sendComputerHeartbeat(
+  sessionId: string,
+  heartbeat: ComputerHeartbeat,
+): Promise<PhoneStatus> {
+  const response = await send(
+    `/sessions/${sessionId}/heartbeat`,
+    'POST',
+    heartbeat,
+    { signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) },
+  );
+  return phoneConnectionSchema.parse(await response.json()).status;
 }
 
 export async function createSession(

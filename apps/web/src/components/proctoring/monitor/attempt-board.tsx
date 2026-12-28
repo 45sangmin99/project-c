@@ -1,6 +1,10 @@
 'use client';
 
-import type { AttemptIssue, MonitoredAttempts } from '@project-c/contracts';
+import type {
+  AttemptIssueType,
+  MonitoredAttempt,
+  MonitorMessage,
+} from '@project-c/contracts';
 import {
   IconAppWindow,
   IconCircleCheck,
@@ -12,11 +16,10 @@ import {
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { AttemptStatus } from '../../attempt/attempt-status';
 import { Chip, type ChipTone } from '../../ui/chip';
 import { DataTable } from '../../ui/data-table';
-import { findMonitoredAttempts } from '../proctoring-api';
 import { RECORDING_ANCHOR } from '../recording-anchor';
 import {
   type BoardApplicant,
@@ -24,15 +27,18 @@ import {
   createBoardRows,
   describeBoard,
   describeLastFlag,
+  describeSince,
   describeTime,
+  keepOrder,
 } from './board-rows';
+import { watchAttempts } from './watch-attempts';
 
-/** 영상 조각이 오는 간격과 같다. 더 자주 읽어도 달라지는 것이 적다. */
-const REFRESH_MS = 10_000;
+/** 이어지는 문제가 없는 줄은 이 간격으로만 다시 그린다. 응시자가 많아도 화면이 느려지지 않게 한다. */
+const CALM_ROW_MS = 10_000;
 
 const ISSUES: Readonly<
   Record<
-    AttemptIssue,
+    AttemptIssueType,
     {
       readonly label: string;
       readonly icon: TablerIcon;
@@ -74,58 +80,88 @@ interface AttemptBoardProps {
   readonly applicants: readonly BoardApplicant[];
 }
 
+interface Board {
+  /** 초대 토큰마다 마지막으로 받은 상태 */
+  readonly attempts: ReadonlyMap<string, MonitoredAttempt>;
+  /** 마지막 소식을 만든 때의 서버 시각 */
+  readonly serverMs: number;
+  /** 그 소식을 받은 때. 이 컴퓨터의 시계가 틀려도 지난 시간을 잴 수 있다. */
+  readonly receivedAt: number;
+  readonly isConnected: boolean;
+}
+
+function applyMessage(board: Board | null, message: MonitorMessage): Board {
+  const received = {
+    serverMs: Date.parse(message.serverTime),
+    receivedAt: performance.now(),
+    isConnected: true,
+  };
+  if (message.type === 'alive') {
+    return { attempts: board?.attempts ?? new Map(), ...received };
+  }
+  const attempts = new Map(
+    message.type === 'changes' ? board?.attempts : undefined,
+  );
+  message.attempts.forEach((attempt) =>
+    attempts.set(attempt.inviteToken, attempt),
+  );
+  return { attempts, ...received };
+}
+
 /** 응시자마다 한 줄씩 지금의 상태를 보여 준다. 영상은 지원자 상세 화면에서 본다. */
 export function AttemptBoard({
   examId,
   timeLimitMinutes,
   applicants,
 }: AttemptBoardProps) {
-  const [latest, setLatest] = useState<MonitoredAttempts | null>(null);
+  const [board, setBoard] = useState<Board | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
+  /** 줄을 누르려는 동안에는 순서를 바꾸지 않는다. */
+  const [isHeld, setIsHeld] = useState(false);
+  const orderRef = useRef<readonly string[]>([]);
+  useEverySecond();
 
+  useEffect(
+    () =>
+      watchAttempts(
+        applicants.map(({ inviteToken }) => inviteToken),
+        {
+          onMessage: (message) =>
+            setBoard((previous) => applyMessage(previous, message)),
+          onDisconnected: () => {
+            setHasFailed(true);
+            setBoard(
+              (previous) => previous && { ...previous, isConnected: false },
+            );
+          },
+        },
+      ),
+    [applicants],
+  );
+
+  const sorted = createBoardRows(applicants, [
+    ...(board?.attempts.values() ?? []),
+  ]);
+  const rows = isHeld ? keepOrder(sorted, orderRef.current) : sorted;
   useEffect(() => {
-    let isCurrent = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function refresh(): Promise<void> {
-      try {
-        const next = await findMonitoredAttempts(
-          applicants.map(({ inviteToken }) => inviteToken),
-        );
-        if (isCurrent) {
-          setLatest(next);
-          setHasFailed(false);
-        }
-      } catch {
-        // 로그인이 만료되었으면 ReviewerGate가 비밀번호를 다시 묻는다. 그 밖에는 보던 것을 두고 다시 읽는다.
-        if (isCurrent) {
-          setHasFailed(true);
-        }
-      }
-      if (isCurrent) {
-        timer = setTimeout(start, REFRESH_MS);
-      }
-    }
-    function start(): void {
-      refresh().catch(reportError);
-    }
-    start();
-    return () => {
-      isCurrent = false;
-      clearTimeout(timer);
-    };
-  }, [applicants]);
+    orderRef.current = rows.map(({ applicant }) => applicant.id);
+  });
 
-  if (!latest) {
+  if (!board) {
     return (
       <p role="status" className="text-chat mt-[34px]">
         {hasFailed
-          ? '응시 현황을 불러오지 못했습니다. 저절로 다시 불러옵니다.'
+          ? '응시 현황을 불러오지 못했습니다. 저절로 다시 연결합니다.'
           : '응시 현황을 불러오고 있습니다.'}
       </p>
     );
   }
-  const rows = createBoardRows(applicants, latest.attempts);
-  const readAt = new Date(latest.serverTime).toLocaleTimeString('ko-KR');
+  const { serverMs, receivedAt, isConnected } = board;
+  const readAt = new Date(serverMs).toLocaleTimeString('ko-KR');
+  // 끊겨 있는 동안에는 시간이 흐르는 것처럼 보이지 않게 마지막 소식에 멈춰 둔다.
+  const nowMs = isConnected
+    ? serverMs + performance.now() - receivedAt
+    : serverMs;
   return (
     <>
       <p
@@ -135,13 +171,22 @@ export function AttemptBoard({
         {describeBoard(rows)}
       </p>
       <p
-        className={hasFailed ? 'text-cell mt-1.5 text-red' : 'text-cell mt-1.5'}
+        role="status"
+        className={
+          isConnected ? 'text-cell mt-1.5' : 'text-cell mt-1.5 text-red'
+        }
       >
-        {hasFailed
-          ? `새로 읽지 못했습니다. ${readAt}의 현황입니다.`
-          : `10초마다 저절로 새로 읽습니다. ${readAt} 기준`}
+        {isConnected
+          ? '바뀌면 바로 보입니다.'
+          : `연결이 끊겼습니다. ${readAt}의 현황이고, 저절로 다시 연결합니다.`}
       </p>
-      <div className="mt-6">
+      <div
+        className="mt-6"
+        onPointerEnter={() => setIsHeld(true)}
+        onPointerLeave={() => setIsHeld(false)}
+        onFocus={() => setIsHeld(true)}
+        onBlur={() => setIsHeld(false)}
+      >
         <DataTable caption="지원자별 응시 현황">
           <thead>
             <tr>
@@ -153,12 +198,17 @@ export function AttemptBoard({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {rows.map(({ applicant, attempt }) => (
               <Row
-                key={row.applicant.id}
-                row={row}
-                href={`/company/exams/${examId}/applicants/${row.applicant.id}#${RECORDING_ANCHOR}`}
-                serverTime={latest.serverTime}
+                key={applicant.id}
+                applicant={applicant}
+                attempt={attempt}
+                href={`/company/exams/${examId}/applicants/${applicant.id}#${RECORDING_ANCHOR}`}
+                nowMs={
+                  attempt?.issues.length
+                    ? Math.floor(nowMs / 1000) * 1000
+                    : Math.floor(nowMs / CALM_ROW_MS) * CALM_ROW_MS
+                }
                 timeLimitMinutes={timeLimitMinutes}
               />
             ))}
@@ -173,17 +223,25 @@ export function AttemptBoard({
   );
 }
 
-interface RowProps {
-  readonly row: BoardRow;
+function useEverySecond(): void {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+}
+
+interface RowProps extends BoardRow {
   readonly href: string;
-  readonly serverTime: string;
+  readonly nowMs: number;
   readonly timeLimitMinutes: number;
 }
 
-function Row({
-  row: { applicant, attempt },
+const Row = memo(function Row({
+  applicant,
+  attempt,
   href,
-  serverTime,
+  nowMs,
   timeLimitMinutes,
 }: RowProps) {
   return (
@@ -202,15 +260,15 @@ function Row({
             <span className="text-muted">없음</span>
           ) : (
             <span className="flex flex-wrap gap-1.5">
-              {attempt.issues.map((issue) => (
-                <Chip
-                  key={issue}
-                  icon={ISSUES[issue].icon}
-                  tone={ISSUES[issue].tone}
-                >
-                  {ISSUES[issue].label}
-                </Chip>
-              ))}
+              {attempt.issues.map((issue) => {
+                const { label, icon, tone } = ISSUES[issue.type];
+                const since = describeSince(issue, nowMs);
+                return (
+                  <Chip key={issue.type} icon={icon} tone={tone}>
+                    {since === null ? label : `${label} ${since}`}
+                  </Chip>
+                );
+              })}
             </span>
           ))}
       </td>
@@ -222,7 +280,7 @@ function Row({
                 {attempt.flagCount}개
               </span>{' '}
               <span className="text-muted">
-                {describeLastFlag(attempt.lastFlag, serverTime)}
+                {describeLastFlag(attempt.lastFlag, nowMs)}
               </span>
             </>
           ) : (
@@ -230,11 +288,11 @@ function Row({
           ))}
       </td>
       <td className="tabular-nums">
-        {attempt && describeTime(attempt, serverTime, timeLimitMinutes)}
+        {attempt && describeTime(attempt, nowMs, timeLimitMinutes)}
       </td>
     </tr>
   );
-}
+});
 
 function State({ applicant, attempt }: BoardRow) {
   switch (attempt?.state) {

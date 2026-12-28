@@ -22,6 +22,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { lockOpenFiles } from '../session-files.js';
+import { StatusService } from '../status/status.service.js';
 import { groupBySession } from './group-by-session.js';
 import { addVerdicts, replaceVerdict } from './match-verdicts.js';
 
@@ -34,6 +35,7 @@ export class FlagsService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly proctoring: ProctoringService,
+    private readonly status: StatusService,
   ) {}
 
   /**
@@ -67,6 +69,7 @@ export class FlagsService {
           isNull(proctoringEvents.endedAt),
         ),
       });
+    await this.status.markFactsChanged(sessionId);
   }
 
   /**
