@@ -53,7 +53,10 @@ curl -fsS --max-time 5 http://127.0.0.1/api/storage/health
 sudo docker run --rm --env-file /etc/project-c/migrate.env project-c-dev-api:<커밋 SHA> node packages/database/dist/migrate.js
 ```
 
-3. 영상용 S3 버킷은 비공개로 두고, CORS에서 웹 주소의 `GET`, `PUT`과 `Content-Type`, `If-None-Match` 헤더를 허용한다. API에는 이 버킷의 파일 읽기, 쓰기, 삭제, 목록 권한만 준다.
+3. 영상용 S3 버킷은 비공개로 두고, CORS에서 웹 주소의 `GET`, `PUT`과 `Content-Type`, `If-None-Match` 헤더를 허용한다. EC2의 `ProjectCDevWebNode` 역할에 `proctoring/` 폴더의 파일 읽기, 쓰기, 삭제와 버킷의 목록 권한만 준다. 목록 권한이 없으면 아직 올라오지 않은 파일을 확인할 때 404 대신 403이 와서 실패한다.
+    - 버전 관리는 켜지 않는다. 이미 켰으면 일시 중지한다. 켜져 있으면 폐기한 영상과 신분증 사진이 이전 버전으로 남는다.
+    - `proctoring/`의 파일을 16일 뒤에 지우는 수명 규칙을 둔다. API가 14일에 먼저 지우고, 이 규칙은 API가 지우지 못했을 때를 대비한다. 보관 기간(`FILE_RETENTION_DAYS`)을 늘리면 함께 바꾼다.
+    - EC2의 인스턴스 메타데이터 응답 홉 제한을 2로 둔다. 1이면 컨테이너 안의 API가 역할의 권한을 받지 못한다. 웹 컨테이너도 같은 권한을 받게 되므로 역할의 권한을 더 넓히지 않는다.
 
 감독을 끄려면 `api.env`를 지우고 다시 배포한 뒤 `sudo docker rm -f project-c-dev-api`를 실행한다.
 
