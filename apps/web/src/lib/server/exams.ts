@@ -5,28 +5,12 @@ import {
   type ExamInvite,
   examInviteSchema,
 } from '@project-c/contracts';
-import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { z } from 'zod';
 import type { CompanyExam } from '@/components/company/exam';
 import type { Invite } from '@/components/invite/invite';
 import { SKILLS } from '@/components/report/skills';
-import { getIdentityConfig } from './identity-config';
-
-const LOCAL_API_ORIGIN = 'http://127.0.0.1:4000';
-const TIMEOUT_MS = 10_000;
-
-/** 지금 화면을 연 사람의 권한으로 API를 부른다. 다른 쿠키는 보내지 않는다. */
-async function fetchApi(path: string): Promise<Response> {
-  const name = getIdentityConfig()?.accessCookie;
-  const token = name && (await cookies()).get(name)?.value;
-  const origin = process.env.API_ORIGIN ?? LOCAL_API_ORIGIN;
-  return fetch(`${origin}/api${path}`, {
-    cache: 'no-store',
-    headers: token ? { cookie: `${name}=${token}` } : {},
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-}
+import { fetchApi } from './api';
 
 /** 없는 링크면 null이다. */
 export const findInvite = cache(

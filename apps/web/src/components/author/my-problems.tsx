@@ -3,18 +3,19 @@
 import { IconClock, IconPlus } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { sendJson } from '@/lib/send-json';
 import { Button, ButtonLink } from '../ui/button';
 import { Dialog } from '../ui/dialog';
 import { Icon } from '../ui/icon';
 import { ActionRow, EmptyState } from '../ui/layout';
 import { Toast, type ToastMessage } from '../ui/toast';
-import type {
-  AuthoredProblem,
-  PublishedProblem,
-  WaitingProblem,
+import {
+  getTitle,
+  type ApprovedProblem,
+  type AuthoredProblem,
+  type WaitingProblem,
 } from './authored-problem';
 import { DraftCard } from './draft-card';
-import { PublishedResult } from './published-result';
 import { ReturnedCard } from './returned-card';
 
 interface MyProblemsProps {
@@ -30,14 +31,28 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
   const returned = problems.filter((problem) => problem.state === 'returned');
   const drafts = problems.filter((problem) => problem.state === 'draft');
   const waiting = problems.filter((problem) => problem.state === 'waiting');
-  const published = problems.filter((problem) => problem.state === 'published');
+  const approved = problems.filter((problem) => problem.state === 'approved');
   const todoCount = returned.length + drafts.length;
 
-  // 문제 삭제 API가 생기면 여기서 부른다. 지금은 새로고침하면 예시 문제가 돌아온다.
-  function deleteTarget(): void {
-    setProblems(problems.filter((problem) => problem !== target));
+  async function deleteTarget(): Promise<void> {
+    if (!target) {
+      return;
+    }
+    const response = await sendJson(
+      'DELETE',
+      `/authored-problems/${target.id}`,
+    );
     setTarget(null);
-    setToast({ text: '문제를 삭제했어요.', tone: 'success' });
+    // 다른 탭에서 이미 지웠으면 404다. 지운 것과 같다.
+    if (response?.ok || response?.status === 404) {
+      setProblems(problems.filter((problem) => problem !== target));
+      setToast({ text: '문제를 삭제했어요.', tone: 'success' });
+    } else {
+      setToast({
+        text: '삭제하지 못했어요. 새로고침해서 상태를 확인해 주세요.',
+        tone: 'info',
+      });
+    }
   }
 
   return (
@@ -86,11 +101,11 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
         </section>
       )}
       {waiting.length > 0 && <WaitingList problems={waiting} />}
-      {published.length > 0 && <PublishedList problems={published} />}
+      {approved.length > 0 && <ApprovedList problems={approved} />}
       {problems.length === 0 && (
         <EmptyState
           title="아직 만든 문제가 없어요"
-          description="새 문제를 만들면 작성부터 공개까지의 상태를 여기에서 볼 수 있습니다."
+          description="새 문제를 만들면 작성부터 승인까지의 상태를 여기에서 볼 수 있습니다."
         />
       )}
       <Dialog
@@ -99,12 +114,12 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
         onClose={() => setTarget(null)}
       >
         <p>
-          “{target?.content.title}”의 의뢰, 숨긴 조건, 파일, 확인 결과를 모두
-          지웁니다. 삭제한 문제는 되돌릴 수 없습니다.
+          “{target && getTitle(target)}”의 의뢰, 숨긴 조건, 파일, 확인 결과를
+          모두 지웁니다. 삭제한 문제는 되돌릴 수 없습니다.
         </p>
         <ActionRow>
           <Button onClick={() => setTarget(null)}>취소</Button>
-          <Button variant="danger" onClick={deleteTarget}>
+          <Button variant="danger" onClick={() => void deleteTarget()}>
             삭제하기
           </Button>
         </ActionRow>
@@ -154,22 +169,39 @@ function WaitingList({ problems }: WaitingListProps) {
   );
 }
 
-interface PublishedListProps {
-  readonly problems: readonly PublishedProblem[];
+interface ApprovedListProps {
+  readonly problems: readonly ApprovedProblem[];
 }
 
-function PublishedList({ problems }: PublishedListProps) {
+function ApprovedList({ problems }: ApprovedListProps) {
   return (
-    <section aria-labelledby="published-title" className="container pt-5 pb-16">
-      <h2 id="published-title" className="title-list max-md:title-dialog">
-        공개한 문제
+    <section aria-labelledby="approved-title" className="container pt-5 pb-16">
+      <h2 id="approved-title" className="title-list max-md:title-dialog">
+        승인된 문제
       </h2>
       <p className="text-cell mt-1 mb-5 leading-[1.65]">
-        고치면 새 버전이 됩니다. 이전 응시는 그때 푼 버전에 그대로 연결됩니다.
+        문제 목록에 공개하는 기능은 준비하고 있습니다.
       </p>
-      {problems.map((problem) => (
-        <PublishedResult key={problem.id} problem={problem} />
-      ))}
+      <ul>
+        {problems.map(({ id, content, approvedAt }) => (
+          <li
+            key={id}
+            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-divider py-5"
+          >
+            <div>
+              <h3 className="title-sub">{content.title}</h3>
+              <p className="text-cell mt-0.5">{approvedAt}에 승인됐습니다.</p>
+            </div>
+            <ButtonLink
+              href={`/author/${id}`}
+              size="small"
+              aria-label={`${content.title} 내용 보기`}
+            >
+              내용 보기
+            </ButtonLink>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

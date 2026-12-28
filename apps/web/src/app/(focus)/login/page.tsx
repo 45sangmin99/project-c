@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
             providers={config.clients.map((client) => client.provider)}
             hasDevLogin={config.hasDevLogin}
             nextHref={nextHref}
-            hasError={error === 'oauth'}
+            error={error === 'oauth' || error === 'suspended' ? error : null}
             isPreparing={isPreparing}
           />
         ) : (

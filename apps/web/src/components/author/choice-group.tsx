@@ -1,4 +1,5 @@
 import { joinClassNames } from '@/lib/class-names';
+import { FieldNote } from './field-note';
 import { getMissingTextId, MissingText } from './missing-text';
 
 interface ChoiceGroupProps<Value extends string | number> {
@@ -14,6 +15,8 @@ interface ChoiceGroupProps<Value extends string | number> {
   readonly onChange: (value: Value) => void;
   /** 고르지 않았다고 알리는 말 */
   readonly missingText: string | false;
+  /** 운영자가 고쳐 달라고 적은 것 */
+  readonly ask?: string;
   readonly isReadOnly: boolean;
 }
 
@@ -25,6 +28,7 @@ export function ChoiceGroup<Value extends string | number>({
   value,
   onChange,
   missingText,
+  ask,
   isReadOnly,
 }: ChoiceGroupProps<Value>) {
   return (
@@ -59,6 +63,7 @@ export function ChoiceGroup<Value extends string | number>({
           </label>
         ))}
       </div>
+      {ask !== undefined && <FieldNote>{ask}</FieldNote>}
       {missingText && <MissingText fieldId={id}>{missingText}</MissingText>}
     </fieldset>
   );

@@ -30,10 +30,11 @@ export async function currentUser(): Promise<IdentityUser | null> {
   return (await verifyAccessToken(config, token))?.user ?? null;
 }
 
+/** 이용이 정지된 회원이면 null이다. */
 export async function startSession(
   config: IdentityConfig,
   profile: IdentityProfile,
-): Promise<string> {
+): Promise<string | null> {
   const previousToken = await readSessionToken(config);
   return issueIdentitySession(getDatabase(config), {
     profile,

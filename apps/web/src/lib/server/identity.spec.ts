@@ -63,6 +63,7 @@ test('기본 비활성화와 미설정 상태에서 데이터베이스에 연결
     isEnabled: false,
     providers: [],
     user: null,
+    isAdmin: false,
   });
   expect((await login(post(ORIGIN), 'github')).status).toBe(404);
   vi.stubEnv('AUTH_ENABLED', 'true');
@@ -77,6 +78,7 @@ test('설정이 완성된 제공자만 반환하고 외부 출처 로그인·로
     isEnabled: true,
     providers: ['github'],
     user: null,
+    isAdmin: false,
   });
   expect((await login(post(ORIGIN), 'google')).status).toBe(404);
   expect((await login(post('https://outside.example'), 'github')).status).toBe(
@@ -180,6 +182,25 @@ test('GitHub 응답에서 고유 번호와 이름만 세션 생성에 넘긴다'
   // 앞서 로그인한 계정의 토큰을 이어 쓰지 않는다.
   expect(finish.cookies.get('__Host-sphinx-access')?.maxAge).toBe(0);
   expect(finish.headers.get('set-cookie')).not.toContain('provider-token');
+});
+
+test('이용이 정지된 회원은 세션 없이 로그인 화면으로 보내고 이유를 알린다', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('AUTH_URL', 'http://127.0.0.1:3000');
+  vi.mocked(issueIdentitySession).mockResolvedValueOnce(null);
+  const response = await loginForDevelopment(
+    new NextRequest('http://127.0.0.1:3000/api/auth/login/dev?as=applicant', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:3000' },
+    }),
+  );
+  expect(response.headers.get('location')).toBe(
+    'http://127.0.0.1:3000/login?error=suspended',
+  );
+  expect(response.cookies.get('sphinx-session')).toMatchObject({
+    value: '',
+    maxAge: 0,
+  });
 });
 
 test('로그인에 실패하면 인증 코드와 토큰 없이 이유만 기록한다', async () => {

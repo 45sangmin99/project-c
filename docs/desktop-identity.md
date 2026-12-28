@@ -43,7 +43,11 @@ API 서버는 `WEB_ORIGIN`(로컬 기본값 `http://127.0.0.1:3000`)의 `/api/au
 - 감독을 시작하면 초대는 진행 중이 되고, 끝내면 완료가 되어 다시 쓸 수 없다. 시작하고 끝내지 않은 시험은 같은 계정으로 이어서 볼 수 있다.
 - 감독 쿠키는 영상과 사건을 올리고 상태를 확인하는 데만 쓴다. 시작, 기록 보기, 삭제에는 로그인도 필요하다. 그래서 시험 중에 로그인이 풀려도 녹화는 이어지고, 같은 컴퓨터를 쓰는 다음 사람은 기록을 볼 수 없다.
 - 기업의 담당자는 `memberships`로 구별한다. 속한 기업의 시험, 영상, 현황만 볼 수 있고, 다른 기업의 것은 있는지도 알리지 않고 404로 답한다. 소속은 요청마다 DB에서 확인하므로 담당자에서 빼면 다음 요청부터 막힌다. 이미 열어 둔 현황판은 최대 30분 뒤에 끊긴다.
-- 서비스 관리자는 `identity_users.role`로 구별하고 `/operator` 화면을 연다. 역할은 토큰에 넣지 않고 화면을 열 때마다 DB에서 확인한다. 운영자가 `add-admin`과 `remove-admin` 명령으로만 바꾸며, 웹의 DB 계정에는 이 컬럼을 쓸 권한을 주지 않는다. 관리자라도 기업의 지원자는 볼 수 없다. 지원자는 그 기업의 구성원이 본다고 안내받고 동의했기 때문이다.
+- 서비스 관리자는 `identity_users.role`로 구별하고 `/operator` 화면을 연다. 역할은 토큰에 넣지 않고 화면을 열거나 운영 API를 부를 때마다 DB에서 확인한다. 관리자가 아니면 404로 답한다. 관리자는 `add-admin`과 `remove-admin` 명령으로만 정하며, 웹과 API의 DB 계정에는 이 컬럼을 쓸 권한을 주지 않는다.
+- 관리자는 회원과 기업을 보고, 기업을 등록하고, 담당자를 넣고 빼고, 출제한 문제를 승인하거나 돌려보내고, 회원의 이용을 정지한다. 바꾼 사람과 내용은 `admin_logs`에 남는다. 기업을 지우는 기능은 없다.
+- 정지한 회원(`identity_suspensions`)은 로그인을 연장할 수 없어 최대 15분 안에 로그아웃되고, 다시 로그인할 수도 없다. 기업 시험에 응시하고 있으면 제한 시간에 30분을 더한 때부터 적용한다. 관리자는 정지할 수 없다. 로그인할 때마다 이 테이블을 읽으므로 **웹 계정에 읽기 권한이 없으면 아무도 로그인할 수 없다.**
+- 관리자라도 기업의 지원자는 볼 수 없다. 현황 화면에는 응시한 수만 나온다. 지원자는 그 기업의 구성원이 본다고 안내받고 동의했기 때문이다.
+- 로그인한 회원은 누구나 문제를 출제하고 자기 문제만 본다. 승인된 문제도 아직 문제 목록에는 나오지 않는다. 파일은 이름만 저장하고, 채점기와 AI 고객으로 확인하지 않는다.
 
 ## 로컬에서 로그인하기
 
@@ -59,7 +63,7 @@ npm run dev
 
 3000번이 아닌 포트나 휴대폰 확인용 임시 주소를 쓰면 `AUTH_URL`에 브라우저에서 보는 주소를 넣는다. 임시 주소를 켠 동안에는 주소를 아는 사람이 개발용 계정으로 들어올 수 있다.
 
-운영자 명령은 `npm run operate`로 본다. 담당자(`add-reviewer`, `remove-reviewer`)와 관리자(`add-admin`, `remove-admin`)를 넣고 빼거나 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
+운영자 명령은 `npm run operate`로 본다. 관리자(`add-admin`, `remove-admin`)는 여기서만 정한다. 담당자(`add-reviewer`, `remove-reviewer`)도 넣고 빼거나 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
 
 ## PlayGround 저장소와 전환
 
@@ -79,16 +83,25 @@ GRANT CONNECT ON DATABASE project_c TO sphinx_web;
 GRANT USAGE ON SCHEMA public TO sphinx_web;
 GRANT SELECT, INSERT (provider, subject, name), UPDATE (name) ON public.identity_users TO sphinx_web;
 GRANT SELECT, INSERT, DELETE ON public.identity_sessions TO sphinx_web;
+GRANT SELECT (user_id, effective_at) ON public.identity_suspensions TO sphinx_web;
 GRANT SELECT, INSERT, UPDATE (value, state, updated_at)
   ON public.attempt_snapshots TO sphinx_web;
 ```
 
-   API 계정이 `sphinx_api`인 경우다. 회원과 시험은 읽기만 하고, 초대는 계정과 상태만 바꾼다.
+   API 계정이 `sphinx_api`인 경우다. 시험은 읽기만 하고, 초대는 계정과 상태만 바꾼다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다.
 
 ```sql
 GRANT CONNECT ON DATABASE project_c TO sphinx_api;
 GRANT USAGE ON SCHEMA public TO sphinx_api;
 GRANT SELECT ON public.organizations, public.memberships, public.exams TO sphinx_api;
+GRANT SELECT (id, provider, name, role, created_at) ON public.identity_users TO sphinx_api;
+GRANT INSERT, UPDATE (name, contact) ON public.organizations TO sphinx_api;
+GRANT INSERT, DELETE ON public.memberships TO sphinx_api;
+GRANT SELECT, INSERT, DELETE ON public.identity_suspensions TO sphinx_api;
+GRANT INSERT ON public.admin_logs TO sphinx_api;
+GRANT SELECT, INSERT, DELETE,
+  UPDATE (content, state, notes, requested_at, decided_at, saved_at)
+  ON public.authored_problems TO sphinx_api;
 GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at)
   ON public.exam_invites TO sphinx_api;
 GRANT SELECT, INSERT ON public.exam_consents TO sphinx_api;
