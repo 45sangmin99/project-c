@@ -121,6 +121,7 @@
   --shadow-composer: 0 2px 7px #243e5a08;
   --shadow-composer-focus: 0 0 0 3px #167dfe10;
   --shadow-ready: 0 0 0 3px #e0f8ee;
+  --shadow-window: 0 28px 64px -18px #17213a24, 0 8px 18px -6px #17213a0f, 0 2px 4px #17213a06;
 
   /* 간격 */
   --space-2: 2px;
@@ -164,6 +165,7 @@
   --radius-small: 2px;
   --radius-control: 4px;
   --radius-panel: 6px;
+  --radius-window: 16px;
   --radius-round: 50%;
 
   /* 크기 */
@@ -182,6 +184,7 @@
   --icon-xl: 24px;
   --icon-button: 36px;
   --avatar-md: 28px;
+  --avatar-profile: 58px;
   --hairline: 1px;
   --row: 60px;
   --row-head: 44px;
@@ -193,6 +196,8 @@
   --z-toast: 80;
 
   /* 글자 크기. CSS Modules와 아래 글자 스타일이 공유한다. */
+  --type-display: clamp(1.875rem, min(8.7vw, 8svh), 5rem);
+  --type-feature: clamp(1.375rem, 2.7vw, 2.375rem);
   --type-page: 1.5625rem;
   --type-banner: 1.5rem;
   --type-section: 1.1875rem;

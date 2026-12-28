@@ -9,9 +9,10 @@ import { LANDING, SCREEN, WEBCAM } from './spinx-scene';
 interface SpinxDisplayProps {
   readonly time: MotionValue<number>;
   readonly blur: MotionValue<number>;
+  readonly lightColor?: string;
 }
 
-export function SpinxDisplay({ time, blur }: SpinxDisplayProps) {
+export function SpinxDisplay({ time, blur, lightColor }: SpinxDisplayProps) {
   const near = useTransform(blur, [0, 1], [1, 1.013]);
   const far = useTransform(blur, [0, 1], [1, 1.028]);
   const glow = useTransform(
@@ -23,7 +24,7 @@ export function SpinxDisplay({ time, blur }: SpinxDisplayProps) {
   const light = useTransform(
     time,
     [LANDING, LANDING + 0.08, LANDING + 0.42],
-    [0, 1, 0.66],
+    [0, 1, lightColor ? 1 : 0.66],
     { ease: easeInOut },
   );
   return (
@@ -87,7 +88,11 @@ export function SpinxDisplay({ time, blur }: SpinxDisplayProps) {
           fill="url(#spinx-wake)"
           style={{ opacity: glow }}
         />
-        <motion.circle r="1.12" fill="#cbf4ff" style={{ opacity: light }} />
+        <motion.circle
+          r={lightColor ? 1.45 : 1.12}
+          fill={lightColor ?? '#cbf4ff'}
+          style={{ opacity: light }}
+        />
       </g>
     </svg>
   );

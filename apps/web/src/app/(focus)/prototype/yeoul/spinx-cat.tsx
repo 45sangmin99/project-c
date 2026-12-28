@@ -142,16 +142,27 @@ export function SpinxCat({ time, scene }: SpinxCatProps) {
         d="M57 73Q43 79 49 97Q38 97 38 106H33Q33 96 43 93Q40 78 57 73"
       />
       <motion.g style={{ x: headX, y: headY, rotate: angle, scale: headScale }}>
-        <path d="M11 7Q10 2 15 5L35 18Q44 16 53 18L73 5Q78 2 77 8L75 35Q80 52 62 61Q45 69 27 62Q9 54 13 35Z" />
-        <motion.g style={{ scaleY: eyes }}>
-          <path
-            fill="#fff"
-            d="M22 36Q34 34 39 44Q25 47 22 36M66 36Q54 34 49 44Q63 47 66 36"
-          />
-          <path d="M33 36q3 5 0 10q-3-5 0-10m22 0q3 5 0 10q-3-5 0-10" />
-        </motion.g>
-        <path fill="#fff" d="M40 49H48L44 53Z" />
+        <CatFace eyes={eyes} />
       </motion.g>
     </motion.g>
+  );
+}
+
+export const CAT_HEAD =
+  'M11 7Q10 2 15 5L35 18Q44 16 53 18L73 5Q78 2 77 8L75 35Q80 52 62 61Q45 69 27 62Q9 54 13 35Z';
+
+export function CatFace({ eyes }: { readonly eyes?: MotionValue<number> }) {
+  return (
+    <>
+      <path d={CAT_HEAD} />
+      <motion.g style={{ scaleY: eyes }}>
+        <path
+          fill="#fff"
+          d="M22 36Q34 34 39 44Q25 47 22 36M66 36Q54 34 49 44Q63 47 66 36"
+        />
+        <path d="M33 36q3 5 0 10q-3-5 0-10m22 0q3 5 0 10q-3-5 0-10" />
+      </motion.g>
+      <path fill="#fff" d="M40 49H48L44 53Z" />
+    </>
   );
 }
