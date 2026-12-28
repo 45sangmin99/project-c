@@ -11,6 +11,7 @@ import {
   studioSchema,
   type Problem,
 } from './solver';
+import { beginSampleQuestions, getAttempt } from './attempt';
 import { savePracticeRecord } from './practice-record';
 import { PromptStudio } from './studio';
 import { useLocalState } from './use-local-state';
@@ -62,10 +63,13 @@ export function Workspace({
   const [isReviewing, setIsReviewing] = useState(false);
   const [remaining, setRemaining] = useState(seconds);
   const href = `/problems/${problem.id}`;
+  const attempt = getAttempt(problem.id, isExam);
 
   // 새로고침 시에는 종료 시각을 유지하고, 저장 후 나갔을 때만 남은 시간부터 다시 센다.
   useEffect(() => {
-    if (!isReady) return;
+    if (!isReady) {
+      return;
+    }
     const previous = draft?.submitted ? null : draft;
     const duration = previous?.remaining ?? seconds;
     const deadline = previous?.deadline ?? Date.now() + duration * 1000;
@@ -86,29 +90,36 @@ export function Workspace({
   }, [isReady]);
 
   function submit() {
-    if (!draft || draft.submitted) return;
+    if (!draft || draft.submitted) {
+      return;
+    }
     const studio = archiveStudio(draft.studio);
-    if (
-      problem.practice &&
-      !savePracticeRecord(problem.id, {
-        studio,
-        usedSeconds: Math.max(0, seconds - remaining),
-        submittedAt: Date.now(),
-        answers: null,
-      })
-    ) {
+    const submittedAt = Date.now();
+    const stored = problem.practice
+      ? savePracticeRecord(attempt.storageId, {
+          studio,
+          usedSeconds: Math.max(0, seconds - remaining),
+          submittedAt,
+          answers: null,
+        })
+      : beginSampleQuestions(attempt.storageId, submittedAt);
+    if (!stored) {
       setIsReviewing(true);
       setSubmitError(true);
       return;
     }
     save({ ...draft, studio, submitted: true });
-    router.replace(`${href}/questions`);
+    router.replace(attempt.questionsHref);
   }
   useEffect(() => {
-    if (remaining === 0) submit();
+    if (remaining === 0) {
+      submit();
+    }
   }, [remaining]);
 
-  if (!draft || draft.submitted || !isReady) return null;
+  if (!draft || draft.submitted || !isReady) {
+    return null;
+  }
   const files = draft.studio.files.filter((file) => file.text.trim());
   return (
     <>
@@ -123,8 +134,14 @@ export function Workspace({
           isExam
             ? undefined
             : () => {
-                save({ ...draft, deadline: null, remaining });
-                router.replace(href);
+                if (
+                  save(
+                    { ...draft, deadline: null, remaining },
+                    { requireStorage: true },
+                  )
+                ) {
+                  router.replace(href);
+                }
               }
         }
       />

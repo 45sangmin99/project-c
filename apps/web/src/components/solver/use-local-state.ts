@@ -14,20 +14,30 @@ export function useLocalState<T>(
   useEffect(() => {
     try {
       const stored = localStorage.getItem(key);
-      if (stored !== null) setValue(schema.parse(JSON.parse(stored)));
+      if (stored !== null) {
+        setValue(schema.parse(JSON.parse(stored)));
+      }
     } catch {
       setHasError(true);
     }
     setIsReady(true);
   }, [key, schema]);
 
-  function save(next: T) {
-    setValue(next);
+  function save(
+    next: T,
+    { requireStorage = false }: { readonly requireStorage?: boolean } = {},
+  ): boolean {
     try {
       localStorage.setItem(key, JSON.stringify(next));
+      setValue(next);
       setHasError(false);
+      return true;
     } catch {
+      if (!requireStorage) {
+        setValue(next);
+      }
       setHasError(true);
+      return false;
     }
   }
   return { value, setValue: save, isReady, hasError };

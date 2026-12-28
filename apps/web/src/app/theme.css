@@ -77,6 +77,12 @@
   --spacing-control-sm: var(--control-sm);
   --spacing-control-lg: var(--control-lg);
 
+  --spacing-page-margin: var(--page-margin);
+  --spacing-icon-md: var(--icon-md);
+  --spacing-icon-lg: var(--icon-lg);
+  --spacing-icon-xl: var(--icon-xl);
+  --spacing-icon-button: var(--icon-button);
+
   /* CSS Modules에서 쓰는 max-width 700px, 1040px과 같은 자리에서 나뉜다. */
   --breakpoint-*: initial;
   --breakpoint-md: 701px;

@@ -9,12 +9,20 @@ import {
 import { Button, ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink, Note } from '../ui/layout';
+import type { Attempt } from '../solver/attempt';
 import type { PracticeDetailProps } from './practice-detail';
 
-export function PracticeResult({ id, practice }: PracticeDetailProps) {
+export function PracticeResult({
+  id,
+  practice,
+  attempt,
+}: PracticeDetailProps & { readonly attempt: Attempt }) {
   const [record, setRecord] = useState<PracticeRecord | null>(null);
   const [hasError, setHasError] = useState(false);
-  useEffect(() => setRecord(readPracticeRecord(id)), [id]);
+  useEffect(
+    () => setRecord(readPracticeRecord(attempt.storageId)),
+    [attempt.storageId],
+  );
   const files = record?.studio.files.filter((file) => file.text.trim()) ?? [];
   async function download() {
     try {
@@ -40,7 +48,7 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
       <div className="mx-auto max-w-result">
         <BackLink href="/problems">문제 목록</BackLink>
         <p className="label-field mt-8 text-blue-hover">
-          {practice.client} · 제출 기록
+          {practice.client} · {attempt.isExam ? '시험 제출 기록' : '제출 기록'}
         </p>
         <h1 className="title-page mt-2 mb-5">{practice.title}</h1>
         {record ? (
@@ -75,7 +83,7 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
                   <summary className="cursor-pointer font-mono text-ink">
                     {file.name}
                   </summary>
-                  <pre className="text-cell mt-3 max-h-[400px] overflow-auto rounded-panel bg-soft p-4">
+                  <pre className="text-cell mt-3 max-h-[calc(100dvh/2)] overflow-auto rounded-panel bg-soft p-4">
                     {file.text}
                   </pre>
                 </details>
@@ -94,7 +102,7 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
                 </div>
               ))
             ) : (
-              <ButtonLink href={`/problems/${id}/questions`}>
+              <ButtonLink href={attempt.questionsHref}>
                 질문에 답하기
               </ButtonLink>
             )}

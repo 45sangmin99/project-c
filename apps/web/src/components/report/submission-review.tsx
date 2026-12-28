@@ -8,6 +8,7 @@ import { readAnswers } from './submitted-answers';
 
 interface SubmissionReviewProps {
   readonly problem: ProblemDetails;
+  readonly storageId: string;
   readonly questions: readonly string[];
   readonly chats: readonly ActivityRecord[];
   readonly commands: readonly ActivityRecord[];
@@ -17,6 +18,7 @@ type ReviewTab = 'answers' | 'problem' | 'chat' | 'cli';
 
 export function SubmissionReview({
   problem,
+  storageId,
   questions,
   chats,
   commands,
@@ -24,8 +26,8 @@ export function SubmissionReview({
   const [tab, setTab] = useState<ReviewTab>('answers');
   const [answers, setAnswers] = useState<readonly string[] | null>(null);
   useEffect(() => {
-    setAnswers(readAnswers(problem.id));
-  }, [problem.id]);
+    setAnswers(readAnswers(storageId));
+  }, [storageId]);
 
   return (
     <section

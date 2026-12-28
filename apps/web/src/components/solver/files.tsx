@@ -243,6 +243,7 @@ export function SidePanel({
   return (
     <>
       <div className={styles.panelTools}>
+        <strong>탐색기</strong>
         <button
           className={styles.icon}
           title="새 세션"

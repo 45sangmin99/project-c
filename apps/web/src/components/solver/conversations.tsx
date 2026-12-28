@@ -16,13 +16,11 @@ import {
   CornerDownLeft,
   FileInput,
   FilePenLine,
-  FileText,
   ListChecks,
   MessagesSquare,
   Paperclip,
   MessageSquarePlus,
-  Terminal,
-  Sparkles,
+  Hash,
   TextQuote,
   UserRound,
   Users,
@@ -49,7 +47,10 @@ import {
 } from './solver';
 import styles from './studio.module.css';
 import desktop from './desktop.module.css';
-import { Avatar as Portrait } from './desktop-art';
+import { AppIcon, Avatar as Portrait } from './desktop-art';
+import { WindowPane } from './mac-desktop/window-pane';
+import type { SidebarState } from './mac-desktop/app-frame';
+import { PaperIcon } from './mac-desktop/paper-icon';
 
 function Avatar({ contact }: { contact: Contact }) {
   const Icon =
@@ -60,7 +61,7 @@ function Avatar({ contact }: { contact: Contact }) {
         : Users;
   return (
     <span className={styles.avatar} data-person={contact.person}>
-      <Icon size={17} />
+      <Icon size={16} />
     </span>
   );
 }
@@ -76,7 +77,7 @@ function CopyButton({ text }: { text: string }) {
   }
   return (
     <button onClick={copy}>
-      <Copy size={13} />
+      <Copy size={16} />
       {label}
     </button>
   );
@@ -150,7 +151,7 @@ export function HistoryList({
   );
 }
 
-type ContactDialogProps = {
+type ContactDialogProps = SidebarState & {
   contact: Contact;
   origin: number;
   studio: Studio;
@@ -172,6 +173,8 @@ export function ContactDialog({
   onArchive,
   onQuote,
   messenger,
+  sidebarOpen,
+  closeDrawer,
 }: ContactDialogProps) {
   const { person } = contact;
   const material = contact.channel === '평가' ? CRITERIA : STATEMENT;
@@ -222,15 +225,36 @@ export function ContactDialog({
         <div className={desktop.brief}>
           <Portrait />
           <div>
-            <b>{person}</b>
-            <small>{contact.role}</small>
+            <b>{person}</b> <small>{contact.role}</small>
             <p>{contact.detail}</p>
             {contact.channel === '업무' && <p>{messenger.task}</p>}
-            <button onClick={() => messenger.openFile(material)}>
-              <FileText size={17} />
-              {material}
-              <ArrowUpRight size={14} />
-            </button>
+            <div className={desktop.links}>
+              <button
+                className={desktop.material}
+                onClick={() => messenger.openFile(material)}
+              >
+                <PaperIcon />
+                {material}
+                <ArrowUpRight size={16} />
+              </button>
+              {!thread.turns.length && (
+                <button
+                  className={styles.suggestion}
+                  onClick={() => {
+                    onChange(
+                      updateThread(studio, {
+                        ...thread,
+                        draft: contact.suggestion,
+                      }),
+                    );
+                    inputRef.current?.focus();
+                  }}
+                >
+                  {contact.suggestion}
+                  <ArrowUpRight size={16} />
+                </button>
+              )}
+            </div>
           </div>
         </div>
         {thread.turns.map((turn, index) => (
@@ -249,7 +273,7 @@ export function ContactDialog({
                 <p>{turn.reply}</p>
                 <div className={styles.tools}>
                   <button onClick={() => onQuote({ person, index })}>
-                    <TextQuote size={14} />
+                    <TextQuote size={16} />
                     인용하기
                   </button>
                   <CopyButton text={turn.reply} />
@@ -258,27 +282,8 @@ export function ContactDialog({
             </div>
           </article>
         ))}
-        {!thread.turns.length && (
-          <>
-            <button
-              className={styles.suggestion}
-              onClick={() => {
-                onChange(
-                  updateThread(studio, {
-                    ...thread,
-                    draft: contact.suggestion,
-                  }),
-                );
-                inputRef.current?.focus();
-              }}
-            >
-              {contact.suggestion}
-              <ArrowUpRight size={14} />
-            </button>
-          </>
-        )}
       </div>
-      <div className={styles.compose}>
+      <div className={desktop.reply + ' yl-composer'}>
         <textarea
           ref={inputRef}
           rows={1}
@@ -302,46 +307,79 @@ export function ContactDialog({
             }
           }}
         />
-        <div className={styles.controls}>
-          <button
-            className={styles.send}
-            aria-label="담당자에게 보내기"
-            onClick={send}
-            disabled={!thread.draft.trim()}
-          >
-            <ArrowUp size={17} />
-          </button>
-        </div>
+        <button
+          className={styles.send}
+          aria-label="담당자에게 보내기"
+          onClick={send}
+          disabled={!thread.draft.trim()}
+        >
+          <ArrowUp size={18} />
+        </button>
       </div>
     </>
   );
   return (
-    <div className={desktop.messenger}>
-      <div className={desktop.channels}>
-        <strong>Slack</strong>
-        <small>다이렉트 메시지</small>
-        {messenger.contacts.map((entry) => (
+    <WindowPane
+      sidebarOpen={sidebarOpen}
+      sidebarLabel="Slack 대화"
+      sidebar={
+        <>
+          <strong className={desktop.section}>다이렉트 메시지</strong>
+          {messenger.contacts.map((entry) => {
+            const Icon =
+              entry.channel === '업무'
+                ? Hash
+                : entry.channel === '평가'
+                  ? ListChecks
+                  : BookOpenText;
+            return (
+              <button
+                key={entry.person}
+                className={desktop.contact + ' yl-rail-item'}
+                title={entry.person}
+                aria-label={entry.person}
+                aria-current={person === entry.person ? 'page' : undefined}
+                onClick={() => {
+                  closeDrawer();
+                  messenger.onSelect(entry.person);
+                }}
+              >
+                <Icon size={16} />
+                <span>{entry.person}</span>
+              </button>
+            );
+          })}
           <button
-            key={entry.person}
-            title={entry.person}
-            aria-label={entry.person}
-            aria-pressed={person === entry.person}
-            onClick={() => messenger.onSelect(entry.person)}
+            className={desktop.contact + ' yl-rail-item'}
+            title="대화 기록"
+            aria-label="대화 기록"
+            onClick={() => {
+              closeDrawer();
+              onArchive();
+            }}
           >
-            <Portrait size={22} />
-            <span>{entry.person}</span>
+            <MessagesSquare size={16} />
+            <span>대화 기록</span>
           </button>
-        ))}
-        <button title="대화 기록" aria-label="대화 기록" onClick={onArchive}>
-          <MessagesSquare size={17} />
-          <span>대화 기록</span>
-        </button>
-      </div>
-      <div className={desktop.channel}>
-        <div className={desktop.topic}>{person}</div>
+        </>
+      }
+    >
+      <div className={styles.studio + ' ' + desktop.channel}>
+        <h2 className={desktop.topic + ' yl-heading'}>
+          <Hash size={18} />
+          <span title={person}>{person}</span>
+          <button
+            className={styles.icon}
+            aria-label="대화 기록 열기"
+            title="대화 기록"
+            onClick={onArchive}
+          >
+            <MessagesSquare size={18} />
+          </button>
+        </h2>
         {conversation}
       </div>
-    </div>
+    </WindowPane>
   );
 }
 
@@ -479,7 +517,7 @@ export function PromptConversation({
         className={styles.quote}
         onClick={() => openContact(source.person, source.index)}
       >
-        <TextQuote size={15} />
+        <TextQuote size={16} />
         <b>{source.person}</b>
         <span>{getSource(studio, source)}</span>
       </button>
@@ -500,8 +538,8 @@ export function PromptConversation({
       className={styles.conversation}
       aria-label="풀이 대화"
     >
-      <div className={styles.sessionBar}>
-        <Terminal size={17} />
+      <div className={styles.sessionBar + ' yl-heading'}>
+        <MessagesSquare size={18} />
         {secondary ? (
           <button
             className={styles.fileTitle}
@@ -514,7 +552,7 @@ export function PromptConversation({
             {getTitle(chat, active)}
           </button>
         ) : (
-          <h1 title={getTitle(chat, active)}>{getTitle(chat, active)}</h1>
+          <h2 title={getTitle(chat, active)}>{getTitle(chat, active)}</h2>
         )}
         <span aria-hidden="true" />
         {secondary ? (
@@ -534,7 +572,7 @@ export function PromptConversation({
               aria-label="새 세션"
               onClick={onAdd}
             >
-              <MessageSquarePlus size={17} />
+              <MessageSquarePlus size={18} />
             </button>
           )
         )}
@@ -549,11 +587,10 @@ export function PromptConversation({
         }
       >
         {!chat.turns.length && (
-          <article>
-            <div className={styles.speaker}>
-              <Sparkles size={18} />
-              {chat.agent ?? problem.agent}
-            </div>
+          <article className={styles.welcome}>
+            <span className={styles.brand + ' yl-art'}>
+              <AppIcon app="orca" size={24} />
+            </span>
             {!isStatementOpen && <p>{problem.request}</p>}
             <p>
               {problem.practice
@@ -563,39 +600,39 @@ export function PromptConversation({
             <div className={styles.shortcuts}>
               {!isStatementOpen && (
                 <button onClick={() => openFile(STATEMENT)}>
-                  <BookOpenText size={15} />
+                  <BookOpenText size={16} />
                   문제 설명
                 </button>
               )}
               <button onClick={() => openFile(CRITERIA)}>
-                <ListChecks size={15} />
+                <ListChecks size={16} />
                 평가 기준
               </button>
               <button onClick={() => openFile(answer)}>
-                <FilePenLine size={15} />
+                <FilePenLine size={16} />
                 {answer} 열기
               </button>
             </div>
             <button className={styles.ask} onClick={ask}>
               @ 담당자에게 묻기
-              <ArrowUpRight size={14} />
+              <ArrowUpRight size={16} />
             </button>
           </article>
         )}
         {chat.turns.map((turn, index) => (
           <article key={index}>
-            <div className={styles.user}>
+            <div className={styles.user + ' yl-question'}>
               {turn.source && sourceChip(turn.source)}
               {turn.file && (
                 <small>
-                  <Paperclip size={13} />
+                  <Paperclip size={16} />
                   {turn.file}
                 </small>
               )}
               {turn.question}
             </div>
             <div className={styles.speaker}>
-              <Sparkles size={18} />
+              <AppIcon app="orca" size={24} />
               {chat.agent ?? problem.agent}
             </div>
             <p>{turn.reply}</p>
@@ -620,7 +657,7 @@ export function PromptConversation({
                   openFile(notes.name, next);
                 }}
               >
-                <FileInput size={14} />
+                <FileInput size={16} />
                 메모에 추가
               </button>
               <CopyButton text={turn.reply} />
@@ -628,7 +665,7 @@ export function PromptConversation({
           </article>
         ))}
       </div>
-      <div ref={composerRef} className={styles.compose}>
+      <div ref={composerRef} className={styles.compose + ' yl-composer'}>
         {picker && (
           <div
             className={styles.picker}
@@ -660,11 +697,11 @@ export function PromptConversation({
                   </>
                 ) : (
                   <>
-                    <FileText size={16} />
+                    <PaperIcon />
                     <span>{option.name}</span>
                   </>
                 )}
-                <CornerDownLeft size={14} />
+                <CornerDownLeft size={16} />
               </button>
             ))}
             {!options.length && <p>일치하는 담당자가 없습니다.</p>}
@@ -677,19 +714,19 @@ export function PromptConversation({
               aria-label="인용 해제"
               onClick={() => onChange(updateChat(studio, { source: null }))}
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         )}
         {chat.attachment && (
           <div className={styles.chip}>
-            <Paperclip size={14} />
-            {chat.attachment.name}
+            <PaperIcon />
+            <span title={chat.attachment.name}>{chat.attachment.name}</span>
             <button
               aria-label="첨부 해제"
               onClick={() => onChange(updateChat(studio, { attachment: null }))}
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         )}
@@ -752,17 +789,23 @@ export function PromptConversation({
           <button
             aria-label="파일 첨부"
             title="파일 첨부"
+            aria-expanded={picker?.kind === 'files'}
             onClick={() => {
               setPicker(picker?.kind === 'files' ? null : { kind: 'files' });
               setHighlight(0);
               inputRef.current?.focus();
             }}
           >
-            <Paperclip size={17} />
+            <Paperclip size={18} />
+            <span>파일 첨부</span>
           </button>
-          <button aria-label="담당자 선택" onClick={ask}>
+          <button
+            aria-label="담당자 선택"
+            aria-expanded={picker?.kind === 'people'}
+            onClick={ask}
+          >
             <AtSign size={16} />
-            담당자
+            <span>담당자</span>
           </button>
           <small>모의 대화</small>
           <button

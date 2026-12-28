@@ -135,9 +135,29 @@
   --space-12: 12px;
   --space-14: 14px;
   --space-15: 15px;
+  --space-16: 16px;
   --space-18: 18px;
   --space-20: 20px;
+  --space-22: 22px;
   --space-24: 24px;
+  --space-26: 26px;
+  --space-28: 28px;
+  --space-30: 30px;
+  --space-32: 32px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-44: 44px;
+  --space-48: 48px;
+  --space-52: 52px;
+  --space-56: 56px;
+  --space-60: 60px;
+  --space-64: 64px;
+  --space-72: 72px;
+  --space-80: 80px;
+  --space-88: 88px;
+  --space-96: 96px;
+  --space-112: 112px;
+  --space-160: 160px;
   --gap: 28px;
 
   /* 모서리 */
@@ -156,7 +176,13 @@
   --control: 40px;
   --control-filter: 39px;
   --control-sm: 34px;
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --icon-lg: 20px;
+  --icon-xl: 24px;
   --icon-button: 36px;
+  --avatar-md: 28px;
+  --hairline: 1px;
   --row: 60px;
   --row-head: 44px;
 
@@ -165,6 +191,19 @@
   --z-header: 10;
   --z-skip: 50;
   --z-toast: 80;
+
+  /* 글자 크기. CSS Modules와 아래 글자 스타일이 공유한다. */
+  --type-page: 1.5625rem;
+  --type-banner: 1.5rem;
+  --type-section: 1.1875rem;
+  --type-part: 1.125rem;
+  --type-sub: 1.0625rem;
+  --type-post: 1rem;
+  --type-base: 0.9375rem;
+  --type-cell: 0.875rem;
+  --type-head: 0.84375rem;
+  --type-caption: 0.8125rem;
+  --type-micro: 0.75rem;
 
   /* 글꼴 */
   --font-sans:
