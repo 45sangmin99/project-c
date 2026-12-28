@@ -8,10 +8,12 @@
   },
   "scripts": {
     "start": "node gateway.mjs",
+    "relay": "node relay-main.mjs",
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
     "node-pty": "1.1.0",
+    "redis": "6.4.0",
     "ws": "8.23.4"
   }
 }
