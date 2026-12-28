@@ -156,3 +156,19 @@ body:has(.sphinx-page) {
   content: '';
   transform: rotate(-1.2deg);
 }
+
+body:has(.personal-home) {
+  --surface: #fff;
+  --paper: #fff;
+  --soft: #f6f7f8;
+  --sand: #f1f2f4;
+  --line: #e6e7e9;
+  --divider: #dcdee1;
+  --row-hover: #f6f7f8;
+  --track: #eceef0;
+}
+
+body:has(.personal-home) header .label-nav {
+  --blue: var(--brand-ink);
+  --blue-hover: var(--brand-ink);
+}

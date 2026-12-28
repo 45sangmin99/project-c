@@ -45,7 +45,7 @@
   }
 }
 
-/* 메뉴가 두 개인 개인용 헤더는 좁은 화면에서도 한 줄을 유지한다. */
+/* 개인용 헤더는 좁은 화면에서도 한 줄을 유지한다. */
 @media (max-width: 700px) {
   .header[data-area='personal'] .bar {
     flex-wrap: nowrap;
@@ -112,5 +112,26 @@
     order: 1;
     gap: var(--space-18);
     width: 100%;
+  }
+}
+
+@media (max-width: 390px) {
+  .header[data-area='personal'] .nav {
+    font-size: 13px;
+    gap: 9px;
+  }
+  .header[data-area='personal'] .bar {
+    gap: 6px;
+  }
+  .header[data-area='personal'] .bar > a > span {
+    font-size: 1.125rem;
+  }
+}
+@media (max-width: 355px) {
+  .header[data-area='personal'] .bar > a > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
   }
 }
