@@ -97,7 +97,7 @@ export function SpinxIntro({ children }: SpinxIntroProps) {
     observer.observe(stage);
     reduced.addEventListener('change', finish);
     const playback = animate(time, DURATION, {
-      duration: 3,
+      duration: 2.35,
       ease: 'linear',
       onComplete: finish,
     });

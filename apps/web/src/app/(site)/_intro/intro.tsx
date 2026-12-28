@@ -1,5 +1,6 @@
 import { ChevronUp } from 'lucide-react';
-import { useRef, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
+import { IntroStory } from './intro-story';
 import { SpinxIntro } from './spinx-intro';
 
 const MINUTE = 60_000;
@@ -43,8 +44,10 @@ function Clock() {
 }
 
 export default function Intro({ onFinish }: { readonly onFinish: () => void }) {
+  const [started, setStarted] = useState(false);
   const swipe = useRef<{ id: number; y: number } | null>(null);
 
+  if (started) return <IntroStory onFinish={onFinish} />;
   return (
     <SpinxIntro>
       <div className="yl fixed inset-x-0 top-0 isolate h-dvh overflow-clip bg-ink">
@@ -54,7 +57,7 @@ export default function Intro({ onFinish }: { readonly onFinish: () => void }) {
         <button
           type="button"
           className="yl-lock absolute inset-0 flex flex-col items-center justify-between text-on-fill"
-          onClick={onFinish}
+          onClick={() => setStarted(true)}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             swipe.current = { id: event.pointerId, y: event.clientY };
@@ -67,16 +70,16 @@ export default function Intro({ onFinish }: { readonly onFinish: () => void }) {
             const start = swipe.current;
             swipe.current = null;
             if (start?.id === event.pointerId && start.y - event.clientY >= 44)
-              onFinish();
+              setStarted(true);
           }}
           onWheel={(event) => {
-            if (event.deltaY > 15) onFinish();
+            if (event.deltaY > 15) setStarted(true);
           }}
         >
           <Clock />
           <span className="intro-start">
             <ChevronUp size={24} aria-hidden="true" />
-            <strong>Sphinx 시작하기</strong>
+            <strong>8초 체험 시작하기</strong>
             <span>클릭하거나 위로 밀어 시작하세요</span>
           </span>
         </button>

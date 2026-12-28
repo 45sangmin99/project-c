@@ -126,6 +126,27 @@ body:has(.sphinx-intro[open]) {
   border-radius: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .sphinx-intro[data-leaving] {
+    pointer-events: none;
+  }
+  .sphinx-intro[data-leaving] .os-story .yl-example-track {
+    animation: leave-window 0.5s cubic-bezier(0.32, 0, 0.18, 1) forwards;
+  }
+  .sphinx-intro[data-leaving]
+    :is(.yl-example-top, .yl-demo-bottom, .intro-skip) {
+    animation: leave-controls 0.19s ease-out forwards;
+  }
+  @keyframes leave-window {
+    to {
+      opacity: 0;
+      transform: translateY(-3dvh) scale(0.95);
+    }
+  }
+  @keyframes leave-controls {
+    to {
+      opacity: 0;
+    }
+  }
   .intro-start svg {
     animation: intro-lift 1.6s ease-in-out infinite;
   }

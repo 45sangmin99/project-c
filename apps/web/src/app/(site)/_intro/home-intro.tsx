@@ -2,7 +2,12 @@
 
 import { ArrowRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 import './intro.css';
 
 const Intro = dynamic(() => import('./intro'), { ssr: false });
@@ -57,6 +62,25 @@ export function HomeIntro() {
     return () => element.close();
   }, [show]);
 
+  const leave = useCallback(() => {
+    const element = dialog.current;
+    if (!element || element.dataset.leaving) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+      return;
+    }
+    element.dataset.leaving = 'true';
+    const fade = element.animate([{ opacity: 1 }, { opacity: 0 }], {
+      delay: 130,
+      duration: 430,
+      easing: 'ease-in-out',
+      fill: 'forwards',
+    });
+    fade.onfinish = () => {
+      if (element.open) finish();
+    };
+  }, []);
+
   if (show === null)
     return <div className="intro-pending" aria-hidden="true" />;
   if (!show) return null;
@@ -67,14 +91,14 @@ export function HomeIntro() {
       ref={dialog}
       onCancel={(event) => {
         event.preventDefault();
-        finish();
+        leave();
       }}
     >
-      <Intro onFinish={finish} />
+      <Intro onFinish={leave} />
       <button
         type="button"
         className="intro-skip"
-        onClick={finish}
+        onClick={leave}
         aria-keyshortcuts="Escape"
       >
         건너뛰기 <ArrowRight size={16} aria-hidden="true" />
