@@ -5,6 +5,7 @@ dist/
 .env.*
 .local/
 AI-백준.html
+Sphinx.html
 *.log
 .playwright/
 .nook/
