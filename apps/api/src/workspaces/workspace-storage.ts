@@ -153,7 +153,11 @@ export class WorkspaceStorage implements OnApplicationShutdown {
           Key: objectKey(backup(id), sha),
           ChecksumSHA256: checksum(sha),
         }),
-        { expiresIn: 300 },
+        {
+          expiresIn: 300,
+          // S3가 파일 검증과 HeadObject에 같은 SHA-256을 쓰도록 헤더에 서명한다.
+          unhoistableHeaders: new Set(['x-amz-checksum-sha256']),
+        },
       );
     });
     return urls;

@@ -252,7 +252,10 @@ export class Snapshots {
             const { size } = await stat(object(sha));
             const result = await fetch(urls[sha], {
               method: 'PUT',
-              headers: { 'Content-Length': String(size) },
+              headers: {
+                'Content-Length': String(size),
+                'x-amz-checksum-sha256': Buffer.from(sha, 'hex').toString('base64'),
+              },
               body: createReadStream(object(sha)),
               duplex: 'half',
               redirect: 'error',
