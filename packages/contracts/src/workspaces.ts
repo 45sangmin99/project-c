@@ -166,6 +166,47 @@ export const workspaceManifest = z
       files.reduce((s, f) => s + f.size, 0) <= 1073741824,
   );
 export type WorkspaceManifest = z.infer<typeof workspaceManifest>;
+// Hook은 실행 메타데이터만 허용한다. 잘못 구성된 수집기가 원문을 보내도 저장하지 않는다.
+const hookTool = z.enum([
+  'run_command',
+  'command_status',
+  'send_command_input',
+  'view_file',
+  'read_file',
+  'list_dir',
+  'list_directory',
+  'find_by_name',
+  'search_file',
+  'grep_search',
+  'write_to_file',
+  'write_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'edit_file',
+  'search_web',
+  'read_url_content',
+  'view_content_chunk',
+  'view_code_item',
+  'view_file_outline',
+  'task_boundary',
+  'generate_image',
+  'browser_subagent',
+  'other',
+]);
+const hookPayload = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('tool.call'),
+    content: z.strictObject({ tool: hookTool }),
+  }),
+  z.object({
+    type: z.literal('tool.result'),
+    content: z.strictObject({
+      tool: hookTool,
+      outcome: z.enum(['success', 'error']),
+    }),
+  }),
+  z.object({ type: z.literal('agent.stop'), content: z.strictObject({}) }),
+]);
 export const workspaceEvent = z
   .strictObject({
     sequence: z.int().positive(),
@@ -187,6 +228,11 @@ export const workspaceEvent = z
   .refine(
     (event) =>
       event.parentSequence === null || event.parentSequence < event.sequence,
+  )
+  .refine(
+    (event) =>
+      event.source !== 'hook' ||
+      (event.actor === 'AI' && hookPayload.safeParse(event).success),
   );
 export const workspaceBatch = z
   .strictObject({

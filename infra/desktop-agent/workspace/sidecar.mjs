@@ -1,5 +1,6 @@
 import { access } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 import { identify } from './task-identity.mjs';
 import { collectorSocket, listen, failure } from './local-link.mjs';
 import { root } from './files.mjs';
@@ -19,6 +20,9 @@ let token,
   backup = 'unchanged',
   delivering = false;
 if (base.protocol !== 'https:') throw new Error('Private API requires TLS');
+// 사설 수집기의 공개 인증서를 추가하되 S3의 표준 인증서 검증도 유지한다.
+if (process.env.INTERNAL_API_CA)
+  setDefaultCACertificates([...getCACertificates('default'), process.env.INTERNAL_API_CA]);
 async function transport(endpoint, data) {
   const response = await fetch(new URL(endpoint, base), {
     method: data ? 'POST' : 'GET',

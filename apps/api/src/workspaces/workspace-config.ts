@@ -24,8 +24,18 @@ const launch = z.object({
 @Injectable()
 export class WorkspaceConfig {
   readonly enabled = process.env.WORKSPACES_ENABLED === 'true';
-  readonly origin = new URL(process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000')
-    .origin;
+  // WEB_ORIGIN은 컨테이너 간 로그인 검증에 쓰는 내부 주소일 수 있다.
+  readonly origin = new URL(
+    process.env.WORKSPACE_WEB_ORIGIN ??
+      process.env.WEB_ORIGIN ??
+      'http://127.0.0.1:3000',
+  ).origin;
+  readonly maxActive = z.coerce
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .parse(process.env.WORKSPACE_MAX_ACTIVE);
   readonly redisUrl = process.env.WORKSPACE_REDIS_URL;
   readonly bucket = process.env.WORKSPACE_PRIVATE_BUCKET ?? '';
   readonly signingKey =

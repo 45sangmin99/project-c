@@ -43,6 +43,9 @@ export function sizeOf(manifest: WorkspaceManifest): number {
 function safeFile(f: Entry): boolean {
   return (
     f.size <= 100 * 1024 * 1024 &&
+    !/(^|\/)(\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))(\/|$)/i.test(
+      f.path,
+    ) &&
     !/(^|\/)(node_modules|\.git|\.ssh|\.aws|\.config|\.cache|\.local|\.gemini|\.antigravity|\.agy|\.env(?:\..*)?|\.npmrc|\.netrc|auth\.json|credentials(?:\.json)?|__pycache__|\.venv|venv|dist|build|target|coverage|\.next)(\/|$)|\.(?:key|pem|p12|pfx|pyc)$/i.test(
       f.path,
     )

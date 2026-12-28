@@ -40,5 +40,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-venv py
     install -d -m 2770 -g work /workspace && \
     node -e "require('node-pty')"
 COPY workspace/runner.mjs workspace/antigravity.mjs workspace/hooks.mjs workspace/terminal.mjs workspace/files.mjs workspace/privacy.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
-RUN sed -i 's/\r$//' workspace/bashrc
+COPY workspace/hook-client.mjs workspace/hook-server.mjs workspace/hook-signal.mjs workspace/install-hooks.mjs ./workspace/
+RUN sed -i 's/\r$//' workspace/bashrc && node workspace/install-hooks.mjs
 ENTRYPOINT ["node","workspace/runner.mjs"]

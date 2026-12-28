@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Orbit, Square } from 'lucide-react';
+import { ArrowUp, Square } from 'lucide-react';
 import type { WorkspaceChatLine, WorkspaceStatus } from '@project-c/contracts';
-import { Avatar } from '../desktop-art';
+import { AppIcon, Avatar } from '../desktop-art';
 import { getContactReply, getContacts } from '../solver';
 import { Button } from '../../ui/button';
 import { PracticeTerminal } from './practice-terminal';
@@ -33,8 +33,9 @@ export function AgentWindow({
         <div className="border-b border-divider bg-(--paper) p-5">
           <h2 className="title-dialog">개인 Google 계정으로 연결하세요</h2>
           <p className="text-cell mt-2">
-            로그인 화면과 코드는 수집하지 않습니다. AI 사용량은 본인 계정에서
-            차감됩니다.
+            로그인 시작을 누르고 Google에서 받은 코드를 아래 로그인 터미널에만
+            붙여 넣으세요. 로그인 터미널은 풀이 기록에 저장하지 않습니다. AI
+            사용량은 본인 계정에서 차감됩니다.
           </p>
         </div>
         <PracticeTerminal kind="login" link={link} live={!disabled} />
@@ -114,7 +115,7 @@ function Line({
     <article className="flex items-start gap-3 py-3">
       <span className="shrink-0">
         {line.role === 'agent' ? (
-          <Orbit size={26} />
+          <AppIcon app="antigravity" size={26} />
         ) : (
           <Avatar me={mine} size={28} />
         )}

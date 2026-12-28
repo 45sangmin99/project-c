@@ -1,7 +1,16 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { clean } from './privacy.mjs';
 import { createInterface } from 'node:readline';
 import { failure } from './local-link.mjs';
 import { root } from './files.mjs';
+
+function numericUsage(usage) {
+  if (!usage || typeof usage !== 'object') return undefined;
+  const keys = ['inputTokens', 'outputTokens', 'totalTokens', 'cachedReadTokens', 'cachedWriteTokens', 'thoughtTokens'];
+  return Object.fromEntries(keys.filter((key) => Number.isSafeInteger(usage[key]))
+    .map((key) => [key, usage[key]]));
+}
 
 export const cli = {
   executable: '/opt/cli/bin/agy',
@@ -14,7 +23,12 @@ export const cli = {
   home: '/home/agent',
 };
 export function environment(name, home) {
+  const proxy = process.env.WORKSPACE_OUTBOUND_PROXY;
   return {
+    ...(proxy ? {
+      HTTPS_PROXY: proxy, HTTP_PROXY: proxy, https_proxy: proxy, http_proxy: proxy,
+      NO_PROXY: 'localhost,127.0.0.1', no_proxy: 'localhost,127.0.0.1',
+    } : {}),
     HOME: home,
     USER: name,
     LOGNAME: name,
@@ -241,8 +255,8 @@ export class Antigravity {
     }
     const params = frame.params ?? {};
     if (frame.method === 'session/request_permission') {
-      const callId = String(params.toolCall?.toolCallId ?? frame.id);
-      const summary = String(params.toolCall?.title ?? '도구 실행 승인').slice(
+      const callId = randomUUID();
+      const summary = clean(String(params.toolCall?.title ?? '도구 실행 승인')).slice(
         0,
         2048,
       );
@@ -296,8 +310,9 @@ export class Antigravity {
       const step = {
         type: 'tool.progress',
         callId: String(u.toolCallId),
-        summary: String(u.title ?? ''),
-        status: u.status ?? 'pending',
+        summary: clean(String(u.title ?? '')).slice(0, 2048),
+        status: ['pending','in_progress','completed','failed'].includes(u.status)
+          ? u.status : 'pending',
       };
       this.progress = [
         ...(this.progress ?? []).filter((s) => s.callId !== step.callId),
@@ -308,14 +323,14 @@ export class Antigravity {
         type: 'tool.progress',
         source: 'acp',
         actor: 'AI',
-        content: { ...step, requestId },
+        content: { status: step.status, requestId },
       });
     } else if (u?.sessionUpdate === 'usage_update') {
       this.record({
         type: 'chat.usage',
         source: 'acp',
         actor: 'AI',
-        content: { requestId, used: u.used, size: u.size, model: this.fixed },
+        content: { requestId, used: Number(u.used), size: Number(u.size), model: this.fixed },
       });
     }
   }
@@ -393,7 +408,7 @@ export class Antigravity {
         text: turn.text,
         reason,
         model: this.fixed,
-        usage,
+        usage: numericUsage(usage),
       },
     });
     this.emit({ type: 'chat.done', requestId: turn.id, reason });

@@ -70,6 +70,7 @@ export class TaskRuntime implements OnApplicationShutdown {
         startedBy: t.launchId,
         count: 1,
         launchType: 'FARGATE',
+        tags: [{ key: 'SphinxPurpose', value: 'personal-practice' }],
         networkConfiguration: {
           awsvpcConfiguration: {
             assignPublicIp: 'ENABLED',

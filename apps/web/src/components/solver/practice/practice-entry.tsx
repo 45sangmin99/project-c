@@ -5,6 +5,7 @@ import {
   workspaceConsentStatus,
 } from '@project-c/contracts';
 import { Button, ButtonLink } from '../../ui/button';
+import { AppIcon } from '../desktop-art';
 import { api, describe, latestSchema } from './api';
 
 export function PracticeEntry({ problemId }: { readonly problemId: string }) {
@@ -39,10 +40,15 @@ export function PracticeEntry({ problemId }: { readonly problemId: string }) {
           제출 파일 보기
         </ButtonLink>
       )}
-      <p className="text-caption mt-1">
-        개인 Google 계정으로 Antigravity에 로그인해요. 문제 시작을 누르면 시간이
-        흐릅니다.
-      </p>
+      <div className="mt-2 flex items-start gap-2.5">
+        <span className="mt-0.5 shrink-0">
+          <AppIcon app="antigravity" size={28} />
+        </span>
+        <p className="text-caption">
+          <strong className="block text-ink">Antigravity CLI</strong>
+          개인 Google 계정으로 로그인한 뒤 문제 시작을 누르면 시간이 흐릅니다.
+        </p>
+      </div>
     </>
   );
 }
