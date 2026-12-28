@@ -1,0 +1,70 @@
+{
+  "title": "기업 조건에 맞는 지원사업과 신청 문단",
+  "client": "AI Factory Austria",
+  "job": "AI 개발",
+  "request": "스타트업이나 중소기업이 신청할 수 있는 지원사업을 찾아 적합한 순서로 추천하고, 가장 잘 맞는 사업의 신청서에 들어갈 문단을 생성하세요.",
+  "sourceUrl": "https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/blob/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/dev/README.md",
+  "sections": [
+    {
+      "title": "제공 자료",
+      "items": [
+        "[필드와 사용 범위](https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/blob/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/data/README.md)",
+        "[지원사업 20개 · JSON](https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/blob/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/data/programs.json)",
+        "[지원사업 20개 · CSV](https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/blob/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/data/programs.csv)",
+        "[입력 예시](https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/tree/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/data/examples)"
+      ]
+    },
+    {
+      "title": "A. 프로토타입 구현",
+      "items": [
+        "업종, 사업 단계, 주, 팀 규모, 추진 계획, 희망 금액이 들어 있는 예시 기업 중 하나 이상을 처리하세요. 입력 방식은 자유입니다.",
+        "업종과 계획은 자유 형식이며 사업에는 주제 태그가 있습니다. 둘을 어떻게 연결할지, 희망액·최대 지원액·지원 비율을 어떻게 반영할지 직접 정하고 이유를 설명하세요.",
+        "추천할 사업 수를 정하고 간단히 근거를 대세요. 예를 들어 상위 3~5개입니다. 사업별로 맞는 이유와 맞지 않는 이유를 설명하고 1순위 사업에 맞는 신청 문단을 작성하세요.",
+        "기술 선택은 자유입니다. README를 따라 5분 안에 실행할 수 있게 하세요. 키 없이 규칙이나 템플릿으로 문단을 만들어도 됩니다.",
+        "실제 LLM, n8n, UI, 신뢰도, 추가 데이터, 배포와 확장 평가 세트는 선택입니다."
+      ]
+    },
+    {
+      "title": "B. AI가 생성한 코드 검토",
+      "items": [
+        "[TypeScript 검토 코드](https://github.com/AI-AT-AI-Factory-Austria/challenge-foerder-radar/blob/8961d3dd3f53c293a97d8e39ff168ee0e06cbc82/dev/code-review/snippet.ts)",
+        "주석이 약속하는 결과와 코드가 실제로 내는 결과를 비교하세요. 함수 설명과 동작을 대조하세요. 핵심 기능 오류를 찾아 수정하고 왜 오류인지 3~5문장으로 설명하세요. 경계 상황, 의심스러운 가정이나 검증 누락 등 그 밖에 발견한 문제도 적으세요. 검토 시간은 약 15분입니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "AI 도구와 라이브러리, 웹 검색을 자유롭게 활용하세요. 시연과 결정 기록을 포함해 약 4~6시간을 예상합니다. 의미 있는 테스트를 포함하세요.",
+        "코드와 README를 담은 GitHub 또는 GitLab 저장소 링크를 제출하세요. 코드 검토 결과는 저장소 안의 파일이나 짧은 문서로 제출하세요.",
+        "결과와 구현 과정, 주요 판단과 AI 사용 과정을 한 번에 녹화해 보여 주세요. 녹화는 3~5분이며 최대 5분입니다. 짧은 서면 시연 대본으로 대체할 수 있습니다.",
+        "주요 결정과 그에 따른 장단점을 5~10줄로 정리하고 중요한 프롬프트와 투입 시간을 남기세요. 안내 메일에서 정한 기한까지 aiandbusinessgrowth@ai-at.eu로 제출하세요. 통상 수령 후 7일입니다."
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "기능 20%, 문제를 나누는 방법과 판단 20%, AI 협업과 과정 20%, 코드 품질 15%, 문서와 설명 15%, 테스트 10%입니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "오스트리아",
+    "AI Factory",
+    "AI:AT",
+    "코드 리뷰",
+    "검증",
+    "프롬프트",
+    "지원사업",
+    "공모",
+    "매칭",
+    "신청서",
+    "추천",
+    "보조금"
+  ],
+  "acceptFiles": true,
+  "submissionLinks": [
+    {
+      "label": "GitHub 또는 GitLab 저장소 주소"
+    }
+  ]
+}

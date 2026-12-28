@@ -1,0 +1,165 @@
+import type { ReactNode } from 'react';
+import { DIFFICULTIES } from '../problems/problem';
+import { TextArea, TextInput } from '../ui/fields';
+import { TIME_LIMITS, type ProblemContent } from './authored-problem';
+import { ChoiceGroup } from './choice-group';
+import { FIELD_IDS } from './missing-fields';
+import { getMissingTextId, MissingText } from './missing-text';
+
+const TIME_OPTIONS = TIME_LIMITS.map((value) => ({
+  value,
+  label: `${value}분`,
+}));
+
+const DIFFICULTY_OPTIONS = DIFFICULTIES.map((value) => ({
+  value,
+  label: value,
+}));
+
+interface ShownFieldsProps {
+  readonly content: ProblemContent;
+  readonly onChange: (change: Partial<ProblemContent>) => void;
+  /** 비어 있다고 표시할 입력의 id */
+  readonly missingIds: ReadonlySet<string>;
+  readonly isReadOnly: boolean;
+}
+
+/** 문제 화면에 그대로 나오는 내용 */
+export function ShownFields({
+  content,
+  onChange,
+  missingIds,
+  isReadOnly,
+}: ShownFieldsProps) {
+  function getInputProps(id: string) {
+    const isMissing = missingIds.has(id);
+    return {
+      id,
+      readOnly: isReadOnly,
+      'aria-invalid': isMissing,
+      'aria-describedby': isMissing ? getMissingTextId(id) : undefined,
+    };
+  }
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <LabeledField
+        id={FIELD_IDS.title}
+        label="문제 이름"
+        missingText={
+          missingIds.has(FIELD_IDS.title) && '문제 이름을 적어 주세요.'
+        }
+      >
+        <TextInput
+          {...getInputProps(FIELD_IDS.title)}
+          value={content.title}
+          onChange={(event) => onChange({ title: event.target.value })}
+          maxLength={60}
+          autoComplete="off"
+          className="text-[1.0625rem]! font-semibold! aria-invalid:border-red!"
+        />
+      </LabeledField>
+      <LabeledField
+        id={FIELD_IDS.client}
+        label="고객"
+        missingText={
+          missingIds.has(FIELD_IDS.client) &&
+          '의뢰하는 사람이 누구인지 적어 주세요.'
+        }
+      >
+        <TextInput
+          {...getInputProps(FIELD_IDS.client)}
+          value={content.client}
+          onChange={(event) => onChange({ client: event.target.value })}
+          maxLength={40}
+          autoComplete="off"
+          className="aria-invalid:border-red!"
+        />
+      </LabeledField>
+      <LabeledField
+        id={FIELD_IDS.scene}
+        label="상황"
+        missingText={
+          missingIds.has(FIELD_IDS.scene) &&
+          '고객이 지금 어떻게 일하는지 적어 주세요.'
+        }
+      >
+        <TextArea
+          {...getInputProps(FIELD_IDS.scene)}
+          value={content.scene}
+          onChange={(event) => onChange({ scene: event.target.value })}
+          rows={3}
+          className="aria-invalid:border-red!"
+        />
+      </LabeledField>
+      <LabeledField
+        id={FIELD_IDS.request}
+        label="의뢰"
+        missingText={
+          missingIds.has(FIELD_IDS.request) &&
+          '고객이 처음 건네는 말을 적어 주세요.'
+        }
+      >
+        <TextArea
+          {...getInputProps(FIELD_IDS.request)}
+          value={content.request}
+          onChange={(event) => onChange({ request: event.target.value })}
+          rows={3}
+          className="aria-invalid:border-red!"
+        />
+        <p className="text-cell mt-2 leading-[1.65] text-muted">
+          기본 문제만 적습니다. 자세한 조건은 숨긴 조건에 적어 고객에게 물어보게
+          합니다.
+        </p>
+      </LabeledField>
+      <ChoiceGroup
+        id={FIELD_IDS.timeLimit}
+        legend="제한 시간"
+        options={TIME_OPTIONS}
+        value={content.timeLimitMinutes}
+        onChange={(timeLimitMinutes) => onChange({ timeLimitMinutes })}
+        missingText={
+          missingIds.has(FIELD_IDS.timeLimit) && '제한 시간을 골라 주세요.'
+        }
+        isReadOnly={isReadOnly}
+      />
+      <ChoiceGroup
+        id={FIELD_IDS.difficulty}
+        legend="난이도"
+        options={DIFFICULTY_OPTIONS}
+        value={content.difficulty}
+        onChange={(difficulty) => onChange({ difficulty })}
+        missingText={
+          missingIds.has(FIELD_IDS.difficulty) && '난이도를 골라 주세요.'
+        }
+        isReadOnly={isReadOnly}
+      />
+      <div className="border-t border-line pt-[18px]">
+        <h3 className="label-field">응시자가 제출할 것</h3>
+        <p className="mt-1">소스코드, 실행 가능한 앱, 테스트 코드, 관련 문서</p>
+        <p className="text-cell mt-1 leading-[1.65] text-muted">
+          개발 문제는 제출물이 모두 같아서 따로 고르지 않습니다.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+interface LabeledFieldProps {
+  readonly id: string;
+  readonly label: string;
+  readonly missingText: string | false;
+  readonly children: ReactNode;
+}
+
+function LabeledField({ id, label, missingText, children }: LabeledFieldProps) {
+  return (
+    <div>
+      <label htmlFor={id} className="label-field mb-[7px] block text-ink">
+        {label}
+      </label>
+      {children}
+      {missingText && <MissingText fieldId={id}>{missingText}</MissingText>}
+    </div>
+  );
+}

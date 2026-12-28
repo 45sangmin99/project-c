@@ -1,0 +1,44 @@
+{
+  "title": "이름과 지역으로 검색하는 고객 명부",
+  "client": "Juntos Somos Mais",
+  "job": "프론트엔드",
+  "request": "브라질 고객을 이름과 주별로 찾고 카드에서 상세 페이지로 이동할 수 있는 웹 앱을 만드세요.",
+  "sourceUrl": "https://github.com/juntossomosmais/frontend-challenge/blob/de42708f1abada0afa3f9a6e73a71cd3603aa92e/README.md",
+  "sections": [
+    {
+      "title": "고객 데이터 불러오기",
+      "items": [
+        "제공된 JSON API에서 고객 데이터를 가져오세요. 필요하면 프런트엔드 전용 백엔드(BFF)를 둘 수 있습니다.",
+        "https://jsm-challenges.s3.amazonaws.com/frontend-challenge.json",
+        "응답의 results 배열에 고객 정보가 들어 있습니다. 이름은 name.first와 name.last, 브라질의 주는 location.state에 있습니다. 이메일과 연락처는 email, phone, cell에 있고 사진은 picture.thumbnail, picture.medium, picture.large 중에서 선택할 수 있습니다."
+      ]
+    },
+    {
+      "title": "목록과 상세 화면",
+      "items": [
+        "고객 정보를 카드 형태로 표시하고 여러 페이지로 나눠 탐색할 수 있게 하세요. 이름이나 성 또는 둘을 함께 입력해 검색하고 브라질의 주를 기준으로 목록을 필터링할 수 있어야 합니다.",
+        "카드를 선택하면 앱 내 상세 페이지에서 해당 고객의 추가 정보를 보여 주세요. 어떤 정보를 어떤 순서로 배치할지 직접 결정하세요.",
+        "원본 저장소의 layout-jsm.png는 참고용 시안입니다. 레이아웃을 자유롭게 바꿀 수 있으며 정렬, 추가 필터, 다크 모드, 애니메이션 같은 개선 사항은 선택입니다.",
+        "React, Vue, Angular, Svelte, Next.js, Nuxt 등 익숙한 프레임워크를 고르세요. UI 컴포넌트 라이브러리를 써도 되며 직접 작성한 CSS로 화면을 다듬어도 됩니다.",
+        "로딩 중이거나 데이터 요청이 실패했을 때, 검색 결과가 없을 때의 화면을 고려하세요. 테스트도 평가 항목입니다. 컴포넌트와 유틸리티를 검증하는 단위 테스트, 주요 사용자 흐름을 확인하는 통합 테스트를 고려하세요."
+      ]
+    },
+    {
+      "title": "제출할 파일과 AI 협업 기록",
+      "items": [
+        "src/에 소스와 관련 테스트를 함께 두고 루트 README.md에 설치와 실행 방법을 적으세요. 일부만 구현했다면 남은 기능과 이유를 설명하세요.",
+        "AI 도구를 사용하고 다음 세 문서에 협업 과정을 기록하세요. 문서가 누락되면 평가하지 않습니다.",
+        "ai-journey/README.md에는 어떤 도구를 무슨 목적으로 썼는지 요약하세요.",
+        "ai-journey/prompts.md에는 주요 질문과 사용한 도구, AI의 답변, 검토 후 실제로 적용한 방식을 적으세요.",
+        "ai-journey/learnings.md에는 효과적이었던 작업과 부족했던 점, 다음에는 어떻게 다르게 접근할지 기록하세요.",
+        "공개 GitHub 저장소를 만들고 과제 저장소의 이슈에 저장소 링크와 짧은 설명을 남기세요."
+      ]
+    }
+  ],
+  "files": "files.json",
+  "submissionLinks": [
+    {
+      "label": "GitHub 저장소 링크"
+    }
+  ]
+}

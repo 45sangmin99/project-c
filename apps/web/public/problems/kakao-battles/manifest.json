@@ -1,0 +1,112 @@
+{
+  "title": "유닛의 시작 위치만으로 전투 승패 예측",
+  "client": "카카오임팩트 · 브라이언임팩트",
+  "job": "데이터 모델링",
+  "request": "전투 게임의 밸런스 패치팀에 합류했습니다. 유닛의 세부 능력치를 모르는 상태에서 유닛 종류와 초기 좌표만으로 승리 팀을 예측하는 머신러닝 모델을 만드세요.",
+  "sourceUrl": "https://brunch.co.kr/@andkakao/321",
+  "sections": [
+    {
+      "title": "전투 기록과 좌표",
+      "items": [
+        "[제공 자료 ZIP 받기 · 2개 파일 · 22.8 MB](/problems/kakao-battles/inputs.json)",
+        "유닛 다섯 종류는 서로 다른 상성을 갖습니다. x와 y는 각각 1부터 20까지이며 좌표 공간의 중심은 (10.5, 10.5)입니다.",
+        "팀 중심은 소속 유닛 좌표의 평균입니다. 두 팀 중심을 잇는 선분의 수직이등분선이 경계입니다. 상대 팀 중심이 있는 쪽에 배치된 유닛은 전방, 반대쪽은 후방입니다.",
+        "train_battles.json에서 전투의 특징을 추출해 분류 모델을 학습하세요. 검증용 데이터는 따로 없으므로 훈련 데이터를 나눠 성능을 검증하세요."
+      ]
+    },
+    {
+      "title": "Q1. 1v1 최강자는?",
+      "intro": "1대1 전투에서 가장 높은 승률을 자랑하는 유닛 타입을 고르세요.",
+      "items": [
+        "1. eyanoo",
+        "2. bras",
+        "3. cbene",
+        "4. aleo",
+        "5. dgreg"
+      ],
+      "collectAnswers": {
+        "format": "single"
+      }
+    },
+    {
+      "title": "Q2.  배치효과",
+      "intro": "전투의 전방에 배치되었을 때와 후방에 배치되었을 때 승률 차이가 가장 많이 나는 유닛은 무엇인가요?",
+      "items": [
+        "1. dgreg",
+        "2. cbene",
+        "3. eyanoo",
+        "4. bras",
+        "5. aleo"
+      ],
+      "collectAnswers": {
+        "format": "single"
+      }
+    },
+    {
+      "title": "Q3. 진형 우세 예측",
+      "intro": "전체 훈련 데이터를 기준으로, 유닛들이 가로로 넓게 퍼진 진형(x축 방향으로 긴 진형)과 세로로 길게 늘어선 진형(y축 방향으로 긴 진형) 중 어느 쪽이 더 높은 승률을 보이나요?",
+      "items": [
+        "1. x 방향으로 긴 진형",
+        "2. y 방향으로 긴 진형"
+      ],
+      "collectAnswers": {
+        "format": "single"
+      }
+    },
+    {
+      "title": "Q4. 상성 관계",
+      "intro": "유닛 간 우위가 결정되는 상성 관계는 A > B (A가 B를 이김)와 같이 표기합니다. 예를 들어, 우리에게 익숙한 '가위바위보'는 가위 > 보, 보 > 바위, 바위 > 가위의 상성을 가집니다. 다음 중, 상성 관계에 대한 설명으로 옳지 않은 것을 고르세요. *복수 선택",
+      "items": [
+        "eyanoo > dgreg",
+        "dgreg > cbene",
+        "bras > cbene",
+        "dgreg > aleo",
+        "cbene > aleo",
+        "aleo > eyanoo",
+        "bras > dgreg",
+        "cbene > eyanoo",
+        "eyanoo > bras",
+        "aleo > bras"
+      ],
+      "collectAnswers": {
+        "format": "multiple"
+      }
+    },
+    {
+      "title": "Q5. 훈련 데이터 분석",
+      "intro": "Q5. 다음 중 train_battles.json에서 확인할 수 있는 내용으로 올바르지 않은 것은 무엇인가요? *복수 선택",
+      "items": [
+        "1. 2대2 전투에서 aleo+dgreg 조합은 bras+eyanoo 조합에게 26전 25승을 기록했다.",
+        "2. dgreg는 전방에 위치할 때가 후방에 위치할 때보다 승률이 높다.",
+        "3. 4대4 전투에서, aleo+bras+dgreg+eyanoo 조합의 승률은 60% 이상이다.",
+        "4. 같은 팀 유닛 간 거리가 가까울 수록 승률이 높아지는 경향을 보인다.",
+        "5. 팀의 중심이 좌표의 중심(10.5, 10.5)에 가까울 수록 승률이 높다."
+      ],
+      "collectAnswers": {
+        "format": "multiple"
+      }
+    },
+    {
+      "title": "Q6. 전투 결과 최종 예측",
+      "items": [
+        "test_battles.json의 모든 전투에 대해 승리 팀을 예측한 JSON 배열을 제출하세요. 전투마다 객체 하나에 고유 ID인 id와 승리 팀인 winner를 넣으세요. winner는 \"blue\" 또는 \"red\"입니다."
+      ],
+      "collectAnswers": {
+        "format": "json-array"
+      }
+    }
+  ],
+  "keywords": [
+    "게임",
+    "모델링",
+    "분류",
+    "전투 시뮬레이션",
+    "예측",
+    "상성",
+    "예선",
+    "카카오",
+    "AI_TOP_100",
+    "AI TOP 100",
+    "2025"
+  ]
+}

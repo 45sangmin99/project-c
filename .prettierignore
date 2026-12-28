@@ -1,0 +1,9 @@
+# 앱과 공용 패키지에만 적용한다
+/*
+!/apps
+!/packages
+dist
+.next
+next-env.d.ts
+AGENTS.md
+packages/database/migrations

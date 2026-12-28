@@ -1,0 +1,25 @@
+.pages {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-5);
+  color: var(--muted);
+}
+
+.pages button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+}
+
+.pages button:not(:disabled):hover,
+.pages button[aria-current] {
+  background: var(--blue-bg);
+  color: var(--blue-hover);
+}
+
+.pages button[aria-current] {
+  font-weight: 650;
+}

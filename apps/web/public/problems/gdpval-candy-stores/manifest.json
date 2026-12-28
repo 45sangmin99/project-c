@@ -1,0 +1,47 @@
+{
+  "title": "어머니날 수요를 반영한 매장별 5월 판매 계획",
+  "client": "OpenAI GDPval",
+  "job": "상품 기획",
+  "request": "지금은 4-5-4 유통 달력 기준 4월 첫 주(P3 W1)입니다. 사탕 가게의 어머니날 성수기를 준비하며 작년 판매량과 이번 시즌 추세를 반영해 5월 네 주의 매장별 매출을 계획하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=74",
+  "sections": [
+    {
+      "title": "매장별 실적",
+      "items": [
+        "매장 ID로 전년 5월 1~4주차 매출을 연결하고 네 주의 합계로 전년 5월 실적을 구하세요. STD SALES 탭의 이번 시즌 및 전년 동기 누적 매출로 증감률을 계산하세요.",
+        "매장 목록에서 X로 표시된 영업 매장에만 계획을 배정하세요. closed 매장에는 배정하지 마세요. Notes 열에 적힌 특이사항도 반영하세요."
+      ]
+    },
+    {
+      "title": "목표와 배분 조건",
+      "items": [
+        "비교 가능한 매장의 5월 계획은 전년보다 15% 낮게 잡습니다. 전체 월 매출 중 첫째 주는 약 61~63%, 둘째 주는 22~24%, 셋째 주와 넷째 주는 각각 7~8%를 예상합니다.",
+        "모든 매장에 매주 값을 배정할 필요는 없습니다. 배정 금액은 가장 가까운 50달러 배수로 반올림하고 50달러 이상으로 하세요."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "Excel 시트에 매장별 5월 주간 계획과 월 합계를 작성하세요. 전체 매장, 폐점 매장, 비교 가능 매장별 합계 행과 각 행의 전년 대비 증감률 열을 넣으세요. 비교 가능 매장 실적은 전체에서 폐점 매장을 뺀 값입니다.",
+        "한두 문장으로 전체와 비교 가능 매장의 계획 매출액과 전년 대비 증감률, 현재 폐점한 매장의 전년 매출액을 요약하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[매장별 영업 상태와 특이사항 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/2b2ac74e0d0539fc220e99836692693f/Store%20Matrix%20final.xlsx)",
+        "[전년 주별 실적과 시즌 누적 매출 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/c136ada0524ff0ec9870548683d1612e/LY%20May%20Sales%20by%20Store%20and%20STD%20Sales%20%24%20by%20Store%20final.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "영업",
+    "시즌",
+    "매장",
+    "매출",
+    "판매계획",
+    "제약",
+    "수요 예측"
+  ],
+  "acceptFiles": true
+}

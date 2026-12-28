@@ -1,0 +1,53 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12) var(--space-18);
+  padding: 12px 18px;
+  border-radius: var(--radius-panel);
+  background: var(--soft);
+}
+
+.bar > strong {
+  color: var(--ink);
+  font-weight: 660;
+}
+
+.bar > .comment {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.stars {
+  display: flex;
+}
+
+.stars label {
+  padding: 4px 3px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stars svg {
+  display: block;
+}
+
+.stars input {
+  position: absolute;
+  opacity: 0;
+}
+
+/* 고른 별과 그 앞의 별을 채운다. */
+.stars label:has(:checked),
+.stars label:has(~ label :checked) {
+  color: var(--blue);
+}
+
+.stars label:has(:checked) svg,
+.stars label:has(~ label :checked) svg {
+  fill: currentColor;
+}
+
+.stars label:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+}

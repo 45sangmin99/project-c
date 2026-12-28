@@ -1,0 +1,108 @@
+'use client';
+
+import { IconLock, IconPlus } from '@tabler/icons-react';
+import { useState } from 'react';
+import { ButtonLink } from '../ui/button';
+import { Icon } from '../ui/icon';
+import { EmptyState } from '../ui/layout';
+import { Toast, type ToastMessage } from '../ui/toast';
+import { ClosedExams } from './closed-exams';
+import { DraftList } from './draft-list';
+import type { CompanyExam, ExamApplicant } from './exam';
+import type { ExamDraft } from './exam-draft';
+import { clearNotice, useExamSession } from './exam-session';
+import { OpenExam } from './open-exam';
+
+interface ExamOverviewProps {
+  readonly companyName: string;
+  readonly exams: readonly CompanyExam[];
+  readonly drafts: readonly ExamDraft[];
+  /** YYYY-MM-DD */
+  readonly today: string;
+}
+
+export function ExamOverview({
+  companyName,
+  exams,
+  drafts,
+  today,
+}: ExamOverviewProps) {
+  const session = useExamSession();
+  const [copyToast, setCopyToast] = useState<ToastMessage | null>(null);
+  const toast: ToastMessage | null = session.notice
+    ? { text: session.notice, tone: 'success' }
+    : copyToast;
+
+  const allExams = [...session.createdExams, ...exams];
+  const openExams = allExams.filter(({ state }) => state === 'open');
+  const closedExams = allExams.filter(({ state }) => state === 'closed');
+  const changedIds = [...session.drafts, ...session.createdExams].map(
+    ({ id }) => id,
+  );
+  const allDrafts = [
+    ...session.drafts,
+    ...drafts.filter(({ id }) => !changedIds.includes(id)),
+  ];
+  const isEmpty =
+    openExams.length + closedExams.length + allDrafts.length === 0;
+
+  // 시험 API가 생기면 서버가 발급한 링크를 쓴다. 지금은 예시 초대의 주소를 따른다.
+  async function copyLink(
+    examId: string,
+    { id, name }: ExamApplicant,
+  ): Promise<void> {
+    const link = `${location.origin}/invite/${examId}-${id}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopyToast({
+        text: `${name}의 응시 링크를 복사했어요.`,
+        tone: 'success',
+      });
+    } catch {
+      setCopyToast({
+        text: '링크를 복사하지 못했어요. 브라우저의 클립보드 권한을 확인해 주세요.',
+        tone: 'info',
+      });
+    }
+  }
+
+  function hideToast(): void {
+    setCopyToast(null);
+    clearNotice();
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3.5 border-b border-line pb-5">
+        <div>
+          <h1 className="title-studio">시험</h1>
+          <p className="text-cell mt-[3px] flex items-start gap-1.5">
+            <Icon icon={IconLock} size={16} className="mt-0.5 text-muted" />
+            {companyName} 구성원만 시험과 결과를 볼 수 있습니다.
+          </p>
+        </div>
+        <ButtonLink href="/company/exams/new" variant="primary" size="large">
+          <Icon icon={IconPlus} size={17} />
+          시험 만들기
+        </ButtonLink>
+      </div>
+      {isEmpty && (
+        <EmptyState
+          title="아직 만든 시험이 없어요"
+          description="문제와 응시 기간을 고르면 지원자마다 응시 링크를 발급합니다."
+        />
+      )}
+      {openExams.map((exam) => (
+        <OpenExam
+          key={exam.id}
+          exam={exam}
+          today={today}
+          onCopyLink={(applicant) => copyLink(exam.id, applicant)}
+        />
+      ))}
+      {allDrafts.length > 0 && <DraftList drafts={allDrafts} />}
+      <ClosedExams exams={closedExams} today={today} />
+      <Toast message={toast} onHide={hideToast} />
+    </>
+  );
+}

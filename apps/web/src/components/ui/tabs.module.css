@@ -1,0 +1,66 @@
+.underline {
+  display: flex;
+  gap: 26px;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--line);
+  color: var(--muted);
+  scrollbar-width: none;
+}
+
+.underline button {
+  position: relative;
+  min-height: 48px;
+  font-weight: 570;
+  white-space: nowrap;
+}
+
+.underline button:hover {
+  color: var(--blue-hover);
+}
+
+.underline button[aria-pressed='true'] {
+  color: var(--blue-hover);
+  font-weight: 670;
+}
+
+.underline button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--blue);
+}
+
+.underline button:focus-visible {
+  outline-offset: -3px;
+}
+
+.count {
+  margin-inline-start: var(--space-5);
+  font-size: 0.8125rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  color: var(--muted);
+}
+
+.chips button {
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.chips button:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.chips button[aria-pressed='true'] {
+  background: var(--type-on-bg);
+  color: var(--blue-hover);
+  font-weight: 680;
+}

@@ -1,0 +1,158 @@
+/* 홈과 개인용 화면의 팔레트. 응시 화면과 기업·운영 영역에는 적용하지 않는다. */
+body:has(.assessment-home, .sphinx-page) {
+  --ink: #2b231e;
+  --body: #514840;
+  --muted: #706156;
+  --brand-ink: var(--ink);
+  --nav-ink: var(--body);
+  --surface: #fffbf3;
+  --soft: #f8f1e8;
+  --line: #ece1d5;
+  --divider: #e3d6c8;
+  --control-border: #d8cabc;
+  --peach: #ffd8bf;
+  --butter: #ffeca8;
+  --ginger: #f3ac72;
+  --gold: #f7d47c;
+  --survey-active: #dc753c;
+  --cocoa: #b99a81;
+  --blush: #f69986;
+  --blue: #a04f2f;
+  --blue-hover: #864428;
+  --blue-bg: #ffeddd;
+  --blue-bg-hover: #ffe3ce;
+  --alert-dot: #e5825d;
+  --focus: #ae573a;
+  --selection: var(--butter);
+  --selection-ink: var(--ink);
+  --menu-border: var(--divider);
+  --avatar-radius: 50%;
+  --avatar-bg: var(--sand, #fbecd6);
+  --blue-selected: #fff0df;
+  --shadow-menu: 0 10px 28px #68421b14, 0 2px 5px #68421b0a;
+}
+
+body:has(.assessment-home, .sphinx-page) header .label-brand > img {
+  width: 39px;
+  height: 32px;
+}
+
+body:has(.assessment-home, .sphinx-page) header {
+  --radius-control: 12px;
+  --radius-small: 8px;
+}
+
+body:has(.sphinx-page) {
+  /* 기본 동작과 현재 선택, 그래프는 같은 코랄 계열을 사용한다. */
+  --accent: #ce402d;
+  --accent-ink: #b43224;
+  --accent-soft: #ffe8df;
+  --blue: var(--accent);
+  --blue-hover: var(--accent-ink);
+  --blue-bg: #fff0ea;
+  --blue-bg-hover: var(--accent-soft);
+  --blue-selected: var(--accent-soft);
+  --focus: var(--accent);
+  --selection: #ffd1c1;
+  --marker: #ffac95;
+  --alert-dot: var(--accent);
+  --paper: #fffefa;
+  --sand: #fcf1de;
+  --apricot: #ffe3cd;
+  --row-ink: var(--ink);
+  --head-ink: var(--muted);
+  --cell-ink: var(--body);
+  --dim: #867567;
+  --placeholder: var(--muted);
+  --row-hover: #fff4e3;
+  --track: #f3e8d7;
+  --line-row: var(--line);
+  --line-faint: var(--soft);
+  --control-border-hover: #b69c85;
+  --input-border: var(--control-border);
+  --input-focus: var(--focus);
+  --blue-border: #f3b5a3;
+  --filter-on-border: #df7966;
+  --filter-on-bg: var(--blue-bg);
+  --type-on-bg: var(--accent-soft);
+  --type-on-ink: var(--accent-ink);
+  --note-ink: #65452b;
+  --note-icon: var(--blue);
+  --note-bg: var(--sand);
+  --related-ink: var(--blue-hover);
+  --post-tag: var(--blue-hover);
+  --green: #407054;
+  --pass-ink: #316042;
+  --pass-bg: #e4f0e3;
+  --pass-border: #c5dac3;
+  --red: #9e1932;
+  --red-hover: #811128;
+  --retry-ink: #884513;
+  --retry-bg: #fff0c4;
+  --retry-border: #efd9a2;
+  --caution-ink: #754016;
+  --caution-bg: #fff3d5;
+  --toast-bg: var(--ink);
+  --backdrop: #291c1566;
+  --shadow-focus: 0 0 0 3px #ce402d21;
+  --shadow-dialog: 0 18px 64px #4c2f1733;
+  --shadow-toast: 0 6px 28px #4c2f1722;
+  --radius-small: 6px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --control-lg: 48px;
+  --control: 44px;
+  --control-filter: 40px;
+  --control-sm: 36px;
+  --row: 64px;
+  --field-fill: var(--paper);
+  --table-cell-width: 102px;
+  caret-color: var(--blue);
+  scrollbar-color: var(--control-border-hover) var(--surface);
+}
+
+@layer components {
+  .sphinx-title {
+    font-size: 2.625rem;
+    font-weight: 780;
+    line-height: 1.23;
+    letter-spacing: -0.04em;
+  }
+
+  .sphinx-lede {
+    margin-block-start: 10px;
+    color: var(--body);
+    font-size: 1rem;
+    line-height: 1.6;
+    text-wrap: pretty;
+  }
+
+  @media (max-width: 700px) {
+    .sphinx-title {
+      font-size: clamp(1.8125rem, 9vw, 2rem);
+    }
+
+    .sphinx-lede {
+      margin-block-start: 8px;
+      font-size: 0.9375rem;
+    }
+  }
+}
+
+.home-highlight {
+  position: relative;
+  isolation: isolate;
+}
+
+.home-highlight::before {
+  position: absolute;
+  z-index: -1;
+  right: -0.04em;
+  bottom: 0.08em;
+  left: 0;
+  height: 0.23em;
+  border-radius: 55% 8% 40% 12%;
+  background: var(--marker, var(--butter));
+  content: '';
+  transform: rotate(-1.2deg);
+}

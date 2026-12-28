@@ -1,0 +1,40 @@
+.consent {
+  max-width: 560px;
+  padding: 26px;
+}
+
+.recorded {
+  display: grid;
+  gap: var(--space-10);
+  margin-block: 16px 20px;
+  font-size: 0.875rem;
+}
+
+.recorded li {
+  display: flex;
+  gap: var(--space-10);
+}
+
+.recorded svg {
+  margin-block-start: 2px;
+  color: var(--muted);
+}
+
+.agreement {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  padding-block: 13px;
+  border-block-start: 1px solid var(--line-row);
+  cursor: pointer;
+}
+
+.agreement strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 630;
+}
+
+.agreement small {
+  font-size: 0.8125rem;
+}

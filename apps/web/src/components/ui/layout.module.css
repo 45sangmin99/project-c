@@ -1,0 +1,115 @@
+.panel {
+  min-width: 0;
+  padding: 21px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-9);
+  margin-block-start: 23px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.meta > * + * {
+  margin-inline-start: var(--space-10);
+  padding-inline-start: var(--space-10);
+  background: linear-gradient(var(--divider), var(--divider)) no-repeat left
+    center / 1px 12px;
+}
+
+.tag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: var(--radius-control);
+  background: var(--blue-bg);
+  color: var(--body);
+  font-size: 0.8125rem;
+  font-weight: 590;
+}
+
+.tag > * + *::before {
+  content: '·';
+  margin-inline: var(--space-8);
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: 13px 15px;
+  border-radius: var(--radius-control);
+  background: var(--note-bg);
+  color: var(--note-ink);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.note svg {
+  margin-block-start: 3px;
+  color: var(--note-icon);
+}
+
+.helper {
+  color: var(--muted);
+  font-size: 0.84375rem;
+  line-height: 1.55;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 64px 15px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.empty svg {
+  color: var(--dim);
+}
+
+.empty h2 {
+  color: var(--body);
+}
+
+.empty > button,
+.empty > a {
+  margin-block-start: var(--space-12);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.back:hover {
+  color: var(--blue-hover);
+}

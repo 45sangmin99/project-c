@@ -1,0 +1,27 @@
+[Unit]
+Description=Publish project-c dev web revision %i
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=TMPDIR=/var/tmp
+EnvironmentFile=/run/project-c/%i.env
+ExecStart=/usr/bin/python3 -EsB /usr/local/lib/project-c/web/release.py %i
+TimeoutStartSec=195
+TimeoutStopSec=15
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+IPAddressDeny=169.254.169.254/32
+IPAddressDeny=fd00:ec2::254/128
+MemoryMax=192M

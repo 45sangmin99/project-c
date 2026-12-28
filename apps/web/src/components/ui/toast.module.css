@@ -1,0 +1,34 @@
+.region {
+  position: fixed;
+  z-index: var(--z-toast);
+  inset: auto 14px 40px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-9);
+  padding: 13px 20px;
+  border-radius: var(--radius-control);
+  background: var(--toast-bg);
+  color: var(--on-fill);
+  font-size: 0.875rem;
+  font-weight: 550;
+  box-shadow: var(--shadow-toast);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: appear 0.2s ease-out;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

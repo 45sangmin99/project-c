@@ -1,0 +1,40 @@
+{
+  "title": "신규 생산 설비 두 대의 첫 주 시험 계획",
+  "client": "OpenAI GDPval",
+  "job": "생산 계획",
+  "request": "같은 용량의 전선 압출기 두 대를 시험합니다. 필요한 양만 만들면서 인원, 자재, 공구 교체 시간을 첫 주 계획표에 맞춰 배정하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=89",
+  "sections": [
+    {
+      "title": "검증 생산에 필요한 자원",
+      "items": [
+        "새 설비의 사용 승인은 끝났습니다. 품질·정비·기술팀이 양산 품목으로 첫 시험을 진행할 수 있도록 생산할 묶음 수에 맞춰 자원 소요량을 계산하세요.",
+        "원본 계획표의 Test Rules 시트가 기준입니다. 설비마다 하루 450분, 직원마다 주 2,250분 한도가 있습니다. 각 설비에는 작업자와 자재 공급 담당자가 한 명씩 필요합니다.",
+        "설비마다 공구 교체가 최소 세 번 필요합니다. 품목별 자재와 생산 속도, 교체 전후 소요 시간, 근무자 명단과 우선순위를 대조하세요."
+      ]
+    },
+    {
+      "title": "기존 서식 유지",
+      "items": [
+        "One Week Test Plan 시트의 노란 셀을 채우고 쓰지 않는 칸은 비워 두세요. 작업자별 시간, 자재별 필요량, 일자별 설비 가동 시간을 함께 확인하세요.",
+        "완성한 첫 주 시험 계획표를 엑셀 파일로 제출하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[원자재·구매품·공구 목록 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/d37f021510f4acddbe5d7390e616e57f/Raw%20Material%20Purchased%20Parts%20and%20Tooling.xlsx)",
+        "[첫 주 시험 계획표와 규칙 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/6513fe052d2430c0c93687e29a1cc272/Week%20One%20Test%20Plan.xlsx)",
+        "[근무자 명단과 우선순위 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/fb0e48e1d5436aef7daf7aa4e3873cdc/Team%20Member%20Roster%20and%20Ranking.xlsx)",
+        "[완제품별 자재 명세 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/991a189304f6edfd7c91c426becc81ad/FG%20BOM%20Requirement.xlsx)",
+        "[공구 교체 소요 시간 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/7d2204862af57316cc3aee7d883678f5/Tooling%20Changeover%20Times.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "생산 계획",
+    "공구 교체",
+    "설비"
+  ],
+  "acceptFiles": true
+}

@@ -1,0 +1,39 @@
+{
+  "title": "두 주 밀린 용접 공정의 잔업 감축 계획",
+  "client": "OpenAI GDPval",
+  "job": "생산 관리",
+  "request": "MIG 용접 공정이 계획보다 두 주 늦습니다. 현재 하루 10시간씩 주 6일 작업하고 있고, 4주 차에는 기한이 지난 물량을 포함해 438.81시간의 작업이 필요합니다. 4주 차부터 지연을 해소하고 충분한 여유가 생겼을 때 초과근무를 줄이는 계획을 세우세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=85",
+  "sections": [
+    {
+      "title": "생산량과 근무 조건",
+      "items": [
+        "용접팀은 하루에 표준 작업량 30시간을 생산합니다. 정규 근무는 10시간씩 주 4회, 총 40시간입니다. 주 60시간까지 10시간 단위로 근무할 수 있고 정규 근무를 넘기면 초과근무입니다.",
+        "주 5일로 줄인 뒤 지연을 해소하면 정규 주 4일로 돌아가는 것이 장기 목표입니다. 기한이 지난 일이 없고 이후 물량도 예정된 주 안에 계속 처리할 수 있어야 지연을 해소한 것으로 봅니다."
+      ]
+    },
+    {
+      "title": "제출",
+      "items": [
+        "제공된 주별 자료를 사용해 수요와 생산 시간을 관리할 계획을 별도 Excel 통합 문서로 작성하세요. 여유 물량을 확보하기까지 걸릴 주 수와 수요가 그대로일 때 근무일을 줄이면 생기는 결과를 명확히 보여 주세요.",
+        "관리자에게 Excel과 함께 이메일로 보낼 권고안 요약을 몇 문장 이내로 작성하세요."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[용접 공정 주별 자료 · XLSX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4e38b04e8edcb5875cd36e58ee7f821c/Copy%20of%20Capacity%20sheet.xlsx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "생산",
+    "복구",
+    "작업 일정",
+    "근무표",
+    "잔업",
+    "계획",
+    "재고"
+  ],
+  "acceptFiles": true
+}

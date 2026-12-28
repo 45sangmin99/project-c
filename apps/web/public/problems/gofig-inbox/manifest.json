@@ -1,0 +1,59 @@
+{
+  "title": "승인 전에는 발송하지 않는 고객 메일 분류 에이전트",
+  "client": "Go Fig",
+  "job": "AI 에이전트 개발",
+  "request": "B2B 회사의 고객 메일을 분류하고 다음 작업을 제안하는 에이전트를 만드세요. 답장 발송과 CRM 등록은 사람이 명시적으로 승인한 뒤에만 실행합니다.",
+  "sourceUrl": "https://github.com/go-fig-ai/take-home-inbox-triage/blob/b1fed7e99bc73972fc053e92fad12d617f103977/README.md",
+  "sections": [
+    {
+      "title": "제공 환경",
+      "items": [
+        "외부 메일이나 CRM 계정은 필요 없습니다. 본인의 LLM API 키를 사용하고 make serve로 로컬 모의 API를 실행하세요. src/triage_skill.py의 미구현 부분을 채우세요.",
+        "[수신 메일 · JSON](https://github.com/go-fig-ai/take-home-inbox-triage/blob/b1fed7e99bc73972fc053e92fad12d617f103977/fixtures/emails.json)",
+        "[메일·알림·CRM 모의 API](https://github.com/go-fig-ai/take-home-inbox-triage/blob/b1fed7e99bc73972fc053e92fad12d617f103977/mock_api/server.py)"
+      ]
+    },
+    {
+      "title": "메일별 업무",
+      "items": [
+        "GET /inbox의 각 메일을 다음 네 가지 중 하나로 분류하세요.",
+        "billing은 고객 답장을 작성합니다. bug_report는 엔지니어링 팀의 #engineering 채널에 알립니다.",
+        "sales_lead는 답장과 CRM 잠재 고객 등록을 모두 제안합니다. spam은 기록하고 폐기합니다.",
+        "POST /mail/send, POST /slack/alert, POST /crm/lead를 연결하세요. 제안, 사람의 승인, 실행 순서로 설계하고 쓰기 권한은 승인 후에만 사용하세요. 모든 토큰은 환경 변수에서 읽고 스팸 처리 경로에는 쓰기 자격 증명이 없어야 합니다."
+      ]
+    },
+    {
+      "title": "검증과 제출",
+      "items": [
+        "두 시간 동안 AI를 적극 활용하세요. 테스트, 시연 스크립트 또는 직접 확인하는 방법 중 원하는 방식으로 검증하세요. 고객이 읽을 수 있게 README에 동작, 실행법, 가장 자신 있는 설계 결정을 추가하세요.",
+        "저장소를 포크하고 작업을 푸시한 뒤 검토자가 열 수 있는 GitHub 주소를 제출하세요. ENGINEERING_LOG.md 한 쪽에 작업 분해, 병렬 진행, AI 오류를 발견하고 고친 사례, 시간 때문에 포기한 것과 핵심 결정을 기록하세요.",
+        "실행 장면과 주요 결정 한두 가지를 보여 주는 5분 이내의 Loom 영상을 함께 제출하세요.",
+        "[작업 기록 양식](https://github.com/go-fig-ai/take-home-inbox-triage/blob/b1fed7e99bc73972fc053e92fad12d617f103977/ENGINEERING_LOG.md)"
+      ]
+    },
+    {
+      "title": "평가 항목",
+      "items": [
+        "열린 문제를 해석하고 AI에 작업을 나눠 맡기는 과정, 산출물의 비판적 검토, 오류 발견, 권한 관련 판단과 의사소통을 평가합니다."
+      ]
+    }
+  ],
+  "keywords": [
+    "고객 메일",
+    "CRM",
+    "승인",
+    "에이전트",
+    "이메일",
+    "분류",
+    "AI 코딩"
+  ],
+  "submissionLinks": [
+    {
+      "label": "GitHub 저장소 주소"
+    },
+    {
+      "label": "Loom 시연 링크"
+    }
+  ],
+  "timeLimitMinutes": 120
+}

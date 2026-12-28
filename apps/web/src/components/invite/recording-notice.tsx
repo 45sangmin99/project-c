@@ -1,0 +1,78 @@
+import type { ReactNode } from 'react';
+import { InviteConsent } from './invite-consent';
+
+const RECORDED = [
+  '고객과 나눈 대화',
+  'AI 도구에 보낸 지시와 답변, 도구가 실행한 명령',
+  '파일을 만들고 고친 내용',
+  '제출한 파일과 제출 후 질문에 쓴 답',
+];
+
+interface RecordingNoticeProps {
+  readonly company: string;
+  readonly retentionDays: number;
+  readonly prepareHref: string;
+}
+
+/** 무엇을 누가 얼마나 보는지 알린 다음 동의를 받는다. */
+export function RecordingNotice({
+  company,
+  retentionDays,
+  prepareHref,
+}: RecordingNoticeProps) {
+  return (
+    <section aria-labelledby="recording-title" className="mt-18">
+      <h2 id="recording-title" className="title-page">
+        응시 기록 안내
+      </h2>
+      <div className="mt-4 grid grid-cols-2 gap-x-18 border-t border-ink max-lg:grid-cols-1">
+        <dl>
+          <Term name="기록하는 것">
+            <ul className="grid gap-[3px]">
+              {RECORDED.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </Term>
+          <Term name="하지 않는 것">
+            AI 도구의 로그인 정보는 저장하지 않습니다. 카메라나 화면 녹화로
+            감독하지 않습니다.
+          </Term>
+          <Term name="확인할 수 없는 것">
+            다른 기기에서 AI를 썼는지는 확인할 수 없습니다. 기업이 보는 결과에도
+            그렇게 적습니다.
+          </Term>
+        </dl>
+        <dl>
+          <Term name="쓰는 곳">
+            이 시험의 평가에 씁니다. 결과물과 함께, 고객에게 묻고 AI의 결과를
+            확인한 과정도 봅니다.
+          </Term>
+          <Term name="보는 사람">
+            {company}의 구성원이 역량별 점수와 근거가 된 기록을 봅니다. 다른
+            지원자와 다른 기업은 볼 수 없습니다.
+          </Term>
+          <Term name="보관 기간">
+            <strong className="font-[670] text-ink">{retentionDays}일</strong>{' '}
+            동안 보관한 뒤 삭제합니다. 기간은 {company}에서 정했습니다.
+          </Term>
+        </dl>
+      </div>
+      <InviteConsent prepareHref={prepareHref} />
+    </section>
+  );
+}
+
+interface TermProps {
+  readonly name: string;
+  readonly children: ReactNode;
+}
+
+function Term({ name, children }: TermProps) {
+  return (
+    <div className="grid grid-cols-[124px_minmax(0,1fr)] gap-x-4 gap-y-1 border-b border-line-row py-[15px] leading-[1.7] max-md:grid-cols-1">
+      <dt className="font-[630] text-ink">{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}

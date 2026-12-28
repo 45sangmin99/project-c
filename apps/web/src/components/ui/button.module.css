@@ -1,0 +1,106 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--body);
+  font-weight: 590;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.small {
+  min-height: var(--control-sm);
+  padding: 6px 11px;
+  font-size: 0.8125rem;
+}
+
+.medium {
+  min-height: var(--control);
+  padding: 8px 15px;
+  font-size: 0.875rem;
+}
+
+.large {
+  min-height: var(--control-lg);
+  padding: 10px 19px;
+  font-size: 0.9375rem;
+}
+
+.secondary:not(:disabled):hover {
+  border-color: var(--control-border-hover);
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.primary {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--on-fill);
+  font-weight: 640;
+}
+
+.primary:not(:disabled):hover {
+  border-color: var(--blue-hover);
+  background: var(--blue-hover);
+}
+
+.subtle {
+  border-color: var(--blue-border);
+  background: var(--blue-bg);
+  color: var(--blue-hover);
+}
+
+.subtle:not(:disabled):hover {
+  background: var(--blue-bg-hover);
+}
+
+.danger {
+  border-color: var(--red);
+  background: var(--red);
+  color: var(--on-fill);
+}
+
+.danger:not(:disabled):hover {
+  border-color: var(--red-hover);
+  background: var(--red-hover);
+}
+
+.iconButton {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--icon-button);
+  height: var(--icon-button);
+  border-radius: var(--radius-control);
+  color: var(--body);
+}
+
+.iconButton:not(:disabled):hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.compact {
+  width: 29px;
+  height: 29px;
+  border-radius: var(--radius-small);
+}
+
+.text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--blue-hover);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.text:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

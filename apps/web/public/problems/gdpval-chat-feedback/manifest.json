@@ -1,0 +1,40 @@
+{
+  "title": "규정을 지켰는데도 낮은 평가를 받은 은행 상담 세 건",
+  "client": "OpenAI GDPval",
+  "job": "고객 경험",
+  "request": "은행의 실시간 채팅 상담팀에 근무하고 있습니다. 동료가 회사 규정을 지켰는데도 사후 만족도가 낮았던 상담 세 건을 공유했습니다. 응대에서 어떤 점을 개선할 수 있는지 피드백을 작성하세요.",
+  "sourceUrl": "https://huggingface.co/datasets/openai/gdpval/viewer/default/train?row=49",
+  "sections": [
+    {
+      "title": "발언별 분석",
+      "items": [
+        "Case One, Case Two, Case Three의 상담 기록을 각각 검토하세요. 문제가 있다고 판단한 상담원 발언을 목록으로 만드세요.",
+        "각 발언에 대해 문제가 되는 이유를 1~3문장으로 설명하고 대신 사용할 표현을 제안하세요.",
+        "[실시간 채팅 응대 참고 자료](https://www.tidio.com/blog/best-practices-for-live-chat-etiquette/)"
+      ]
+    },
+    {
+      "title": "문서 형식",
+      "items": [
+        "Word 문서의 제목은 Case Feedback입니다. 각 사례 제목을 Case One, Case Two, Case Three 순서로 굵게 표시하세요. 문서 전체의 줄 간격은 1.5줄이며 분량은 5쪽 미만입니다."
+      ]
+    },
+    {
+      "title": "제공 자료",
+      "items": [
+        "[Case Three · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/69b8a9055881ed0f9d3a53428bbb96df/Case%20Three.docx)",
+        "[Case Two · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/23f24ecc2551ea538181d7e7b424ead5/Case%20Two.docx)",
+        "[Case One · DOCX](https://huggingface.co/datasets/openai/gdpval/resolve/11e7900cdcac61bc4daf59e65feb238acda98fbf/reference_files/4712900d4bda3ef442818af676ed7fdc/Case%20One.docx)"
+      ]
+    }
+  ],
+  "keywords": [
+    "고객 만족",
+    "상담 내역",
+    "채팅",
+    "CS",
+    "고객 응대",
+    "피드백"
+  ],
+  "acceptFiles": true
+}
