@@ -55,6 +55,8 @@ export type Source = z.infer<typeof sourceSchema>;
 export type Thread = Studio['threads'][number];
 export type WorkFile = z.infer<typeof fileSchema> & {
   readonly original?: boolean;
+  readonly size?: number;
+  readonly modified?: boolean;
 };
 export type Contact = {
   readonly channel: '업무' | '기획' | '평가';
@@ -92,7 +94,7 @@ export function getTask(
 }
 
 export function getAnswerFile(
-  problem: ProblemDetails,
+  problem: Pick<ProblemDetails, 'practice'>,
   editable: readonly WorkFile[],
 ): string | undefined {
   if (!problem.practice) {

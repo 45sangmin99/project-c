@@ -23,6 +23,8 @@ import {
   Lock,
   X,
   PanelLeft,
+  Save,
+  SquareTerminal,
   Eye,
   AlignLeft,
   CircleX,
@@ -51,6 +53,15 @@ type CodeWindowProps = FileActions & {
   readonly onCloseTab: (name: string) => void;
   readonly onEdit: (file: WorkFile) => void;
   readonly onGit: () => void;
+  readonly workspace?: {
+    readonly statement?: string;
+    readonly canSave: boolean;
+    readonly onSave: () => void;
+    readonly onPath: (path: string) => void;
+    readonly onPreview: (path: string) => void;
+    readonly terminal: (visible: boolean) => ReactNode;
+    readonly shellOpen: boolean;
+  };
 };
 function FileSymbol({ name }: { readonly name: string }) {
   if (name.toLowerCase().endsWith('.md'))
@@ -113,12 +124,16 @@ export function CodeWindow({
   onCreate,
   onGit,
   onCloseTab,
+  validatePath,
+  workspace,
 }: CodeWindowProps) {
   const [view, setView] = useState<View | null>('탐색기');
   const [adding, setAdding] = useState(false);
+  const [changingPath, setChangingPath] = useState(false);
   const [folded, setFolded] = useState<string[]>(['개요']);
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(false);
+  const [shell, setShell] = useState(workspace?.shellOpen ?? false);
   const [light, setLight] = useState(false);
   const [large, setLarge] = useState(false);
   const [position, setPosition] = useState({ row: 1, col: 1 });
@@ -136,9 +151,15 @@ export function CodeWindow({
   );
   const file = files.find((entry) => entry.name === selected);
   const canEdit = !!file && editable.includes(file);
+  const savedHtml = workspace && /\.html?$/i.test(selected);
+  const statement = workspace?.statement;
   const markdown = selected.toLowerCase().endsWith('.md');
   const csv = selected.endsWith('.csv');
   const rows = file?.text.split('\n') ?? [];
+  // 실행기 파일은 최대 2MB다. 긴 문서는 줄별 DOM을 복제하지 않고 원문으로 편집한다.
+  const plain =
+    !!workspace && (rows.length > 3000 || (file?.text.length ?? 0) > 200000);
+  const remote = !!workspace;
   const directories = [
     ...new Set(
       files
@@ -175,7 +196,10 @@ export function CodeWindow({
     setPosition({ row: before.length, col: (before.at(-1)?.length ?? 0) + 1 });
   }
   useLayoutEffect(() => {
-    setPreview(selected === STATEMENT || selected === CRITERIA);
+    setChangingPath(false);
+    setPreview(
+      selected === STATEMENT || selected === CRITERIA || selected === statement,
+    );
     const input = editorRef.current;
     if (!input) return;
     const pos = positionsRef.current.get(selected);
@@ -198,13 +222,26 @@ export function CodeWindow({
         left: input.scrollLeft,
       });
     };
-  }, [selected, canEdit]);
+  }, [selected, canEdit, statement]);
   useLayoutEffect(syncScroll, [file?.text, preview, large]);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!remote || !main) return;
+    let narrow = false;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = entry.contentRect.width < 470;
+      if (next && !narrow) setView(null);
+      narrow = next;
+    });
+    observer.observe(main);
+    return () => observer.disconnect();
+  }, [remote]);
   useEffect(() => {
     if (!active) return;
     function keydown(e: KeyboardEvent) {
       if (
         e.defaultPrevented ||
+        (e.target instanceof Element && !!e.target.closest('.xterm')) ||
         e.isComposing ||
         document.querySelector('dialog[open]')
       )
@@ -219,7 +256,15 @@ export function CodeWindow({
           e.preventDefault();
           focusSearch();
         }
-        if (key === 's') e.preventDefault();
+        if (key === 's') {
+          e.preventDefault();
+          if (workspace && e.shiftKey && selected) setChangingPath(true);
+          else if (workspace?.canSave) workspace.onSave();
+        }
+        if (key === '`' && workspace) {
+          e.preventDefault();
+          setShell((open) => !open);
+        }
       }
       if (key === 'escape' && view) {
         e.preventDefault();
@@ -228,7 +273,7 @@ export function CodeWindow({
     }
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
-  }, [active, view]);
+  }, [active, view, workspace, selected]);
   function open(name: string) {
     onOpen(name);
     if ((mainRef.current?.clientWidth ?? 500) < 470) setView(null);
@@ -253,7 +298,7 @@ export function CodeWindow({
         {!editable.includes(entry) ? (
           <Lock size={11} className="ml-auto text-(--vquiet)" />
         ) : (
-          entry.text && (
+          (entry.modified ?? !!entry.text) && (
             <span className="ml-auto text-[10px] text-[#d3a565]">M</span>
           )
         )}
@@ -270,28 +315,31 @@ export function CodeWindow({
             open={!folded.includes('프로젝트')}
             onToggle={() => toggleFolder('프로젝트')}
           >
-            {['문제 자료', ...directories].map((label) => (
-              <FolderRow
-                key={label}
-                label={label}
-                open={!folded.includes(label)}
-                onToggle={() => toggleFolder(label)}
-              >
-                {files
-                  .filter((f) =>
-                    label === '문제 자료'
-                      ? !editable.includes(f) && !f.name.includes('/')
-                      : f.name.startsWith(label + '/'),
-                  )
-                  .map((f) => fileRow(f, true))}
-              </FolderRow>
-            ))}
+            {(workspace ? directories : ['문제 자료', ...directories]).map(
+              (label) => (
+                <FolderRow
+                  key={label}
+                  label={label}
+                  open={!folded.includes(label)}
+                  onToggle={() => toggleFolder(label)}
+                >
+                  {files
+                    .filter((f) =>
+                      !workspace && label === '문제 자료'
+                        ? !editable.includes(f) && !f.name.includes('/')
+                        : f.name.startsWith(label + '/'),
+                    )
+                    .map((f) => fileRow(f, true))}
+                </FolderRow>
+              ),
+            )}
             {adding && (
               <NewFileRow
                 files={files}
                 onCancel={() => setAdding(false)}
                 onCreate={onCreate}
                 variant="vsc"
+                validatePath={validatePath}
               />
             )}
             {editable
@@ -351,7 +399,7 @@ export function CodeWindow({
   const results = files.filter((f) =>
     (f.name + ' ' + f.text).toLowerCase().includes(query.toLowerCase().trim()),
   );
-  const changed = editable.filter((f) => f.text);
+  const changed = editable.filter((f) => f.modified ?? !!f.text);
   const codeStyle =
     'absolute inset-0 m-0 block h-full w-full overflow-auto whitespace-pre border-0 bg-transparent py-2 pr-3 pl-0 font-mono [font-size:inherit] [font-weight:inherit] leading-[1.7] tracking-normal [tab-size:2] [scrollbar-gutter:stable] [font-variant-ligatures:none]';
   return (
@@ -530,10 +578,41 @@ export function CodeWindow({
                 </div>
               ))}
             </div>
+            {workspace && (
+              <>
+                <button
+                  className="px-2 py-1.5 disabled:opacity-40"
+                  title="저장 (⌘/Ctrl S)"
+                  aria-label="저장"
+                  disabled={!workspace.canSave}
+                  onClick={workspace.onSave}
+                >
+                  <Save size={15} />
+                </button>
+                <button
+                  className="px-2 py-1.5 aria-pressed:text-(--vlink)"
+                  title="터미널"
+                  aria-label="터미널"
+                  aria-pressed={shell}
+                  onClick={() => {
+                    if ((mainRef.current?.clientWidth ?? 500) < 470)
+                      setView(null);
+                    setShell(!shell);
+                  }}
+                >
+                  <SquareTerminal size={16} />
+                </button>
+              </>
+            )}
             {file && (
               <button
-                className="px-2.5"
-                onClick={() => setPreview(!preview)}
+                className="px-2.5 disabled:opacity-40"
+                disabled={savedHtml && file.modified}
+                onClick={() =>
+                  savedHtml
+                    ? workspace.onPreview(selected)
+                    : setPreview(!preview)
+                }
                 title={preview ? '원본 보기' : '미리보기'}
                 aria-label={preview ? '원본 보기' : '미리보기'}
               >
@@ -558,7 +637,26 @@ export function CodeWindow({
                   </>
                 )}
                 <FileSymbol name={selected} />
-                <span className="truncate">{fileLabel(selected)}</span>
+                {workspace && changingPath ? (
+                  <NewFileRow
+                    variant="vsc"
+                    files={files}
+                    validatePath={validatePath}
+                    onCreate={workspace.onPath}
+                    onCancel={() => setChangingPath(false)}
+                  />
+                ) : workspace ? (
+                  <button
+                    title="다른 이름으로 저장할 경로 선택"
+                    aria-label="파일 경로"
+                    onClick={() => setChangingPath(true)}
+                    className="truncate hover:text-(--vit)"
+                  >
+                    {selected}
+                  </button>
+                ) : (
+                  <span className="truncate">{fileLabel(selected)}</span>
+                )}
                 {!canEdit && <Lock size={12} />}
               </div>
               {preview && (
@@ -577,43 +675,49 @@ export function CodeWindow({
                 <pre
                   className="w-11 shrink-0 overflow-hidden py-2 pr-3 text-right font-[inherit] text-(--vquiet) select-none"
                   aria-hidden="true"
+                  hidden={plain}
                   ref={linesRef}
                 >
-                  {rows.map((_, i) => (
-                    <span
-                      className={
-                        position.row === i + 1 ? 'block text-(--vit)' : 'block'
-                      }
-                      key={i}
-                    >
-                      {i + 1}
-                    </span>
-                  ))}
+                  {!plain &&
+                    rows.map((_, i) => (
+                      <span
+                        className={
+                          position.row === i + 1
+                            ? 'block text-(--vit)'
+                            : 'block'
+                        }
+                        key={i}
+                      >
+                        {i + 1}
+                      </span>
+                    ))}
                 </pre>
                 <div className="relative min-w-0 flex-1">
                   <pre
                     ref={inkRef}
+                    hidden={plain}
                     aria-hidden="true"
                     className={
                       codeStyle +
                       ' pointer-events-none select-none [scrollbar-color:transparent_transparent]'
                     }
                   >
-                    {rows.map((line, i) => (
-                      <span
-                        key={i}
-                        className={
-                          'block w-max min-w-full ' +
-                          (position.row === i + 1 ? 'bg-(--vhover) ' : '') +
-                          ((markdown && line.startsWith('#')) ||
-                          (csv && i === 0)
-                            ? 'text-(--vlink)'
-                            : '')
-                        }
-                      >
-                        {line || ' '}
-                      </span>
-                    ))}
+                    {!plain &&
+                      rows.map((line, i) => (
+                        <span
+                          key={i}
+                          className={
+                            'block w-max min-w-full ' +
+                            (position.row === i + 1 ? 'bg-(--vhover) ' : '') +
+                            ((markdown && line.startsWith('#')) ||
+                            (csv && i === 0)
+                              ? 'text-(--vlink)'
+                              : '')
+                          }
+                        >
+                          {line || ' '}
+                        </span>
+                      ))}
                   </pre>
                   <textarea
                     key={selected}
@@ -625,11 +729,14 @@ export function CodeWindow({
                     readOnly={!canEdit}
                     spellCheck={false}
                     autoCapitalize="off"
-                    maxLength={200000}
+                    maxLength={workspace ? 2 * 1024 * 1024 : 200000}
                     wrap="off"
                     className={
                       codeStyle +
-                      ' resize-none text-transparent caret-(--vit) outline-none focus:outline-none selection:bg-[#2878cc66] selection:text-transparent'
+                      ' resize-none caret-(--vit) outline-none focus:outline-none selection:bg-[#2878cc66]' +
+                      (plain
+                        ? ' px-3 text-(--vit)'
+                        : ' text-transparent selection:text-transparent')
                     }
                     onScroll={syncScroll}
                     onClick={setCaret}
@@ -646,6 +753,17 @@ export function CodeWindow({
               </div>
             </>
           )}
+          {workspace && (
+            <div
+              className={
+                shell
+                  ? 'flex h-2/5 min-h-28 flex-col border-t border-(--vline)'
+                  : 'hidden'
+              }
+            >
+              {workspace.terminal(shell)}
+            </div>
+          )}
         </section>
       </div>
       <div className="flex h-[22px] shrink-0 items-center gap-3 overflow-hidden border-t border-(--vline) bg-(--vpanel) pr-3 text-[10.5px] whitespace-nowrap">
@@ -661,7 +779,15 @@ export function CodeWindow({
         </span>
         <span className="ml-auto">
           {file &&
-            (canEdit ? (hasError ? '임시 저장' : '자동 저장됨') : '읽기 전용')}
+            (workspace
+              ? file.modified
+                ? '미저장'
+                : '저장됨'
+              : canEdit
+                ? hasError
+                  ? '임시 저장'
+                  : '자동 저장됨'
+                : '읽기 전용')}
         </span>
         {file && !preview && (
           <span>

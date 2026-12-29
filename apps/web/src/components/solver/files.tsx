@@ -19,6 +19,7 @@ import {
   Pencil,
   Paperclip,
   Play,
+  Save,
   X,
 } from 'lucide-react';
 import { OriginalStatement } from '../problems/original-statement';
@@ -32,7 +33,7 @@ import {
   type Studio,
   type WorkFile,
 } from './solver';
-import { NewFileRow } from './file-tools';
+import { NewFileRow, type FileActions } from './file-tools';
 import type { FileButton } from './panes';
 import { HistoryList } from './conversations';
 import styles from './studio.module.css';
@@ -63,7 +64,8 @@ type SidePanelProps = {
   readonly openFile: (name: string) => void;
   readonly openContact: (person: string, index?: number) => void;
   readonly onSelect: (index: number) => void;
-  readonly onAdd: () => void;
+  readonly onAdd?: () => void;
+  readonly validatePath?: FileActions['validatePath'];
   readonly onCreate: (name: string) => void;
   readonly onTheme: () => void;
   readonly onReset: () => void;
@@ -80,6 +82,7 @@ export function SidePanel({
   openContact,
   onSelect,
   onAdd,
+  validatePath,
   onCreate,
   fileButton,
   onTheme,
@@ -249,17 +252,19 @@ export function SidePanel({
     <>
       <div className={styles.panelTools}>
         <strong>탐색기</strong>
-        <button
-          className={styles.icon}
-          title="새 세션"
-          aria-label="새 세션"
-          onClick={() => {
-            setCollapsed(collapsed.filter((key) => key !== '세션'));
-            onAdd();
-          }}
-        >
-          <MessageSquarePlus size={17} />
-        </button>
+        {onAdd && (
+          <button
+            className={styles.icon}
+            title="새 세션"
+            aria-label="새 세션"
+            onClick={() => {
+              setCollapsed(collapsed.filter((key) => key !== '세션'));
+              onAdd();
+            }}
+          >
+            <MessageSquarePlus size={17} />
+          </button>
+        )}
         <button
           className={styles.icon}
           title="새 파일"
@@ -300,6 +305,7 @@ export function SidePanel({
         {adding && (
           <NewFileRow
             variant="orca"
+            validatePath={validatePath}
             files={files}
             onCancel={() => setAdding(false)}
             onCreate={onCreate}
@@ -354,6 +360,7 @@ type EditorProps = {
   onOpenEditor: () => void;
   onEdit: (text: string) => void;
   onAttach: (attachment: WorkFile) => void;
+  readonly onSave?: () => void;
 };
 export function Editor({
   hasSampleAnswer,
@@ -366,6 +373,7 @@ export function Editor({
   onOpenEditor,
   onEdit,
   onAttach,
+  onSave,
 }: EditorProps) {
   const [preview, setPreview] = useState(!canEdit);
   const [isChecking, setIsChecking] = useState(false);
@@ -416,13 +424,24 @@ export function Editor({
         )}
         <button
           className={styles.icon}
-          title="선택 영역 또는 파일 첨부"
-          aria-label="선택 영역 또는 파일 첨부"
+          title={onSave ? '파일 경로 첨부' : '선택 영역 또는 파일 첨부'}
+          aria-label={onSave ? '파일 경로 첨부' : '선택 영역 또는 파일 첨부'}
           disabled={!file.text.trim()}
           onClick={attach}
         >
           <Paperclip size={16} />
         </button>
+        {onSave && (
+          <button
+            className={styles.icon}
+            title="저장"
+            aria-label="저장"
+            onClick={onSave}
+            disabled={!file.modified}
+          >
+            <Save size={15} />
+          </button>
+        )}
         {canEdit && (
           <div className={styles.modes}>
             <button
@@ -485,7 +504,7 @@ export function Editor({
             value={file.text}
             spellCheck={false}
             aria-label={isAnswer ? '답안' : file.name + ' 편집기'}
-            maxLength={200000}
+            maxLength={onSave ? 2 * 1024 * 1024 : 200000}
             placeholder={
               isAnswer
                 ? '답안을 작성하세요.'
@@ -501,6 +520,14 @@ export function Editor({
               setIsChecking(false);
             }}
             onKeyDown={(event) => {
+              if (
+                onSave &&
+                (event.metaKey || event.ctrlKey) &&
+                event.key.toLowerCase() === 's'
+              ) {
+                event.preventDefault();
+                onSave();
+              }
               if (
                 isAnswer &&
                 (event.metaKey || event.ctrlKey) &&
@@ -534,7 +561,13 @@ export function Editor({
         ) : (
           <>
             <CheckCheck size={14} />
-            {hasError ? '임시 저장' : '자동 저장됨'}
+            {onSave
+              ? file.modified
+                ? '미저장'
+                : '저장됨'
+              : hasError
+                ? '임시 저장'
+                : '자동 저장됨'}
           </>
         )}
         <span>

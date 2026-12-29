@@ -150,12 +150,16 @@ export function PracticeTerminal({ link, kind, live }: Props) {
   }
   return (
     <section
-      className="flex min-h-0 flex-1 flex-col bg-black text-white"
+      className="flex min-h-0 flex-1 flex-col bg-[#17181c] text-[#f5f7ff]"
       aria-label={login ? '개인 계정 로그인' : 'Bash 터미널'}
     >
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/20 px-4 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-3 border-b border-[#ffffff28] px-4 py-2 text-sm">
         <strong>{login ? 'Antigravity 로그인' : 'Bash'}</strong>
-        <span className="text-white/75">
+        <span
+          className={
+            login ? 'text-[#c9cedc] @max-[560px]:hidden' : 'text-[#c9cedc]'
+          }
+        >
           {login
             ? '공식 링크에서 승인한 뒤 이곳에 코드를 붙여 넣으세요.'
             : '/workspace'}

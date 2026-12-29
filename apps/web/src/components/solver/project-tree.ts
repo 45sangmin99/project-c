@@ -26,7 +26,7 @@ export function projectEntries(
     { children: Set<string>; readOnly: boolean }
   >();
 
-  for (const { name: path, text } of files) {
+  for (const { name: path, text, size } of files) {
     const readOnly = !writable.has(path);
     if (!path.startsWith(prefix)) {
       continue;
@@ -44,7 +44,7 @@ export function projectEntries(
             name,
             kind: 'file',
             readOnly,
-            size: encoder.encode(text).length,
+            size: size ?? encoder.encode(text).length,
           });
         }
         break;

@@ -1,11 +1,5 @@
 'use client';
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   workspaceCreated,
   workspaceStatus,
@@ -14,11 +8,16 @@ import {
 } from '@project-c/contracts';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
+import { CodeWindow } from '../code-window';
+import { BrowserWindow, Repository } from '../project-apps';
+import { KakaoTalk } from '../kakao-talk';
+import { PracticeTerminal } from './practice-terminal';
+import { useWorkFiles } from './use-work-files';
 import { useWindows } from '../mac-desktop/use-windows';
-import { AgentWindow, Dialogue } from './conversation';
-import { Editor, FilesWindow, Preview } from './file-panes';
+import { AgentWindow, StaffWindow, UnavailableAgent } from './conversation';
+import { FilesWindow, Preview } from './file-panes';
 import { api, describe, formatBytes, formatTime, PracticeFailure } from './api';
-import { usePracticeLink, type FileData } from './use-practice-link';
+import { usePracticeLink } from './use-practice-link';
 import type { PracticeProps } from './practice-workspace';
 
 interface Props {
@@ -30,7 +29,6 @@ interface Props {
 }
 type Modal =
   'exit' | 'abandon' | 'submit' | 'warning' | 'oversize' | 'discard' | null;
-const blank = { path: '', text: '' };
 function Dialog({
   heading,
   children,
@@ -72,7 +70,7 @@ export function WorkDesktop({
   serverNotice,
 }: Props) {
   const ready = attempt.state === 'READY';
-  const windows = useWindows('orca');
+  const windows = useWindows(ready ? 'orca' : 'vsc');
   const link = usePracticeLink(attempt);
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
@@ -80,20 +78,13 @@ export function WorkDesktop({
   const [selected, setSelected] = useState('');
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<FileData>(blank);
-  const [lastSaved, setLastSaved] = useState<FileData>(blank);
-  const [preview, setPreview] = useState<FileData | null>(null);
   const [warning, setWarning] = useState('');
   const [flags, setFlags] = useState<WorkspaceSubmit>({
     stopActiveRun: false,
     confirmWarnings: false,
   });
   const submitting = useRef<{ key: string; body: string } | null>(null);
-  const pending = useRef<{ id: string; data: FileData } | null>(null);
-  const opening = useRef<{ id: string; preview: boolean } | null>(null);
-  const nextFile = useRef<string | undefined>(undefined);
   const previous = useRef(attempt.state);
-  const dirty = draft.path !== lastSaved.path || draft.text !== lastSaved.text;
   const time =
     attempt.pausedAt && !ready ? Date.parse(attempt.pausedAt) : now + offset;
   const until = ready ? attempt.prepareUntil : attempt.deadlineAt;
@@ -105,6 +96,17 @@ export function WorkDesktop({
     (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
   const blocked =
     !connected || busy || remaining <= 0 || (!ready && !!attempt.pausedAt);
+  const work = useWorkFiles(link, windows, !ready, blocked, () =>
+    setModal('discard'),
+  );
+  const { dirty, draft, shared, statement } = work;
+  const project = {
+    id: problem.problemId,
+    title: problem.title,
+    client: problem.client,
+    request: problem.request,
+    materials: link.files.map(({ path }) => ({ path, description: '' })),
+  };
   const canStart =
     !blocked && current.loginReady && current.models.includes(model);
   const bytes = link.files.reduce((n, f) => n + f.size, 0);
@@ -113,8 +115,9 @@ export function WorkDesktop({
     if (!busy) setModal(null);
   };
   const problemWindow = () => {
-    windows.open(ready ? 'orca' : 'slack');
-    if (!ready) send({ type: 'web.action', data: { action: 'staff.open' } });
+    if (ready) windows.open('orca');
+    else if (statement) shared.onOpen(statement);
+    else windows.open('slack');
   };
 
   useEffect(() => {
@@ -123,7 +126,8 @@ export function WorkDesktop({
   }, []);
   useEffect(() => {
     if (previous.current === 'READY' && !ready) {
-      windows.open('slack');
+      windows.close('orca');
+      windows.open('vsc');
       send({ type: 'file.list' });
     }
     previous.current = attempt.state;
@@ -163,48 +167,10 @@ export function WorkDesktop({
   }, [ready, send, setNotice]);
 
   useEffect(() => {
-    if (!link.opened || opening.current?.id !== link.opened.requestId) return;
-    const loaded = { path: link.opened.path, text: link.opened.text };
-    if (opening.current.preview) {
-      setPreview(loaded);
-      windows.open('browser');
-      send({ type: 'web.action', data: { action: 'preview' } });
-    } else {
-      setDraft(loaded);
-      setLastSaved(loaded);
-      windows.open('vsc');
-    }
-    opening.current = null;
-  }, [link.opened, windows, send]);
-  useEffect(() => {
-    if (!link.saved) return;
-    if (pending.current?.id === link.saved.requestId) {
-      setLastSaved(pending.current.data);
-      pending.current = null;
-    }
-  }, [link.saved]);
-  const save = useCallback(() => {
-    if (!draft.path.trim() || blocked) return;
-    const id = crypto.randomUUID();
-    if (send({ type: 'file.write', requestId: id, data: draft }))
-      pending.current = { id, data: draft };
-  }, [draft, blocked, send]);
-  function read(path?: string, showPreview = false, discard = false) {
-    if (dirty && !showPreview && !discard) {
-      nextFile.current = path;
-      setModal('discard');
-      return;
-    }
-    if (!path) {
-      setDraft(blank);
-      setLastSaved(blank);
-      windows.open('vsc');
-      return;
-    }
-    const id = crypto.randomUUID();
-    opening.current = { id, preview: showPreview };
-    send({ type: 'file.read', requestId: id, data: { path } });
-  }
+    if (!ready && connected && windows.active === 'slack')
+      send({ type: 'web.action', data: { action: 'staff.open' } });
+  }, [ready, connected, windows.active, send]);
+
   async function action(name: string, body: unknown = {}) {
     if (busy) return;
     setBusy(true);
@@ -316,36 +282,80 @@ export function WorkDesktop({
             <AgentWindow
               link={link}
               attempt={attempt}
+              request={problem.request}
               model={model}
               onModel={setSelected}
               onStart={start}
               disabled={blocked}
+              work={work}
+              windows={windows}
             />
           ),
-          slack: (
-            <Dialogue
+          slack: (sidebar) => (
+            <StaffWindow
+              {...sidebar}
               link={link}
-              staff={{ client: problem.client, request: problem.request }}
+              staff={problem}
+              statement={statement}
+              openFile={shared.onOpen}
             />
           ),
-          files: (
+          files: (sidebar) => (
             <FilesWindow
+              {...sidebar}
+              {...shared}
               link={link}
               limit={attempt.submissionLimit}
-              open={read}
+              onEditor={() => windows.open('vsc')}
             />
           ),
           vsc: (
-            <Editor
-              link={link}
-              draft={draft}
-              update={setDraft}
-              preview={(path) => read(path, true)}
-              save={save}
-              dirty={dirty}
+            <CodeWindow
+              {...shared}
+              active={windows.active === 'vsc'}
+              hasError={false}
+              selected={draft.path}
+              tabs={work.tabs}
+              onEdit={(file) => work.edit(file.text)}
+              onCloseTab={work.closeTab}
+              onGit={() => windows.open('github')}
+              workspace={{
+                statement,
+                canSave: dirty && !blocked,
+                onSave: work.save,
+                onPath: work.changePath,
+                onPreview: work.previewHtml,
+                shellOpen: current.terminals.includes('bash'),
+                terminal: (visible) => (
+                  <PracticeTerminal
+                    kind="bash"
+                    link={link}
+                    live={visible && !blocked}
+                  />
+                ),
+              }}
             />
           ),
-          browser: <Preview file={preview} />,
+          browser: (
+            <BrowserWindow
+              {...shared}
+              problem={project}
+              workspace={{
+                statement,
+                html: work.preview,
+                onPreview: work.previewHtml,
+                preview: <Preview file={work.preview} />,
+              }}
+            />
+          ),
+          github: <Repository {...shared} problem={project} workspace />,
+          kakao: <KakaoTalk problem={project} />,
+          codex: (
+            <UnavailableAgent app="codex" open={() => windows.open('orca')} />
+          ),
+          claude: (
+            <UnavailableAgent app="claude" open={() => windows.open('orca')} />
+          ),
         }}
       />
       {feedback && !link.blocked && (
@@ -417,7 +427,7 @@ export function WorkDesktop({
               <Button
                 onClick={() => {
                   setModal(null);
-                  read(nextFile.current, false, true);
+                  work.discard();
                 }}
               >
                 변경 사항 버리기

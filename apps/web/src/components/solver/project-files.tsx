@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -32,9 +32,12 @@ export function ProjectFiles({
   editable,
   sidebarOpen,
   closeDrawer,
+  fileTools,
+  validatePath,
 }: FileActions &
   SidebarState & {
     readonly onEditor: () => void;
+    readonly fileTools?: (path?: string) => ReactNode;
     readonly editable: WorkFile[];
   }) {
   const [history, setHistory] = useState(['']);
@@ -280,6 +283,7 @@ export function ProjectFiles({
             files={files}
             directory={directory}
             variant="project"
+            validatePath={validatePath}
             onCreate={(name) => {
               setSelection(name);
               onCreate(name);
@@ -333,6 +337,7 @@ export function ProjectFiles({
             </div>
           )}
         </div>
+        {fileTools?.(selected?.kind === 'file' ? selected.path : undefined)}
         <div className="finder-path text-caption flex min-h-8 shrink-0 items-center gap-3 border-t border-line px-3 text-muted">
           <nav
             aria-label="폴더 경로"
