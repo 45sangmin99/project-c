@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type RefObject,
+  type ReactNode,
 } from 'react';
 import {
   ArrowUp,
@@ -319,6 +320,29 @@ export function ContactDialog({
     </>
   );
   return (
+    <SlackPane {...{ sidebarOpen, closeDrawer, person, messenger, onArchive }}>
+      {conversation}
+    </SlackPane>
+  );
+}
+
+export function SlackPane({
+  sidebarOpen,
+  closeDrawer,
+  person,
+  messenger,
+  onArchive,
+  children,
+}: SidebarState & {
+  readonly person: string;
+  readonly messenger: Pick<
+    ContactDialogProps['messenger'],
+    'contacts' | 'onSelect'
+  >;
+  readonly onArchive: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
     <WindowPane
       sidebarOpen={sidebarOpen}
       sidebarLabel="Slack 대화"
@@ -377,7 +401,7 @@ export function ContactDialog({
             <MessagesSquare size={18} />
           </button>
         </h2>
-        {conversation}
+        {children}
       </div>
     </WindowPane>
   );

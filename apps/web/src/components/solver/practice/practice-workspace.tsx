@@ -16,6 +16,8 @@ import {
 import { Button, ButtonLink } from '../../ui/button';
 import { api, describe } from './api';
 import { WorkDesktop } from './work-desktop';
+import { Surface, useDesktopMotion } from '../mac-desktop/surface';
+import { AppIcon } from '../desktop-art';
 import { Submission } from './file-panes';
 
 export interface PracticeProps {
@@ -28,10 +30,34 @@ export interface PracticeProps {
 function Page({
   title,
   children,
+  pending = false,
 }: {
   readonly title: string;
   readonly children: ReactNode;
+  readonly pending?: boolean;
 }) {
+  const reduced = useDesktopMotion();
+  if (pending)
+    return (
+      <Surface
+        className="mac-desktop grid place-items-center px-5"
+        locked
+        reduced={reduced}
+      >
+        <section
+          className="yl-glass-window w-[min(100%,32rem)]"
+          style={{ containerType: 'inline-size' }}
+        >
+          <div className="flex h-11 items-center justify-center gap-2 text-cell font-semibold">
+            <AppIcon app="files" size={20} /> 작업 공간
+          </div>
+          <div className="max-h-[75dvh] overflow-auto rounded-[14px] bg-(--surface) p-6">
+            <h1 className="title-dialog">{title}</h1>
+            <div className="text-reading mt-3 grid gap-4">{children}</div>
+          </div>
+        </section>
+      </Surface>
+    );
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-6 py-12">
       <h1 className="sphinx-title">{title}</h1>
@@ -311,7 +337,12 @@ export function PracticeWorkspace(props: PracticeProps) {
     );
   }
   return (
-    <Page title={labels[attempt.state]}>
+    <Page
+      title={labels[attempt.state]}
+      pending={['PREPARING', 'RECOVERING', 'SAVING', 'SUBMITTING'].includes(
+        attempt.state,
+      )}
+    >
       {attempt.state === 'PREPARING' && (
         <div className="flex items-center gap-3 text-cell">
           <span

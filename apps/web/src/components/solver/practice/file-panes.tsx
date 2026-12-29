@@ -9,7 +9,8 @@ import {
 import { Button, ButtonLink, IconButton } from '../../ui/button';
 import { api, describe, formatBytes } from './api';
 import type { FileData, FileList, PracticeLink } from './use-practice-link';
-import { PracticeTerminal } from './practice-terminal';
+import { ProjectFiles } from '../project-files';
+import type { ComponentProps } from 'react';
 
 export function Preview({ file }: { readonly file: FileData | null }) {
   if (!file || !/\.html?$/i.test(file.path))
@@ -39,9 +40,8 @@ export function Preview({ file }: { readonly file: FileData | null }) {
 interface ListProps {
   readonly files: FileList;
   readonly open: (path: string) => void;
-  readonly remove?: (path: string) => void;
 }
-function List({ files, open, remove }: ListProps) {
+function List({ files, open }: ListProps) {
   return (
     <ul className="min-h-0 flex-1 overflow-auto">
       {!files.length && (
@@ -63,155 +63,79 @@ function List({ files, open, remove }: ListProps) {
               {formatBytes(file.size)}
             </span>
           </button>
-          {remove && (
-            <IconButton
-              label={file.path + ' 삭제'}
-              onClick={() => remove(file.path)}
-            >
-              <Trash2 size={15} />
-            </IconButton>
-          )}
         </li>
       ))}
     </ul>
   );
 }
 
-interface FilesProps {
+type FilesProps = Omit<ComponentProps<typeof ProjectFiles>, 'fileTools'> & {
   readonly link: PracticeLink;
   readonly limit: number;
-  readonly open: (path?: string) => void;
-}
-export function FilesWindow({ link, limit, open }: FilesProps) {
+};
+export function FilesWindow({ link, limit, ...props }: FilesProps) {
   const [removing, setRemoving] = useState<string | null>(null);
   const bytes = link.files.reduce((total, f) => total + f.size, 0);
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-(--paper)">
-      <div className="flex items-center gap-3 border-b border-line p-4">
-        <div className="mr-auto">
-          <strong>작업 폴더</strong>
-          <p className="text-caption mt-1 tabular-nums">
-            제출 {formatBytes(bytes)} / {formatBytes(limit)} ·{' '}
-            {link.files.length.toLocaleString()}개
-          </p>
-        </div>
-        <IconButton
-          label="파일 목록 새로고침"
-          onClick={() => link.send({ type: 'file.list' })}
-        >
-          <RefreshCw size={16} />
-        </IconButton>
-        <Button size="small" onClick={() => open()}>
-          새 파일
-        </Button>
-      </div>
-      {removing && (
-        <div className="text-reading flex flex-wrap items-center gap-3 bg-(--sand) px-4 py-3">
-          <span className="mr-auto break-all">{removing}을 삭제할까요?</span>
-          <Button size="small" onClick={() => setRemoving(null)}>
-            취소
-          </Button>
-          <Button
-            size="small"
-            variant="danger"
-            onClick={() => {
-              link.send({
-                type: 'file.delete',
-                requestId: crypto.randomUUID(),
-                data: { path: removing },
-              });
-              setRemoving(null);
-            }}
-          >
-            삭제
-          </Button>
-        </div>
+    <ProjectFiles
+      {...props}
+      fileTools={(path) => (
+        <>
+          <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 text-caption text-muted">
+            <span className="mr-auto min-w-0 truncate tabular-nums">
+              제출 {formatBytes(bytes)} / {formatBytes(limit)}
+            </span>
+            <IconButton
+              label="파일 목록 새로고침"
+              disabled={!link.connected}
+              onClick={() => link.send({ type: 'file.list' })}
+            >
+              <RefreshCw size={15} />
+            </IconButton>
+            <IconButton
+              label="선택한 파일 삭제"
+              disabled={
+                !link.connected ||
+                !path ||
+                !link.files.some((f) => f.path === path)
+              }
+              onClick={() => path && setRemoving(path)}
+            >
+              <Trash2 size={15} />
+            </IconButton>
+          </div>
+          {removing && (
+            <div className="text-reading flex flex-wrap items-center gap-3 bg-(--sand) px-4 py-3">
+              <span className="mr-auto break-all">
+                {removing}을 삭제할까요?
+              </span>
+              <Button size="small" onClick={() => setRemoving(null)}>
+                취소
+              </Button>
+              <Button
+                size="small"
+                variant="danger"
+                onClick={() => {
+                  link.send({
+                    type: 'file.delete',
+                    requestId: crypto.randomUUID(),
+                    data: { path: removing },
+                  });
+                  setRemoving(null);
+                }}
+              >
+                삭제
+              </Button>
+            </div>
+          )}
+          {link.warnings.length > 0 && (
+            <p role="alert" className="text-cell bg-(--sand) p-3">
+              {link.warnings.join(' ')}
+            </p>
+          )}
+        </>
       )}
-      <List files={link.files} open={open} remove={setRemoving} />
-      {link.warnings.length > 0 && (
-        <p role="alert" className="text-cell bg-(--sand) p-3">
-          {link.warnings.join(' ')}
-        </p>
-      )}
-    </div>
-  );
-}
-
-interface EditorProps {
-  readonly link: PracticeLink;
-  readonly draft: FileData;
-  readonly update: (file: FileData) => void;
-  readonly preview: (path: string) => void;
-  readonly save: () => void;
-  readonly dirty: boolean;
-}
-export function Editor({
-  link,
-  draft,
-  update,
-  preview,
-  save,
-  dirty,
-}: EditorProps) {
-  const [terminal, setTerminal] = useState(true);
-  return (
-    <section className="flex min-h-0 flex-1 flex-col bg-(--paper)">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-        <input
-          type="text"
-          aria-label="파일 경로"
-          value={draft.path}
-          onChange={(e) => update({ ...draft, path: e.target.value })}
-          placeholder="파일 이름"
-          className="text-cell min-h-control-sm min-w-24 flex-1 rounded-control border border-divider px-2 font-mono text-ink"
-        />
-        <span className="text-caption">
-          {dirty ? '미저장' : draft.path ? '저장됨' : ''}
-        </span>
-        <Button
-          size="small"
-          disabled={!draft.path.trim() || !link.connected}
-          onClick={save}
-        >
-          저장
-        </Button>
-        {/\.html?$/i.test(draft.path) && (
-          <Button
-            size="small"
-            disabled={dirty}
-            onClick={() => preview(draft.path)}
-          >
-            미리보기
-          </Button>
-        )}
-        <Button
-          size="small"
-          variant="subtle"
-          aria-pressed={terminal}
-          onClick={() => setTerminal((v) => !v)}
-        >
-          터미널
-        </Button>
-      </div>
-      <textarea
-        className="min-h-0 flex-1 resize-none p-4 font-mono text-sm leading-6 text-ink outline-none focus-visible:ring-1 focus-visible:ring-inset"
-        aria-label="파일 내용"
-        spellCheck={false}
-        autoCapitalize="off"
-        value={draft.text}
-        wrap="off"
-        onChange={(e) => update({ ...draft, text: e.target.value })}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-            e.preventDefault();
-            save();
-          }
-        }}
-      />
-      <div className={terminal ? 'flex h-2/5 min-h-32 flex-col' : 'hidden'}>
-        <PracticeTerminal kind="bash" link={link} live={terminal} />
-      </div>
-    </section>
+    />
   );
 }
 

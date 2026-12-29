@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +30,15 @@ import {
 
 interface ProjectProps {
   readonly editable: WorkFile[];
-  readonly problem: Problem;
+  readonly problem: Pick<
+    Problem,
+    'id' | 'title' | 'request' | 'client' | 'practice'
+  > & {
+    readonly materials: readonly Pick<
+      Problem['materials'][number],
+      'path' | 'description'
+    >[];
+  };
   readonly files: WorkFile[];
   readonly onOpen: (name: string) => void;
 }
@@ -99,16 +107,33 @@ export function BrowserWindow({
   files,
   editable,
   onOpen,
-}: ProjectProps) {
+  workspace,
+}: ProjectProps & {
+  readonly workspace?: {
+    readonly statement?: string;
+    readonly html?: { readonly path: string } | null;
+    readonly preview?: ReactNode;
+    readonly onPreview: (path: string) => void;
+  };
+}) {
   const [history, setHistory] = useState([0]);
   const [index, setIndex] = useState(0);
   const page = history[index];
   const contentRef = useRef<HTMLDivElement>(null);
   const calls = problem.id === '1007';
-  const labels = calls
-    ? ['현황', '상담 기록', '개선안']
-    : ['개요', '자료', '답안'];
+  const labels = workspace
+    ? ['개요', '자료', '미리보기']
+    : calls
+      ? ['현황', '상담 기록', '개선안']
+      : ['개요', '자료', '답안'];
   const answerName = getAnswerFile(problem, editable);
+  const html = workspace?.html;
+  useEffect(() => {
+    if (html) {
+      setHistory([0, 2]);
+      setIndex(1);
+    }
+  }, [html]);
   const answer = editable.find((f) => f.name === answerName);
   function go(next: number) {
     if (next !== page) {
@@ -135,14 +160,21 @@ export function BrowserWindow({
         </button>
         <button
           title="새로 고침"
-          onClick={() => contentRef.current?.scrollTo(0, 0)}
+          onClick={() => {
+            if (page === 2 && workspace?.html)
+              workspace.onPreview(workspace.html.path);
+            else contentRef.current?.scrollTo(0, 0);
+          }}
         >
           <RotateCw size={14} />
         </button>
         <span className="flex h-6 min-w-0 flex-1 items-center justify-center gap-1 rounded-panel bg-(--paper) px-2 font-mono text-[11px]">
           <Lock size={12} />
           <span className="truncate">
-            project.local / {['dashboard', 'data', 'solution'][page]}
+            project.local /{' '}
+            {page === 2 && html
+              ? html.path
+              : ['dashboard', 'data', 'solution'][page]}
           </span>
         </span>
         <button title="프로젝트 홈" onClick={() => go(0)}>
@@ -152,7 +184,10 @@ export function BrowserWindow({
       <div
         key={page}
         ref={contentRef}
-        className="min-h-0 flex-1 overflow-auto px-[5cqw] py-3"
+        className={
+          'min-h-0 flex-1 overflow-auto px-[5cqw] py-3' +
+          (workspace ? ' flex flex-col' : '')
+        }
       >
         <div className="mb-2 flex items-center gap-1 border-b border-(--edge) pb-2">
           <ChartColumn size={17} className="text-(--accent)" />
@@ -184,8 +219,24 @@ export function BrowserWindow({
                 <>
                   <h2>{problem.title}</h2>
                   <p>{problem.request}</p>
-                  <h3>수행 과제</h3>
-                  <p>{getTask(problem)}</p>
+                  {workspace ? (
+                    <button
+                      className={LINK}
+                      onClick={() =>
+                        workspace.statement
+                          ? onOpen(workspace.statement)
+                          : go(1)
+                      }
+                    >
+                      {workspace.statement ?? '자료 보기'}{' '}
+                      <ArrowUpRight size={14} />
+                    </button>
+                  ) : (
+                    <>
+                      <h3>수행 과제</h3>
+                      <p>{getTask(problem)}</p>
+                    </>
+                  )}
                 </>
               )}
             </article>
@@ -241,6 +292,7 @@ export function BrowserWindow({
                 </tbody>
               </table>
             ) : (
+              !workspace &&
               !problem.practice &&
               problem.materials.map((f) => (
                 <p key={f.path} className="mt-3">
@@ -250,7 +302,26 @@ export function BrowserWindow({
             )}
           </>
         )}
-        {page === 2 && (
+        {page === 2 && workspace && (
+          <>
+            <div className="flex flex-wrap gap-3 pb-2">
+              {files
+                .filter((f) => /\.html?$/i.test(f.name) && !f.modified)
+                .map(({ name }) => (
+                  <button
+                    key={name}
+                    className={LINK}
+                    onClick={() => workspace.onPreview(name)}
+                  >
+                    <FileText size={14} />
+                    {name}
+                  </button>
+                ))}
+            </div>
+            {workspace.preview}
+          </>
+        )}
+        {page === 2 && !workspace && (
           <>
             <article className={PROSE}>
               {answer?.text ? (
@@ -274,18 +345,26 @@ export function BrowserWindow({
   );
 }
 
-export function Repository({ files, editable, problem, onOpen }: ProjectProps) {
+export function Repository({
+  files,
+  editable,
+  problem,
+  onOpen,
+  workspace,
+}: ProjectProps & { readonly workspace?: boolean }) {
   const [tab, setTab] = useState(0);
-  const changed = editable.filter((file) => file.text);
-  const issues = problem.practice?.sourceUrl
-    ? problem.practice.sections.map((section) => section.title)
-    : problem.id === '1007'
-      ? [
-          '평균 대기 시간이 가장 긴 시간대 확인',
-          '상담 기록이 없을 때 예외 처리',
-          '배치 변경 전후 대기 시간 비교',
-        ]
-      : ['요구사항 확인', '자료 확인', '테스트 확인'];
+  const changed = editable.filter((file) => file.modified ?? !!file.text);
+  const issues = workspace
+    ? ['요구사항 확인', '자료 확인']
+    : problem.practice?.sourceUrl
+      ? problem.practice.sections.map((section) => section.title)
+      : problem.id === '1007'
+        ? [
+            '평균 대기 시간이 가장 긴 시간대 확인',
+            '상담 기록이 없을 때 예외 처리',
+            '배치 변경 전후 대기 시간 비교',
+          ]
+        : ['요구사항 확인', '자료 확인', '테스트 확인'];
   const captions = problem.practice?.sourceUrl
     ? problem.practice.sections.map((section) =>
         [section.intro, ...section.items].filter(Boolean).join('\n'),

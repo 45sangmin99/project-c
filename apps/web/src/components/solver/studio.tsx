@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   Columns2,
   Files,
@@ -292,18 +298,27 @@ function Orca({
   editFile,
   onReset,
 }: OrcaProps) {
-  const [edge, setEdge] = useState<Edge | null>(null);
-  const [ratio, setRatio] = useState(50);
-  const [width, setWidth] = useState(800);
   const [second, setSecond] = useState<number | null>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>();
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const secondRef = useRef<HTMLTextAreaElement>(null);
-  const previousPanelRef = useRef<Panel>('탐색기');
-  const small = width < 490;
-  const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
+  const layout = useOrcaLayout(active, panel, setPanel, (side) => {
+    if (!side) {
+      setSecond(null);
+      promptRef.current?.focus({ preventScroll: true });
+    }
+  });
+  const {
+    surfaceRef,
+    small,
+    placement,
+    overlay,
+    changeLayout,
+    setRatio,
+    edge,
+    setEdge,
+    width,
+    flip,
+  } = layout;
   const file =
     files.find((entry) => entry.name === studio.opened.at(-1)) ??
     files.find(
@@ -311,7 +326,6 @@ function Orca({
     ) ??
     files[0];
   const secondary = second === studio.active ? null : second;
-  const overlay = small || (!!placement && width < 720);
   const { drag, fileButton } = useFileDrag(
     surfaceRef,
     small,
@@ -331,36 +345,6 @@ function Orca({
       }
     },
   );
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(entry.contentRect.width),
-    );
-    observer.observe(wrap);
-    return () => observer.disconnect();
-  }, []);
-  function toggle(next?: Panel) {
-    if (panel) previousPanelRef.current = panel;
-    setPanel(
-      next
-        ? panel === next
-          ? null
-          : next
-        : panel
-          ? null
-          : previousPanelRef.current,
-    );
-  }
-  function changeLayout(side: Edge | null) {
-    setRatio(50);
-    setEdge(side);
-    if (side && width < 720) setPanel(null);
-    if (!side) {
-      setSecond(null);
-      promptRef.current?.focus({ preventScroll: true });
-    }
-  }
   function openFile(name: string, next = studio, side: Edge = edge ?? 'right') {
     if (width < 720) setPanel(null);
     setSecond(null);
@@ -386,6 +370,142 @@ function Orca({
     requestAnimationFrame(() =>
       promptRef.current?.focus({ preventScroll: true }),
     );
+  }
+  function chatPane(index: number, isSecondary: boolean) {
+    function restore(next: Studio) {
+      return isSecondary ? { ...next, active: studio.active } : next;
+    }
+    return (
+      <PromptConversation
+        secondary={
+          isSecondary
+            ? {
+                onClose: () => changeLayout(null),
+                onFlip: flip,
+                drag: fileButton,
+              }
+            : undefined
+        }
+        onAdd={panel === '탐색기' ? undefined : add}
+        inputRef={isSecondary ? secondRef : promptRef}
+        problem={problem}
+        contacts={contacts}
+        files={files}
+        studio={isSecondary ? { ...studio, active: index } : studio}
+        isStatementOpen={
+          !!placement && secondary === null && file.name === STATEMENT
+        }
+        onChange={(next) => onSave(restore(next))}
+        openFile={(name, next) => openFile(name, next ? restore(next) : studio)}
+        openContact={(name, turn) => openContact(name, turn, index)}
+      />
+    );
+  }
+  return (
+    <OrcaFrame
+      layout={layout}
+      drag={drag}
+      sidebar={
+        panel && (
+          <SidePanel
+            key={panel}
+            hasSampleAnswer={!problem.practice}
+            {...{
+              panel,
+              studio,
+              files,
+              contacts,
+              fileButton,
+              onAdd: add,
+              onReset,
+              openFile,
+              openContact,
+              onSelect: select,
+            }}
+            selected={placement && secondary === null ? file.name : undefined}
+            onTheme={layout.toggleTheme}
+            onCreate={(name) =>
+              openFile(name, {
+                ...studio,
+                files: [...studio.files, { name, text: '' }],
+              })
+            }
+          />
+        )
+      }
+      secondary={
+        secondary !== null ? (
+          chatPane(secondary, true)
+        ) : (
+          <Editor
+            key={file.name}
+            hasSampleAnswer={!problem.practice}
+            canEdit={studio.files.includes(file)}
+            {...{ file, hasError, fileButton, onFlip: flip }}
+            onEdit={(text) => editFile({ name: file.name, text })}
+            onBack={() => changeLayout(null)}
+            onOpenEditor={() => openCode(file.name)}
+            onAttach={(attachment) => {
+              onSave(updateChat(studio, { attachment }));
+              promptRef.current?.focus();
+            }}
+          />
+        )
+      }
+    >
+      {chatPane(studio.active, false)}
+    </OrcaFrame>
+  );
+}
+
+export function useOrcaLayout(
+  active: boolean,
+  panel: Panel | null,
+  setPanel: (panel: Panel | null) => void,
+  onLayout: (side: Edge | null) => void,
+) {
+  const [edge, setEdge] = useState<Edge | null>(null);
+  const [ratio, setRatio] = useState(50);
+  const [width, setWidth] = useState(800);
+  const [theme, setTheme] = useState<'dark' | 'light'>();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const previousPanelRef = useRef<Panel>('탐색기');
+  const small = width < 490;
+  const placement = small && edge && !isStacked(edge) ? 'bottom' : edge;
+  const overlay = small || (!!placement && width < 720);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(entry.contentRect.width),
+    );
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
+  function toggle(next?: Panel) {
+    if (panel) previousPanelRef.current = panel;
+    setPanel(
+      next
+        ? panel === next
+          ? null
+          : next
+        : panel
+          ? null
+          : previousPanelRef.current,
+    );
+  }
+  function changeLayout(side: Edge | null) {
+    setRatio(50);
+    setEdge(side);
+    if (side && width < 720) setPanel(null);
+    onLayout(side);
+  }
+  function toggleTheme() {
+    const dark = theme
+      ? theme === 'dark'
+      : window.matchMedia('(prefers-color-scheme:dark)').matches;
+    setTheme(dark ? 'light' : 'dark');
   }
   useEffect(() => {
     if (!active) return;
@@ -419,36 +539,54 @@ function Orca({
   function flip() {
     if (placement) setEdge(oppositeEdge(placement));
   }
-  function chatPane(index: number, isSecondary: boolean) {
-    function restore(next: Studio) {
-      return isSecondary ? { ...next, active: studio.active } : next;
-    }
-    return (
-      <PromptConversation
-        secondary={
-          isSecondary
-            ? {
-                onClose: () => changeLayout(null),
-                onFlip: flip,
-                drag: fileButton,
-              }
-            : undefined
-        }
-        onAdd={panel === '탐색기' ? undefined : add}
-        inputRef={isSecondary ? secondRef : promptRef}
-        problem={problem}
-        contacts={contacts}
-        files={files}
-        studio={isSecondary ? { ...studio, active: index } : studio}
-        isStatementOpen={
-          !!placement && secondary === null && file.name === STATEMENT
-        }
-        onChange={(next) => onSave(restore(next))}
-        openFile={(name, next) => openFile(name, next ? restore(next) : studio)}
-        openContact={(name, turn) => openContact(name, turn, index)}
-      />
-    );
-  }
+  return {
+    wrapRef,
+    surfaceRef,
+    panel,
+    toggle,
+    setPanel,
+    small,
+    placement,
+    overlay,
+    theme,
+    changeLayout,
+    ratio,
+    setRatio,
+    edge,
+    setEdge,
+    width,
+    flip,
+    toggleTheme,
+  };
+}
+
+export function OrcaFrame({
+  layout,
+  drag,
+  sidebar,
+  children,
+  secondary,
+}: {
+  readonly layout: ReturnType<typeof useOrcaLayout>;
+  readonly drag: ReturnType<typeof useFileDrag>['drag'];
+  readonly sidebar: ReactNode;
+  readonly children: ReactNode;
+  readonly secondary: ReactNode;
+}) {
+  const {
+    wrapRef,
+    surfaceRef,
+    panel,
+    toggle,
+    setPanel,
+    small,
+    placement,
+    overlay,
+    theme,
+    changeLayout,
+    ratio,
+    setRatio,
+  } = layout;
   const surfaceStyle: CSSProperties & { '--split-grow': number } = {
     '--split-grow': ratio / (100 - ratio),
   };
@@ -501,37 +639,7 @@ function Orca({
           aria-label={panel ?? '사이드 패널'}
           className={styles.side}
         >
-          {panel && (
-            <SidePanel
-              key={panel}
-              hasSampleAnswer={!problem.practice}
-              {...{
-                panel,
-                studio,
-                files,
-                contacts,
-                fileButton,
-                onAdd: add,
-                onReset,
-                openFile,
-                openContact,
-                onSelect: select,
-              }}
-              selected={placement && secondary === null ? file.name : undefined}
-              onTheme={() => {
-                const dark = theme
-                  ? theme === 'dark'
-                  : window.matchMedia('(prefers-color-scheme:dark)').matches;
-                setTheme(dark ? 'light' : 'dark');
-              }}
-              onCreate={(name) =>
-                openFile(name, {
-                  ...studio,
-                  files: [...studio.files, { name, text: '' }],
-                })
-              }
-            />
-          )}
+          {sidebar}
         </aside>
         {panel && overlay && (
           <button
@@ -546,7 +654,7 @@ function Orca({
           data-edge={placement ?? 'focus'}
           style={surfaceStyle}
         >
-          {chatPane(studio.active, false)}
+          {children}
           {placement && (
             <>
               <Divider
@@ -555,23 +663,7 @@ function Orca({
                 ratio={ratio}
                 onChange={setRatio}
               />
-              {secondary !== null ? (
-                chatPane(secondary, true)
-              ) : (
-                <Editor
-                  key={file.name}
-                  hasSampleAnswer={!problem.practice}
-                  canEdit={studio.files.includes(file)}
-                  {...{ file, hasError, fileButton, onFlip: flip }}
-                  onEdit={(text) => editFile({ name: file.name, text })}
-                  onBack={() => changeLayout(null)}
-                  onOpenEditor={() => openCode(file.name)}
-                  onAttach={(attachment) => {
-                    onSave(updateChat(studio, { attachment }));
-                    promptRef.current?.focus();
-                  }}
-                />
-              )}
+              {secondary}
             </>
           )}
           {drag && <DropPreview drag={drag} />}

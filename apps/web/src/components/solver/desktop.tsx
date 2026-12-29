@@ -46,23 +46,16 @@ export function Desktop({
   hasError,
   practice,
 }: DesktopProps) {
-  const apps: readonly AppId[] = practice
-    ? practice.preparing
-      ? ['orca']
-      : ['slack', 'files', 'vsc', 'orca', 'browser']
-    : DOCK;
-  const titles = practice
-    ? {
-        ...APP_NAMES,
-        orca: 'Antigravity',
-        slack: '담당자',
-        vsc: '편집기와 터미널',
-        browser: '저장한 HTML',
-      }
-    : APP_NAMES;
+  const preparing = practice?.preparing;
+  const titles = preparing ? { ...APP_NAMES, orca: 'Antigravity' } : APP_NAMES;
+  const locked = (app: AppId) => !!preparing && app !== 'orca';
   function artwork(app: AppId, size = 18) {
-    const icon = practice && app === 'orca' ? 'antigravity' : app;
-    return <AppIcon app={icon} size={size} />;
+    return (
+      <AppIcon
+        app={preparing && app === 'orca' ? 'antigravity' : app}
+        size={size}
+      />
+    );
   }
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
@@ -75,7 +68,13 @@ export function Desktop({
     !compact && active && maximized.includes(active) ? active : undefined;
   const slots = tiled && !enlarged ? tileWindows(stack, area) : {};
   const overflowRef = useRef<HTMLDivElement>(null);
-  const genie = useGenie(areaRef, reduced, stack, hidden);
+  // 실습은 영역의 크기가 정해지고 첫 창이 마운트된 뒤 Dock에서 펼친다.
+  const genie = useGenie(
+    areaRef,
+    reduced,
+    stack,
+    hidden || (!!practice && !area.width),
+  );
 
   useLayoutEffect(() => {
     const element = areaRef.current;
@@ -114,6 +113,7 @@ export function Desktop({
   }
 
   function openFromDock(app: AppId) {
+    if (locked(app)) return;
     overflowRef.current?.hidePopover();
     open(app);
     requestAnimationFrame(() => {
@@ -124,6 +124,7 @@ export function Desktop({
   }
 
   function renderWindow(app: AppId) {
+    if (locked(app)) return null;
     const layer = stack.indexOf(app);
     if (
       !area.width ||
@@ -146,14 +147,14 @@ export function Desktop({
         app={app}
         title={titles[app]}
         caption={
-          (practice || app !== 'vsc') && (
+          app !== 'vsc' && (
             <>
               <span className="yl-art size-icon-xl">{artwork(app, 24)}</span>
               {titles[app]}
             </>
           )
         }
-        hasCustomTools={!practice && (app === 'orca' || app === 'vsc')}
+        hasCustomTools={app === 'vsc' || (app === 'orca' && !preparing)}
         compact={compact}
         tile={tiled ? 'grid' : undefined}
         sidebarInTiles
@@ -217,10 +218,12 @@ export function Desktop({
             ) : (
               <FileText className="shrink-0" size={16} />
             )}
-            <span className="truncate">{title}</span>
+            <span className="truncate">
+              {compact && preparing ? 'Antigravity 로그인' : title}
+            </span>
           </button>
         </h1>
-        {practice?.notice && (
+        {!compact && practice?.notice && (
           <span role="status" className="truncate text-cell max-sm:hidden">
             {practice.notice}
           </span>
@@ -255,17 +258,18 @@ export function Desktop({
         )}
         inert={hidden}
       >
-        {apps.map(renderWindow)}
+        {DOCK.map(renderWindow)}
       </div>
       <Dock
-        apps={practice ? apps : compact ? MAIN_APPS : DOCK}
+        apps={compact ? MAIN_APPS : DOCK}
+        locked={locked}
         titles={titles}
         shortLabels={compact ? { files: '파일' } : undefined}
-        unread={windows.unread ? 'slack' : undefined}
+        unread={!preparing && windows.unread ? 'slack' : undefined}
         artwork={(app) => (
           <>
             {artwork(app)}
-            {app === 'slack' && windows.unread && (
+            {!preparing && app === 'slack' && windows.unread && (
               <span
                 className="mac-badge absolute grid size-4.5 place-items-center rounded-round bg-red-hover text-on-fill"
                 aria-hidden="true"
@@ -287,11 +291,11 @@ export function Desktop({
           }
           windows.showDesktop();
         }}
-        onReview={compact || practice ? undefined : onSubmit}
+        onReview={compact ? undefined : onSubmit}
+        reviewDisabled={preparing || practice?.disabled}
         onOpen={openFromDock}
         onMinimize={(app) => close(app, true)}
         extraTool={(props) =>
-          !practice &&
           compact && (
             <DockItem
               {...props}
@@ -306,7 +310,7 @@ export function Desktop({
           )
         }
       />
-      {!practice && compact && (
+      {compact && (
         <div
           id="solver-more-apps"
           popover="auto"
@@ -320,6 +324,7 @@ export function Desktop({
               key={app}
               className="label-button flex min-h-control w-full items-center gap-3 rounded-panel px-3 hover:bg-row-hover"
               aria-pressed={app === active}
+              disabled={locked(app)}
               onClick={() => {
                 if (app === active) {
                   overflowRef.current?.hidePopover();

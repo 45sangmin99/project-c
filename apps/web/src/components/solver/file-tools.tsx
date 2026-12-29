@@ -6,6 +6,7 @@ export interface FileActions {
   readonly files: WorkFile[];
   readonly onCreate: (name: string) => void;
   readonly onOpen: (name: string) => void;
+  readonly validatePath?: (path: string, files: WorkFile[]) => string;
 }
 export function NewFileRow({
   files,
@@ -13,11 +14,13 @@ export function NewFileRow({
   onCancel,
   variant,
   directory = '',
+  validatePath,
 }: {
   readonly files: WorkFile[];
   readonly onCreate: (name: string) => void;
   readonly onCancel: () => void;
   readonly directory?: string;
+  readonly validatePath?: FileActions['validatePath'];
   readonly variant: 'project' | 'vsc' | 'orca';
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -29,9 +32,10 @@ export function NewFileRow({
   }, []);
   const Icon = variant === 'orca' ? FilePenLine : FileText;
   function create() {
-    const leaf = fileNameForCreation(inputRef.current?.value ?? '');
+    const value = inputRef.current?.value ?? '';
+    const leaf = validatePath ? value.trim() : fileNameForCreation(value);
     const name = directory ? directory + '/' + leaf : leaf;
-    const issue = getPathError(name, files);
+    const issue = (validatePath ?? getPathError)(name, files);
     if (issue) {
       setError(issue);
       return;
@@ -64,7 +68,7 @@ export function NewFileRow({
           autoCapitalize="off"
           spellCheck={false}
           className="min-w-0 flex-1 border-0 bg-transparent p-0 text-inherit outline-none focus:outline-none"
-          maxLength={200}
+          maxLength={validatePath ? 1024 : 200}
           placeholder="파일 이름 또는 경로"
           enterKeyHint="done"
           onChange={() => setError('')}
