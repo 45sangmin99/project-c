@@ -84,6 +84,8 @@ export function anonymizeResults(results: Finding[], ctx: Context): Finding[] {
       details: [],
       previewAction: false,
       batchMemo: undefined,
+      remainingMemo: undefined,
+      rejectionIds: undefined,
       mailDraft: undefined,
       boardSelection: false,
       destination: undefined,

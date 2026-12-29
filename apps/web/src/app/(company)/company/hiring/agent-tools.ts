@@ -19,6 +19,8 @@ export type Context = {
 export type BatchMemo = { personIds: string[]; text: string };
 export type Finding = {
   batchMemo?: BatchMemo;
+  remainingMemo?: BatchMemo;
+  rejectionIds?: string[];
   assessmentSubject?: string;
   reply?: string;
   step: Step;

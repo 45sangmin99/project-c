@@ -1,7 +1,8 @@
 'use client';
 
 import type { BatchMemo } from './agent-tools';
-import { HiringAgent } from './hiring-agent';
+import { mailDraft, mailRecipients } from './agent-mail';
+import { HiringAgent, MailEditor } from './hiring-agent';
 import { ApplicantImport } from './applicant-import';
 import { OpeningList, OpeningFields, type Opening } from './opening-list';
 import {
@@ -175,6 +176,14 @@ export function Hiring({
     people: Person[];
     to: string;
     memo?: BatchMemo;
+    remainingMemo?: BatchMemo;
+    remaining?: Person[];
+    rejection?: { subject: string; body: string };
+  }>();
+  const [letter, setLetter] = useState<{
+    jobId: string;
+    draft: { subject: string; body: string };
+    recipients: Person[];
   }>();
   const [reviewIds, reviewOnly] = useState<Set<string>>();
   const [undo, setUndo] = useState<Person[]>([]);
@@ -519,7 +528,7 @@ export function Hiring({
     )
       return;
     if (
-      rows.some(
+      [...rows, ...(stagePreview.remaining ?? [])].some(
         (p) =>
           !pool.some(
             (current) =>
@@ -539,7 +548,12 @@ export function Hiring({
     setStagePreview(undefined);
     if (stagePreview.memo) {
       if (to === 'AI 평가' && destinations(rows).includes(to))
-        return move(rows, stagePreview.memo);
+        return move(
+          rows,
+          stagePreview.memo,
+          stagePreview.remainingMemo,
+          stagePreview,
+        );
       notify({
         tone: 'info',
         text: '전형이 변경되었습니다. 명단을 다시 확인해 주세요.',
@@ -666,7 +680,12 @@ export function Hiring({
       });
     }
   }
-  async function move(group: Person[], memo?: BatchMemo) {
+  async function move(
+    group: Person[],
+    memo?: BatchMemo,
+    remainingMemo?: BatchMemo,
+    preview?: typeof stagePreview,
+  ) {
     if (!canMove || !group.length || busy || pending) return;
     setBusy(true);
     try {
@@ -681,6 +700,7 @@ export function Hiring({
           to: 'AI 평가',
           personIds: group.map((p) => p.id),
           memo,
+          remainingMemo,
         }),
       });
       if (!response.ok) {
@@ -695,12 +715,22 @@ export function Hiring({
         });
         return;
       }
+      if (preview?.rejection && preview.remaining && job)
+        setLetter({
+          jobId: job.id,
+          draft: preview.rejection,
+          recipients: preview.remaining,
+        });
       notify({
         tone: 'success',
         text:
           group.length.toLocaleString('ko-KR') +
           '명 AI 평가로 이동' +
-          (memo ? ' · ' + memo.personIds.length + '명 메모 추가' : ''),
+          (memo
+            ? ' · ' +
+              (memo.personIds.length + (remainingMemo?.personIds.length ?? 0)) +
+              '명 메모 반영'
+            : ''),
       });
       start(() => router.refresh());
     } catch {
@@ -1510,7 +1540,7 @@ export function Hiring({
                   reviewOnly(new Set(ids));
                   setCandidate({ ...p, openApplication });
                 }}
-                execute={(operation, rows, text, destination, memo) => {
+                execute={(operation, rows, text, destination, batch) => {
                   const warn = (text: string) => notify({ tone: 'info', text });
                   if (operation === 'csv')
                     return downloadSelection(rows, scores);
@@ -1547,7 +1577,41 @@ export function Hiring({
                           to +
                           ' 단계로 이동할 수 없습니다.',
                       );
-                    setStagePreview({ people: rows, to, memo });
+                    const remainingIds = new Set(
+                      batch?.remainingMemo?.personIds ??
+                        batch?.rejectionIds ??
+                        [],
+                    );
+                    const remaining = pool.filter(
+                      (p) => remainingIds.has(p.id) && p.stage === '서류',
+                    );
+                    if (
+                      remaining.length !== remainingIds.size ||
+                      rows.some((p) => remainingIds.has(p.id))
+                    )
+                      return warn(
+                        '서류 전형 명단이 바뀌었어요. 다시 확인해 주세요.',
+                      );
+                    setStagePreview({
+                      people: rows,
+                      to,
+                      memo: batch?.batchMemo,
+                      remainingMemo: batch?.remainingMemo,
+                      remaining,
+                      rejection: batch?.rejectionIds?.length
+                        ? mailDraft(
+                            job.title,
+                            remaining,
+                            {
+                              people: pool,
+                              selected: new Set(),
+                              entries: sent,
+                              state: status,
+                            },
+                            '서류탈락',
+                          )
+                        : undefined,
+                    });
                     return;
                   }
                   if (operation === 'invite') {
@@ -1854,6 +1918,15 @@ export function Hiring({
           </>
         )}
       </div>
+      {letter && job?.id === letter.jobId && manages(job) && (
+        <Dialog title="서류 전형 결과 메일" close={() => setLetter(undefined)}>
+          <MailEditor
+            initial={letter.draft}
+            addresses={mailRecipients(letter.recipients).addresses}
+            summary={`대상 ${letter.recipients.length}명 · 유효한 수신 주소 ${mailRecipients(letter.recipients).addresses.length}개 · 미발송`}
+          />
+        </Dialog>
+      )}
       {stagePreview && (
         <Dialog
           title={
@@ -1882,6 +1955,33 @@ export function Hiring({
                 이 중 <strong>{stagePreview.memo.personIds.length}명</strong>의
                 기존 메모에 “{stagePreview.memo.text}”를 추가합니다.
               </p>
+            )}
+            {stagePreview.remainingMemo && (
+              <p>
+                서류에 남는{' '}
+                <strong>{stagePreview.remainingMemo.personIds.length}명</strong>
+                에게 “{stagePreview.remainingMemo.text}” 메모를 추가합니다.
+              </p>
+            )}
+            {stagePreview.rejection && stagePreview.remaining && (
+              <p>
+                서류에 남는 <strong>{stagePreview.remaining.length}명</strong>의
+                탈락 메일 초안을 엽니다. 유효한 수신 주소는{' '}
+                {mailRecipients(stagePreview.remaining).addresses.length}개이며
+                자동 발송되지 않습니다.
+              </p>
+            )}
+            {!!stagePreview.remaining?.length && (
+              <details>
+                <summary>서류에 남는 지원자 확인</summary>
+                <div style={{ maxHeight: 150, overflowY: 'auto' }}>
+                  {stagePreview.remaining.map((p) => (
+                    <p key={p.id}>
+                      {p.name} · {p.position} · 서류 {p.screeningScore}점
+                    </p>
+                  ))}
+                </div>
+              </details>
             )}
             <div style={{ maxHeight: 220, overflowY: 'auto' }}>
               {stagePreview.people.map((p) => (
@@ -1913,7 +2013,8 @@ export function Hiring({
                   ? '최종 합격 확정'
                   : stagePreview.people.length +
                     '명 이동' +
-                    (stagePreview.memo ? ' 및 메모 추가' : '')}
+                    (stagePreview.memo ? ' 및 메모 반영' : '') +
+                    (stagePreview.rejection ? ' 후 초안 열기' : '')}
               </button>
             </div>
           </div>

@@ -25,7 +25,7 @@ type Props = Context & {
     people: Applicant[],
     text?: string,
     destination?: string,
-    memo?: Finding['batchMemo'],
+    batch?: Pick<Finding, 'batchMemo' | 'remainingMemo' | 'rejectionIds'>,
   ) => void;
   applyScore?: (score: number) => void;
 };
@@ -65,7 +65,7 @@ function CopyAnswer({
     </button>
   );
 }
-function MailEditor({
+export function MailEditor({
   initial,
   summary,
   addresses,
@@ -201,7 +201,7 @@ export function HiringAgent(props: Props) {
               targets,
               move.text,
               move.destination,
-              move.batchMemo,
+              move,
             );
         }
       }
@@ -385,13 +385,7 @@ export function HiringAgent(props: Props) {
             <button
               className={s.apply}
               onClick={() =>
-                execute(
-                  step.action,
-                  rows,
-                  text,
-                  result.destination,
-                  result.batchMemo,
-                )
+                execute(step.action, rows, text, result.destination, result)
               }
             >
               {result.destination

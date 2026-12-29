@@ -744,3 +744,101 @@ test('서류 500명 이동과 100명 메모 추가는 같은 명단에서 한 �
     ),
   ).toEqual(moved);
 });
+
+test('이동자와 서류 잔류자의 메모를 분리하고 각 그룹에서 이미 있는 줄은 건너뛴다', async () => {
+  const id = (
+    await (
+      await send(root, {
+        type: 'open',
+        title: '서류 잔류',
+        description: '',
+        examId: null,
+      })
+    ).json()
+  ).id as string;
+  const rows = await db
+    .insert(applications)
+    .values(
+      ['우수자\n기존', '기존', '기존\r\n 재검토 ', '재검토 필요', '기타'].map(
+        (memo, i) => ({
+          jobId: id,
+          name: '신입' + i,
+          memo,
+          stage: i === 4 ? '면접' : '서류',
+        }),
+      ),
+    )
+    .returning({ id: applications.id });
+  const [first, second, third, fourth, outside] = rows.map((p) => p.id);
+  const patch = (personIds: string[]) =>
+    send(
+      url.replace(jobId, id),
+      {
+        from: '서류',
+        to: 'AI 평가',
+        personIds: [first, second],
+        memo: { personIds: [first, second], text: '우수자\n우수자' },
+        remainingMemo: { personIds, text: '재검토' },
+      },
+      owner,
+      'PATCH',
+    );
+  const read = () =>
+    db
+      .select({
+        id: applications.id,
+        stage: applications.stage,
+        revision: applications.revision,
+        memo: applications.memo,
+      })
+      .from(applications)
+      .where(eq(applications.jobId, id));
+  const before = await read();
+  expect((await patch([second, third])).status).toBe(400);
+  expect((await patch([third, third])).status).toBe(400);
+  expect((await patch([third, outside])).status).toBe(409);
+  expect(new Set(await read())).toEqual(new Set(before));
+  expect(await (await patch([third, fourth])).json()).toEqual({ moved: 2 });
+  const after = new Map((await read()).map((p) => [p.id, p]));
+  expect(after.get(first)).toMatchObject({
+    stage: 'AI 평가',
+    revision: 1,
+    memo: '우수자\n기존',
+  });
+  expect(after.get(second)).toMatchObject({
+    stage: 'AI 평가',
+    revision: 1,
+    memo: '기존\n우수자',
+  });
+  expect(after.get(third)).toMatchObject({
+    stage: '서류',
+    revision: 0,
+    memo: '기존\r\n 재검토 ',
+  });
+  expect(after.get(fourth)).toMatchObject({
+    stage: '서류',
+    revision: 1,
+    memo: '재검토 필요\n재검토',
+  });
+  expect(after.get(outside)).toMatchObject({
+    stage: '면접',
+    revision: 0,
+    memo: '기타',
+  });
+  const log = await db
+    .select({ id: hiringEvents.personId, message: hiringEvents.message })
+    .from(hiringEvents)
+    .where(
+      inArray(
+        hiringEvents.personId,
+        rows.map((p) => p.id),
+      ),
+    );
+  expect(log).toHaveLength(4);
+  expect(
+    log
+      .filter((e) => e.message === '메모 추가')
+      .map((e) => e.id)
+      .sort(),
+  ).toEqual([second, fourth].sort());
+});

@@ -111,15 +111,18 @@ export function mailDraft(
   purpose = '',
 ) {
   const stages = new Set(people.map((p) => p.stage));
-  const stage = /면접/.test(purpose)
-    ? '면접'
-    : /^AI평가/i.test(purpose)
-      ? 'AI 평가'
-      : purpose === '서류접수안내'
-        ? '서류'
-        : stages.size === 1
-          ? people[0].stage
-          : undefined;
+  const stage =
+    purpose === '서류탈락'
+      ? '불합격'
+      : /면접/.test(purpose)
+        ? '면접'
+        : /^AI평가/i.test(purpose)
+          ? 'AI 평가'
+          : purpose === '서류접수안내'
+            ? '서류'
+            : stages.size === 1
+              ? people[0].stage
+              : undefined;
   const name = people.length === 1 ? people[0].name + ' 님, ' : '';
   const greeting =
     name +

@@ -135,3 +135,47 @@ it('전형 이동 명령에 별도 메모 명령이 둘이면 일부만 처리�
   );
   expect(typeof result).toBe('string');
 });
+
+it.each([
+  [
+    '서류전형 500등까지 AI 평가로 옮기고 상위 100등은 메모에 서류전형 우수자임을 명시해. 남은 사람들에게는 탈락 메일 보내.',
+    true,
+  ],
+  [
+    '서류전형 500등까지 AI 평가로 옮기고 상위 100등은 메모에 서류전형 우수자임을 명시해. 남은 사람들에게는 메모로 탈락 후보임을 적어둬.',
+    false,
+  ],
+  [
+    '서류 상위 500명을 AI 평가로 넘기고 그중 상위 100명에게 “서류전형 우수자” 메모를 남기고, 나머지 지원자에게는 “탈락 후보”라고 메모해줘.',
+    false,
+  ],
+] as const)(
+  '남은 사람은 서류 전형 최초 명단에서 이동 대상 전체를 제외한다 — %s',
+  (q, mail) => {
+    const ctx = context();
+    const result = batch(q, ctx);
+    const rest = ctx.people
+      .filter((p) => p.stage === '서류' && !result.ids.includes(p.id))
+      .map((p) => p.id);
+    expect(rest).toHaveLength(600);
+    expect(result.batchMemo).toEqual({
+      personIds: result.ids.slice(0, 100),
+      text: '서류전형 우수자',
+    });
+    expect(result.rejectionIds).toEqual(mail ? rest : undefined);
+    expect(result.remainingMemo).toEqual(
+      mail ? undefined : { personIds: rest, text: '탈락 후보' },
+    );
+    expect(result.summary).toContain('600명');
+  },
+);
+it('체크된 사람과 직무로 좁힌 명단 밖으로 남은 대상자를 확대하지 않는다', () => {
+  const ctx = context();
+  ctx.selected = new Set(['1', '2', '3', '4', '5', '6', '7', '8']);
+  const result = batch(
+    '선택한 사람 중 백엔드 상위 2명을 AI평가로 이동하고 상위 1명은 메모에 우수자라고 적고 나머지는 불합격 안내 메일 발송해줘',
+    ctx,
+  );
+  expect(result.ids).toEqual(['8', '6']);
+  expect(result.rejectionIds).toEqual(['2', '4']);
+});

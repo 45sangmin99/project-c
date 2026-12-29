@@ -60,29 +60,119 @@ const personIds = z
   .min(1)
   .max(5000)
   .refine((ids) => new Set(ids).size === ids.length);
+const memoGroup = z.strictObject({
+  personIds,
+  text: z.string().trim().min(1).max(1000),
+});
 const move = z
   .strictObject({
     from: z.literal('서류'),
     to: z.literal('AI 평가'),
     personIds,
-    memo: z
-      .strictObject({
-        personIds,
-        text: z.string().trim().min(1).max(1000),
-      })
-      .optional(),
+    memo: memoGroup.optional(),
+    remainingMemo: memoGroup.optional(),
   })
-  .refine(
-    ({ personIds: ids, memo }) => {
-      if (!memo) return true;
-      const selected = new Set(ids);
-      return memo.personIds.every((id) => selected.has(id));
+  .superRefine(({ personIds: ids, memo, remainingMemo }, ctx) => {
+    const selected = new Set(ids);
+    if (memo?.personIds.some((id) => !selected.has(id)))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['memo', 'personIds'],
+        message: '메모 대상은 이동 명단에 포함되어야 합니다.',
+      });
+    if (remainingMemo?.personIds.some((id) => selected.has(id)))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['remainingMemo', 'personIds'],
+        message: '서류에 남는 메모 대상과 이동 명단이 겹칩니다.',
+      });
+  });
+
+function memoSchema(description: string) {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['personIds', 'text'],
+    properties: {
+      personIds: {
+        type: 'array',
+        description,
+        minItems: 1,
+        maxItems: 5000,
+        uniqueItems: true,
+        items: { type: 'string', format: 'uuid' },
+      },
+      text: { type: 'string', minLength: 1, maxLength: 1000 },
     },
-    {
-      path: ['memo', 'personIds'],
-      message: '메모 대상은 이동 명단에 포함되어야 합니다.',
-    },
+  };
+}
+
+// 전형 변경과 같은 트랜잭션 안에서 메모를 붙인다. 이동자는 전형 변경 때 버전을 올린다.
+async function appendScreeningMemo(
+  tx: Tx,
+  jobId: string,
+  authorId: string,
+  group: z.infer<typeof memoGroup>,
+  moving: boolean,
+) {
+  const rows = await tx
+    .select({ id: people.id, memo: people.memo })
+    .from(people)
+    .where(
+      and(
+        eq(people.jobId, jobId),
+        eq(people.stage, '서류'),
+        inArray(people.id, group.personIds),
+      ),
+    )
+    .orderBy(people.id)
+    .for('update');
+  if (rows.length !== group.personIds.length) throw new ConflictException();
+  const lines = [
+    ...new Set(
+      group.text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const changes = rows.flatMap((row) => {
+    const existing = new Set(
+      row.memo.split(/\r?\n/).map((line) => line.trim()),
+    );
+    const extra = lines.filter((line) => !existing.has(line));
+    return extra.length ? [{ id: row.id, text: extra.join('\n') }] : [];
+  });
+  if (!changes.length) return;
+  const values = sql.join(
+    changes.map((row) => sql`(${row.id}::uuid, ${row.text}::text)`),
+    sql`, `,
   );
+  await tx
+    .update(people)
+    .set({
+      memo: sql`concat_ws(chr(10), nullif(${people.memo}, ''), addition.body)`,
+      revision: moving ? undefined : sql`${people.revision}+1`,
+    })
+    .from(sql`(values ${values}) as addition(person_id, body)`)
+    .where(
+      and(
+        eq(people.jobId, jobId),
+        eq(people.stage, '서류'),
+        eq(people.id, sql`addition.person_id`),
+      ),
+    );
+  await tx
+    .insert(events)
+    .values(
+      changes.map(({ id }) => ({
+        personId: id,
+        authorId,
+        message: '메모 추가',
+      })),
+    );
+}
+
 const confirmation = z
   .strictObject({
     count: z.int().positive(),
@@ -462,7 +552,7 @@ export class ApplicantsController {
   @ApiOperation({
     summary: '기업 구성원 · 선택한 서류 지원자를 AI 평가로 이동',
     description:
-      '초대 메일은 발송하지 않음. 이동 명단 중 지정한 지원자의 기존 메모에 내용을 추가하며 이동과 메모를 함께 저장하거나 취소합니다.',
+      '초대 메일은 발송하지 않음. 이동자와 서류 잔류자에게 지정한 메모를 중복 없이 추가하며 이동과 메모를 함께 저장하거나 취소합니다.',
   })
   @ApiBody({
     schema: {
@@ -479,22 +569,8 @@ export class ApplicantsController {
           uniqueItems: true,
           items: { type: 'string', format: 'uuid' },
         },
-        memo: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['personIds', 'text'],
-          properties: {
-            personIds: {
-              type: 'array',
-              description: '이동할 지원자 ID 중 메모를 추가할 대상',
-              minItems: 1,
-              maxItems: 5000,
-              uniqueItems: true,
-              items: { type: 'string', format: 'uuid' },
-            },
-            text: { type: 'string', minLength: 1, maxLength: 1000 },
-          },
-        },
+        memo: memoSchema('이동 대상 중 메모를 추가할 지원자'),
+        remainingMemo: memoSchema('이동하지 않고 서류에 남는 메모 대상'),
       },
     },
   })
@@ -519,18 +595,19 @@ export class ApplicantsController {
       const job = await access(tx, scope, user.id, true);
       if (job.stages[0] !== input.from || job.stages[1] !== input.to)
         throw new ConflictException();
-      const memo = input.memo;
+      if (input.memo)
+        await appendScreeningMemo(tx, scope.jobId, user.id, input.memo, true);
+      if (input.remainingMemo)
+        await appendScreeningMemo(
+          tx,
+          scope.jobId,
+          user.id,
+          input.remainingMemo,
+          false,
+        );
       const changed = await tx
         .update(people)
-        .set({
-          stage: input.to,
-          revision: sql`${people.revision}+1`,
-          memo: memo
-            ? sql`case when ${inArray(people.id, memo.personIds)}
-                then concat_ws(chr(10), nullif(${people.memo}, ''), ${memo.text}::text)
-                else ${people.memo} end`
-            : undefined,
-        })
+        .set({ stage: input.to, revision: sql`${people.revision}+1` })
         .where(
           and(
             eq(people.jobId, scope.jobId),
@@ -548,15 +625,6 @@ export class ApplicantsController {
           message: '서류 → AI 평가',
         })),
       );
-      if (memo) {
-        await tx.insert(events).values(
-          memo.personIds.map((personId) => ({
-            personId,
-            authorId: user.id,
-            message: '메모 추가',
-          })),
-        );
-      }
       return { moved: changed.length };
     });
   }

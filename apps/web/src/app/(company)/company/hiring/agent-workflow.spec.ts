@@ -1503,3 +1503,40 @@ it('선택과 안내 메일을 한 번에 요청해도 같은 ID를 쓰고 작�
     /강지수|candidate@example.com/,
   );
 });
+
+it('서류 순위 이동과 우수자 메모 뒤 잔류자 메일·메모 요청을 서로 분리해 확인한다', async () => {
+  const ctx = context(
+    Array.from({ length: 1280 }, (_, i) => [
+      '지원' + i,
+      '서류',
+      100 - Math.floor(i / 16),
+    ]),
+  );
+  const ask = conversation(ctx);
+  const q =
+    '서류전형 500등까지 AI 평가로 옮기고 상위 100등은 메모에 서류전형 우수자임을 명시해.';
+  const ids = ctx.people.map((p) => p.id);
+  for (const tail of [
+    '',
+    ' 남은 사람들에게는 탈락 메일 보내.',
+    ' 남은 사람들에게는 메모로 탈락 후보임을 적어둬.',
+  ]) {
+    const r = await ask(q + tail);
+    expect(r.summary).toContain('500');
+    expect(r.previewAction).toBe(true);
+    expect(r.step.action).toBe('move');
+    expect(r.ids).toEqual(ids.slice(0, 500));
+    expect(r.batchMemo).toEqual({
+      text: '서류전형 우수자',
+      personIds: ids.slice(0, 100),
+    });
+    expect(r.rejectionIds).toEqual(
+      tail.includes('메일') ? ids.slice(500) : undefined,
+    );
+    expect(r.remainingMemo).toEqual(
+      tail.includes('후보')
+        ? { text: '탈락 후보', personIds: ids.slice(500) }
+        : undefined,
+    );
+  }
+});
