@@ -1,3 +1,4 @@
+import { ApplicantsController } from './applicants.controller.js';
 import {
   HiringTrialController,
   RecruitingController,
@@ -17,6 +18,7 @@ import { AssessmentWorkService } from './assessment-work.service.js';
 
 @Module({
   controllers: [
+    ApplicantsController,
     RecruitingController,
     HiringTrialController,
     AssessmentsController,

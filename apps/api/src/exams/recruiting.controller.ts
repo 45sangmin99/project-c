@@ -41,6 +41,8 @@ import { User, UserGuard } from '../identity/user.guard.js';
 import type { CurrentUser } from '../identity/access-token.js';
 import { DATABASE } from '../database/database.module.js';
 
+import { authorize, requireManager, type Tx } from './recruiting-access.js';
+
 const sampleExam = '00000000-0000-4000-8000-000000000001';
 const sampleOrg = '00000000-0000-4000-8000-000000001000';
 function enabled(org: string) {
@@ -50,19 +52,7 @@ function enabled(org: string) {
     org === sampleOrg
   );
 }
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 const id = { schema: z.uuid() };
-
-async function authorize(tx: Tx, userId: string, org: string) {
-  const [member] = await tx
-    .select({ id: memberships.userId })
-    .from(memberships)
-    .where(
-      and(eq(memberships.userId, userId), eq(memberships.organizationId, org)),
-    )
-    .for('share');
-  if (!member) throw new NotFoundException();
-}
 
 @UseGuards(UserGuard)
 @ApiTags('채용 관리')
@@ -139,6 +129,8 @@ export class RecruitingController {
               id: people.id,
               name: people.name,
               email: people.email,
+              position: people.position,
+              screeningScore: people.screeningScore,
               jobId: people.jobId,
               stage: people.stage,
               revision: people.revision,
@@ -212,7 +204,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .values({
         organizationId: org,
         idealCandidate: a.idealCandidate,
-        ownerId: a.ownerId,
+        ownerId: a.ownerId ?? authorId,
         reviewerId: a.reviewerId,
         stages: a.stages,
         title: a.title,
@@ -225,6 +217,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
   if (a.type === 'update') {
     const [p] = await tx
       .select({
+        ownerId: jobs.ownerId,
         stage: people.stage,
         stages: jobs.stages,
         jobId: jobs.id,
@@ -237,6 +230,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .where(and(owned, eq(people.id, a.personId)))
       .for('update');
     if (!p) throw new NotFoundException();
+    await requireManager(tx, org, authorId, p.ownerId);
     if (p.closed || !p.stages.includes(a.stage)) throw new ConflictException();
     const changes: string[] = [];
     if (a.inviteId !== p.inviteId) {
@@ -282,6 +276,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
   const [job] = await tx
     .select({
       id: jobs.id,
+      ownerId: jobs.ownerId,
       closed: jobs.closed,
       examId: jobs.examId,
       planId: jobs.planId,
@@ -291,6 +286,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
     .where(condition)
     .for('update');
   if (!job) throw new NotFoundException();
+  await requireManager(tx, org, authorId, job.ownerId);
   if (a.type === 'close') {
     await tx.update(jobs).set({ closed: a.closed }).where(condition);
   } else if (job.closed) throw new ConflictException();
@@ -315,15 +311,13 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .returning({ personId: people.id });
     if (selected.length !== a.personIds.length) throw new ConflictException();
     await tx.insert(trials).values(selected);
-    await tx
-      .insert(events)
-      .values(
-        selected.map((row) => ({
-          ...row,
-          authorId,
-          message: '서류 합격 · AI 활용평가 링크 전달 (테스트 메일함)',
-        })),
-      );
+    await tx.insert(events).values(
+      selected.map((row) => ({
+        ...row,
+        authorId,
+        message: '서류 합격 · AI 활용평가 링크 전달 (테스트 메일함)',
+      })),
+    );
   } else if (a.type === 'edit') {
     if ((job.examId || job.planId) && !a.stages.includes('AI 평가'))
       throw new ConflictException();
@@ -340,7 +334,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
         description: a.description,
         idealCandidate: a.idealCandidate,
         stages: a.stages,
-        ownerId: a.ownerId,
+        ownerId: a.ownerId ?? authorId,
         reviewerId: a.reviewerId,
         revision: a.revision + 1,
       })

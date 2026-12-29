@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
-import { json } from 'express';
+import { json, raw } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { QueryErrorFilter } from './database/query-error.js';
 
@@ -20,6 +20,16 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
     (_req: Request, res: Response, next: NextFunction) => {
       res.setHeader('Cache-Control', 'private, no-store');
       next();
+    },
+  );
+  const applicantJson = json({ limit: '1mb', inflate: false });
+  const applicantCsv = raw({ type: 'text/csv', limit: '1mb', inflate: false });
+  app.use(
+    /^\/api\/company\/recruiting\/[^/]+\/jobs\/[^/]+\/applicants(?:\/imports)?\/?$/i,
+    (req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (req.is('text/csv')) applicantCsv(req, res, next);
+      else applicantJson(req, res, next);
     },
   );
   // 여러 파일이 포함된 평가와 작업 기록만 본문 크기 제한을 늘린다.
@@ -45,7 +55,14 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
   app.enableShutdownHooks();
 
   if (options.hasDocs) {
-    const config = new DocumentBuilder().setTitle('AI 백준 API').build();
+    const config = new DocumentBuilder()
+      .setTitle('AI 백준 API')
+      .addCookieAuth(
+        '__Host-sphinx-access',
+        { type: 'apiKey', in: 'cookie' },
+        'session',
+      )
+      .build();
     const content = SwaggerModule.createDocument(app, config);
     app.use(
       '/api/docs',

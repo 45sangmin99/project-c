@@ -1,0 +1,407 @@
+import {
+  BadRequestException,
+  Body,
+  Req,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Headers,
+  HttpCode,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBody,
+  ApiCookieAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  type Database,
+  applications as people,
+  hiringEvents as events,
+  openings as jobs,
+} from '@project-c/database';
+import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Request } from 'express';
+import { DATABASE } from '../database/database.module.js';
+import { User, UserGuard } from '../identity/user.guard.js';
+import type { CurrentUser } from '../identity/access-token.js';
+import { authorize, requireManager, type Tx } from './recruiting-access.js';
+import { readRows } from './applicant-input.js';
+
+const path = { schema: z.strictObject({ org: z.uuid(), jobId: z.uuid() }) };
+type Scope = z.infer<typeof path.schema>;
+const move = z.strictObject({
+  from: z.literal('서류'),
+  to: z.literal('AI 평가'),
+  personIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(5000)
+    .refine((ids) => new Set(ids).size === ids.length),
+});
+const marker = { name: 'X-Sphinx-Request', required: true, example: 'hiring' };
+const csvExample =
+  '이름,이메일,지원 직무,서류 평가 점수\n김민준,minjun@example.com,백엔드,87';
+async function access(
+  tx: Tx,
+  { org, jobId }: Scope,
+  user: string,
+  write: boolean,
+) {
+  await authorize(tx, user, org);
+  const [job] = await tx
+    .select({ owner: jobs.ownerId, closed: jobs.closed, stages: jobs.stages })
+    .from(jobs)
+    .where(and(eq(jobs.organizationId, org), eq(jobs.id, jobId)))
+    .for(write ? 'update' : 'share');
+  if (!job) throw new NotFoundException();
+  if (write) {
+    await requireManager(tx, org, user, job.owner);
+    if (job.closed) throw new ConflictException('마감된 공고입니다.');
+  }
+  return job;
+}
+
+@UseGuards(UserGuard)
+@ApiTags('채용 관리 · 지원자')
+@ApiCookieAuth('session')
+@ApiParam({ name: 'org', type: String, format: 'uuid' })
+@ApiParam({ name: 'jobId', type: String, format: 'uuid' })
+@ApiResponse({ status: 400, description: '요청 형식 오류' })
+@ApiResponse({ status: 401, description: '로그인 필요' })
+@ApiResponse({ status: 403, description: '담당자 권한 또는 요청 헤더 확인' })
+@ApiResponse({
+  status: 404,
+  description: '기업 소속 또는 공고를 확인할 수 없음',
+})
+@ApiResponse({ status: 409, description: '마감, 전형 충돌 또는 중복 등록' })
+@ApiResponse({ status: 413, description: '1 MiB 초과' })
+@ApiResponse({ status: 415, description: '지원하지 않는 형식' })
+@Controller('company/recruiting/:org/jobs/:jobId/applicants')
+export class ApplicantsController {
+  constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  @Get()
+  @ApiOperation({ summary: '기업 담당자 · 지원자 목록 조회' })
+  @ApiQuery({
+    name: 'after',
+    required: false,
+    type: String,
+    description: '직전 응답의 next',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'UUID 순으로 최대 200명. 마지막 페이지는 next=null',
+    schema: {
+      type: 'object',
+      required: ['items', 'next'],
+      properties: {
+        next: { type: 'string', format: 'uuid', nullable: true },
+        items: {
+          type: 'array',
+          maxItems: 200,
+          items: {
+            type: 'object',
+            required: [
+              'id',
+              'name',
+              'email',
+              'position',
+              'screeningScore',
+              'stage',
+            ],
+            properties: {
+              id: { type: 'string', format: 'uuid' },
+              name: { type: 'string' },
+              email: { type: 'string' },
+              position: { type: 'string' },
+              screeningScore: {
+                type: 'integer',
+                nullable: true,
+                minimum: 0,
+                maximum: 100,
+              },
+              stage: { type: 'string' },
+            },
+          },
+        },
+      },
+      example: {
+        items: [
+          {
+            id: '00000000-0000-4000-8000-000000000001',
+            name: '김민준',
+            email: 'minjun@example.com',
+            position: '백엔드',
+            screeningScore: 87,
+            stage: '서류',
+          },
+        ],
+        next: null,
+      },
+    },
+  })
+  async list(
+    @User() user: CurrentUser,
+    @Param(path) scope: Scope,
+    @Query({ schema: z.strictObject({ after: z.uuid().optional() }) })
+    query: { after?: string },
+  ) {
+    return this.db.transaction(async (tx) => {
+      await access(tx, scope, user.id, false);
+      const rows = await tx
+        .select({
+          id: people.id,
+          name: people.name,
+          email: people.email,
+          position: people.position,
+          screeningScore: people.screeningScore,
+          stage: people.stage,
+        })
+        .from(people)
+        .where(
+          and(
+            eq(people.jobId, scope.jobId),
+            query.after ? gt(people.id, query.after) : undefined,
+          ),
+        )
+        .orderBy(people.id)
+        .limit(201);
+      return {
+        items: rows.slice(0, 200),
+        next: rows.length > 200 ? rows[199].id : null,
+      };
+    });
+  }
+
+  @Post('imports')
+  @HttpCode(200)
+  @ApiHeader(marker)
+  @ApiQuery({ name: 'dryRun', required: true, enum: ['true', 'false'] })
+  @ApiOperation({
+    summary: '공고 담당자 · 지원자 등록 또는 미리보기',
+    description:
+      '최대 5,000건. 오류가 있으면 전체 취소. row는 헤더 제외 1부터 시작.',
+    requestBody: {
+      required: true,
+      content: {
+        'text/csv': { schema: { type: 'string', example: csvExample } },
+        'application/json': {
+          schema: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 5000,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['name', 'email', 'position', 'screeningScore'],
+              properties: {
+                name: { type: 'string', maxLength: 80 },
+                email: { type: 'string', format: 'email' },
+                position: { type: 'string', maxLength: 80 },
+                screeningScore: { type: 'integer', minimum: 0, maximum: 100 },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: '검증 결과 또는 저장 건수',
+    schema: {
+      type: 'object',
+      required: ['total', 'inserted', 'errorCount', 'errors', 'sample'],
+      properties: {
+        total: { type: 'integer' },
+        inserted: { type: 'integer' },
+        errorCount: { type: 'integer' },
+        errors: {
+          type: 'array',
+          maxItems: 50,
+          items: {
+            type: 'object',
+            required: ['row', 'field'],
+            properties: {
+              row: { type: 'integer', minimum: 1 },
+              field: { type: 'string' },
+            },
+          },
+        },
+        sample: {
+          type: 'array',
+          maxItems: 3,
+          items: {
+            type: 'object',
+            required: ['name', 'position', 'screeningScore'],
+            properties: {
+              name: { type: 'string' },
+              position: { type: 'string' },
+              screeningScore: { type: 'integer' },
+            },
+          },
+        },
+      },
+      example: {
+        total: 1,
+        inserted: 0,
+        errorCount: 0,
+        errors: [],
+        sample: [{ name: '김민준', position: '백엔드', screeningScore: 87 }],
+      },
+    },
+  })
+  async upload(
+    @User() user: CurrentUser,
+    @Param(path) scope: Scope,
+    @Query({ schema: z.strictObject({ dryRun: z.enum(['true', 'false']) }) })
+    query: { dryRun: string },
+    @Headers('x-sphinx-request') mark: string,
+    @Headers('content-type') type: string,
+    @Req() req: Request,
+  ) {
+    if (mark !== 'hiring') throw new ForbiddenException();
+    return this.db.transaction(async (tx) => {
+      const job = await access(tx, scope, user.id, true);
+      if (job.stages[0] !== '서류')
+        throw new ConflictException('첫 전형이 서류인 공고만 지원합니다.');
+      const { rows, sourceRows, errors, total } = readRows(type, req.body);
+      const existing = new Set(
+        (
+          await tx
+            .select({ email: people.email })
+            .from(people)
+            .where(
+              and(
+                eq(people.jobId, scope.jobId),
+                inArray(
+                  sql`lower(${people.email})`,
+                  rows.map((r) => r.email),
+                ),
+              ),
+            )
+        ).map((p) => p.email.toLowerCase()),
+      );
+      for (const [email, row] of sourceRows) {
+        if (existing.has(email)) errors.push({ row, field: 'existing' });
+      }
+      const report = {
+        total,
+        inserted: 0,
+        errorCount: errors.length,
+        errors: errors.sort((a, b) => a.row - b.row).slice(0, 50),
+        sample: rows.slice(0, 3).map(({ name, position, screeningScore }) => ({
+          name,
+          position,
+          screeningScore,
+        })),
+      };
+      if (query.dryRun === 'true') return report;
+      if (errors.length) {
+        if (existing.size) throw new ConflictException(report);
+        throw new BadRequestException(report);
+      }
+      const added = await tx
+        .insert(people)
+        .values(
+          rows.map((row) => ({ ...row, jobId: scope.jobId, stage: '서류' })),
+        )
+        .onConflictDoNothing()
+        .returning({ personId: people.id });
+      if (added.length !== total) throw new ConflictException();
+      await tx.insert(events).values(
+        added.map(({ personId }) => ({
+          personId,
+          authorId: user.id,
+          message: '지원자 일괄 등록 · 서류',
+        })),
+      );
+      return { ...report, inserted: added.length };
+    });
+  }
+
+  @Patch()
+  @ApiHeader(marker)
+  @ApiOperation({
+    summary: '공고 담당자 · 선택한 서류 지원자를 AI 평가로 이동',
+    description:
+      '초대 메일은 발송하지 않음. 한 명이라도 이동할 수 없으면 전체 취소.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['from', 'to', 'personIds'],
+      properties: {
+        from: { type: 'string', enum: ['서류'] },
+        to: { type: 'string', enum: ['AI 평가'] },
+        personIds: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 5000,
+          uniqueItems: true,
+          items: { type: 'string', format: 'uuid' },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: '이동한 인원',
+    schema: {
+      type: 'object',
+      required: ['moved'],
+      properties: { moved: { type: 'integer' } },
+      example: { moved: 986 },
+    },
+  })
+  async advance(
+    @User() user: CurrentUser,
+    @Param(path) scope: Scope,
+    @Headers('x-sphinx-request') mark: string,
+    @Body({ schema: move }) input: z.infer<typeof move>,
+  ) {
+    if (mark !== 'hiring') throw new ForbiddenException();
+    return this.db.transaction(async (tx) => {
+      const job = await access(tx, scope, user.id, true);
+      if (job.stages[0] !== input.from || job.stages[1] !== input.to)
+        throw new ConflictException();
+      const changed = await tx
+        .update(people)
+        .set({ stage: input.to, revision: sql`${people.revision}+1` })
+        .where(
+          and(
+            eq(people.jobId, scope.jobId),
+            eq(people.stage, input.from),
+            isNull(people.inviteId),
+            inArray(people.id, input.personIds),
+          ),
+        )
+        .returning({ personId: people.id });
+      if (changed.length !== input.personIds.length)
+        throw new ConflictException();
+      await tx.insert(events).values(
+        changed.map(({ personId }) => ({
+          personId,
+          authorId: user.id,
+          message: '서류 → AI 평가',
+        })),
+      );
+      return { moved: changed.length };
+    });
+  }
+}

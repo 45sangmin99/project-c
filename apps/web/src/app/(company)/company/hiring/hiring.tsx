@@ -1,5 +1,6 @@
 'use client';
 
+import { ApplicantImport } from './applicant-import';
 import demoDescriptions from './demo-descriptions.json';
 import {
   hiringStages,
@@ -124,10 +125,12 @@ function Dialog({
 export function Hiring({
   org,
   organizations,
+  userId,
   data,
 }: {
   org: string;
   organizations: readonly { id: string; name: string }[];
+  userId?: string;
   data: HiringData;
 }) {
   const router = useRouter();
@@ -136,10 +139,15 @@ export function Hiring({
   const opening = serverJobs.find(
     (j) =>
       j.examId === sampleExam &&
+      !original.some((p) => p.jobId === j.id && p.screeningScore != null) &&
       j.stages.includes('서류') &&
       j.stages.includes('AI 평가'),
   );
-  const { generated, scores, profiles } = useMemo(
+  const {
+    generated,
+    scores: demoScores,
+    profiles,
+  } = useMemo(
     () =>
       opening
         ? sampleScreening(opening.id, original)
@@ -150,6 +158,12 @@ export function Hiring({
           },
     [opening, original],
   );
+  const scores = useMemo(() => {
+    const result = new Map(demoScores);
+    for (const p of original)
+      if (p.screeningScore != null) result.set(p.id, p.screeningScore);
+    return result;
+  }, [demoScores, original]);
   const jobs = opening
     ? [
         opening,
@@ -200,7 +214,7 @@ export function Hiring({
   const [reviewIds, reviewOnly] = useState<Set<string>>();
   const [rejected, reject] = useState(new Set<string>());
   const [undo, setUndo] = useState<Person[]>([]);
-  const people = [...generated, ...original].map((p) =>
+  const people: Person[] = [...generated, ...original].map((p) =>
     rejected.has(p.id)
       ? { ...p, stage: '불합격' }
       : moved.has(p.id) || sent.has(p.id)
@@ -261,7 +275,24 @@ export function Hiring({
   const [candidate, setCandidate] = useState<Person>();
   const [flow, setFlow] = useState<Flow>();
   const designJob = job?.id === designJobId;
-  const canSend = job && (job === opening || designJob) && !job.closed;
+  const [mode, setMode] = useState<'direct' | 'csv' | 'api'>('direct');
+  const manages = (j: typeof job) =>
+    !!j &&
+    !!userId &&
+    (j.ownerId === userId ||
+      (!j.ownerId &&
+        data.members.length === 1 &&
+        data.members[0].id === userId));
+  const applicantsUrl =
+    '/api/company/recruiting/' + org + '/jobs/' + job?.id + '/applicants';
+  const canSend =
+    job && manages(job) && (job === opening || designJob) && !job.closed;
+  const canMove =
+    canSend ||
+    (manages(job) &&
+      !job?.closed &&
+      job?.stages[0] === '서류' &&
+      job.stages[1] === 'AI 평가');
   const tracked = pool.filter((p) => sent.has(p.id) && p.stage !== '불합격');
   const graded = tracked.filter((p) => sent.get(p.id)?.state === '채점 완료');
   const recipients = new Set(flow?.mode === 'send' ? flow.ids : []);
@@ -391,7 +422,8 @@ export function Hiring({
     const round = sent.get(p.id);
     if (round) return p.stage === '면접' ? '면접 대상' : round.state;
     if (moved.has(p.id)) return '초대 전';
-    if (scores.has(p.id)) return '서류 점수 ' + scores.get(p.id) + '점';
+    if (p.stage === '서류' && scores.has(p.id))
+      return '서류 점수 ' + scores.get(p.id) + '점';
     const i = byInvite.get(p.inviteId ?? '');
     return i ? statuses[i.state] : '';
   }
@@ -407,7 +439,7 @@ export function Hiring({
   const visible = displayed.filter(
     (p) =>
       (view !== 'board' || p.stage !== '불합격') &&
-      (!canSend ||
+      (!canMove ||
         view !== 'board' ||
         p.stage !== '서류' ||
         !threshold ||
@@ -418,7 +450,7 @@ export function Hiring({
         !filter ||
         (status(p) || '미연결') === filter) &&
       (!stage || p.stage === stage || task(p) === stage) &&
-      [p.name, p.email, byJob.get(p.jobId)?.title]
+      [p.name, p.email, p.position, byJob.get(p.jobId)?.title]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -495,9 +527,47 @@ export function Hiring({
     .filter((p) => moved.has(p.id) && !sent.has(p.id))
     .map((p) => p.id);
   const hasSent = target.some((p) => sent.has(p.id));
-  function move(group: Person[]) {
-    if (!canSend || !group.length) return;
-    setMoved(new Set([...moved, ...group.map((p) => p.id)]));
+  async function move(group: Person[]) {
+    if (!canMove || !group.length || busy || pending) return;
+    if (!canSend) {
+      setBusy(true);
+      try {
+        const response = await fetch(applicantsUrl, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sphinx-Request': 'hiring',
+          },
+          body: JSON.stringify({
+            from: '서류',
+            to: 'AI 평가',
+            personIds: group.map((p) => p.id),
+          }),
+        });
+        if (!response.ok) {
+          notify({
+            tone: 'info',
+            text:
+              response.status === 409
+                ? '전형이 변경되었습니다. 새로고침 후 다시 선택하세요.'
+                : response.status === 400
+                  ? '한 번에 최대 5,000명까지 선택하세요.'
+                  : '공고 담당자 권한과 로그인 상태를 확인하세요.',
+          });
+          return;
+        }
+        notify({
+          tone: 'success',
+          text: group.length.toLocaleString('ko-KR') + '명 AI 평가로 이동',
+        });
+        start(() => router.refresh());
+      } catch {
+        notify({ tone: 'info', text: '새로고침 후 이동 여부를 확인하세요.' });
+        return;
+      } finally {
+        setBusy(false);
+      }
+    } else setMoved(new Set([...moved, ...group.map((p) => p.id)]));
     anchor.current = null;
     check(new Set());
     setThreshold('');
@@ -533,6 +603,7 @@ export function Hiring({
       setPipeline(
         (m === 'edit' && job ? job.stages : hiringStages).slice(0, -2),
       );
+    setMode('direct');
     setModal(m);
     setPerson(p);
     setExamId(id);
@@ -575,6 +646,7 @@ export function Hiring({
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (modal === 'add' && mode !== 'direct') return;
     const f = new FormData(e.currentTarget);
     const value = (k: string) => String(f.get(k) ?? '').trim();
     const settings = {
@@ -704,7 +776,7 @@ export function Hiring({
                   )}
                 </>
               )}
-              {!designJob && (
+              {!designJob && manages(job) && (
                 <>
                   {!job.closed && (
                     <button className={s.btn} onClick={() => show('edit')}>
@@ -863,6 +935,7 @@ export function Hiring({
               </div>
 
               {!designJob &&
+                manages(job) &&
                 !job.closed &&
                 stages.includes('AI 평가') &&
                 (!job.examId || remaining.length > 0) && (
@@ -916,7 +989,7 @@ export function Hiring({
                   <IconSearch size={17} />
                   <input
                     aria-label="지원자 검색"
-                    placeholder="이름, 이메일, 공고 검색"
+                    placeholder="이름, 이메일, 직무, 공고 검색"
                     value={q}
                     onChange={(e) => {
                       setQ(e.target.value);
@@ -925,7 +998,7 @@ export function Hiring({
                     }}
                   />
                 </label>
-                {canSend && view === 'board' && (
+                {canMove && view === 'board' && (
                   <>
                     <label className={s.scoreFilter}>
                       <input
@@ -1022,7 +1095,7 @@ export function Hiring({
                   </button>
                 </div>
               )}
-              {view === 'board' && canSend && picked.length > 0 && (
+              {view === 'board' && canMove && picked.length > 0 && (
                 <div className={s.selection}>
                   <b>{picked.length.toLocaleString('ko-KR')}명 선택</b>
                   {screened.length > 0 && (
@@ -1291,7 +1364,7 @@ export function Hiring({
                 지원자 보기
               </button>
             )}
-            {canSend && menu.stage === '서류' && !!eligible.length && (
+            {canMove && menu.stage === '서류' && !!eligible.length && (
               <button className={s.action} onClick={() => move(eligible)}>
                 <IconArrowRight />
                 AI 평가로 이동
@@ -1573,7 +1646,9 @@ export function Hiring({
                               : null) ?? ''
                         }
                       >
-                        <option value="">미지정</option>
+                        <option value="">
+                          {key === 'ownerId' ? '본인' : '미지정'}
+                        </option>
                         {data.members.map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}
@@ -1671,7 +1746,61 @@ export function Hiring({
                 )}
               </label>
             )}
-            {modal === 'add' && (
+            {modal === 'add' && job && (
+              <>
+                <div className={s.tools}>
+                  {(['direct', 'csv', 'api'] as const).map((m, i) => (
+                    <button
+                      key={m}
+                      disabled={busy}
+                      type="button"
+                      className={mode === m ? s.primary : s.btn}
+                      aria-pressed={mode === m}
+                      onClick={() => {
+                        setMode(m);
+                        setError('');
+                      }}
+                    >
+                      {['직접 등록', 'CSV 일괄 등록', 'API 연동'][i]}
+                    </button>
+                  ))}
+                </div>
+                {mode === 'csv' &&
+                  (job.stages[0] === '서류' ? (
+                    <ApplicantImport
+                      url={applicantsUrl}
+                      busy={busy}
+                      setBusy={setBusy}
+                      done={(count) => {
+                        setModal(null);
+                        setThreshold('');
+                        setQ('');
+                        check(new Set());
+                        notify({
+                          tone: 'success',
+                          text: count.toLocaleString('ko-KR') + '명 등록 완료',
+                        });
+                        start(() => router.refresh());
+                      }}
+                    />
+                  ) : (
+                    <p>첫 전형이 서류인 공고만 지원합니다.</p>
+                  ))}
+                {mode === 'api' && (
+                  <>
+                    <b>공고별 지원자 API</b>
+                    <code style={{ overflowWrap: 'anywhere' }}>
+                      {applicantsUrl}
+                    </code>
+                    <p>로그인 세션 필요 · 등록 및 이동은 공고 담당자 전용</p>
+                    <a className={s.btn} href="/docs/applicants.md" download>
+                      API 문서 다운로드
+                    </a>
+                  </>
+                )}
+              </>
+            )}
+            {modal === 'add' && mode === 'direct' && (
               <>
                 <label>
                   지원자 이름
@@ -1708,6 +1837,11 @@ export function Hiring({
             )}
             {modal === 'person' && person && (
               <>
+                {person.position && (
+                  <p>
+                    {person.position} · 서류 {person.screeningScore}점
+                  </p>
+                )}
                 <div>
                   <h2>{person.name}</h2>
                   <small>
@@ -1759,7 +1893,7 @@ export function Hiring({
                     ))}
                   </select>
                 </label>
-                {!personJob?.closed && (
+                {!personJob?.closed && manages(personJob) && (
                   <label>
                     검토 메모
                     <textarea name="note" rows={3} maxLength={1500} />
@@ -1784,19 +1918,21 @@ export function Hiring({
               </>
             )}
             {error && <p role="alert">{error}</p>}
-            {!personJob?.closed && (
-              <button className={s.primary} disabled={busy || pending}>
-                {busy
-                  ? '저장 중'
-                  : modal === 'person'
-                    ? '저장'
-                    : modal === 'close'
-                      ? job?.closed
-                        ? '재개'
-                        : '마감'
-                      : titles[modal]}
-              </button>
-            )}
+            {!personJob?.closed &&
+              (modal !== 'person' || manages(personJob)) &&
+              (modal !== 'add' || mode === 'direct') && (
+                <button className={s.primary} disabled={busy || pending}>
+                  {busy
+                    ? '저장 중'
+                    : modal === 'person'
+                      ? '저장'
+                      : modal === 'close'
+                        ? job?.closed
+                          ? '재개'
+                          : '마감'
+                        : titles[modal]}
+                </button>
+              )}
           </form>
         </Dialog>
       )}

@@ -39,6 +39,8 @@ const applicant = z.object({
   jobId: z.uuid(),
   name: z.string(),
   email: z.string(),
+  screeningScore: z.int().nullable().optional(),
+  position: z.string().optional(),
   stage,
   inviteId: z.uuid().nullable(),
   revision: z.int(),

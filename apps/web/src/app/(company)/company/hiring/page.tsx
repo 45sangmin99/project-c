@@ -58,7 +58,8 @@ export default async function HiringPage({
   }
   return (
     <Hiring
-      key={selected.id}
+      key={selected.id + ':' + (job ?? '')}
+      userId={user?.id}
       org={selected.id}
       organizations={organizations}
       data={data}
