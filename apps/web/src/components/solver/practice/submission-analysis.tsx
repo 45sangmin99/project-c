@@ -6,6 +6,7 @@ import {
   writtenPrompt,
   writtenReply,
   writtenResult,
+  type WrittenInput,
   type WrittenResult,
 } from '@project-c/contracts';
 import { CoachingReport } from './coaching-report';
@@ -24,8 +25,6 @@ export function SubmissionAnalysis({
 }) {
   const path = '/' + attemptId + '/analysis/written';
   const [result, setResult] = useState<WrittenResult>();
-  const [answer, setAnswer] = useState('');
-  const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -87,6 +86,30 @@ export function SubmissionAnalysis({
       </>
     );
   }
+  return (
+    <WrittenForm
+      files={files}
+      loading={loading}
+      onSubmit={async (input) =>
+        setResult(await api(path, writtenResult, input))
+      }
+    />
+  );
+}
+
+export function WrittenForm({
+  files,
+  loading,
+  onSubmit,
+}: {
+  readonly files: { path: string; size: number }[];
+  readonly loading: boolean;
+  readonly onSubmit: (input: WrittenInput) => Promise<void>;
+}) {
+  const [answer, setAnswer] = useState('');
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const options = files.filter(
     (f) => f.size > 0 && f.size <= 2097152 && writtenFile.test(f.path),
   );
@@ -102,11 +125,11 @@ export function SubmissionAnalysis({
     );
   const file = selected || (options.length === 1 ? options[0].path : undefined);
   async function submit() {
-    if (busy || !answer.trim()) return;
+    if (busy || !answer.trim() || !file) return;
     setBusy(true);
     setError('');
     try {
-      setResult(await api(path, writtenResult, { answer, file }));
+      await onSubmit({ answer, file });
     } catch (err) {
       setError(describe(err));
     } finally {

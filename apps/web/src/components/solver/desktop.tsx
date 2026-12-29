@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Clock3, FileText, LogOut, LayoutGrid } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Clock3, FileText, PanelLeft, LogOut, LayoutGrid } from 'lucide-react';
+import { ProblemPanel, type ProblemBrief } from './practice/problem-panel';
 import { AppIcon } from './desktop-art';
 import {
   APP_NAMES,
@@ -28,6 +29,7 @@ type DesktopProps = {
     readonly disabled: boolean;
     readonly notice?: string;
   };
+  readonly brief?: ProblemBrief;
   readonly title: string;
   readonly clock: string | null;
   readonly onExit?: () => void;
@@ -38,6 +40,7 @@ type DesktopProps = {
 export function Desktop({
   windows,
   contents,
+  brief,
   title,
   clock,
   onExit,
@@ -56,6 +59,10 @@ export function Desktop({
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
   const compact = useCompact();
+  const panelId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panelCoversWorkspace = !!brief && panelOpen && compact;
   const reduced = useDesktopMotion();
   const { stack, minimized, maximized, positions, active, hidden, open } =
     windows;
@@ -103,6 +110,18 @@ export function Desktop({
     }
   }, [tiled, enlarged, active, area, stack]);
 
+  function toggleDesktop() {
+    if (!hidden) {
+      genie.hide();
+    }
+    windows.showDesktop();
+  }
+
+  function closePanel() {
+    setPanelOpen(false);
+    toggleRef.current?.focus();
+  }
+
   function close(app: AppId, minimize: boolean) {
     genie.close(app);
     windows.close(app, minimize);
@@ -110,6 +129,9 @@ export function Desktop({
 
   function openFromDock(app: AppId) {
     if (locked(app)) return;
+    if (panelCoversWorkspace) {
+      setPanelOpen(false);
+    }
     overflowRef.current?.hidePopover();
     open(app);
     requestAnimationFrame(() => {
@@ -209,17 +231,37 @@ export function Desktop({
           </button>
         )}
         <h1 className="min-w-0">
-          <button
-            type="button"
-            className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
-            title={
-              preparing ? 'AI 도구 선택 열기' : title + ' · 문제 설명 열기'
-            }
-            onClick={onProblem}
-          >
-            <FileText className="shrink-0" size={16} />
-            <span className="truncate">{title}</span>
-          </button>
+          {brief ? (
+            <button
+              ref={toggleRef}
+              type="button"
+              aria-controls={panelId}
+              aria-expanded={panelOpen}
+              title={title}
+              onClick={() => setPanelOpen((current) => !current)}
+              onKeyDown={(event) => {
+                if (panelOpen && event.key === 'Escape') {
+                  closePanel();
+                }
+              }}
+              className="flex min-h-control-sm max-w-full items-center gap-1.5 rounded-panel border border-white/60 bg-surface/60 px-2.5 aria-expanded:bg-blue-bg aria-expanded:text-blue-hover"
+            >
+              <PanelLeft className="shrink-0" size={16} aria-hidden />
+              <span className="truncate">문제 상황</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
+              title={
+                preparing ? 'AI 도구 선택 열기' : title + ' · 문제 설명 열기'
+              }
+              onClick={onProblem}
+            >
+              <FileText className="shrink-0" size={16} />
+              <span className="truncate">{title}</span>
+            </button>
+          )}
         </h1>
         {!compact && practice?.notice && (
           <span role="status" className="truncate text-cell max-sm:hidden">
@@ -250,16 +292,31 @@ export function Desktop({
           </button>
         )}
       </header>
-      <div
-        ref={areaRef}
-        className="mac-area relative isolate min-h-0 flex-1"
-        data-layout={compact ? 'compact' : tiled ? 'tiled' : 'free'}
-        data-scroll={Object.values(slots).some(
-          (box) => box.y + box.height > area.height + 0.5,
+      <div className="relative flex min-h-0 flex-1">
+        {brief && (
+          <ProblemPanel
+            id={panelId}
+            problem={brief}
+            compact={compact}
+            open={panelOpen}
+            onClose={closePanel}
+            onProblem={() => {
+              setPanelOpen(false);
+              onProblem();
+            }}
+          />
         )}
-        inert={hidden}
-      >
-        {DOCK.map(renderWindow)}
+        <div
+          ref={areaRef}
+          className="mac-area relative isolate min-h-0 min-w-0 flex-1"
+          data-layout={compact ? 'compact' : tiled ? 'tiled' : 'free'}
+          data-scroll={Object.values(slots).some(
+            (box) => box.y + box.height > area.height + 0.5,
+          )}
+          inert={hidden || panelCoversWorkspace}
+        >
+          {DOCK.map(renderWindow)}
+        </div>
       </div>
       <Dock
         apps={compact ? MAIN_APPS : DOCK}
@@ -283,14 +340,15 @@ export function Desktop({
         stack={stack}
         minimized={minimized}
         reduced={reduced}
-        hidden={hidden}
+        hidden={hidden || panelCoversWorkspace}
         tiled={tiled}
         onTile={compact ? undefined : windows.toggleTiles}
         onDesktop={() => {
-          if (!hidden) {
-            genie.hide();
+          if (panelCoversWorkspace) {
+            setPanelOpen(false);
+          } else {
+            toggleDesktop();
           }
-          windows.showDesktop();
         }}
         onReview={compact || preparing ? undefined : onSubmit}
         reviewDisabled={practice?.disabled}
@@ -327,7 +385,7 @@ export function Desktop({
               className="label-button flex min-h-control w-full items-center gap-3 rounded-panel px-3 hover:bg-row-hover"
               aria-pressed={app === active}
               onClick={() => {
-                if (app === active) {
+                if (app === active && !panelCoversWorkspace) {
                   overflowRef.current?.hidePopover();
                   close(app, true);
                 } else {

@@ -196,6 +196,39 @@ export function Submission({
     }
   }
   return (
+    <SubmissionView
+      attempt={attempt}
+      title={title}
+      browserRecordHref={browserRecordHref}
+      files={files}
+      file={file}
+      notice={notice}
+      loading={loading}
+      open={open}
+    >
+      {children}
+    </SubmissionView>
+  );
+}
+
+export function SubmissionView({
+  attempt,
+  title,
+  browserRecordHref,
+  files,
+  file,
+  notice,
+  loading,
+  open,
+  children,
+}: ComponentProps<typeof Submission> & {
+  readonly files: FileList;
+  readonly file: FileData | null;
+  readonly notice: string;
+  readonly loading: boolean;
+  readonly open: (name: string) => void;
+}) {
+  return (
     <main className={styles.page}>
       <div className={styles.dashboard}>
         <header className={styles.header}>

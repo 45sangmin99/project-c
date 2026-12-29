@@ -37,6 +37,8 @@ export default async function SolvePage({
         이 환경에서는 웹 로그인이 필요합니다.
       </main>
     );
+  const practice = problem.practice;
+  const sections = practice?.sections ?? [];
   return (
     <PracticeWorkspace
       key={problem.id}
@@ -44,11 +46,17 @@ export default async function SolvePage({
       title={problem.title}
       client={problem.client}
       request={problem.request}
+      sectionVersionId={practice?.publication?.versionId}
+      sections={
+        practice?.statement
+          ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
+          : sections
+      }
       versionId={
-        problem.practice?.publication &&
+        practice?.publication &&
         (typeof query.version === 'string'
           ? query.version
-          : problem.practice.publication.versionId)
+          : practice.publication.versionId)
       }
       initialId={typeof query.attempt === 'string' ? query.attempt : undefined}
     />

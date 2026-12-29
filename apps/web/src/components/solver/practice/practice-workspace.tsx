@@ -20,6 +20,7 @@ import {
 } from '../../proctoring/proctoring-session';
 import { api, describe, PracticeFailure } from './api';
 import { ChangeConfirmation } from './change-confirmation';
+import type { ProblemBrief } from './problem-panel';
 import { WorkDesktop } from './work-desktop';
 import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
@@ -28,11 +29,9 @@ import { Surface, useDesktopMotion } from '../mac-desktop/surface';
 import { AppIcon } from '../desktop-art';
 import { Submission } from './file-panes';
 
-export interface PracticeProps {
+export interface PracticeProps extends ProblemBrief {
   readonly problemId: string;
-  readonly title: string;
-  readonly client: string;
-  readonly request: string;
+  readonly sectionVersionId?: string;
   readonly initialId?: string;
   readonly versionId?: string;
 }
@@ -297,7 +296,15 @@ export function PracticeWorkspace(props: PracticeProps) {
       <ProctoringGate isFullHeight>
         <WorkDesktop
           key={attempt.generation}
-          problem={{ ...props, ...attempt.pinnedProblem }}
+          problem={{
+            ...props,
+            ...attempt.pinnedProblem,
+            // 이어 푸는 동안 공개 버전이 바뀌었으면 새 지문을 섞지 않는다.
+            sections:
+              (attempt.problemVersionId ?? undefined) === props.sectionVersionId
+                ? props.sections
+                : undefined,
+          }}
           attempt={attempt}
           adopt={adopt}
           offset={offset}
