@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
-import type { WorkspaceStatus } from '@project-c/contracts';
+import { WORKSPACE_LOGIN_MS, type WorkspaceStatus } from '@project-c/contracts';
 import type { workspaces, workspaceTasks } from '@project-c/database';
 
 export type Attempt = typeof workspaces.$inferSelect;
 export type Task = typeof workspaceTasks.$inferSelect;
 export const minute = 60_000;
-export const loginWindow = 5 * minute;
+export const loginWindow = WORKSPACE_LOGIN_MS;
+/** 미리 만든 환경이 풀이 화면을 열 때까지 기다리는 시간. 지나면 로그인하지 않은 응시처럼 정리한다. */
+export const holdWindow = 15 * minute;
 export const choiceWindow = 30_000;
 export const disconnectWindow = 10 * minute;
 export const recoveryWindow = 10 * minute;
@@ -38,6 +40,21 @@ export function loginExpired(w: Attempt, now = Date.now()): boolean {
     w.prepareUntil.getTime() + (w.extended || w.startedAt ? 0 : choiceWindow) <=
       now
   );
+}
+/** 미리 만들어 두고 아직 풀이 화면을 열지 않았는지 */
+export function isHeld(w: Attempt, now = Date.now()): boolean {
+  return (
+    !w.startedAt &&
+    (w.state === 'PREPARING' || w.state === 'READY') &&
+    !!w.prepareUntil &&
+    w.prepareUntil.getTime() > now + loginWindow
+  );
+}
+/** 환경이 준비됐을 때 언제까지 로그인할 수 있는지 */
+export function loginUntil(w: Attempt, now = Date.now()): Date {
+  return w.prepareUntil && isHeld(w, now)
+    ? w.prepareUntil
+    : new Date(now + loginWindow);
 }
 export function resumedDeadline(w: Attempt, now = Date.now()): Date | null {
   return w.deadlineAt

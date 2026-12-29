@@ -58,7 +58,17 @@ export default async function PreparePage({
             : undefined
         }
         canProctor={canProctor}
-        hasWorkspace={hasWorkspace}
+        workspace={
+          hasWorkspace
+            ? {
+                versionId:
+                  typeof version === 'string'
+                    ? version
+                    : publication?.versionId,
+                isResuming: typeof attempt === 'string',
+              }
+            : undefined
+        }
         startsProctored={proctoring === 'on'}
         invite={invite ?? undefined}
       />

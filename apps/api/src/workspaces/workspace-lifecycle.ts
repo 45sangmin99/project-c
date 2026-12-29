@@ -14,7 +14,7 @@ import {
   type Task,
   elapsed,
   fail,
-  loginWindow,
+  loginUntil,
   minute,
   required,
   resumedDeadline,
@@ -86,7 +86,7 @@ export class WorkspaceLifecycle {
     const now = new Date();
     await this.store.update(attached, {
       state: 'READY',
-      prepareUntil: new Date(now.getTime() + loginWindow),
+      prepareUntil: loginUntil(a, now.getTime()),
       heartbeatAt: now,
       loginReady: ready.loginReady,
       disconnectedAt: now,

@@ -25,6 +25,7 @@ import {
   workspaceStart,
   workspaceSubmit,
   type WorkspaceConsent,
+  type WorkspaceCreate,
   type WorkspaceStart,
   type WorkspaceSubmit,
 } from '@project-c/contracts';
@@ -114,15 +115,9 @@ export class WorkspaceController {
   create(
     @User() u: CurrentUser,
     @Headers('idempotency-key') key: string | undefined,
-    @Body({ schema: workspaceCreate })
-    body: { problemId: string; problemVersionId?: string },
+    @Body({ schema: workspaceCreate }) body: WorkspaceCreate,
   ) {
-    return this.service.create(
-      u.id,
-      body.problemId,
-      key,
-      body.problemVersionId,
-    );
+    return this.service.create(u.id, body, key);
   }
 
   @Get(':id')
@@ -137,6 +132,21 @@ export class WorkspaceController {
     @Param('id', { schema: idSchema }) id: string,
   ) {
     return this.service.ticket(u.id, id);
+  }
+
+  @Post(':id/enter')
+  @HttpCode(200)
+  enter(@User() u: CurrentUser, @Param('id', { schema: idSchema }) id: string) {
+    return this.service.enter(u.id, id);
+  }
+
+  @Post(':id/release')
+  @HttpCode(200)
+  release(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.service.release(u.id, id);
   }
 
   @Post(':id/extend')

@@ -8,7 +8,6 @@ import {
 } from 'react';
 import {
   workspaceConsentStatus,
-  workspaceConsentVersion,
   workspaceCreated,
   workspaceStatus,
   type WorkspaceStatus,
@@ -22,6 +21,8 @@ import {
 import { api, describe, PracticeFailure } from './api';
 import { ChangeConfirmation } from './change-confirmation';
 import { WorkDesktop } from './work-desktop';
+import { WorkspaceConsentForm } from './workspace-consent-form';
+import { openWorkspace } from './open-workspace';
 import { Surface, useDesktopMotion } from '../mac-desktop/surface';
 import { AppIcon } from '../desktop-art';
 import { Submission } from './file-panes';
@@ -92,8 +93,6 @@ export function PracticeWorkspace(props: PracticeProps) {
   const [changed, setChanged] = useState(false);
   const [attempt, setAttempt] = useState<WorkspaceStatus | null>(null);
   const [consent, setConsent] = useState(false);
-  const [training, setTraining] = useState(false);
-  const [required, setRequired] = useState(false);
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -153,13 +152,7 @@ export function PracticeWorkspace(props: PracticeProps) {
         });
         id = result.attemptId;
       }
-      const result = await api(
-        '/' + id,
-        workspaceStatus,
-        undefined,
-        undefined,
-        signal,
-      );
+      const result = await openWorkspace(id, signal);
       if (signal?.aborted || !mounted.current) return;
       current.current = id;
       sessionStorage.removeItem(slot);
@@ -199,13 +192,7 @@ export function PracticeWorkspace(props: PracticeProps) {
     let handle: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const result = await api(
-          '/' + id,
-          workspaceStatus,
-          undefined,
-          undefined,
-          abort.signal,
-        );
+        const result = await openWorkspace(id, abort.signal);
         if (!abort.signal.aborted) {
           adopt(result);
           setNotice('');
@@ -245,23 +232,6 @@ export function PracticeWorkspace(props: PracticeProps) {
     return () => allowLeaving(false);
   }, [state, problemId]);
 
-  async function agree() {
-    if (!required || busy) return;
-    setBusy(true);
-    try {
-      await api('/consent', workspaceConsentStatus, {
-        required: true,
-        training,
-        version: workspaceConsentVersion,
-      });
-      await open();
-    } catch (error) {
-      setNotice(describe(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (changed)
     return (
       <Page title="문제가 업데이트됐어요">
@@ -271,64 +241,11 @@ export function PracticeWorkspace(props: PracticeProps) {
   if (consent)
     return (
       <Page title="연습을 시작하기 전에">
-        <p>
-          개인 Google 계정의 Antigravity를 사용합니다. AI 사용량은 본인 계정에서
-          차감됩니다.
-        </p>
-        <section className="grid gap-3 rounded-panel bg-(--sand) p-5">
-          <h2 className="label-head">어떤 기록을 남기나요?</h2>
-          <p>
-            풀이 과정 확인을 위해 질문과 AI 답변, 도구 활동, 터미널 명령과 결과,
-            파일 변경, 담당자 대화, 화면 이탈 기록을 저장합니다.
-          </p>
-          <p>
-            Antigravity Hook은 도구 이름과 실행 전후, 성공·실패, 작업 종료만
-            기록합니다. 로그인 전용 터미널의 입력과 출력은 저장하지 않습니다.
-            인증 코드는 로그인 전용 터미널에만 붙여넣어 주세요.
-          </p>
-          <p>
-            포기하거나 장기 장애로 무효가 되면 작업 자료와 기록을 삭제합니다.
-            완료한 제출물은 회원 탈퇴 시까지 보관합니다. 행동 기록의 최종 보관
-            기간은 검토 중입니다.
-          </p>
-        </section>
-        <label className="flex items-start gap-3">
-          <input
-            className="mt-1 size-4 shrink-0"
-            type="checkbox"
-            checked={required}
-            onChange={(e) => setRequired(e.target.checked)}
-          />
-          <span>평가에 필요한 기록 수집에 동의합니다. (필수)</span>
-        </label>
-        <label className="flex items-start gap-3">
-          <input
-            className="mt-1 size-4 shrink-0"
-            type="checkbox"
-            checked={training}
-            onChange={(e) => setTraining(e.target.checked)}
-          />
-          <span>
-            비식별 처리한 완료 기록을 모델 파인튜닝에 활용하는 데 동의합니다.
-            (선택)
-          </span>
-        </label>
-        <p className="text-cell">
-          선택 동의 여부는 평가에 영향을 주지 않습니다. 내 활동의 내 정보에서
-          철회할 수 있어요. 공급사 이용 조건을 확인하기 전에는 AI 답변과 파생
-          자료를 학습에 사용하지 않습니다.
-        </p>
-        {notice && <p role="alert">{notice}</p>}
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="primary"
-            disabled={!required || busy}
-            onClick={() => void agree()}
-          >
-            동의하고 응시하기
-          </Button>
-          <ButtonLink href={'/problems/' + problemId}>돌아가기</ButtonLink>
-        </div>
+        <WorkspaceConsentForm
+          submitLabel="동의하고 응시하기"
+          cancelHref={'/problems/' + problemId}
+          onAgreed={open}
+        />
       </Page>
     );
   if (!attempt)

@@ -25,6 +25,7 @@ import {
 } from '../proctoring/separate-tables.fixture.js';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceConfig } from './workspace-config.js';
+import { loginUntil, loginWindow } from './workspace-policy.js';
 import { WorkspaceStore } from './workspace-store.js';
 import { WorkspaceWorker } from './workspace-worker.js';
 import { WorkspaceModule } from './workspace.module.js';
@@ -344,4 +345,54 @@ test('시작 후 선택 모델을 고정하고 재제출 시 제출 번호와 �
   expect((await send(user, route + '/abandon', { confirm: true })).status).toBe(
     409,
   );
+});
+
+test('미리 만든 환경은 풀이 화면을 열 때부터 로그인 시간을 재고, 열기 전에만 정리한다', async () => {
+  const hold = async (user: Member) => {
+    const response = await send(
+      user,
+      '',
+      { problemId, hold: true },
+      randomUUID(),
+    );
+    const { attemptId } = (await response.json()) as { attemptId: string };
+    return attemptId;
+  };
+  const find = async (id: string) =>
+    (await db.select().from(workspaces).where(eq(workspaces.id, id)))[0];
+  const minutesLeft = (until: Date | null) =>
+    until && Math.round((until.getTime() - Date.now()) / 60_000);
+
+  const user = await agreed();
+  const id = await hold(user);
+  // 준비를 마쳐도 기다리는 시간을 줄이지 않는다.
+  const prepareUntil = loginUntil(await find(id));
+  expect(minutesLeft(prepareUntil)).toBe(15);
+  await db
+    .update(workspaces)
+    .set({ state: 'READY', taskId: randomUUID(), prepareUntil })
+    .where(eq(workspaces.id, id));
+
+  expect((await send(user, `/${id}/enter`, {})).status).toBe(200);
+  const entered = (await find(id)).prepareUntil;
+  expect(minutesLeft(entered)).toBe(loginWindow / 60_000);
+  // 다시 열어도 늘어나지 않고, 연 뒤에는 준비 화면이 지우지 못한다.
+  await send(user, `/${id}/enter`, {});
+  await send(user, `/${id}/release`, {});
+  expect(await find(id)).toMatchObject({
+    state: 'READY',
+    prepareUntil: entered,
+  });
+
+  const leaver = await agreed();
+  const left = await hold(leaver);
+  expect((await send(user, `/${left}/release`, {})).status).toBe(403);
+  await send(leaver, `/${left}/release`, {});
+  expect((await find(left)).state).toBe('ABANDONED');
+
+  // 준비가 끝나기 전에 풀이 화면을 열면 평소처럼 준비된 때부터 5분이다.
+  const early = await agreed();
+  const opened = await hold(early);
+  await send(early, `/${opened}/enter`, {});
+  expect(minutesLeft(loginUntil(await find(opened)))).toBe(5);
 });
