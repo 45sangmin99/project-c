@@ -12,6 +12,8 @@ export interface PlaybackRange {
 
 export interface PlaybackSegment extends PlaybackRange {
   readonly id: string;
+  /** 실시간으로 받아 이 브라우저에 담아 둔 영상의 주소. 서버의 녹화 영상이면 없다. */
+  readonly src?: string;
 }
 
 export interface PlaybackGap extends PlaybackRange {
@@ -113,6 +115,23 @@ export function findNearbySegments(
   };
 }
 
+/** 담아 둔 영상이 있는 구간은 그것으로 본다. 되돌려 보는 사이에 녹화 영상이 올라와도 재생이 끊기지 않는다. */
+export function mergeSegments(
+  recorded: readonly PlaybackSegment[],
+  buffered: readonly PlaybackSegment[],
+): readonly PlaybackSegment[] {
+  const isBuffered = (positionMs: number) =>
+    buffered.some(
+      ({ startMs, endMs }) => startMs <= positionMs && positionMs < endMs,
+    );
+  return [
+    ...recorded.filter(
+      ({ startMs, endMs }) => !(isBuffered(startMs) && isBuffered(endMs - 1)),
+    ),
+    ...buffered,
+  ].toSorted((a, b) => a.startMs - b.startMs);
+}
+
 /** 녹화기마다 조금씩 늦게 시작한다. 이만큼 안에 함께 나오기 시작하면 모두 나올 때까지 옮긴다. */
 const MAX_START_GAP_MS = 3000;
 
@@ -134,6 +153,24 @@ export function findVisiblePosition(
     : Math.max(
         ...starts.filter((startMs) => startMs - earliest <= MAX_START_GAP_MS),
       );
+}
+
+/** 이보다 오래 영상이 오지 않은 기기는 끊긴 것으로 보고 기다리지 않는다. */
+const MAX_LATE_MS = 30_000;
+
+/** 응시 중인 기록에서 모든 영상이 나오는 마지막 위치. 영상마다 올라오는 때가 다르다. */
+export function findLatestPosition({
+  segments,
+}: Pick<Playback, 'segments'>): number {
+  const ends = Object.values(segments).flatMap((channel) => {
+    const last = channel.at(-1);
+    return last ? [last.endMs] : [];
+  });
+  const latest = Math.max(0, ...ends);
+  return Math.min(
+    latest,
+    ...ends.filter((endMs) => latest - endMs <= MAX_LATE_MS),
+  );
 }
 
 /** 예: 83000 → 1:23, 3723000 → 1:02:03 */

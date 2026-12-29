@@ -1,8 +1,8 @@
 import type { ProctoringSession } from '@project-c/contracts';
 
-export interface ClockMeasurement<
-  Session extends ProctoringSession = ProctoringSession,
-> {
+type Timed = Pick<ProctoringSession, 'serverTime'>;
+
+export interface ClockMeasurement<Session extends Timed = ProctoringSession> {
   readonly session: Session;
   /** 서버 시각에서 이 기기의 시각을 뺀 값 */
   readonly clockOffsetMs: number;
@@ -10,7 +10,7 @@ export interface ClockMeasurement<
   readonly roundTripMs: number;
 }
 
-export async function measureClock<Session extends ProctoringSession>(
+export async function measureClock<Session extends Timed>(
   request: () => Promise<Session>,
 ): Promise<ClockMeasurement<Session>> {
   const requestedAt = Date.now();

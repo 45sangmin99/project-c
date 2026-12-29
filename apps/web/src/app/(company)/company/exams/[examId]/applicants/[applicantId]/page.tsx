@@ -7,16 +7,19 @@ import type { ApplicantResult } from '@/components/company/applicant-result';
 import { AttemptEntry } from '@/components/company/assessment/attempt-entry';
 import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
 import type { CompanyExam, ExamApplicant } from '@/components/company/exam';
+import {
+  addOrigins,
+  EXAMS_LABEL,
+  findReturn,
+  listOrigins,
+  toSearchParams,
+} from '@/components/company/return-path';
 import { formatMonthDay } from '@/components/company/exam-dates';
 import {
   Mismatches,
   MismatchNote,
 } from '@/components/company/unscored-records';
-import { DeskReview } from '@/components/proctoring/desk/desk-review';
-import { IdentityReview } from '@/components/proctoring/identity/identity-review';
-import { RECORDING_ANCHOR } from '@/components/proctoring/recording-anchor';
-import { RecordingReview } from '@/components/proctoring/recording-review';
-import { ReviewerGate } from '@/components/proctoring/reviewer/reviewer-gate';
+import { createRecordHref } from '@/components/proctoring/record-href';
 import { ConditionList } from '@/components/report/condition-list';
 import { EvidenceTimeline } from '@/components/report/evidence-timeline';
 import { CandidateDetails } from '@/components/company/assessment/candidate-comparison';
@@ -63,7 +66,10 @@ export async function generateMetadata({
   return entry ? { title: `${entry.applicant.name} 결과` } : {};
 }
 
-export default async function ApplicantPage({ params }: ApplicantPageProps) {
+export default async function ApplicantPage({
+  params,
+  searchParams,
+}: ApplicantPageProps) {
   const ids = await params;
   const entry = await findEntry(params);
   if (ids.examId.startsWith('local-') || ids.examId.startsWith('sample-')) {
@@ -74,30 +80,25 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   }
   const { exam, applicant } = entry;
   const { inviteToken } = applicant;
+  const search = toSearchParams(await searchParams);
   const records =
     !applicant.hasWithdrawn &&
     exam.isProctored &&
     inviteToken !== null &&
     isProctoringEnabled() ? (
-      <ReviewerGate>
-        <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
-          아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다. 사진과
-          영상을 직접 보고 판단해 주세요.
+      <ResultSection title="감독 기록" aside="점수에 넣지 않습니다">
+        <p className="text-chat mb-3.5">
+          본인 확인, 녹화한 영상, 의심 장면은 따로 봅니다.
         </p>
-        <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
-          <IdentityReview inviteToken={inviteToken} />
-        </ResultSection>
-        <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
-          <DeskReview inviteToken={inviteToken} />
-        </ResultSection>
-        <ResultSection
-          id={RECORDING_ANCHOR}
-          title="감독 기록 확인"
-          aside="점수에 넣지 않습니다"
+        <ButtonLink
+          href={addOrigins(
+            createRecordHref(exam.id, applicant.id),
+            listOrigins(search),
+          )}
         >
-          <RecordingReview inviteToken={inviteToken} />
-        </ResultSection>
-      </ReviewerGate>
+          감독 기록 보기
+        </ButtonLink>
+      </ResultSection>
     ) : null;
   if (isGeneratedExam(exam.problemId)) {
     return (
@@ -108,6 +109,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
         <AttemptEntry
           mode="report"
           {...ids}
+          opening={exam.opening}
           server={await findAssessments(exam.id, applicant.id)}
         />
         {records && (
@@ -121,12 +123,11 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   const result = applicant.hasWithdrawn
     ? undefined
     : findSampleResult(exam, applicant);
+  const back = findReturn(search, exam.id, exam.opening);
   return (
     <main className="container pt-8 pb-18">
       <div className="mx-auto max-w-result">
-        <BackLink href={`/company/exams/${exam.id}/compare`}>
-          지원자 역량 비교
-        </BackLink>
+        <BackLink href={back.href}>{back.label}</BackLink>
         <h1 className="mt-4 mb-2 title-page">{applicant.name}</h1>
         <MetaLine>
           <span>{exam.name}</span>
@@ -154,7 +155,9 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
                   : '아직 볼 수 있는 결과가 없어요'
               }
               description={describeMissingResult(exam, applicant)}
-              action={<ButtonLink href="/company/exams">평가 관리</ButtonLink>}
+              action={
+                <ButtonLink href="/company/exams">{EXAMS_LABEL}</ButtonLink>
+              }
             />
           </div>
         )}
@@ -279,18 +282,15 @@ function SectionHeading({ id, title, aside }: SectionHeadingProps) {
 }
 
 interface ResultSectionProps {
-  /** 다른 화면에서 이 칸으로 바로 올 때 쓰는 이름 */
-  readonly id?: string;
   readonly title: string;
   readonly aside: string;
   readonly children: ReactNode;
 }
 
-function ResultSection({ id, title, aside, children }: ResultSectionProps) {
+function ResultSection({ title, aside, children }: ResultSectionProps) {
   const titleId = useId();
   return (
     <section
-      id={id}
       aria-labelledby={titleId}
       className="mt-13 border-t border-line pt-9"
     >

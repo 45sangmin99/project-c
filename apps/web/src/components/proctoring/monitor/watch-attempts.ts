@@ -4,6 +4,7 @@ import {
   monitorMessageSchema,
 } from '@project-c/contracts';
 import { openMonitorStream, RequestError } from '../proctoring-api';
+import { receiveEvents, waitUnlessStopped } from '../server-events';
 
 const MIN_RETRY_MS = 1000;
 const MAX_RETRY_MS = 10_000;
@@ -27,9 +28,15 @@ export function watchAttempts(
     let retryMs = MIN_RETRY_MS;
     while (!stopping.signal.aborted) {
       try {
-        await receive(inviteTokens, stopping.signal, (message) => {
-          retryMs = MIN_RETRY_MS;
-          onMessage(message);
+        await receiveEvents({
+          open: (signal) => openMonitorStream(inviteTokens, signal),
+          schema: monitorMessageSchema,
+          maxSilenceMs: MAX_SILENCE_MS,
+          signal: stopping.signal,
+          onMessage: (message) => {
+            retryMs = MIN_RETRY_MS;
+            onMessage(message);
+          },
         });
       } catch (error) {
         if (error instanceof RequestError && error.status === 401) {
@@ -42,73 +49,14 @@ export function watchAttempts(
       }
       onDisconnected();
       // 서버가 다시 켜졌을 때 모두 한꺼번에 연결하지 않게 한다.
-      await wait(retryMs * (0.5 + Math.random() / 2), stopping.signal);
+      await waitUnlessStopped(
+        retryMs * (0.5 + Math.random() / 2),
+        stopping.signal,
+      );
       retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
     }
   }
 
   run().catch(reportError);
   return () => stopping.abort();
-}
-
-/** 연결이 끝나거나 소식이 끊길 때까지 받는다. */
-async function receive(
-  inviteTokens: readonly string[],
-  signal: AbortSignal,
-  onMessage: (message: MonitorMessage) => void,
-): Promise<void> {
-  const silence = new AbortController();
-  let timer = setTimeout(() => silence.abort(), MAX_SILENCE_MS);
-  try {
-    const stream = await openMonitorStream(
-      inviteTokens,
-      AbortSignal.any([signal, silence.signal]),
-    );
-    const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-    let rest = '';
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        return;
-      }
-      clearTimeout(timer);
-      timer = setTimeout(() => silence.abort(), MAX_SILENCE_MS);
-      const { messages, rest: next } = parseMessages(rest + value);
-      rest = next;
-      messages.forEach(onMessage);
-    }
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** 다 받지 못한 끝부분은 rest로 돌려주어 다음에 이어 붙인다. */
-export function parseMessages(text: string): {
-  readonly messages: readonly MonitorMessage[];
-  readonly rest: string;
-} {
-  const parts = text.split('\n\n');
-  const rest = parts.pop() ?? '';
-  return {
-    messages: parts
-      .filter((part) => part.startsWith('data: '))
-      .map((part) =>
-        monitorMessageSchema.parse(JSON.parse(part.slice('data: '.length))),
-      ),
-    rest,
-  };
-}
-
-function wait(delayMs: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(resolve, delayMs);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
-  });
 }

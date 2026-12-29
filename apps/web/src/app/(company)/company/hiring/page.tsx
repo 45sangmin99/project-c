@@ -13,7 +13,9 @@ export default async function HiringPage({
   searchParams,
 }: PageProps<'/company/hiring'>) {
   const user = await requireLogin('/company/hiring');
-  const { organizations } = user ? await findCompany() : { organizations: [] };
+  const { organizations, exams } = user
+    ? await findCompany()
+    : { organizations: [], exams: [] };
   const { org, job, view } = await searchParams;
   const selected = organizations.find((o) => o.id === org) ?? organizations[0];
   if (!selected)
@@ -56,10 +58,13 @@ export default async function HiringPage({
       />
     );
   }
+  const examIds = new Set(data.jobs.map(({ examId }) => examId));
   return (
     <Hiring
       key={selected.id + ':' + (job ?? '')}
       userId={user?.id}
+      linkedExams={exams.filter(({ id }) => examIds.has(id))}
+      canProctor={isProctoringEnabled()}
       org={selected.id}
       organizations={organizations}
       data={data}

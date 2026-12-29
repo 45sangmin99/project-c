@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, type Database } from './client.js';
+import { createInviteToken } from './invite-token.js';
 import {
-  createInviteToken,
   insertSampleCompany,
   SAMPLE_ORGANIZATION_ID,
 } from './sample-company.js';

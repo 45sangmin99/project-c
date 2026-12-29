@@ -19,14 +19,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import {
+  type ComputerConnection,
+  computerConnectionSchema,
   type ComputerHeartbeat,
   computerHeartbeatSchema,
   type CreateProctoringSession,
   createProctoringSessionSchema,
   type EndProctoringSession,
   endProctoringSessionSchema,
-  type PhoneConnection,
-  phoneConnectionSchema,
   type ProctoringRecord,
   proctoringRecordSchema,
   type ProctoringSession,
@@ -41,6 +41,7 @@ import { z } from 'zod';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
 import { FileRetentionService } from './file-retention.service.js';
+import { LiveRequests } from './live/live-requests.service.js';
 import { ProctoringService } from './proctoring.service.js';
 import {
   accessCookieOptions,
@@ -67,6 +68,7 @@ export class ProctoringController {
     private readonly proctoring: ProctoringService,
     private readonly files: FileRetentionService,
     private readonly status: StatusService,
+    private readonly live: LiveRequests,
   ) {}
 
   @Post('sessions')
@@ -119,14 +121,18 @@ export class ProctoringController {
   @HttpCode(200)
   @UseGuards(SessionOwnerGuard)
   @ApiOperation({
-    summary: '시험 중인 컴퓨터의 상태를 알리고 휴대폰의 상태를 받는다',
+    summary:
+      '시험 중인 컴퓨터의 상태를 알리고 휴대폰의 상태와 실시간 보기 요청을 받는다',
   })
-  @ApiOkResponse({ standardSchema: phoneConnectionSchema })
+  @ApiOkResponse({ standardSchema: computerConnectionSchema })
   async recordHeartbeat(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @Body({ schema: computerHeartbeatSchema }) heartbeat: ComputerHeartbeat,
-  ): Promise<PhoneConnection> {
-    return { status: await this.status.recordHeartbeat(sessionId, heartbeat) };
+  ): Promise<ComputerConnection> {
+    return {
+      status: await this.status.recordHeartbeat(sessionId, heartbeat),
+      live: this.live.find(sessionId, 'computer'),
+    };
   }
 
   @Post('sessions/:sessionId/end')

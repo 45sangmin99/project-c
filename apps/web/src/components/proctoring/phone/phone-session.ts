@@ -7,6 +7,7 @@ import type {
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { ChannelRecorder } from '../channel-recorder';
+import { LiveSender } from '../live/live-sender';
 import {
   type CameraFacing,
   canRecordOnPhone,
@@ -14,6 +15,7 @@ import {
   stopStream,
 } from '../media-connection';
 import {
+  answerLive,
   connectPhone,
   RequestError,
   sendPhoneHeartbeat,
@@ -146,6 +148,16 @@ let checkingLink: PhoneLink | null = null;
 let lastShotId: string | null = null;
 let clock: ClockMeasurement | null = null;
 let recorder: ChannelRecorder | null = null;
+/** 담당자가 보고 있는 동안에만 보낸다. */
+const liveSender = new LiveSender(
+  'phone',
+  async (liveId, answer) => {
+    if (link) {
+      await answerLive(link.sessionId, 'phone', liveId, answer);
+    }
+  },
+  () => recorder?.cut(),
+);
 /** 녹화를 끈 뒤에도 조각은 조금 늦게 나온다. */
 let recorderStopped: Promise<void> = Promise.resolve();
 let isFinishing = false;
@@ -287,6 +299,7 @@ function stopFilming(reason: 'replaced' | 'revoked'): void {
 function leaveSession(): void {
   link = null;
   clock = null;
+  liveSender.close();
   isFinishing = false;
   clearTimeout(beatTimer);
   closeCamera();
@@ -382,6 +395,7 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
     return;
   }
   syncRecorder();
+  liveSender.update(measured.session.live);
   if (isFirst && measured.session.endedAt === null) {
     // 새로고침했거나 브라우저를 다시 열었다. 녹화가 비지 않게 카메라를 바로 켠다.
     // 권한을 묻는 동안에도 소식은 계속 보내야 하므로 기다리지 않는다.
@@ -669,6 +683,10 @@ function syncRecorder(): void {
   } else {
     stopRecorder();
   }
+  // 녹화할 수 없는 동안에는 실시간으로도 보내지 않는다.
+  liveSender.setTracks({
+    phone: recorder ? stream?.getVideoTracks()[0] : null,
+  });
 }
 
 function createRecorder(
@@ -707,6 +725,7 @@ async function finish(): Promise<void> {
     return;
   }
   isFinishing = true;
+  liveSender.close();
   const finished = link;
   closeCamera();
   await recorderStopped;

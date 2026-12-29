@@ -4,6 +4,7 @@ import {
   SKILLS,
   type AssessmentData,
   type Attempt,
+  type ExamOpening,
 } from '@project-c/contracts';
 import { IconChevronDown, IconSparkles } from '@tabler/icons-react';
 import { useSearchParams } from 'next/navigation';
@@ -16,6 +17,7 @@ import { Select, TextInput } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
 import { BackLink, EmptyState } from '../../ui/layout';
 import { createApplicantHref } from '../applicant-result';
+import { findReturn } from '../return-path';
 import { formatScore } from '../analysis/analysis';
 import {
   describeApproach,
@@ -31,10 +33,13 @@ import { useWorkspace } from './use-workspace';
 
 export function CandidateComparison({
   examId,
+  opening,
   server,
   standard,
 }: {
   readonly examId: string;
+  /** 이 평가를 연결한 채용 공고 */
+  readonly opening?: ExamOpening | null;
   readonly server?: AssessmentData;
   readonly standard?: CompanyListRow;
 }) {
@@ -59,14 +64,11 @@ export function CandidateComparison({
   } else {
     back.delete('mode');
   }
+  const destination = findReturn(back, examId, opening);
   back.set('exam', examId);
   return (
     <main className="container pt-8 pb-18">
-      <BackLink
-        href={exam ? `/company/exams?${back}#${exam.id}` : '/company/exams'}
-      >
-        평가 관리
-      </BackLink>
+      <BackLink href={destination.href}>{destination.label}</BackLink>
       <h1 className="title-page mt-4">지원자 역량 비교</h1>
       {error ? (
         <p className="mt-5 text-red" role="alert">

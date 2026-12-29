@@ -19,6 +19,7 @@ import {
   type Notice,
 } from './flags/notice';
 import { findOwnFacePhoto } from './identity/photo-api';
+import { LiveSender } from './live/live-sender';
 import {
   connectCamera,
   connectScreen,
@@ -26,6 +27,7 @@ import {
   stopStream,
 } from './media-connection';
 import {
+  answerLive,
   cancelPreparation,
   createSession,
   deleteSession,
@@ -133,6 +135,16 @@ const uploader = new SegmentUploader(
   ({ segment }) => segment.channel !== 'phone',
   true,
 );
+/** 담당자가 보고 있는 동안에만 보낸다. */
+const liveSender = new LiveSender(
+  'computer',
+  async (liveId, answer) => {
+    if (state.active) {
+      await answerLive(state.active.id, 'computer', liveId, answer);
+    }
+  },
+  () => recorders.forEach(({ recorder }) => recorder.cut()),
+);
 /** 녹화하는 동안에만 있다. */
 let eventTracker: EventTracker | null = null;
 /** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */
@@ -226,6 +238,7 @@ export async function connectChannel(
     faceCounter = new FaceCounter(stream.getVideoTracks()[0], watchFaces);
   }
   updateState({ streams: { ...state.streams, [channel]: stream } });
+  shareTracks();
   recordConnectedChannels();
   return null;
 }
@@ -241,6 +254,17 @@ function disconnect(channel: ComputerChannel, stream: MediaStream): void {
   }
   stopStream(stream);
   updateState({ streams: { ...state.streams, [channel]: null } });
+  shareTracks();
+}
+
+/** 다시 연결한 화면이나 웹캠을 담당자가 이어서 보게 한다. */
+function shareTracks(): void {
+  const { screen, camera } = state.streams;
+  liveSender.setTracks({
+    screen: screen?.getVideoTracks()[0],
+    camera: camera?.getVideoTracks()[0],
+    microphone: camera?.getAudioTracks()[0],
+  });
 }
 
 function releaseStreams(): void {
@@ -496,6 +520,7 @@ async function finish(): Promise<void> {
 }
 
 async function end(active: ActiveSession): Promise<void> {
+  liveSender.close();
   const endedAt = new Date(getServerNow(active)).toISOString();
   if (active.mode === 'practice') {
     finishEvents(endedAt);
@@ -592,10 +617,14 @@ function beatIfNeeded(): void {
   }
   lastBeat = { sentAt: now, isRecording, isFaceAway };
   sendComputerHeartbeat(active.id, { isRecording, isFaceAway })
-    .then((phone) => {
-      if (state.active?.id === active.id && state.phone !== phone) {
+    .then(({ status: phone, live }) => {
+      if (state.active?.id !== active.id) {
+        return;
+      }
+      if (state.phone !== phone) {
         updateState({ phone });
       }
+      liveSender.update(live);
     })
     // 네트워크가 끊겼으면 다음 간격에 그때의 상태를 보낸다. 10초가 지나면 서버가 끊긴 것으로 본다.
     .catch(() => undefined);

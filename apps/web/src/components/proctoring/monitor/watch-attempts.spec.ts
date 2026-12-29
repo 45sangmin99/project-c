@@ -1,7 +1,11 @@
-import type { MonitorMessage } from '@project-c/contracts';
+import {
+  type MonitorMessage,
+  monitorMessageSchema,
+} from '@project-c/contracts';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { openMonitorStream, RequestError } from '../proctoring-api';
-import { parseMessages, watchAttempts } from './watch-attempts';
+import { parseEvents } from '../server-events';
+import { watchAttempts } from './watch-attempts';
 
 vi.mock('../proctoring-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../proctoring-api')>()),
@@ -45,9 +49,11 @@ afterEach(() => {
 
 test('소식이 나뉘어 와도 다 받은 것부터 읽고 나머지는 이어 붙인다', () => {
   const text = encode(snapshot) + encode(alive);
-  const first = parseMessages(text.slice(0, -10));
+  const first = parseEvents(text.slice(0, -10), monitorMessageSchema);
   expect(first.messages).toEqual([snapshot]);
-  expect(parseMessages(first.rest + text.slice(-10))).toEqual({
+  expect(
+    parseEvents(first.rest + text.slice(-10), monitorMessageSchema),
+  ).toEqual({
     messages: [alive],
     rest: '',
   });

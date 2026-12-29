@@ -32,8 +32,11 @@ import { ProblemReview } from './problem-review';
 import { ProfileComparison } from './profile-comparison';
 import { ProposalOptions } from './proposal-options';
 import { requestProposal } from './request-proposal';
+import { useLeaveWarning } from './use-leave-warning';
 
 interface AssessmentBuilderProps {
+  /** 채용 공고의 평가인지. 발행한 뒤 공고의 지원자를 골라 초대하므로 지금 지원자를 적지 않아도 된다. */
+  readonly hasOpening?: boolean;
   readonly linkMode?: boolean;
   readonly initial: Assessment;
   readonly online: boolean;
@@ -50,24 +53,46 @@ const STEPS = [
   { step: 5, label: '초대·발행', next: '평가 발행' },
 ] as const;
 
+/** 단계만 옮겨 본 것은 고친 것으로 보지 않는다. */
+function hasChanged(opened: Assessment, current: Assessment): boolean {
+  return (
+    JSON.stringify({ ...opened, step: null }) !==
+    JSON.stringify({ ...current, step: null })
+  );
+}
+
 export function AssessmentBuilder({
   linkMode = false,
+  hasOpening = false,
   initial,
   onSave,
   online,
   canProctor,
   busy,
 }: AssessmentBuilderProps) {
-  const [assessment, setAssessment] = useState(() => prepareDraft(initial));
+  const [opened] = useState<Assessment>(() => {
+    const draft = prepareDraft(initial);
+    // 담당자가 켜거나 끈 적이 없으면 켜 둔다. 녹화할 수 없는 서버에서는 끈 것으로 저장하지 않고 그대로 둔다.
+    return draft.isProctored === undefined && online && canProctor
+      ? { ...draft, isProctored: true }
+      : draft;
+  });
+  const [assessment, setAssessment] = useState(opened);
   const [useModel, setUseModel] = useState(false);
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   const [error, setError] = useState('');
-  const [names, setNames] = useState(
-    initial.applicants.map((item) => item.name).join('\n'),
+  const openedNames = initial.applicants.map((item) => item.name).join('\n');
+  const [names, setNames] = useState(openedNames);
+  const openedDuration = String(initial.timeLimitMinutes);
+  const [duration, setDuration] = useState(openedDuration);
+  useLeaveWarning(
+    !linkMode &&
+      (hasChanged(opened, assessment) ||
+        names !== openedNames ||
+        duration !== openedDuration),
   );
-  const [duration, setDuration] = useState(String(initial.timeLimitMinutes));
   const heading = useRef<HTMLHeadingElement>(null);
   const { step, jobRole, idealCandidate, title, problems } = assessment;
   const checks = checkPlan(assessment);
@@ -214,7 +239,7 @@ export function AssessmentBuilder({
         setError(issueWithEnvironment);
         return;
       }
-      if (!applicants.length) {
+      if (!applicants.length && !hasOpening) {
         setError('지원자 이름이나 이메일을 한 명 이상 입력해 주세요.');
         return;
       }
@@ -576,7 +601,13 @@ export function AssessmentBuilder({
           {step === 5 && (
             <div className="grid gap-5">
               <EnvironmentSummary assessment={assessment} />
-              <Field label="지원자 이름 또는 이메일">
+              <Field
+                label={
+                  hasOpening
+                    ? '공고에 없는 지원자 (선택)'
+                    : '지원자 이름 또는 이메일'
+                }
+              >
                 <TextArea
                   rows={3}
                   value={names}
@@ -591,16 +622,19 @@ export function AssessmentBuilder({
                 같은 항목은 한 번만 등록합니다. 동명이인은 이메일로 구분하세요.
               </p>
               <Note>
-                {online
-                  ? '발행하면 지원자별 응시 링크가 생성됩니다. 평가 목록에서 링크를 복사해 전달하세요.'
-                  : '이 브라우저에서만 모의 응시할 수 있습니다.'}{' '}
+                {hasOpening
+                  ? '공고의 지원자는 여기에 적지 마세요. 발행한 뒤 채용 관리에서 골라 응시 링크를 만듭니다.'
+                  : online
+                    ? '발행하면 지원자별 응시 링크가 생성됩니다. 평가 목록에서 링크를 복사해 전달하세요.'
+                    : '이 브라우저에서만 모의 응시할 수 있습니다.'}{' '}
                 이메일은 발송되지 않습니다. 응시 중 AI 대화, 자료 열람, 작업
                 내역과 제출 답변을 기록합니다.
               </Note>
               <p className="text-cell">
-                발행하면 문제와 자료, 배점, 필수 조건을 이 버전으로 고정합니다.
-                지원자 {applicantNames(names).length}
-                명이 같은 기준으로 평가받습니다.
+                발행하면 문제와 자료, 배점, 필수 조건을 이 버전으로 고정합니다.{' '}
+                {hasOpening
+                  ? '모든 지원자가 같은 기준으로 평가받습니다.'
+                  : `지원자 ${applicantNames(names).length}명이 같은 기준으로 평가받습니다.`}
               </p>
             </div>
           )}

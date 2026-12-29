@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Database } from './client.js';
+import { createInviteToken } from './invite-token.js';
 import { examInvites, exams, organizations } from './schema/index.js';
 
 // 발표와 개발에 쓰는 예시 기업. 여러 번 넣어도 한 번만 들어간다.
@@ -13,11 +13,6 @@ export const SAMPLE_ORGANIZATION_ID = createSampleId(0x1000);
 /** 지원자 a는 0x101, b는 0x102이다. */
 const createApplicantId = (letter: string): string =>
   createSampleId(0x100 + letter.charCodeAt(0) - 96);
-
-/** 짐작할 수 없는 응시 링크의 값 */
-export function createInviteToken(): string {
-  return randomBytes(24).toString('base64url');
-}
 
 const SHARED = {
   organizationId: SAMPLE_ORGANIZATION_ID,

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type {
   Attempt,
   AssessmentData,
+  ExamOpening,
   ReviewAssessment,
 } from '@project-c/contracts';
 import { Button, TextLink } from '../../ui/button';
@@ -13,6 +14,7 @@ import { BackLink, EmptyState, Panel } from '../../ui/layout';
 import { TrialWorkspace } from '../trial/trial-workspace';
 import { AssessmentReport } from '../analysis/assessment-report';
 import { createApplicantHref } from '../applicant-result';
+import { findReturn } from '../return-path';
 import { gradeTrial } from './evaluate';
 import { toTrialExam } from './trial-exam';
 import { getAttempts, isClosed, saveAttempt, reviewAttempt } from './workspace';
@@ -20,6 +22,8 @@ import { useWorkspace } from './use-workspace';
 
 interface AttemptEntryProps {
   readonly server?: AssessmentData;
+  /** 이 평가를 연결한 채용 공고 */
+  readonly opening?: ExamOpening | null;
   readonly examId: string;
   readonly applicantId: string;
   readonly mode: 'trial' | 'report';
@@ -30,6 +34,7 @@ export function AttemptEntry({
   applicantId,
   mode,
   server,
+  opening,
 }: AttemptEntryProps) {
   const router = useRouter();
   const params = useSearchParams();
@@ -45,12 +50,8 @@ export function AttemptEntry({
   } else {
     back.delete('mode');
   }
+  const destination = findReturn(back, examId, opening);
   back.set('exam', examId);
-  const fromComparison = back.get('from') === 'compare';
-  back.delete('from');
-  const backHref = fromComparison
-    ? `/company/exams/${encodeURIComponent(examId)}/compare?${back}`
-    : '/company/exams?' + back.toString() + '#' + encodeURIComponent(examId);
   const message = (error || failure) && (
     <p role="alert" className="container py-3 text-red">
       {error || failure}
@@ -84,9 +85,11 @@ export function AttemptEntry({
     if (!current) {
       return (
         <main className="container py-8">
-          <BackLink href={backHref}>지원자 목록</BackLink>
+          <BackLink href={destination.href}>{destination.label}</BackLink>
+          <h1 className="title-page mt-4">{person.name}</h1>
+          <p className="text-cell mt-1 text-muted">{exam.title}</p>
           <EmptyState
-            title="제출 기록이 없습니다"
+            title="아직 제출하지 않았습니다"
             description="응시를 마치면 리포트가 표시됩니다."
           />
         </main>
@@ -158,8 +161,8 @@ export function AttemptEntry({
           key={current.id}
           assessment={exam}
           attempt={current}
-          backHref={backHref}
-          backLabel={fromComparison ? '지원자 역량 비교' : '지원자 목록'}
+          backHref={destination.href}
+          backLabel={destination.label}
           onReview={async (results) => {
             if (!server) {
               return save((currentState) =>
@@ -241,7 +244,7 @@ export function AttemptEntry({
   return (
     <main className="container py-8">
       <div className="mx-auto grid max-w-form gap-5">
-        <BackLink href={backHref}>평가 관리</BackLink>
+        <BackLink href={destination.href}>{destination.label}</BackLink>
         <div>
           <p className="label-field text-blue-hover">
             팀 모의 응시 · {person.name}

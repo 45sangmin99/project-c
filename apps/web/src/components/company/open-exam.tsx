@@ -35,7 +35,7 @@ interface OpenExamProps {
   readonly exam: CompanyExam;
   /** YYYY-MM-DD */
   readonly today: string;
-  /** 응시 현황을 볼 수 있는지 */
+  /** 감독 현황판을 볼 수 있는지 */
   readonly canMonitor: boolean;
   readonly onCopyLink: (applicant: ExamApplicant) => void;
 }
@@ -92,7 +92,7 @@ export function OpenExam({
         <div className="flex flex-wrap gap-2.5">
           {canMonitor && (
             <ButtonLink href={`/company/exams/${exam.id}/monitor`} size="large">
-              응시 현황 보기
+              감독 현황판
             </ButtonLink>
           )}
           {completedCount > 1 && (

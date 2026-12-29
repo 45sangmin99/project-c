@@ -4,6 +4,9 @@ import { examToolsSchema } from './assessment.js';
 const dateSchema = z.iso.date();
 const dateTimeSchema = z.iso.datetime();
 
+/** 시험 하나에 초대할 수 있는 지원자 수. 응시 현황판 하나가 이만큼까지 함께 본다. */
+export const MAX_EXAM_INVITES = 1000;
+
 export const inviteStateSchema = z.enum([
   'not-started',
   'in-progress',
@@ -85,6 +88,14 @@ export const examApplicantSchema = z.object({
 });
 export type ExamApplicantRecord = z.infer<typeof examApplicantSchema>;
 
+/** 이 평가를 연결한 채용 공고. 공고에서 들어온 담당자를 그 공고로 돌려보낼 때 쓴다. */
+const examOpeningSchema = z.object({
+  id: z.uuid(),
+  organizationId: z.uuid(),
+  title: z.string(),
+});
+export type ExamOpening = z.infer<typeof examOpeningSchema>;
+
 export const companyExamSchema = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -95,6 +106,8 @@ export const companyExamSchema = z.object({
   startsOn: dateSchema,
   endsOn: dateSchema,
   weights: z.record(z.string(), z.number()),
+  /** 채용 공고에 연결하지 않았으면 null이다. */
+  opening: examOpeningSchema.nullable().default(null),
   applicants: z.array(examApplicantSchema),
 });
 export type CompanyExamRecord = z.infer<typeof companyExamSchema>;

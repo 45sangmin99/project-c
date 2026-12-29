@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { liveRequestSchema } from './proctoring-live.js';
 import { proctoringSessionSchema, reserveSegmentSchema } from './proctoring.js';
 
 /** QR 코드에 넣는 일회용 토큰 */
@@ -24,6 +25,8 @@ export type PhoneHeartbeat = z.infer<typeof phoneHeartbeatSchema>;
 export const phoneSessionSchema = proctoringSessionSchema.extend({
   /** 컴퓨터에서 배치 사진을 찍으라고 조금 전에 눌렀으면 그 요청의 ID. 새 ID를 받을 때마다 한 장을 찍는다. */
   placementShotId: z.uuid().nullable(),
+  /** 담당자가 실시간으로 보고 있지 않으면 null이다. */
+  live: liveRequestSchema.nullable(),
 });
 export type PhoneSession = z.infer<typeof phoneSessionSchema>;
 
@@ -43,6 +46,13 @@ export type PhoneStatus = z.infer<typeof phoneStatusSchema>;
 
 export const phoneConnectionSchema = z.object({ status: phoneStatusSchema });
 export type PhoneConnection = z.infer<typeof phoneConnectionSchema>;
+
+/** 시험 중인 컴퓨터가 상태를 알릴 때마다 받는 것 */
+export const computerConnectionSchema = phoneConnectionSchema.extend({
+  /** 담당자가 실시간으로 보고 있지 않으면 null이다. */
+  live: liveRequestSchema.nullable(),
+});
+export type ComputerConnection = z.infer<typeof computerConnectionSchema>;
 
 export const reservePhoneSegmentSchema = reserveSegmentSchema.extend({
   channel: z.literal('phone'),

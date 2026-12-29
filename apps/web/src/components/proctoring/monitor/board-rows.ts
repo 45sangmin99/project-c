@@ -54,6 +54,20 @@ export function listSuspicious(
   );
 }
 
+const MAX_CARD_TYPES = 2;
+
+interface CardScenes {
+  readonly shown: readonly UnjudgedScenes[];
+  /** 카드에 적지 않은 종류의 수 */
+  readonly hiddenCount: number;
+}
+
+/** 카드의 높이가 고르도록 먼저 볼 종류만 남긴다. 모든 종류는 표에서 본다. */
+export function shortenScenes(scenes: readonly UnjudgedScenes[]): CardScenes {
+  const shown = scenes.slice(0, MAX_CARD_TYPES);
+  return { shown, hiddenCount: scenes.length - shown.length };
+}
+
 /** 가장 먼저 볼 종류를 견주고, 같으면 그 횟수가 많은 쪽을, 그것도 같으면 다음 종류를 견준다. */
 function compareScenes(
   a: readonly UnjudgedScenes[],

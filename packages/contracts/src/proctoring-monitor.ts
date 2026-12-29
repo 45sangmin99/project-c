@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_EXAM_INVITES } from './exams.js';
 import {
   proctoringFlagSchema,
   proctoringFlagTypeSchema,
@@ -21,7 +22,10 @@ export type ComputerHeartbeat = z.infer<typeof computerHeartbeatSchema>;
 
 /** 담당자가 현황을 볼 응시자들의 초대 토큰 */
 export const watchAttemptsSchema = z.object({
-  inviteTokens: z.array(z.string().min(1).max(200)).min(1).max(1000),
+  inviteTokens: z
+    .array(z.string().min(1).max(200))
+    .min(1)
+    .max(MAX_EXAM_INVITES),
 });
 export type WatchAttempts = z.infer<typeof watchAttemptsSchema>;
 

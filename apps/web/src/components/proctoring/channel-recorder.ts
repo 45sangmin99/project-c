@@ -19,6 +19,8 @@ export interface RecordedVideo {
 interface ChannelRecorderOptions {
   readonly stream: MediaStream;
   readonly videoBitsPerSecond: number;
+  /** 조각 하나의 길이. 정하지 않으면 약 10초다. */
+  readonly segmentMs?: number;
   /** 서버 시계에 맞춘 지금 시각 */
   readonly getNow: () => number;
   readonly onRecorded: (recorded: RecordedVideo) => void;
@@ -27,6 +29,7 @@ interface ChannelRecorderOptions {
 }
 
 interface Take {
+  readonly startedTick: number;
   readonly recorder: MediaRecorder;
   /** 브라우저가 마지막 영상까지 넘기면 끝난다. */
   readonly finished: Promise<void>;
@@ -50,25 +53,56 @@ const MAX_BLANK_TAKES = 3;
  */
 export class ChannelRecorder {
   private readonly mimeType = findMimeType();
-  private readonly timer: ReturnType<typeof setInterval>;
+  private timer: ReturnType<typeof setInterval>;
+  private cutTimer: ReturnType<typeof setTimeout> | undefined;
+  private isStopped = false;
   private current: Take | null;
   private hasFailed = false;
   private blankCount = 0;
 
   constructor(private readonly options: ChannelRecorderOptions) {
     this.current = this.record();
-    this.timer = setInterval(() => {
-      const previous = this.current;
-      this.current = this.record();
-      if (previous) {
-        this.end(previous);
-      }
-    }, SEGMENT_MS);
+    this.timer = this.startTimer();
+  }
+
+  /**
+   * 다음 조각을 앞당겨, 지금까지 찍은 것을 바로 넘긴다. 막 시작한 조각은 비어 있을 수 있어 1초를 채운 다음에 끊는다.
+   */
+  cut(): void {
+    if (this.isStopped || this.hasFailed || !this.current) {
+      return;
+    }
+    clearTimeout(this.cutTimer);
+    const recordedMs = performance.now() - this.current.startedTick;
+    if (recordedMs < MIN_FILLED_MS) {
+      this.cutTimer = setTimeout(() => this.cut(), MIN_FILLED_MS - recordedMs);
+      return;
+    }
+    clearInterval(this.timer);
+    this.timer = this.startTimer();
+    this.moveOn();
+  }
+
+  private startTimer(): ReturnType<typeof setInterval> {
+    return setInterval(
+      () => this.moveOn(),
+      this.options.segmentMs ?? SEGMENT_MS,
+    );
+  }
+
+  private moveOn(): void {
+    const previous = this.current;
+    this.current = this.record();
+    if (previous) {
+      this.end(previous);
+    }
   }
 
   /** 마지막 조각까지 넘긴 다음에 끝난다. */
   async stop(): Promise<void> {
+    this.isStopped = true;
     clearInterval(this.timer);
+    clearTimeout(this.cutTimer);
     if (this.current) {
       this.end(this.current);
       await this.current.finished;
@@ -121,7 +155,9 @@ export class ChannelRecorder {
       this.fail(error);
       return null;
     }
+    const startedTick = performance.now();
     const take: Take = {
+      startedTick,
       recorder,
       finished: new Promise((resolve) => {
         recorder.addEventListener('stop', () => resolve(), { once: true });
@@ -129,7 +165,6 @@ export class ChannelRecorder {
       endedTick: null,
     };
     const startedAt = getNow();
-    const startedTick = performance.now();
     recorder.addEventListener('error', () => {
       this.fail(new Error('브라우저가 녹화를 멈췄습니다.'));
     });
