@@ -8,6 +8,7 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { z } from 'zod';
+import { Star } from 'lucide-react';
 import { Button } from '../ui/button';
 import { sendJson } from '@/lib/send-json';
 
@@ -149,12 +150,16 @@ export function WriteReview({
   }
   return (
     <section
-      className="mt-8 max-w-2xl border-t border-divider pt-6"
+      className="rounded-panel border border-line bg-surface p-5 md:p-8"
       aria-label="실습 리뷰 작성"
     >
-      <h2 className="title-section">
-        {attempt.pinnedProblem?.number && attempt.pinnedProblem.number + '판 '}
+      <h2 className="title-section flex items-center gap-2 text-ink">
         실습 리뷰
+        {attempt.pinnedProblem?.number && (
+          <span className="text-caption rounded-md bg-soft px-2 py-0.5 font-medium text-muted">
+            {attempt.pinnedProblem.number}판
+          </span>
+        )}
       </h2>
       {rating ? (
         <p className="text-reading mt-3 whitespace-pre-wrap wrap-anywhere">
@@ -165,26 +170,41 @@ export function WriteReview({
           className="mt-4 grid gap-3"
           onSubmit={(event) => void submit(event)}
         >
-          <fieldset className="flex flex-wrap gap-3">
-            <legend className="text-cell mb-2">풀이 경험은 어땠나요?</legend>
+          <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 p-0">
+            <legend className="text-cell float-left mr-3 leading-8 max-[400px]:basis-full">
+              풀이 경험은 어땠나요?
+            </legend>
             {[1, 2, 3, 4, 5].map((value) => (
               <label
                 key={value}
-                className="inline-flex min-h-10 cursor-pointer items-center gap-1.5"
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md has-focus-visible:outline-2 has-focus-visible:outline-blue"
               >
                 <input
                   type="radio"
+                  className="sr-only"
+                  aria-label={value + '점'}
+                  value={value}
                   name="stars"
                   required
                   checked={stars === value}
                   onChange={() => setStars(value)}
                 />
-                {value}점
+                <Star
+                  size={25}
+                  aria-hidden
+                  fill={value <= stars ? 'currentColor' : '#fff'}
+                  strokeWidth={1.6}
+                  className={
+                    value <= stars
+                      ? 'text-[#ffc400]'
+                      : 'text-[#b6c1d1] hover:text-[#ffc400]'
+                  }
+                />
               </label>
             ))}
           </fieldset>
           <label className="text-cell grid gap-2">
-            공개 리뷰
+            <span className="sr-only">공개 리뷰</span>
             <textarea
               value={text}
               required
@@ -192,7 +212,7 @@ export function WriteReview({
               rows={3}
               className="rounded-lg border border-divider bg-surface p-3 text-ink"
               onChange={(e) => setText(e.target.value)}
-              placeholder="개인정보와 정답을 제외하고, 연습에 도움이 된 점을 적어 주세요."
+              placeholder="연습에 도움이 된 점을 남겨 주세요. 공개되는 리뷰이니 개인정보와 정답은 제외해 주세요."
             />
           </label>
           <div className="flex items-center justify-between gap-3">

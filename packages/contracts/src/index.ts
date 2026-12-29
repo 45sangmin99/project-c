@@ -17,5 +17,6 @@ export * from './proctoring-phone.js';
 export * from './proctoring-photos.js';
 export * from './proctoring.js';
 export * from './workspaces.js';
+export * from './workspace-analysis.js';
 export * from './recruiting.js';
 export * from './catalog.js';

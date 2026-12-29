@@ -1,6 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { FileText, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  FileText,
+  FolderClosed,
+  List as ListIcon,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import {
   workspaceFile,
   workspaceFileList,
@@ -9,9 +18,11 @@ import {
 import { Button, ButtonLink, IconButton } from '../../ui/button';
 import { api, describe, formatBytes } from './api';
 import { WriteReview } from '../../problems/version-reviews';
+import { SubmissionAnalysis } from './submission-analysis';
+import styles from './submission.module.css';
 import type { FileData, FileList, PracticeLink } from './use-practice-link';
 import { ProjectFiles } from '../project-files';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 export function Preview({ file }: { readonly file: FileData | null }) {
   if (!file || !/\.html?$/i.test(file.path))
@@ -140,7 +151,15 @@ export function FilesWindow({ link, limit, ...props }: FilesProps) {
   );
 }
 
-export function Submission({ attempt }: { readonly attempt: WorkspaceStatus }) {
+export function Submission({
+  attempt,
+  title,
+  children,
+}: {
+  readonly attempt: WorkspaceStatus;
+  readonly title: string;
+  readonly children?: ReactNode;
+}) {
   const [files, setFiles] = useState<FileList>([]);
   const [file, setFile] = useState<FileData | null>(null);
   const [notice, setNotice] = useState('');
@@ -150,11 +169,15 @@ export function Submission({ attempt }: { readonly attempt: WorkspaceStatus }) {
   useEffect(() => {
     const controller = new AbortController();
     void api(path, workspaceFileList, undefined, undefined, controller.signal)
-      .then((result) => setFiles(result.files))
+      .then((result) => {
+        if (!controller.signal.aborted) setFiles(result.files);
+      })
       .catch((err) => {
         if (!controller.signal.aborted) setNotice(describe(err));
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
   }, [path]);
   async function open(name: string) {
@@ -171,51 +194,82 @@ export function Submission({ attempt }: { readonly attempt: WorkspaceStatus }) {
     }
   }
   return (
-    <main className="container py-12">
-      <h1 className="sphinx-title">제출이 완료됐어요</h1>
-      <p className="text-reading mt-3">
-        {attempt.fallbackAt
-          ? new Date(attempt.fallbackAt).toLocaleString('ko-KR') +
-            '에 저장한 사본으로 제출했습니다.'
-          : '제출한 파일은 여기서 다시 확인할 수 있어요.'}
-      </p>
-      {attempt.logsIncomplete && (
-        <p className="text-cell mt-2">
-          일부 행동 기록이 누락됐습니다. 제출은 정상적으로 처리됐습니다.
-        </p>
-      )}
-      <div className="mt-7 grid min-h-96 overflow-hidden rounded-panel border border-divider md:h-[58dvh] md:grid-cols-[minmax(280px,30%)_1fr]">
-        <div className="flex min-h-0 flex-col overflow-hidden border-r border-divider">
-          {loading ? (
-            <p role="status" className="p-4">
-              파일 목록을 불러오고 있습니다.
-            </p>
-          ) : (
-            <List files={files} open={(name) => void open(name)} />
+    <main className={styles.page}>
+      <div className={styles.dashboard}>
+        <header className={styles.header}>
+          <span className={styles.check}>
+            <Check size={29} strokeWidth={3} aria-hidden />
+          </span>
+          <div className={styles.intro}>
+            <h1>제출이 완료됐어요</h1>
+            <p>{attempt.pinnedProblem?.title ?? title}</p>
+          </div>
+          <nav aria-label="문제 이동">
+            <ButtonLink href={'/problems/' + attempt.problemId}>
+              <ArrowLeft size={16} aria-hidden />
+              문제로 돌아가기
+            </ButtonLink>
+            <ButtonLink href="/problems" variant="primary">
+              <ListIcon size={16} aria-hidden />
+              문제 목록
+            </ButtonLink>
+          </nav>
+        </header>
+        {attempt.fallbackAt && (
+          <p className={styles.warning}>
+            {new Date(attempt.fallbackAt).toLocaleString('ko-KR')}에 저장한
+            사본으로 제출했습니다.
+          </p>
+        )}
+        {attempt.logsIncomplete && (
+          <p className={styles.warning}>
+            일부 행동 기록이 누락됐습니다. 제출은 정상적으로 처리됐습니다.
+          </p>
+        )}
+        <div className={styles.wrap}>
+          <details className={styles.files}>
+            <summary>
+              <FolderClosed size={19} aria-hidden />
+              제출한 파일
+              {!loading && !notice && <span>{files.length}개</span>}
+              {!files.length && notice && <span>목록 확인 필요</span>}
+              <ChevronDown size={18} aria-hidden />
+            </summary>
+            <div className="grid h-[clamp(300px,44dvh,420px)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-t border-divider md:grid-cols-[minmax(280px,30%)_minmax(0,1fr)] md:grid-rows-1">
+              <div className="flex min-h-0 flex-col overflow-hidden border-divider max-md:max-h-[140px] max-md:border-b md:border-r">
+                {loading ? (
+                  <p role="status" className="p-4">
+                    파일 목록을 불러오고 있습니다.
+                  </p>
+                ) : (
+                  <List files={files} open={(name) => void open(name)} />
+                )}
+              </div>
+              <div className="flex min-h-0 min-w-0 flex-col overflow-auto bg-(--paper)">
+                {notice ? (
+                  <p role="alert" className="text-reading p-6">
+                    {notice}
+                  </p>
+                ) : !file ? (
+                  <p className="text-reading p-6">열어 볼 파일을 선택하세요.</p>
+                ) : /\.html?$/i.test(file.path) ? (
+                  <Preview file={file} />
+                ) : (
+                  <pre className="p-5 font-mono text-sm whitespace-pre-wrap text-ink">
+                    {file.text}
+                  </pre>
+                )}
+              </div>
+            </div>
+          </details>
+          {children ?? (
+            <SubmissionAnalysis
+              key={attempt.attemptId}
+              attemptId={attempt.attemptId}
+            />
           )}
+          {attempt.problemVersionId && <WriteReview attempt={attempt} />}
         </div>
-        <div className="flex min-h-80 flex-col overflow-auto bg-(--paper)">
-          {notice ? (
-            <p role="alert" className="text-reading p-6">
-              {notice}
-            </p>
-          ) : !file ? (
-            <p className="text-reading p-6">열어 볼 파일을 선택하세요.</p>
-          ) : /\.html?$/i.test(file.path) ? (
-            <Preview file={file} />
-          ) : (
-            <pre className="p-5 font-mono text-sm whitespace-pre-wrap text-ink">
-              {file.text}
-            </pre>
-          )}
-        </div>
-      </div>
-      {attempt.problemVersionId && <WriteReview attempt={attempt} />}
-      <div className="mt-6 flex gap-3">
-        <ButtonLink href={'/problems/' + attempt.problemId}>
-          문제로 돌아가기
-        </ButtonLink>
-        <ButtonLink href="/problems">문제 목록</ButtonLink>
       </div>
     </main>
   );

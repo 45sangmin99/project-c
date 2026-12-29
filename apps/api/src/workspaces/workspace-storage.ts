@@ -35,7 +35,7 @@ function objectKey(root: string, sha: string): string {
 function backup(id: string): string {
   return prefix(id) + 'backup/';
 }
-function submitted(w: Attempt): string {
+export function submitted(w: Attempt): string {
   return prefix(w.id) + 'submissions/' + required(w.submissionId) + '/';
 }
 export function sizeOf(manifest: WorkspaceManifest): number {
