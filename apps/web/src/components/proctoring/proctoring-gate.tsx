@@ -78,7 +78,12 @@ export function ProctoringGate({
       <NoticeBar />
       {/* 화면을 가려도 남은 시간은 그대로 흘러야 하므로 풀이 화면을 지우지 않는다. */}
       <div
-        className={isFullHeight ? 'min-h-0 flex-1 *:first:h-full!' : 'contents'}
+        // 바탕화면은 fixed라서 알림이 차지한 자리만큼 내려오도록 기준을 이 상자로 바꾼다.
+        className={
+          isFullHeight
+            ? 'min-h-0 flex-1 contain-layout *:first:h-full!'
+            : 'contents'
+        }
         inert={isBlocked}
       >
         {children}
