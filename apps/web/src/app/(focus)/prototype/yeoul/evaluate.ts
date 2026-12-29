@@ -189,8 +189,8 @@ function evaluateCollaboration({
     summary: revised
       ? `첫 답변에 없던 조건 ${improved.length}개를 보완했어요.`
       : prompt
-        ? `Orca에 직접 ${manual.length}번 질문했어요.`
-        : 'Orca에 질문하지 않고 제출했어요.',
+        ? `RAON에 직접 ${manual.length}번 질문했어요.`
+        : 'RAON에 질문하지 않고 제출했어요.',
     evidence: prompt
       ? quote(prompt.question)
       : revised

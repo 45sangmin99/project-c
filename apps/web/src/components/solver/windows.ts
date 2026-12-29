@@ -4,7 +4,7 @@ export const APP_NAMES = {
   kakao: '카카오톡',
   github: 'GitHub',
   vsc: 'VS Code',
-  orca: 'Orca',
+  orca: 'RAON',
   codex: 'Codex',
   claude: 'Claude',
   files: 'Finder',

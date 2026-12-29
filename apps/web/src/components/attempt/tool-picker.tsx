@@ -32,12 +32,12 @@ export function ToolPicker({ value, onChange }: ToolPickerProps) {
             />
             <span>
               <strong>{TOOL_NAMES[tool]}</strong>
-              <small>라온</small>
+              <small>RAON</small>
             </span>
           </label>
         ))}
       </div>
-      <HelperText>두 도구 모두 라온이 답변하고 코드를 작성합니다.</HelperText>
+      <HelperText>두 도구 모두 RAON이 답변하고 코드를 작성합니다.</HelperText>
     </fieldset>
   );
 }

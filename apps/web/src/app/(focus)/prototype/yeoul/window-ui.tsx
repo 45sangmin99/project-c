@@ -29,7 +29,7 @@ interface Link {
 
 const channel: Link = { icon: Hash, label: '서비스운영', target: 'slack' };
 const brief: Link = { icon: Pin, label: '업무 요청', target: 'slack' };
-const chat: Link = { icon: MessageCircle, label: 'Orca 대화', target: 'orca' };
+const chat: Link = { icon: MessageCircle, label: 'RAON 대화', target: 'orca' };
 const notice: Link = { icon: FileText, label: '공지문', target: 'vsc' };
 
 const GROUP_NAMES: Record<App, string> = {

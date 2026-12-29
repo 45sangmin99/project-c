@@ -201,7 +201,7 @@ export function OrcaFrame({
         ))}
       </div>
       <div className={styles.desk} ref={wrapRef} data-overlay={overlay}>
-        <div className={styles.rail} role="group" aria-label="Orca 도구">
+        <div className={styles.rail} role="group" aria-label="RAON 도구">
           <button
             onClick={() => toggle()}
             aria-controls="solver-sidebar"

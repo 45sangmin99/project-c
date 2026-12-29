@@ -103,7 +103,7 @@ export function Slack({
                     <span className="yl-art w-5">
                       <AppIcon app="orca" />
                     </span>
-                    Orca 열기
+                    RAON 열기
                   </button>
                 )}
               </div>

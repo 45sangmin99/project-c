@@ -7,12 +7,13 @@ import { Dock, type DockProps } from '@/components/solver/mac-desktop/dock';
 import { APPS, type App } from './workspace';
 import { WINDOW_TIMING } from '@/components/solver/mac-desktop/motion-timing';
 import { AppIcon } from '@/components/solver/desktop-art';
+import { APP_NAMES } from '@/components/solver/windows';
 
 export { APPS, type App };
 export const TITLES = {
   slack: 'Slack',
   files: 'Finder',
-  orca: 'Orca',
+  orca: APP_NAMES.orca,
   vsc: '공지문',
 };
 const HINTS = {

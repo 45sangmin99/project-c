@@ -36,7 +36,7 @@ export function Materials({
             onClick={() => onAttach(current)}
           >
             <Paperclip size={16} />
-            Orca에 첨부
+            RAON에 첨부
           </button>
         </div>
         <article className="px-5 pb-5">
@@ -83,9 +83,9 @@ export function Materials({
             className="yl-subtle grid size-control place-items-center text-blue-hover"
             aria-label={
               FILES[id].name +
-              (attached.includes(id) ? ' Orca에 첨부됨' : ' Orca에 첨부')
+              (attached.includes(id) ? ' RAON에 첨부됨' : ' RAON에 첨부')
             }
-            title={attached.includes(id) ? 'Orca에 첨부됨' : 'Orca에 첨부'}
+            title={attached.includes(id) ? 'RAON에 첨부됨' : 'RAON에 첨부'}
             onClick={() => onAttach(id)}
           >
             {attached.includes(id) ? (

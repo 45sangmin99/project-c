@@ -6,7 +6,7 @@ import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
 const FACTS = [
-  { name: 'AI 도구', value: '라온' },
+  { name: 'AI 도구', value: 'RAON' },
   { name: '고객', value: 'AI가 고객 역할을 합니다' },
 ];
 
