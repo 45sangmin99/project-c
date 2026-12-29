@@ -113,8 +113,10 @@ export class WorkspaceController {
   async latest(
     @User() u: CurrentUser,
     @Param('problem', { schema: workspaceProblem }) problem: string,
+    @Query('state', { schema: z.literal('SUBMITTED').optional() })
+    state?: 'SUBMITTED',
   ) {
-    return { attempt: await this.service.latest(u.id, problem) };
+    return { attempt: await this.service.latest(u.id, problem, state) };
   }
 
   @Post()

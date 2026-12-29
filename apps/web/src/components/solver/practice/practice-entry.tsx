@@ -72,10 +72,10 @@ export function PracticeEntry({
         )}
       {submitted && (
         <ButtonLink
-          href={url + '?attempt=' + latest.attemptId}
+          href={'/problems/' + problemId + '/result'}
           prefetch={false}
         >
-          제출 파일 보기
+          제출 결과 보기
         </ButtonLink>
       )}
     </>
