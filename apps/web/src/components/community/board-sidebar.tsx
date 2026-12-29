@@ -104,7 +104,7 @@ export function BoardSidebar({
 
   return (
     <aside className="min-w-0">
-      <div className="mb-5 max-lg:hidden">
+      <div className="mb-1.5 pt-3.5 max-lg:hidden">
         <ButtonLink href="/activity" variant="primary" className="w-full">
           <Icon icon={IconUser} size={17} />내 활동 보기
         </ButtonLink>
