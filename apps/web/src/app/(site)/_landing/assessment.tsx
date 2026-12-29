@@ -1,22 +1,22 @@
 import { easeInOut, motion, useTransform } from 'motion/react';
 import { IconChartRadar } from '@tabler/icons-react';
 import { CAT_HEAD, CatFace } from '@/app/(focus)/prototype/yeoul/spinx-cat';
-import { SKILLS } from '@/components/report/skills';
+import { axes, practiceAxes } from '@/components/report/triangle-scores';
 import { Icon } from '@/components/ui/icon';
 import { BUS_EXAMPLE } from '../bus-example';
 import { HANDOFF } from './journey';
 import type { SceneProps } from './use-arrival';
 
 function point(index: number, radius: number) {
-  const angle = (index * Math.PI * 2) / SKILLS.length;
+  const angle = (-index * Math.PI * 2) / axes.length;
   return `${(44 + Math.sin(angle) * radius).toFixed(2)} ${(35 - Math.cos(angle) * radius).toFixed(2)}`;
 }
 
-const vertices = SKILLS.map((skill, index) =>
-  point(index, BUS_EXAMPLE.scores[skill]),
-);
-const [a, b, c, d, e, f] = vertices;
-const result = `M${f}Q${f} ${f}L${a}Q${a} ${a}L${b}Q${b} ${b}L${c}Q${c} ${d}Q${d} ${e}Q${e} ${f}Z`;
+const scores = practiceAxes(BUS_EXAMPLE.scores);
+const vertices = axes.map((skill, index) => point(index, scores[skill]));
+// 고양이 윤곽과 같은 수의 경로 명령으로 세 꼭짓점을 연결한다.
+const [top, left, right] = vertices;
+const result = `M${left}Q${left} ${left}L${top}Q${top} ${top}L${right}Q${right} ${right}L${right}Q${right} ${right}Q${left} ${left}Q${left} ${left}Z`;
 
 export function Assessment(props: SceneProps) {
   const phase = useTransform(
@@ -30,7 +30,6 @@ export function Assessment(props: SceneProps) {
     [0, 1],
   );
   const score = useTransform(details, [0.16, 0.88], [0, 1]);
-  const opacity = useTransform(phase, [0.16, 0.88], [0, 1]);
   const grid = useTransform(phase, [0, 0.62], [0.5, 1]);
   const spread = useTransform(phase, [0, 0.85], [0, 1], { ease: easeInOut });
   const path = useTransform(spread, [0, 1], [CAT_HEAD, result]);
@@ -66,12 +65,10 @@ export function Assessment(props: SceneProps) {
             {[20, 40, 60, 80, 100].map((radius) => (
               <polygon
                 key={radius}
-                points={SKILLS.map((_, index) => point(index, radius)).join(
-                  ' ',
-                )}
+                points={axes.map((_, index) => point(index, radius)).join(' ')}
               />
             ))}
-            {SKILLS.map((skill, index) => (
+            {axes.map((skill, index) => (
               <path
                 key={skill}
                 d={`M44 35L${point(index, 100)}`}
@@ -93,20 +90,6 @@ export function Assessment(props: SceneProps) {
               transformBox: 'view-box',
             }}
           />
-          <motion.g
-            style={{ opacity }}
-            stroke="var(--surface)"
-            strokeWidth="2"
-            fill="var(--blue)"
-          >
-            {SKILLS.map((skill, index) => (
-              <circle
-                key={skill}
-                transform={`translate(${vertices[index]})`}
-                r="4.5"
-              />
-            ))}
-          </motion.g>
           <motion.g style={{ opacity: silhouette }} fill="#151517">
             <g transform="translate(44 35) scale(.38) translate(-44 -35)">
               <CatFace />
@@ -114,7 +97,7 @@ export function Assessment(props: SceneProps) {
           </motion.g>
         </svg>
         <dl className="grid text-cell">
-          {SKILLS.map((skill) => (
+          {axes.map((skill) => (
             <div
               className="flex items-center justify-between gap-1 border-b border-line-row py-1.5 last:border-none lg:py-2.5"
               key={skill}
@@ -124,7 +107,7 @@ export function Assessment(props: SceneProps) {
                 style={{ opacity: score }}
                 className="font-semibold tabular-nums"
               >
-                {BUS_EXAMPLE.scores[skill]}점
+                {scores[skill]}점
               </motion.dd>
             </div>
           ))}

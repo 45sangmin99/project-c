@@ -172,7 +172,7 @@ export function Landing({ wallpaper }: LandingProps) {
               style={{ opacity: scores }}
               className="text-center text-feature leading-tight font-bold tracking-[-0.045em] text-[#141416] md:col-start-2 md:row-start-1"
             >
-              여섯 가지 역량을 한눈에.
+              기술·의도·인지를 한눈에.
             </motion.h2>
             <Assessment {...chart} />
           </section>
