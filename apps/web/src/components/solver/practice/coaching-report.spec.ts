@@ -54,14 +54,14 @@ test('같은 날 다시 풀어도 각 점수와 변화, 비교 순위가 보인�
     expect(html).toContain(text);
 });
 
-test('인지 0점은 평가 대신 구체적인 첫 단계를 안내하고 통계를 지어내지 않는다', () => {
+test('인지 0점에서 추가 질문과 근거 없는 통계를 표시하지 않는다', () => {
   const props = {
     scores: { ...scores, 인지: 0 },
     feedback: { ...feedback, 인지: '무의미한 문자' },
   };
   const html = renderToStaticMarkup(createElement(CoachingReport, props));
   expect(html).not.toContain('무의미한');
-  expect(html).toContain('조건문 하나');
+  expect(html).not.toContain('조건문 하나');
   expect(html).not.toContain('점 올랐어요');
   const ranked = renderToStaticMarkup(
     createElement(CoachingReport, {
@@ -82,8 +82,9 @@ test('시연 집단의 행동별 점수 차이와 실제 순위 변화를 구분
   const view = (rank: number) =>
     renderToStaticMarkup(
       createElement(CoachingReport, {
-        scores,
+        scores: { ...scores, 인지: 0 },
         feedback,
+        retryHref: '/problems/musinsa',
         ranking: {
           overall: 42,
           participants: 101,
@@ -93,9 +94,11 @@ test('시연 집단의 행동별 점수 차이와 실제 순위 변화를 구분
         },
       }),
     );
+  expect(view(38)).not.toContain('조건문 하나');
+  expect(view(38)).toContain('다시 풀기');
   expect(view(38)).toContain('4계단');
   expect(view(38)).toContain('38등');
-  expect(view(38)).toContain('시연 데이터 기준');
+  expect(view(38)).not.toContain('시연 데이터 기준');
   expect(view(42)).not.toContain('계단');
   expect(view(42)).toContain('7점 더 받으면');
 });

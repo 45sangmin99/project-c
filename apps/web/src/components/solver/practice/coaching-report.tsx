@@ -114,14 +114,6 @@ export function CoachingReport({
                   올라가요.
                 </p>
               ) : null}
-              <p className="mt-2">
-                {focus === '인지' && scores.인지 === 0
-                  ? '조건문 하나를 골라 두 경우의 결과를 적어 볼까요?'
-                  : feedback[focus]}
-              </p>
-              <span className="mt-2 block text-caption text-muted">
-                시연 데이터 기준
-              </span>
             </>
           ) : (
             <>
@@ -136,18 +128,12 @@ export function CoachingReport({
                   점 올랐어요.
                 </p>
               )}
-              <p className="mt-2">
-                {focus === '인지' && scores.인지 === 0
-                  ? '다시 풀 때는 조건문 하나를 골라, 조건에 따라 결과가 어떻게 달라지는지 적어 볼까요?'
-                  : '이 부분만 바꿔서 한 번 더 풀어볼까요?'}
-              </p>
             </>
           )}
           {retryHref && (
             <Link
               className="mt-4 inline-flex items-center rounded-control bg-ink px-4 py-2 text-sm font-semibold text-on-fill hover:bg-blue-hover"
               href={retryHref}
-
               prefetch={false}
             >
               다시 풀기
