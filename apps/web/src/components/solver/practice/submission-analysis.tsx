@@ -14,9 +14,11 @@ import { api, describe } from './api';
 
 export function SubmissionAnalysis({
   attemptId,
+  problemId,
   children,
 }: {
   readonly attemptId: string;
+  readonly problemId: string;
   readonly children: ReactNode;
 }) {
   const path = '/' + attemptId + '/analysis/written';
@@ -65,6 +67,7 @@ export function SubmissionAnalysis({
     return (
       <>
         <CoachingReport
+          retryHref={'/problems/' + problemId}
           scores={grade.scores}
           ranking={ranking}
           feedback={grade.feedback}

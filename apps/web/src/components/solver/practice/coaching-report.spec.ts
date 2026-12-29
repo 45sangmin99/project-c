@@ -77,3 +77,25 @@ test('인지 0점은 평가 대신 구체적인 첫 단계를 안내하고 통�
   );
   expect(ranked).toContain('인지 점수가 평균 5점 올랐어요');
 });
+
+test('시연 집단의 행동별 점수 차이와 실제 순위 변화를 구분한다', () => {
+  const view = (rank: number) =>
+    renderToStaticMarkup(
+      createElement(CoachingReport, {
+        scores,
+        feedback,
+        ranking: {
+          overall: 42,
+          participants: 101,
+          skills: scores,
+          average: scores,
+          projection: { axis: '인지', gap: 5, points: 5, rank, next: 7 },
+        },
+      }),
+    );
+  expect(view(38)).toContain('4계단');
+  expect(view(38)).toContain('38등');
+  expect(view(38)).toContain('시연 데이터 기준');
+  expect(view(42)).not.toContain('계단');
+  expect(view(42)).toContain('7점 더 받으면');
+});

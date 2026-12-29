@@ -90,6 +90,12 @@ export class WorkspaceController {
     private readonly service: WorkspaceService,
     private readonly analysis: WorkspaceAnalysisService,
   ) {}
+  @Get('best-ranks')
+  @Header('Cache-Control', 'private, no-store')
+  bestRanks(@User() u: CurrentUser) {
+    return this.analysis.bestRanks(u.id);
+  }
+
   @Get('consent')
   consent(@User() u: CurrentUser) {
     return this.service.consent(u.id);

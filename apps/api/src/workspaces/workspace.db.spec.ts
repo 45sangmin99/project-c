@@ -493,11 +493,9 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
   const get = vi
     .spyOn(storage, 'get')
     .mockRejectedValue(new NoSuchKey({ message: 'missing', $metadata: {} }));
-  const manifest = vi
-    .spyOn(storage, 'manifest')
-    .mockResolvedValue({
-      files: [{ path: 'index.ts', size: 30, sha256: 'a'.repeat(64) }],
-    });
+  const manifest = vi.spyOn(storage, 'manifest').mockResolvedValue({
+    files: [{ path: 'index.ts', size: 30, sha256: 'a'.repeat(64) }],
+  });
   const open = vi
     .spyOn(storage, 'open')
     .mockResolvedValue({ path: 'index.ts', text: 'if (n > 0) n--;' });
@@ -541,6 +539,15 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
     const demo = await (await send(owner, first)).json();
     expect(demo).toMatchObject({ grade, ranking: { participants: 101 } });
     expect(demo.ranking.retryGain).toBeUndefined();
+    const projection = demo.ranking.projection;
+    expect(projection.axis).toBe('인지');
+    expect(projection.gap).toBe(5);
+    expect(projection.rank).toBeLessThanOrEqual(demo.ranking.overall);
+    expect(await (await send(owner, '/best-ranks')).json()).toEqual({
+      [problemId]: { rank: demo.ranking.overall, participants: 101 },
+    });
+    expect(await (await send(other, '/best-ranks')).json()).toEqual({});
+    expect((await send(null, '/best-ranks')).status).toBe(401);
     expect(demo.ranking.average.인지).toBeGreaterThan(50);
     expect(demo.ranking.average.인지).toBeLessThan(80);
     expect(await (await send(owner, first)).json()).toEqual(demo);
@@ -565,6 +572,12 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
     expect(
       await (await send(owner, second, { ...input, answer: '변경' })).json(),
     ).toEqual(result);
+    expect(await (await send(other, '/best-ranks')).json()).toEqual({
+      [problemId]: { rank: 1, participants: 2 },
+    });
+    expect(await (await send(owner, '/best-ranks')).json()).toEqual({
+      [problemId]: { rank: 2, participants: 2 },
+    });
     expect(calls).toHaveLength(3);
     expect(
       await (
@@ -593,6 +606,23 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
       else
         expect(view.ranking.retryGain).toEqual({ 기술: 0, 의도: 0, 인지: 5 });
     }
+    // 마지막 결과보다 이전 결과가 좋으면 이전 순위를 표시한다.
+    for (const [day, score] of [
+      [7, 100],
+      [8, 0],
+    ]) {
+      const attemptId = (await submit(owner, day)).split('/')[1];
+      await db
+        .insert(writtenReviews)
+        .values({
+          attemptId,
+          ...input,
+          report: { ...grade, scores: { ...grade.scores, 인지: score } },
+        });
+    }
+    expect(await (await send(owner, '/best-ranks')).json()).toEqual({
+      [problemId]: { rank: 1, participants: 7 },
+    });
   } finally {
     model.mockRestore();
     get.mockRestore();

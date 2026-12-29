@@ -8,6 +8,7 @@ import {
   type WrittenResult,
 } from '@project-c/contracts';
 import {
+  bestRanks,
   showReview,
   reviewContext,
   evaluate,
@@ -80,6 +81,10 @@ export class WorkspaceAnalysisService {
     private readonly storage: WorkspaceStorage,
     private readonly events: WorkspaceEvents,
   ) {}
+
+  bestRanks(userId: string) {
+    return bestRanks(this.store.db, userId, demoEnabled());
+  }
 
   private async writtenAttempt(userId: string, id: string) {
     const a = await this.store.owned(userId, id);

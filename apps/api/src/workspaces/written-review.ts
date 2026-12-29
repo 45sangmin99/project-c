@@ -28,23 +28,94 @@ const date = new Intl.DateTimeFormat('ko-KR', {
 const submittedAt = sql<Date>`coalesce(${w.endedAt},${w.createdAt})`;
 const sameProblem = (a: Attempt) =>
   and(eq(w.problemId, a.problemId), eq(w.state, 'SUBMITTED'));
-// 시연 서버에서만 같은 문제에 매번 같은 비교 집단을 더한다. 재응시 통계에는 넣지 않는다.
+// 행동별 비교는 가상 집단 안에서만 계산한다. 실제 재응시자의 변화와 섞지 않는다.
+type Scores = WrittenGrade['scores'];
+const axes = ['기술', '의도', '인지'] as const;
 function demoPeers(problemId: string) {
   return Array.from({ length: 100 }, (_, i) => {
     const bytes = Buffer.from(
-      hash('practice-peers:' + problemId + ':' + i),
+      hash('practice-peers:' + problemId + ':' + Math.floor(i / 2)),
       'hex',
     );
     const spread = (n: number) =>
       (bytes[n] + bytes[n + 1] + bytes[n + 2] - 382.5) / 128;
-    const common = spread(0) * 10;
-    const score = (mean: number, n: number) =>
-      Math.max(8, Math.min(99, Math.round(mean + common + spread(n) * 10)));
-    const 기술 = score(69, 3),
-      의도 = score(71, 6),
-      인지 = score(64, 9);
-    return { 기술, 의도, 인지, overall: 기술 + 의도 + 인지 };
+    const common = spread(0) * 12;
+    // 비슷한 출발점의 두 시연 답안 중 관찰 행동을 갖춘 쪽을 역량별로 나눈다.
+    const actions = {
+      기술: i % 2 === bytes[12] % 2,
+      의도: i % 2 === bytes[13] % 2,
+      인지: i % 2 === bytes[14] % 2,
+    };
+    const score = (
+      mean: number,
+      n: number,
+      axis: keyof Scores,
+      delta: number,
+    ) =>
+      Math.max(
+        5,
+        Math.min(
+          100,
+          Math.round(
+            mean + common + spread(n) * 11 + (actions[axis] ? delta : 0),
+          ),
+        ),
+      );
+    const 기술 = score(66, 3, '기술', 6),
+      의도 = score(68, 6, '의도', 6),
+      인지 = score(61, 9, '인지', 5);
+    return { 기술, 의도, 인지, actions, overall: 기술 + 의도 + 인지 };
   });
+}
+function compareAction(sample: ReturnType<typeof demoPeers>, scores: Scores) {
+  const axis = axes.reduce((a, b) => (scores[a] < scores[b] ? a : b));
+  if (!sample.length || scores[axis] === 100) return;
+  const mean = (observed: boolean) => {
+    const group = sample.filter((item) => item.actions[axis] === observed);
+    return group.reduce((sum, item) => sum + item[axis], 0) / group.length;
+  };
+  const gap = Math.round(mean(true) - mean(false));
+  if (gap <= 0) return;
+  return { axis, gap, points: Math.min(gap, 100 - scores[axis]) };
+}
+
+// 동일한 비교 집단에서는 내 최고 총점이 곧 최고 종합 순위다.
+// 문제별 조회를 반복하지 않고 본인이 평가를 마친 문제만 한 번에 집계한다.
+export async function bestRanks(db: Database, userId: string, demo: boolean) {
+  const total = sql`((${r.report}->'scores'->>'기술')::int + (${r.report}->'scores'->>'의도')::int + (${r.report}->'scores'->>'인지')::int)`;
+  const { rows } = await db.execute<{
+    problem: string;
+    best: number;
+    higher: number;
+    peers: number;
+  }>(sql`
+ with mine as (
+ select ${w.problemId} as problem, max(${total}) as best
+ from ${w} join ${r} on ${r.attemptId}=${w.id}
+ where ${w.state}='SUBMITTED' and ${w.userId}=${userId}
+ group by ${w.problemId}
+ ), latest as (
+ select distinct on (${w.problemId},${w.userId}) ${w.problemId} as problem, ${total} as score
+ from ${w} join ${r} on ${r.attemptId}=${w.id} join mine on mine.problem=${w.problemId}
+ where ${w.state}='SUBMITTED' and ${w.userId}<>${userId}
+ order by ${w.problemId},${w.userId},${submittedAt} desc,${w.id} desc
+ )
+ select mine.problem,mine.best,count(latest.score)::int as peers,
+ (count(*) filter (where latest.score>mine.best))::int as higher
+ from mine left join latest using(problem) group by mine.problem,mine.best`);
+  return Object.fromEntries(
+    rows.map(({ problem, best, higher, peers }) => {
+      const sample = demo ? demoPeers(problem) : [];
+      return [
+        problem,
+        {
+          rank:
+            1 + higher + sample.filter((peer) => peer.overall > best).length,
+          participants: 1 + peers + sample.length,
+        },
+      ];
+    }),
+  );
 }
 async function ranking(
   db: Database,
@@ -93,8 +164,15 @@ async function ranking(
   ) =>
     sql<number>`round((coalesce(sum(${value}),0)+${sample.reduce((sum, p) => sum + p[axis], mine)})::numeric/(count(*)+${sample.length + 1}))::int`;
   const { tech, intent, understanding } = latest;
+  const action = compareAction(sample, s);
+  const total = s.기술 + s.의도 + s.인지;
+  const combined = sql`${tech}+${intent}+${understanding}`;
   const [row] = await db
     .select({
+      projected: rank(combined, total + (action?.points ?? 0), 'overall'),
+      nearest: sql<
+        number | null
+      >`min(${combined}) filter(where ${combined}>${total})`,
       repeaters: sql<number>`count(${latest.techChange})::int`,
       gain: {
         기술: sql<number>`coalesce(round(avg(${latest.techChange})),0)::int`,
@@ -120,8 +198,24 @@ async function ranking(
     })
     .from(latest);
   if (row.participants <= 1) return undefined;
-  const { repeaters, gain, ...summary } = row;
-  return repeaters >= 5 ? { ...summary, retryGain: gain } : summary;
+  const { repeaters, gain, projected, nearest, ...summary } = row;
+  const next =
+    Math.min(
+      nearest ?? Infinity,
+      ...sample.map((p) => p.overall).filter((n) => n > total),
+    ) - total;
+  const projection = action
+    ? {
+        ...action,
+        rank: projected,
+        next: Number.isFinite(next) ? next : undefined,
+      }
+    : undefined;
+  return {
+    ...summary,
+    projection,
+    retryGain: repeaters >= 5 ? gain : undefined,
+  };
 }
 export async function previousReviews(db: Database, a: Attempt) {
   return db

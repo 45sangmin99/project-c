@@ -203,6 +203,7 @@ export function Submission({
         <div className={styles.wrap}>
           {children ?? (
             <SubmissionAnalysis
+              problemId={attempt.problemId}
               key={attempt.attemptId}
               attemptId={attempt.attemptId}
             >
