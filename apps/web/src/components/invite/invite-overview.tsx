@@ -157,6 +157,14 @@ function Schedule({ invite, phase, totalMinutes }: ScheduleProps) {
           담당자에게 문의하세요.
         </ScheduleSection>
       );
+    case 'withdrawn':
+      return (
+        <ScheduleSection title="동의를 철회한 시험입니다">
+          <Lead>이 시험의 기록은 더 볼 수 없습니다.</Lead> 영상과 사진 파일은
+          보통 한 시간 안에 지웁니다. 동의하고 철회한 시각은 증명할 수 있도록
+          남깁니다. 다시 응시하려면 {company}의 채용 담당자에게 문의하세요.
+        </ScheduleSection>
+      );
     default:
       throw new Error(`처리하지 않은 초대 상태: ${phase satisfies never}`);
   }

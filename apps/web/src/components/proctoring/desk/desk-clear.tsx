@@ -44,7 +44,8 @@ export function DeskClear({
     <>
       <h1 className="title-page">책상을 치워 주세요</h1>
       <p className="mt-2 leading-[1.7]">
-        아래 물건을 책상 위와 손이 닿는 곳에서 모두 치워 주세요.
+        아래 물건을 책상 위와 손이 닿는 곳에서 모두 치우고, 방에 혼자 있는지
+        확인해 주세요.
       </p>
       <ul className="mt-5 divide-y divide-line-row border-y border-line font-semibold text-ink landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:divide-y-0">
         {(isIdCardOut ? ['방금 찍은 신분증', ...labels] : labels).map(

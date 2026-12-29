@@ -162,7 +162,7 @@ export function DiscardSummary({ record }: DiscardSummaryProps) {
           <dt className="label-field text-ink">바로 지우는 것</dt>
           <dd className="mt-1">
             화면, 웹캠과 마이크, 휴대폰 영상. 얼굴 사진과 신분증 사진. 책상과
-            휴대폰 배치 사진.
+            휴대폰 배치 사진. 얼굴을 비교한 결과와 ‘다른 얼굴’ 장면.
           </dd>
         </div>
         <div className="py-3">
@@ -170,8 +170,8 @@ export function DiscardSummary({ record }: DiscardSummaryProps) {
             {formatDate(expiresAt)}까지 남는 것
           </dt>
           <dd className="mt-1">
-            의심 장면의 종류와 시각, 담당자의 판단, 웹캠에서 센 얼굴 수, 얼굴을
-            비교한 값과 고개의 방향, 책상과 배치를 확인한 결과.
+            나머지 의심 장면의 종류와 시각, 담당자의 판단, 웹캠에서 센 얼굴 수와
+            고개의 방향, 책상과 배치를 확인한 결과.
           </dd>
         </div>
       </dl>

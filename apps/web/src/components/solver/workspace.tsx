@@ -1,5 +1,6 @@
 'use client';
 
+import { EXAM_DRAFT_KEY_PREFIX } from '@project-c/contracts';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
@@ -94,7 +95,9 @@ function AttemptWorkspace({
     hasError,
   } = useAttemptState(
     owner,
-    `project-c:solver:${isExam ? 'exam' : 'practice'}:${problem.id}`,
+    isExam
+      ? `${EXAM_DRAFT_KEY_PREFIX}${problem.id}`
+      : `project-c:solver:practice:${problem.id}`,
     nullableDraft,
     null,
   );

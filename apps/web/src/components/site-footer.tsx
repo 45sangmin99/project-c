@@ -5,7 +5,7 @@ const policies = [
   {
     id: 'privacy',
     title: '개인정보처리방침',
-    url: process.env.SITE_PRIVACY_URL,
+    url: process.env.SITE_PRIVACY_URL ?? '/privacy',
   },
 ];
 
