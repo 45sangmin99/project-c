@@ -8,7 +8,7 @@ import { DataTable } from '../../ui/data-table';
 import { Tabs } from '../../ui/tabs';
 import { SCENE_ICONS } from '../flags/scene-icons';
 import { addOrigins, type Origin } from '../../company/return-path';
-import { createRecordHref } from '../recording-anchor';
+import { createRecordHref } from '../record-href';
 import { AttemptCard } from './attempt-card';
 import { AttemptState, Issues } from './attempt-parts';
 import {

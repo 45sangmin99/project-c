@@ -1,8 +1,13 @@
 import {
+  type ComputerConnection,
+  computerConnectionSchema,
   type ComputerHeartbeat,
   type CreateProctoringSession,
   type EndProctoringSession,
   type FlagVerdict,
+  type LiveDevice,
+  type LiveRoute,
+  liveRouteSchema,
   phoneConnectionSchema,
   type PhoneHeartbeat,
   type PhonePairing,
@@ -19,6 +24,7 @@ import {
   segmentUploadSchema,
   type Stills,
   stillsSchema,
+  type WatchLive,
 } from '@project-c/contracts';
 import { announceLocked } from './reviewer/reviewer-lock';
 
@@ -59,7 +65,6 @@ async function send(
   return response;
 }
 
-/** 담당자가 부른다. */
 /** 담당자가 부른다. 응시자들의 현황을 이어서 받는다. */
 export async function openMonitorStream(
   inviteTokens: readonly string[],
@@ -77,18 +82,55 @@ export async function openMonitorStream(
   return response.body;
 }
 
-/** 시험 중인 컴퓨터의 상태를 알리고 휴대폰의 상태를 받는다. */
+/** 담당자가 부른다. */
+export async function findLiveRoute(sessionId: string): Promise<LiveRoute> {
+  const response = await send(`/sessions/${sessionId}/live/route`);
+  return liveRouteSchema.parse(await response.json());
+}
+
+/** 담당자가 부른다. 연결을 끊으면 응시자의 기기도 영상을 그만 보낸다. */
+export async function openLiveWatch(
+  sessionId: string,
+  watch: WatchLive,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const response = await send(
+    `/sessions/${sessionId}/live/watch`,
+    'POST',
+    watch,
+    { signal },
+  );
+  if (!response.body) {
+    throw new Error('실시간 영상을 받을 수 없습니다.');
+  }
+  return response.body;
+}
+
+/** 응시자의 기기에서 부른다. 휴대폰은 컴퓨터와 다른 쿠키를 쓰므로 주소도 다르다. */
+export async function answerLive(
+  sessionId: string,
+  device: LiveDevice,
+  liveId: string,
+  answer: string,
+): Promise<void> {
+  const path = device === 'phone' ? 'phone/live' : 'live';
+  await send(`/sessions/${sessionId}/${path}/${liveId}/answer`, 'POST', {
+    answer,
+  });
+}
+
+/** 시험 중인 컴퓨터의 상태를 알리고, 휴대폰의 상태와 담당자의 실시간 보기 요청을 받는다. */
 export async function sendComputerHeartbeat(
   sessionId: string,
   heartbeat: ComputerHeartbeat,
-): Promise<PhoneStatus> {
+): Promise<ComputerConnection> {
   const response = await send(
     `/sessions/${sessionId}/heartbeat`,
     'POST',
     heartbeat,
     { signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS) },
   );
-  return phoneConnectionSchema.parse(await response.json()).status;
+  return computerConnectionSchema.parse(await response.json());
 }
 
 export async function createSession(

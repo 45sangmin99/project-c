@@ -8,7 +8,7 @@ import {
   createInviteUrl,
 } from '@/components/company/copy-invitation';
 import type { CompanyExam } from '@/components/company/exam';
-import { createRecordHref } from '@/components/proctoring/recording-anchor';
+import { createRecordHref } from '@/components/proctoring/record-href';
 import { Button, ButtonLink, TextLink } from '@/components/ui/button';
 import {
   getInviteState,

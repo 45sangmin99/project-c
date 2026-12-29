@@ -29,7 +29,7 @@ vi.mock('./proctoring-api', async (importOriginal) => ({
   findSession: vi.fn(),
   startSession: vi.fn(),
   endSession: vi.fn(async () => undefined),
-  sendComputerHeartbeat: vi.fn(async () => 'active'),
+  sendComputerHeartbeat: vi.fn(async () => ({ status: 'active', live: null })),
   sendEvent: vi.fn(async () => undefined),
   uploadSegment: vi.fn(async () => undefined),
 }));
@@ -245,6 +245,7 @@ test('준비 화면을 나가면 감독을 취소하고, 뒤늦게 켜진 카메
   const stream = {
     getTracks: () => [],
     getVideoTracks: () => [{}],
+    getAudioTracks: () => [],
   } as unknown as MediaStream;
   let allow = (): void => undefined;
   vi.mocked(connectCamera).mockReturnValueOnce(
@@ -316,10 +317,14 @@ type Proctoring = Awaited<ReturnType<typeof reload>>;
 /** 화면 공유가 끊긴 것처럼 만들 때 부를 함수를 돌려준다. */
 async function connectAll(proctoring: Proctoring): Promise<() => void> {
   const track = Object.assign(new EventTarget(), { kind: 'video' });
-  const screen = { getTracks: () => [track] } as unknown as MediaStream;
+  const screen = {
+    getTracks: () => [track],
+    getVideoTracks: () => [track],
+  } as unknown as MediaStream;
   const camera = {
     getTracks: () => [],
     getVideoTracks: () => [{}],
+    getAudioTracks: () => [],
   } as unknown as MediaStream;
   vi.mocked(connectScreen).mockResolvedValueOnce({
     success: true,
@@ -474,7 +479,10 @@ test('시험 중에는 휴대폰의 상태를 따로 묻지 않고, 상태를 �
   vi.mocked(findPhoneStatus).mockResolvedValue('active');
   const proctoring = await startRecording();
   const stop = proctoring.watchPhone(FIRST_ID);
-  vi.mocked(sendComputerHeartbeat).mockResolvedValue('lost');
+  vi.mocked(sendComputerHeartbeat).mockResolvedValue({
+    status: 'lost',
+    live: null,
+  });
   await vi.advanceTimersByTimeAsync(5000);
   track(proctoring, true, true);
   await vi.advanceTimersByTimeAsync(0);
@@ -482,7 +490,10 @@ test('시험 중에는 휴대폰의 상태를 따로 묻지 않고, 상태를 �
   expect(proctoring.useProctoring().phone).toBe('lost');
   expect(findPhoneStatus).not.toHaveBeenCalled();
   stop();
-  vi.mocked(sendComputerHeartbeat).mockResolvedValue('active');
+  vi.mocked(sendComputerHeartbeat).mockResolvedValue({
+    status: 'active',
+    live: null,
+  });
 });
 
 test('시험 중에는 4초마다, 녹화가 끊기거나 얼굴이 사라지면 바로 상태를 알린다', async () => {

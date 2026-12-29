@@ -1,11 +1,14 @@
 'use client';
 
 import type { ProctoringRecord } from '@project-c/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Tabs } from '../ui/tabs';
+import { DeskReview } from './desk/desk-review';
 import { DiscardedRecording } from './discarded-recording';
+import { IdentityReview } from './identity/identity-review';
 import { findRecord } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
-import { readSceneKey, RECORDING_ANCHOR } from './recording-anchor';
+import { readSceneKey } from './record-href';
 import { RecordingPlayer } from './recording-player';
 import { CompleteReview } from './retention/complete-review';
 import { announceDiscard, onDiscard } from './retention/discard-signal';
@@ -21,13 +24,22 @@ const MESSAGES = {
   failed: '감독 기록을 불러오지 못했습니다. 잠시 뒤에 새로고침해 주세요.',
 } as const;
 
+type ReviewTab = 'scenes' | 'preparation';
+
+const TABS = [
+  { value: 'scenes', label: '영상과 의심 장면' },
+  { value: 'preparation', label: '시작 전 확인' },
+] as const;
+
 interface RecordingReviewProps {
   readonly inviteToken: string;
 }
 
+/** 감독 기록 화면의 내용. 기록이 없으면 안내 하나만 보여 준다. */
 export function RecordingReview({ inviteToken }: RecordingReviewProps) {
   const [state, setState] = useState<ReviewState>({ status: 'loading' });
   const [discardCount, setDiscardCount] = useState(0);
+  const [tab, setTab] = useState<ReviewTab>('scenes');
 
   useEffect(() => onDiscard(() => setDiscardCount((count) => count + 1)), []);
 
@@ -52,13 +64,6 @@ export function RecordingReview({ inviteToken }: RecordingReviewProps) {
   }, [inviteToken, discardCount]);
 
   const record = state.status === 'ready' ? state.record : null;
-  const isLoading = state.status === 'loading';
-  useEffect(() => {
-    // 화면을 연 때에는 로그인을 확인하느라 이 칸이 아직 없어 브라우저가 찾지 못한다.
-    if (!isLoading && location.hash === `#${RECORDING_ANCHOR}`) {
-      document.getElementById(RECORDING_ANCHOR)?.scrollIntoView();
-    }
-  }, [isLoading]);
   const filesStatus = record?.files.status;
   const lastStatusRef = useRef(filesStatus);
   useEffect(() => {
@@ -113,24 +118,62 @@ export function RecordingReview({ inviteToken }: RecordingReviewProps) {
 
   if (state.status !== 'ready') {
     return (
-      <p role="status" className="text-chat mt-2">
+      <p role="status" className="text-chat mt-8">
         {MESSAGES[state.status]}
       </p>
     );
   }
-  if (state.record.files.status !== 'kept') {
-    return <DiscardedRecording record={state.record} />;
-  }
+  const { record: current } = state;
+  const isKept = current.files.status === 'kept';
   return (
     <>
-      <p className="text-chat">
-        {describeFiles(state.record.files, Date.now())}
-      </p>
-      <RecordingPlayer
-        record={state.record}
-        sceneKey={readSceneKey(location.search)}
-      />
-      <CompleteReview record={state.record} onRefresh={refreshNow} />
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="text-chat">
+          점수에 넣지 않습니다. 자동 확인은 자주 틀리니 영상을 직접 보고 판단해
+          주세요.
+          {isKept && ` ${describeFiles(current.files, Date.now())}`}
+        </p>
+        {isKept && <CompleteReview record={current} onRefresh={refreshNow} />}
+      </div>
+      <div className="mt-4">
+        <Tabs label="볼 기록" options={TABS} value={tab} onChange={setTab} />
+      </div>
+      {tab === 'scenes' ? (
+        isKept ? (
+          <RecordingPlayer
+            record={current}
+            sceneKey={readSceneKey(location.search)}
+          />
+        ) : (
+          <DiscardedRecording record={current} />
+        )
+      ) : (
+        <>
+          <Section title="본인 확인">
+            <IdentityReview inviteToken={inviteToken} />
+          </Section>
+          <Section title="책상과 배치">
+            <DeskReview inviteToken={inviteToken} />
+          </Section>
+        </>
+      )}
     </>
+  );
+}
+
+interface SectionProps {
+  readonly title: string;
+  readonly children: ReactNode;
+}
+
+function Section({ title, children }: SectionProps) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className="mt-7 max-w-result">
+      <h2 id={titleId} className="title-section mb-2">
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   createPlayback,
   findNearbySegments,
+  findLatestPosition,
   findVisiblePosition,
   formatPosition,
 } from './playback';
@@ -131,4 +132,23 @@ test('보여 줄 영상이 없으면 함께 나오기 시작하는 때로 옮긴
 test('위치를 시계처럼 적는다', () => {
   expect(formatPosition(83_400)).toBe('1:23');
   expect(formatPosition(3_723_000)).toBe('1:02:03');
+});
+
+test('응시 중인 기록은 모든 영상이 올라온 곳까지 따라가고, 끊긴 영상은 기다리지 않는다', () => {
+  const end = (endMs: number) => [{ id: String(endMs), startMs: 0, endMs }];
+  const find = (screen: number, camera: number, phone: number) =>
+    findLatestPosition({
+      segments: {
+        screen: end(screen),
+        camera: end(camera),
+        phone: phone === 0 ? [] : end(phone),
+      },
+    });
+
+  expect(find(60_000, 58_000, 52_000)).toBe(52_000);
+  expect(find(60_000, 58_000, 10_000)).toBe(58_000);
+  expect(find(60_000, 58_000, 0)).toBe(58_000);
+  expect(
+    findLatestPosition({ segments: { screen: [], camera: [], phone: [] } }),
+  ).toBe(0);
 });

@@ -136,6 +136,24 @@ export function findVisiblePosition(
       );
 }
 
+/** 이보다 오래 영상이 오지 않은 기기는 끊긴 것으로 보고 기다리지 않는다. */
+const MAX_LATE_MS = 30_000;
+
+/** 응시 중인 기록에서 모든 영상이 나오는 마지막 위치. 영상마다 올라오는 때가 다르다. */
+export function findLatestPosition({
+  segments,
+}: Pick<Playback, 'segments'>): number {
+  const ends = Object.values(segments).flatMap((channel) => {
+    const last = channel.at(-1);
+    return last ? [last.endMs] : [];
+  });
+  const latest = Math.max(0, ...ends);
+  return Math.min(
+    latest,
+    ...ends.filter((endMs) => latest - endMs <= MAX_LATE_MS),
+  );
+}
+
 /** 예: 83000 → 1:23, 3723000 → 1:02:03 */
 export function formatPosition(positionMs: number): string {
   const seconds = Math.floor(positionMs / 1000);

@@ -90,7 +90,7 @@ export function SceneList({
       )}
       {(onPlay || comparedFaceCount > 0) && (
         <MoreDetails summary="어떻게 찾았나요?" className="mt-1">
-          {onPlay && '장면을 누르면 5초 전부터 재생합니다. '}
+          {onPlay && '장면을 누르면 5초 전부터 재생하고 판단할 수 있습니다. '}
           {comparedFaceCount > 0 &&
             `웹캠의 얼굴을 시작 전 얼굴 사진과 ${comparedFaceCount}번 비교했습니다. `}
           얼굴은 지원자의 컴퓨터가 확인해 보낸 값이라 틀리거나 바뀌었을 수
@@ -113,8 +113,11 @@ export function SceneList({
                 scene={scene}
                 onPlay={onPlay && (() => onPlay(scene.startMs, scene.key))}
               />
-              {!onPlay && <VerdictLabel verdict={scene.verdict} />}
-              {onPlay && (
+              {/* 영상을 보고 판단하도록 지금 보는 장면에만 버튼을 둔다. */}
+              {!(onPlay && scene.key === currentKey) && (
+                <VerdictLabel verdict={getVerdict(scene)} />
+              )}
+              {onPlay && scene.key === currentKey && (
                 <VerdictButtons
                   sessionId={sessionId}
                   scene={scene}
@@ -229,7 +232,7 @@ interface VerdictLabelProps {
   readonly verdict: FlagVerdict | null;
 }
 
-/** 폐기하기 전에 고른 판단 */
+/** 고른 판단만 보여 준다. */
 function VerdictLabel({ verdict }: VerdictLabelProps) {
   const label = VERDICTS.find(({ value }) => value === verdict)?.label;
   return (

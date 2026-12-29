@@ -23,7 +23,7 @@ import {
   EXAMS_LABEL,
 } from '../return-path';
 import { assessmentRow, type CompanyListRow } from './company-list';
-import { RECORDING_ANCHOR } from '../../proctoring/recording-anchor';
+import { createRecordHref } from '../../proctoring/record-href';
 import { useWorkspace } from './use-workspace';
 
 const STAGES = [
@@ -147,7 +147,9 @@ function Applicants({
                     <CopyInvitation name={person.name} token={token} />
                   )}
                   {canProctor && exam.isProctored && recorded && (
-                    <TextLink href={href + '#' + RECORDING_ANCHOR}>
+                    <TextLink
+                      href={createRecordHref(exam.id, person.id) + '?' + back}
+                    >
                       감독 기록 확인
                     </TextLink>
                   )}

@@ -69,35 +69,16 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
       {message}
     </p>
   );
+  // 응시 중에는 폐기할 수 없다. 끝내지 않고 나갔으면 마지막 소식을 받은 지 30분 뒤부터 할 수 있다.
+  if (record.isInProgress) {
+    return null;
+  }
   return (
-    <section aria-labelledby="complete-review" className="mt-9">
-      <h3 id="complete-review" className="title-sub">
-        검토 완료
-      </h3>
-      {record.isInProgress ? (
-        <p className="text-chat mt-1">
-          아직 응시하고 있어 검토를 완료할 수 없습니다. 끝내지 않고 나갔으면
-          마지막 소식을 받은 지 30분 뒤부터 완료할 수 있습니다.
-        </p>
-      ) : (
-        <>
-          <p className="text-chat mt-1">
-            {record.endedAt === null && `${ABANDONED} `}더 볼 필요가 없으면 보관
-            기간을 기다리지 않고 영상과 사진을 바로 폐기할 수 있습니다. 장면과
-            판단은 남습니다.
-          </p>
-          <div className="mt-3">
-            <Button
-              variant="danger"
-              aria-disabled={isBusy}
-              onClick={() => run(open)}
-            >
-              검토 완료하고 영상 폐기
-            </Button>
-          </div>
-          {!isOpen && alert}
-        </>
-      )}
+    <div>
+      <Button variant="danger" aria-disabled={isBusy} onClick={() => run(open)}>
+        검토 완료하고 영상 폐기
+      </Button>
+      {!isOpen && alert}
       <Dialog
         title="검토를 완료하고 영상을 폐기할까요?"
         isOpen={isOpen}
@@ -116,7 +97,7 @@ export function CompleteReview({ record, onRefresh }: CompleteReviewProps) {
           </Button>
         </ActionRow>
       </Dialog>
-    </section>
+    </div>
   );
 }
 

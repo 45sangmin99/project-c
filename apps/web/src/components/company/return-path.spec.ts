@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { createRecordHref } from '../proctoring/recording-anchor';
+import { createRecordHref } from '../proctoring/record-href';
 import { addOrigins, findReturn, toSearchParams } from './return-path';
 
 const opening = { id: 'job', organizationId: 'org', title: '백엔드 개발자' };
@@ -20,7 +20,9 @@ test('공고에서 현황판을 거쳐 기록까지 가면 온 길을 거꾸로 
   const record = addOrigins(createRecordHref('exam', 'kim', 'window-left:1'), [
     'monitor',
   ]);
-  expect(record.endsWith('#recording')).toBe(true);
+  expect(record).toBe(
+    '/company/exams/exam/applicants/kim/proctoring?scene=window-left%3A1&from=monitor',
+  );
 
   const monitor = goBack(record);
   expect(monitor).toEqual({

@@ -119,6 +119,7 @@ beforeEach(() => {
   vi.mocked(sendPhoneHeartbeat).mockImplementation(async () => ({
     ...session,
     placementShotId,
+    live: null,
   }));
   hasIdCard = true;
   uploaded = [

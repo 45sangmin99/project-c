@@ -52,7 +52,7 @@ import { developerResult } from './developer-results';
 import { AssessmentFlow } from './assessment-flow';
 import { CopyInvitation } from '@/components/company/copy-invitation';
 import type { CompanyExam } from '@/components/company/exam';
-import { createRecordHref } from '@/components/proctoring/recording-anchor';
+import { createRecordHref } from '@/components/proctoring/record-href';
 import { canInvite, getInviteState } from './invite-state';
 import { InviteStatus } from './invite-status';
 import { Toast, type ToastMessage } from '@/components/ui/toast';
