@@ -23,6 +23,7 @@ import { ChangeConfirmation } from './change-confirmation';
 import { WorkDesktop } from './work-desktop';
 import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
+import { PreparingWorkspace } from './preparing-workspace';
 import { Surface, useDesktopMotion } from '../mac-desktop/surface';
 import { AppIcon } from '../desktop-art';
 import { Submission } from './file-panes';
@@ -204,7 +205,7 @@ export function PracticeWorkspace(props: PracticeProps) {
       if (!abort.signal.aborted)
         handle = setTimeout(
           () => void poll(),
-          state === 'RUNNING' ? 4000 : 1500,
+          state === 'RUNNING' ? 4000 : state === 'PREPARING' ? 700 : 1500,
         );
     };
     handle = setTimeout(() => void poll(), 1000);
@@ -306,20 +307,13 @@ export function PracticeWorkspace(props: PracticeProps) {
       )}
     >
       {attempt.state === 'PREPARING' && (
-        <div className="flex items-center gap-3 text-cell">
-          <span
-            aria-hidden="true"
-            className="size-4 shrink-0 rounded-full border-2 border-divider border-t-ink motion-safe:animate-spin"
-          />
-          {attempt.pausedAt
-            ? '파일을 복원하는 동안 풀이 시간은 차감되지 않아요.'
-            : '처음 실행할 때는 약 1분이 걸려요. 아직 풀이 시간은 차감되지 않아요.'}
-        </div>
+        <PreparingWorkspace attempt={attempt} offset={offset} />
       )}
-      <p role="status">
+      <p role="status" className="empty:hidden">
         {notice ||
           attempt.notice ||
-          '개인 작업 폴더와 실행기가 준비되면 바탕화면이 열립니다.'}
+          (attempt.state !== 'PREPARING' &&
+            '개인 작업 폴더와 실행기가 준비되면 바탕화면이 열립니다.')}
       </p>
       {attempt.deadlineAt && !attempt.pausedAt && (
         <p className="text-cell">

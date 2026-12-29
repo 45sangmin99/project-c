@@ -92,7 +92,7 @@ export function useEarlyWorkspace({
 
 function describePhase(state: WorkspaceStatus['state']): string {
   if (state === 'PREPARING') {
-    return '준비하는 동안 미리 만들고 있어요. 처음에는 약 1분이 걸립니다.';
+    return '준비하는 동안 미리 만들고 있어요. 보통 25초쯤 걸립니다.';
   }
   return state === 'READY'
     ? '준비됐어요. 시작하기를 누르면 바로 열립니다.'

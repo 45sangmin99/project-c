@@ -145,7 +145,10 @@ export class WorkspaceWorker
           ? 15000
           : a.state === 'RUNNING'
             ? 5000
-            : 2000;
+            : a.state === 'PREPARING'
+              ? // 사람이 기다리고 있으므로 작업자가 도는 1초마다 확인한다.
+                500
+              : 2000;
       const delay =
         a.deadlineAt && !a.pausedAt && !a.endedAt && a.state !== 'SUBMITTING'
           ? Math.min(interval, Math.max(0, a.deadlineAt.getTime() - Date.now()))

@@ -25,7 +25,8 @@ const route = z.object({
 });
 type Route = z.infer<typeof route>;
 type RuntimeState =
-  | { state: 'pending' | 'collector-stopped' }
+  | { state: 'pending'; stage: 'placing' | 'downloading' }
+  | { state: 'collector-stopped' }
   | { state: 'stopped'; confirmedLimit?: boolean }
   | { state: 'ready'; route: Route };
 const key = (id: string) => 'sphinx:workspace:' + id;
@@ -112,7 +113,7 @@ export class TaskRuntime implements OnApplicationShutdown {
         Date.now() - t.createdAt.getTime() > 60000
       )
         return { state: 'stopped' };
-      return { state: 'pending' };
+      return { state: 'pending', stage: 'placing' };
     }
     // 운영자가 원인을 확인한 종료만 분류한다. OOM, exit 137 자체로 귀책을 결정하지 않는다.
     if (task.lastStatus === 'STOPPED' || task.desiredStatus === 'STOPPED')
@@ -122,7 +123,12 @@ export class TaskRuntime implements OnApplicationShutdown {
           task.stopCode === 'UserInitiated' &&
           task.stoppedReason === 'SPHINX_CONFIRMED_USER_RESOURCE_LIMIT',
       };
-    if (task.lastStatus !== 'RUNNING') return { state: 'pending' };
+    // Fargate는 자리를 찾는 동안 PROVISIONING이고, PENDING이 되면 이미지를 내려받는다.
+    if (task.lastStatus !== 'RUNNING')
+      return {
+        state: 'pending',
+        stage: task.lastStatus === 'PENDING' ? 'downloading' : 'placing',
+      };
     if (
       task.containers?.some(
         (c) => c.name === 'sidecar' && c.lastStatus === 'STOPPED',

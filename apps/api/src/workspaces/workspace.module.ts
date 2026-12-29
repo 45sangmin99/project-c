@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CollectorController } from './collector.controller.js';
 import { GatewayLink } from './gateway-link.js';
+import { PreparationProgress } from './preparation-progress.js';
 import { TaskRuntime } from './task-runtime.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceEvents } from './workspace-events.js';
@@ -21,6 +22,7 @@ import { WorkspaceService } from './workspace.service.js';
     WorkspaceStorage,
     WorkspaceEvents,
     TaskRuntime,
+    PreparationProgress,
     GatewayLink,
     WorkspaceService,
     WorkspaceLifecycle,

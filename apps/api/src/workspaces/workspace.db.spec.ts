@@ -25,6 +25,7 @@ import {
 } from '../proctoring/separate-tables.fixture.js';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceConfig } from './workspace-config.js';
+import { PreparationProgress } from './preparation-progress.js';
 import { loginUntil, loginWindow } from './workspace-policy.js';
 import { WorkspaceStore } from './workspace-store.js';
 import { WorkspaceWorker } from './workspace-worker.js';
@@ -395,4 +396,33 @@ test('미리 만든 환경은 풀이 화면을 열 때부터 로그인 시간을
   const opened = await hold(early);
   await send(early, `/${opened}/enter`, {});
   expect(minutesLeft(loginUntil(await find(opened)))).toBe(5);
+});
+
+test('준비하는 동안에만 어디까지 됐는지 알리고, 다시 켠 환경에는 앞의 단계를 보여 주지 않는다', async () => {
+  const user = await agreed();
+  const id = await created(user);
+  const [task] = await db
+    .select()
+    .from(workspaceTasks)
+    .where(eq(workspaceTasks.attemptId, id));
+  const find = async () =>
+    (await (await send(user, '/' + id)).json()) as { preparing: unknown };
+  expect((await find()).preparing).toBeNull();
+
+  app.get(PreparationProgress).set(task, 'downloading');
+  expect((await find()).preparing).toEqual({
+    stage: 'downloading',
+    since: task.createdAt.toISOString(),
+  });
+
+  await db
+    .update(workspaces)
+    .set({ generation: 2 })
+    .where(eq(workspaces.id, id));
+  expect((await find()).preparing).toBeNull();
+  await db
+    .update(workspaces)
+    .set({ generation: 1, state: 'READY', taskId: randomUUID() })
+    .where(eq(workspaces.id, id));
+  expect((await find()).preparing).toBeNull();
 });

@@ -17,12 +17,14 @@ import {
 } from '@project-c/database';
 import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { GatewayLink } from './gateway-link.js';
+import { PreparationProgress } from './preparation-progress.js';
 import {
   attemptStatus,
   settingsForAttempt,
 } from '../catalog/attempt-version.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import {
+  type Attempt,
   assertOwner,
   canConnect,
   expired,
@@ -62,6 +64,7 @@ export class WorkspaceService {
     private readonly config: WorkspaceConfig,
     private readonly gateway: GatewayLink,
     private readonly files: WorkspaceStorage,
+    private readonly progress: PreparationProgress,
   ) {}
 
   async consent(userId: string) {
@@ -212,7 +215,13 @@ export class WorkspaceService {
     return a ? attemptStatus(this.store.db, a) : null;
   }
   async get(userId: string, id: string): Promise<WorkspaceStatus> {
-    return attemptStatus(this.store.db, await this.store.owned(userId, id));
+    return this.describe(await this.store.owned(userId, id));
+  }
+  private async describe(a: Attempt): Promise<WorkspaceStatus> {
+    return {
+      ...(await attemptStatus(this.store.db, a)),
+      preparing: this.progress.find(a),
+    };
   }
 
   async ticket(userId: string, id: string) {
@@ -243,7 +252,7 @@ export class WorkspaceService {
   /** 풀이 화면을 열었다. 미리 만든 환경이면 이때부터 로그인 시간을 잰다. 여러 번 불러도 늘어나지 않는다. */
   async enter(userId: string, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
-    if (!isHeld(a)) return attemptStatus(this.store.db, a);
+    if (!isHeld(a)) return this.describe(a);
     const updated = await this.store.update(
       { ...a, lease: null },
       {
@@ -252,7 +261,7 @@ export class WorkspaceService {
           a.state === 'READY' ? new Date(Date.now() + loginWindow) : null,
       },
     );
-    return attemptStatus(this.store.db, updated);
+    return this.describe(updated);
   }
   /** 풀지 않고 준비 화면을 나갔다. 이미 풀이 화면을 연 응시는 그대로 둔다. */
   async release(userId: string, id: string): Promise<WorkspaceStatus> {

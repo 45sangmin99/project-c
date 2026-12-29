@@ -7,6 +7,7 @@ import {
 } from '@project-c/database';
 import { and, eq, isNull } from 'drizzle-orm';
 import { GatewayLink } from './gateway-link.js';
+import { PreparationProgress } from './preparation-progress.js';
 import { TaskRuntime } from './task-runtime.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import {
@@ -34,6 +35,7 @@ export class WorkspaceLifecycle {
     private readonly gateway: GatewayLink,
     private readonly files: WorkspaceStorage,
     private readonly submissions: WorkspaceSubmission,
+    private readonly progress: PreparationProgress,
   ) {}
 
   private async launch(a: Attempt, t: Task): Promise<Task> {
@@ -65,12 +67,18 @@ export class WorkspaceLifecycle {
         );
       return;
     }
-    if (!task.taskId) task = await this.launch(a, task);
+    if (!task.taskId) {
+      this.progress.set(task, 'placing');
+      task = await this.launch(a, task);
+    }
     const attached = a.taskId
       ? a
       : await this.store.update(a, { taskId: required(task.taskId) });
     const state = await this.runtime.describe(task);
-    if (state.state === 'pending') return;
+    if (state.state === 'pending') {
+      this.progress.set(task, state.stage);
+      return;
+    }
     if (state.state === 'stopped' || state.state === 'collector-stopped') {
       if (a.startedAt) await this.fault(attached, 'unknown');
       else
@@ -80,6 +88,7 @@ export class WorkspaceLifecycle {
         );
       return;
     }
+    this.progress.set(task, 'connecting');
     const ready = await this.gateway.check(attached, 'probe');
     if (!ready.collector) return;
     if (a.startedAt) await this.gateway.command(attached, 'restore', {}, 65000);
@@ -92,9 +101,11 @@ export class WorkspaceLifecycle {
       disconnectedAt: now,
       notice: a.startedAt ? '파일을 복원했습니다. 다시 로그인해 주세요.' : null,
     });
+    this.progress.clear(a.id);
   }
 
   async retire(a: Attempt): Promise<void> {
+    this.progress.clear(a.id);
     let task = await this.store.task(a);
     await this.store.db.delete(tickets).where(eq(tickets.attemptId, a.id));
     if (!task.closedAt) {

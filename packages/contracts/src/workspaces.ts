@@ -42,6 +42,17 @@ export const workspaceState = z.enum([
   'ABANDONED',
   'INVALIDATED',
 ]);
+/**
+ * 가상 환경을 준비하는 단계
+ * - placing: 실행할 자리를 찾는다
+ * - downloading: 이미지를 내려받는다
+ * - connecting: 켜진 환경이 응답하기를 기다린다
+ */
+export const workspacePreparing = z.object({
+  stage: z.enum(['placing', 'downloading', 'connecting']),
+  since: z.iso.datetime(),
+});
+export type WorkspacePreparing = z.infer<typeof workspacePreparing>;
 export const workspaceStatus = z.object({
   attemptId: z.uuid(),
   problemVersionId: z.uuid().nullish(),
@@ -70,6 +81,8 @@ export const workspaceStatus = z.object({
   notice: z.string().nullable(),
   submissionLimit: z.number().int().positive(),
   generation: z.number().int(),
+  /** 준비하는 동안에만 있다. API를 막 다시 시작했으면 잠시 없을 수 있다. */
+  preparing: workspacePreparing.nullish(),
 });
 export type WorkspaceStatus = z.infer<typeof workspaceStatus>;
 export type WorkspaceSubmit = z.infer<typeof workspaceSubmit>;
