@@ -1,0 +1,243 @@
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 354px;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.panel {
+  margin-top: 18px;
+  padding: 24px 28px 20px;
+  border: 1px solid #b5c3d2;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.header,
+.footer,
+.title,
+.badge,
+.stats,
+.stats span,
+.legend,
+.detail {
+  display: flex;
+  align-items: center;
+}
+.header,
+.footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.title {
+  gap: 9px;
+  color: var(--ink);
+}
+.badge {
+  gap: 4px;
+  margin-left: 4px;
+  padding: 4px 10px;
+  border-radius: 30px;
+  font-size: 0.8125rem;
+  font-weight: 620;
+  background: #e9f9ee;
+  color: #12663b;
+}
+.stats {
+  gap: 18px;
+}
+.stats span {
+  gap: 6px;
+}
+.stats span + span {
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+}
+.stats strong,
+.detail strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.stats svg {
+  color: #16844b;
+}
+.calendar {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  margin-block: 18px 12px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.scroll {
+  /* 달력의 날짜 순서는 유지하고 좁은 화면에서 오늘 쪽부터 보이게 한다. */
+  direction: rtl;
+  container-type: inline-size;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--divider) transparent;
+}
+.grid,
+.weekdays {
+  display: grid;
+  grid-template-rows: 24px repeat(7, 1fr);
+  gap: 4px;
+  align-items: center;
+  padding: 4px;
+}
+.grid {
+  direction: ltr;
+  min-width: 975px;
+  grid-template-columns: repeat(53, minmax(0, 1fr));
+}
+.weekdays {
+  padding-inline: 0;
+  line-height: 1;
+}
+.weekdays span:first-child {
+  grid-row: 3;
+}
+.weekdays span:nth-child(2) {
+  grid-row: 5;
+}
+.weekdays span:last-child {
+  grid-row: 7;
+}
+.month {
+  grid-row: 1;
+  white-space: nowrap;
+}
+.month[data-last='true'] {
+  justify-self: end;
+  min-width: 100%;
+}
+.grid button,
+.legend i {
+  background: var(--shade);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #15233b29;
+}
+.panel [data-level='0'] {
+  --shade: #ebeff3;
+}
+.panel [data-level='visit'] {
+  --shade: #e2f8e6;
+  box-shadow: inset 0 0 0 1px #acd9b6;
+}
+.panel [data-level='1'] {
+  --shade: #c6f2cf;
+}
+.panel [data-level='2'] {
+  --shade: #92e5a5;
+}
+.panel [data-level='3'] {
+  --shade: #4dce77;
+}
+.panel [data-level='4'] {
+  --shade: #26a65d;
+}
+.grid button {
+  width: 100%;
+  aspect-ratio: 1;
+  scroll-margin-inline: 5px;
+}
+.grid button[data-selected='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.grid button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.footer {
+  font-size: 0.8125rem;
+  color: var(--body);
+}
+.detail {
+  gap: 10px;
+}
+.legend {
+  gap: 4px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.legend i {
+  width: 14px;
+  height: 14px;
+}
+.legend i:first-child {
+  margin-left: 3px;
+}
+.legend i:last-child {
+  margin-right: 3px;
+}
+.note {
+  margin-top: 17px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .loading {
+    min-height: 470px;
+  }
+  .panel {
+    padding: 18px 15px;
+  }
+  .calendar {
+    grid-template-columns: 21px minmax(0, 1fr);
+    margin-top: 12px;
+  }
+  .grid {
+    --weeks: 14;
+    min-width: 0;
+    width: calc((100cqw - 4px) * 53 / var(--weeks) + 4px);
+  }
+  .month {
+    justify-self: center;
+    font-size: 0.75rem;
+    letter-spacing: -0.04em;
+  }
+  .stats {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    font-size: 0.8125rem;
+  }
+  .stats span {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .stats strong {
+    font-size: 1.0625rem;
+  }
+  .stats span + span {
+    padding-left: 0;
+  }
+  .stats svg {
+    display: none;
+  }
+  .legend {
+    font-size: 0.75rem;
+  }
+  @container (width < 280px) {
+    .grid {
+      --weeks: 10;
+    }
+  }
+  @container (width > 379px) {
+    .grid {
+      --weeks: 17;
+    }
+  }
+  @container (width > 490px) {
+    .grid {
+      --weeks: 22;
+    }
+  }
+}
