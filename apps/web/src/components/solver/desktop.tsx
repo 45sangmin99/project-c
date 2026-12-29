@@ -24,6 +24,7 @@ type DesktopProps = {
   readonly windows: Windows;
   readonly contents: Partial<Record<AppId, AppFrameProps['children']>>;
   readonly practice?: {
+    readonly preparing?: boolean;
     readonly disabled: boolean;
     readonly notice?: string;
   };
@@ -45,6 +46,10 @@ export function Desktop({
   hasError,
   practice,
 }: DesktopProps) {
+  // 문제 시작 전에는 도구 선택 창만 열고, 풀이 앱은 마운트하지 않는다.
+  const preparing = practice?.preparing;
+  const locked = (app: AppId) => !!preparing && app !== 'orca';
+  const titles = preparing ? { ...APP_NAMES, orca: 'AI 도구 선택' } : APP_NAMES;
   function artwork(app: AppId, size = 18) {
     return <AppIcon app={app} size={size} />;
   }
@@ -104,6 +109,7 @@ export function Desktop({
   }
 
   function openFromDock(app: AppId) {
+    if (locked(app)) return;
     overflowRef.current?.hidePopover();
     open(app);
     requestAnimationFrame(() => {
@@ -114,6 +120,7 @@ export function Desktop({
   }
 
   function renderWindow(app: AppId) {
+    if (locked(app)) return null;
     const layer = stack.indexOf(app);
     if (
       !area.width ||
@@ -125,25 +132,35 @@ export function Desktop({
     const content = contents[app];
     const visible =
       !hidden && layer >= 0 && (!(compact || enlarged) || app === active);
+    const width = Math.min(area.width, 600);
+    const height = Math.min(area.height, 460);
+    const initial = preparing
+      ? {
+          width,
+          height,
+          x: (area.width - width) / 2,
+          y: (area.height - height) / 2,
+        }
+      : undefined;
     const placement =
       compact || enlarged === app
         ? { ...area, x: 0, y: 0 }
-        : (slots[app] ?? windowBounds(app, area, positions[app]));
+        : (slots[app] ?? windowBounds(app, area, positions[app] ?? initial));
     return (
       <AppFrame
         key={app}
         area={areaRef}
         app={app}
-        title={APP_NAMES[app]}
+        title={titles[app]}
         caption={
           app !== 'vsc' && (
             <>
               <span className="yl-art size-icon-xl">{artwork(app, 24)}</span>
-              {APP_NAMES[app]}
+              {titles[app]}
             </>
           )
         }
-        hasCustomTools={app === 'vsc' || app === 'orca'}
+        hasCustomTools={app === 'vsc' || (app === 'orca' && !preparing)}
         compact={compact}
         tile={tiled ? 'grid' : undefined}
         sidebarInTiles
@@ -195,7 +212,9 @@ export function Desktop({
           <button
             type="button"
             className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
-            title={title + ' · 문제 설명 열기'}
+            title={
+              preparing ? 'AI 도구 선택 열기' : title + ' · 문제 설명 열기'
+            }
             onClick={onProblem}
           >
             <FileText className="shrink-0" size={16} />
@@ -210,23 +229,26 @@ export function Desktop({
         {clock !== null && (
           <time
             className="ml-auto flex shrink-0 items-center gap-1.5 tabular-nums"
-            title="남은 시간"
+            title={preparing ? '준비 시간' : '남은 시간'}
           >
-            <Clock3 size={16} /> {clock}
+            <Clock3 size={16} /> {preparing && !compact && '준비 시간 '}
+            {clock}
           </time>
         )}
-        <button
-          type="button"
-          className={
-            (clock === null ? 'ml-auto ' : '') +
-            'min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill'
-          }
-          aria-haspopup="dialog"
-          disabled={practice?.disabled}
-          onClick={onSubmit}
-        >
-          제출하기
-        </button>
+        {!preparing && (
+          <button
+            type="button"
+            className={
+              (clock === null ? 'ml-auto ' : '') +
+              'min-h-control-sm shrink-0 rounded-panel bg-blue-hover px-3 text-on-fill'
+            }
+            aria-haspopup="dialog"
+            disabled={practice?.disabled}
+            onClick={onSubmit}
+          >
+            제출하기
+          </button>
+        )}
       </header>
       <div
         ref={areaRef}
@@ -241,13 +263,14 @@ export function Desktop({
       </div>
       <Dock
         apps={compact ? MAIN_APPS : DOCK}
-        titles={APP_NAMES}
+        titles={titles}
+        locked={locked}
         shortLabels={compact ? { files: '파일' } : undefined}
-        unread={windows.unread ? 'slack' : undefined}
+        unread={!preparing && windows.unread ? 'slack' : undefined}
         artwork={(app) => (
           <>
             {artwork(app)}
-            {app === 'slack' && windows.unread && (
+            {!preparing && app === 'slack' && windows.unread && (
               <span
                 className="mac-badge absolute grid size-4.5 place-items-center rounded-round bg-red-hover text-on-fill"
                 aria-hidden="true"
@@ -269,12 +292,13 @@ export function Desktop({
           }
           windows.showDesktop();
         }}
-        onReview={compact ? undefined : onSubmit}
+        onReview={compact || preparing ? undefined : onSubmit}
         reviewDisabled={practice?.disabled}
         onOpen={openFromDock}
         onMinimize={(app) => close(app, true)}
         extraTool={(props) =>
-          compact && (
+          compact &&
+          !preparing && (
             <DockItem
               {...props}
               label="다른 앱"
@@ -288,7 +312,7 @@ export function Desktop({
           )
         }
       />
-      {compact && (
+      {compact && !preparing && (
         <div
           id="solver-more-apps"
           popover="auto"

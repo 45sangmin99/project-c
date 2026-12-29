@@ -94,6 +94,7 @@ export function WorkDesktop({
   serverNotice,
 }: Props) {
   const ready = attempt.state === 'READY';
+  const preparation = useWindows('orca');
   const windows = useWindows('vsc');
   const link = usePracticeLink(attempt);
   const { send, current, notice, setNotice, connected } = link;
@@ -287,42 +288,29 @@ export function WorkDesktop({
       model={model}
       onModel={setSelected}
       onStart={start}
-      disabled={blocked}
+      disabled={ready ? !canStart : blocked}
     />
   );
   return (
     <div
-      className={ready ? 'min-h-dvh bg-soft text-ink' : 'h-dvh overflow-hidden'}
+      className="h-dvh overflow-hidden"
       onDragOver={(e) => e.preventDefault()}
       onDropCapture={(e) => e.preventDefault()}
     >
       <div className="contents" inert={!connected || link.blocked}>
         {ready ? (
-          <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-10">
-            <div className="flex items-center justify-between gap-3">
-              <h1 className="min-w-0 truncate font-semibold">
-                {problem.title}
-              </h1>
-              <Button
-                size="small"
-                variant="subtle"
-                onClick={() => setModal('exit')}
-              >
-                나가기
-              </Button>
-            </div>
-            <section className="rounded-panel border border-divider bg-surface shadow-dialog">
-              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-6 py-4 text-cell">
-                <div className="flex items-center gap-2">
-                  <AppIcon app="orca" size={26} /> 라온
-                </div>
-                <span className="tabular-nums">
-                  준비 시간 {formatTime(remaining)}
-                </span>
-              </header>
-              <div className="p-6 sm:p-9">{agent}</div>
-            </section>
-          </main>
+          <Desktop
+            key="preparation"
+            windows={preparation}
+            title={problem.title}
+            clock={formatTime(remaining)}
+            hasError={false}
+            onExit={() => setModal('exit')}
+            onSubmit={start}
+            onProblem={() => preparation.open('orca')}
+            practice={{ preparing: true, disabled: !canStart }}
+            contents={{ orca: agent }}
+          />
         ) : (
           <Desktop
             windows={windows}
