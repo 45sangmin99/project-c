@@ -174,29 +174,6 @@ export function PracticeDetail({
           )}
         </header>
         <aside className="rounded-panel border border-divider bg-(--paper) p-6 lg:sticky lg:top-[calc(var(--header)+1px+1.5rem)] lg:col-start-2 lg:row-span-2">
-          {id === 'musinsa' && (
-            <section
-              aria-label="수강신청 문제 시연"
-              className="mb-5 grid gap-2 border-b border-line pb-5"
-            >
-              <ButtonLink
-                href="/demo/practice"
-                prefetch={false}
-                variant="primary"
-                size="large"
-              >
-                <span className="rounded bg-white/20 px-1.5 py-0.5 text-xs">
-                  시연
-                </span>
-                실전 모의평가 시작하기
-              </ButtonLink>
-              <p className="text-caption text-center text-muted">
-                RAON 예시 답변과 고정 점수로 진행해요.
-                <br />
-                실제 응시 기록에는 남지 않아요.
-              </p>
-            </section>
-          )}
           <dl className="mb-5 grid gap-4 text-cell">
             {conditions.map(([label, value]) => (
               <div
@@ -211,6 +188,27 @@ export function PracticeDetail({
             ))}
           </dl>
           <div className="grid gap-2">
+            {id === 'musinsa' && (
+              <>
+                <p
+                  id="practice-demo-note"
+                  className="text-caption text-center text-muted"
+                >
+                  모의평가는 RAON 예시 답변과 고정 점수로 진행해요.
+                  <br />
+                  실제 응시 기록에는 남지 않아요.
+                </p>
+                <ButtonLink
+                  href="/demo/practice"
+                  aria-describedby="practice-demo-note"
+                  prefetch={false}
+                  variant="primary"
+                  size="large"
+                >
+                  실전 모의평가 시작하기
+                </ButtonLink>
+              </>
+            )}
             {workspace ? (
               <PracticeEntry
                 problemId={id}

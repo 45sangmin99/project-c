@@ -17,7 +17,7 @@ export function ProctoredPracticeLink({
   return (
     <ButtonLink
       href={`/problems/${problemId}/prepare?${search}`}
-      variant="primary"
+      variant={problemId === 'musinsa' ? 'secondary' : 'primary'}
       size="large"
       prefetch={false}
     >
