@@ -54,6 +54,8 @@ export const applications = pgTable(
       .notNull()
       .references(() => openings.id),
     name: text().notNull(),
+    position: text().notNull().default(''),
+    screeningScore: integer('screening_score'),
     email: text().notNull().default(''),
     stage: text().notNull().default('서류'),
     inviteId: uuid('invite_id')
@@ -65,6 +67,10 @@ export const applications = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      'applications_screening_score',
+      sql`${t.screeningScore} between 0 and 100`,
+    ),
     index('applications_job_idx').on(t.jobId),
     uniqueIndex('applications_email_idx')
       .on(t.jobId, sql`lower(${t.email})`)

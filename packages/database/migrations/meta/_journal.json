@@ -127,6 +127,13 @@
       "when": 1798523666048,
       "tag": "0017_unjudged_scenes",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798531413672,
+      "tag": "0018_applicant_screening",
+      "breakpoints": true
     }
   ]
 }
