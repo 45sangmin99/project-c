@@ -5,6 +5,7 @@ import {
   examInvites,
   exams,
   memberships,
+  openings,
   organizations,
 } from '@project-c/database';
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -46,8 +47,14 @@ export class CompanyExamsService {
         startsOn: exams.startsOn,
         endsOn: exams.endsOn,
         weights: exams.weights,
+        opening: {
+          id: openings.id,
+          organizationId: openings.organizationId,
+          title: openings.title,
+        },
       })
       .from(exams)
+      .leftJoin(openings, eq(openings.examId, exams.id))
       .where(
         inArray(
           exams.organizationId,

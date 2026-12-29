@@ -7,4 +7,6 @@ const koreanDate = sql`(now() at time zone 'Asia/Seoul')::date`;
 /** 오늘. YYYY-MM-DD */
 export const today = sql<string>`to_char(${koreanDate}, 'YYYY-MM-DD')`;
 
+export const hasEnded = sql<boolean>`${koreanDate} > ${exams.endsOn}`;
+
 export const isOpenToday = sql<boolean>`${koreanDate} between ${exams.startsOn} and ${exams.endsOn}`;

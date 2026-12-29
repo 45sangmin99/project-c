@@ -32,6 +32,7 @@ import {
 import { pretendPreparation } from '../proctoring/photos/pretend-preparation.fixture.js';
 import { ProctoringService } from '../proctoring/proctoring.service.js';
 import { AssessmentWorkService } from './assessment-work.service.js';
+import { createPlan } from './plan.fixture.js';
 
 let app: INestApplication;
 let url: string;
@@ -71,67 +72,8 @@ function call(path: string, member?: Member, input?: unknown) {
   });
 }
 const root = '/company/assessments';
-function makePlan(): Assessment {
-  return {
-    id: randomUUID(),
-    jobRole: '마케터',
-    title: '실무 평가',
-    version: 1,
-    updatedAt: new Date().toISOString(),
-    status: 'open',
-    step: 4,
-    idealCandidate: '정확한 수치',
-    expectations: [
-      { id: 'e', description: '검토', reasoning: '근거', skills: ['결과물'] },
-    ],
-    focusSkills: ['결과물'],
-    weights: {
-      설계: 0,
-      결과물: 100,
-      검증: 0,
-      소통: 0,
-      이해도: 0,
-      '리소스 활용': 0,
-    },
-    deadline: '2099-01-01',
-    timeLimitMinutes: 50,
-    applicants: [{ id: randomUUID(), name: '테스터' }],
-    problems: [
-      {
-        id: 'p',
-        title: '검산',
-        scenario: '성과',
-        instructions: '계산',
-        hiddenConditions: ['비공개 조건'],
-        deliverables: ['결과'],
-        resources: [{ name: '원본', content: '1+1' }],
-        estimatedMinutes: 30,
-        checks: ['2건', '검색', '소셜', '보고'].map((label) => ({
-          label,
-          alternatives: [label],
-        })),
-        criteria: [
-          {
-            id: 'c',
-            skill: '결과물',
-            name: '검산',
-            axis: '기술',
-            gate: 'functional',
-            maxPoints: 100,
-            minimumPassRate: 100,
-            isMandatory: true,
-            description: '정답',
-            expectationIds: ['e'],
-            scoringGuide: '채점 기준',
-          },
-        ],
-      },
-    ],
-  };
-}
-
 test('초안 수정과 발행은 담당자 권한과 같은 버전에서만 가능하고 발행본은 고정된다', async () => {
-  const assessment = makePlan();
+  const assessment = createPlan();
   const path = root + '/' + assessment.id;
   const data = { organizationId: org, assessment, revision: 0 };
   const draft = { ...data, assessment: { ...assessment, status: 'draft' } };
@@ -150,7 +92,7 @@ test('초안 수정과 발행은 담당자 권한과 같은 버전에서만 가�
 });
 
 test('초대 동의 → 재접속 → 제출 → 서버 채점 → 담당자 검토, 브라우저 간에 저장하며 정답과 다른 기업 기록을 차단한다', async () => {
-  const assessment = makePlan();
+  const assessment = createPlan();
   const path = root + '/' + assessment.id;
   expect(
     (await call(root, owner, { organizationId: org, assessment, revision: 0 }))
@@ -280,7 +222,7 @@ test('초대 동의 → 재접속 → 제출 → 서버 채점 → 담당자 검
 test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인하고 모델 설정과 시작 시각을 재접속에도 유지한다', async () => {
   const db = app.get<Database>(DATABASE);
   const assessment: Assessment = {
-    ...makePlan(),
+    ...createPlan(),
     step: 5,
     isProctored: true,
     tools: { assistant: 'off', 'claude-code': null, codex: '테스트 모델' },
@@ -410,7 +352,7 @@ test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인
 });
 
 test('응시하던 지원자가 동의를 철회하면 풀이를 지우고 더 저장하지 않으며, 담당자에게는 철회로 나온다', async () => {
-  const assessment = makePlan();
+  const assessment = createPlan();
   const path = root + '/' + assessment.id;
   expect(
     (await call(root, owner, { organizationId: org, assessment, revision: 0 }))
@@ -424,9 +366,9 @@ test('응시하던 지원자가 동의를 철회하면 풀이를 지우고 더 �
     consents: ['records'],
     noticeVersion: CONSENT_NOTICE_VERSION,
   });
-  expect(
-    (await call(invite + '/assessment/start', candidate, {})).status,
-  ).toBe(200);
+  expect((await call(invite + '/assessment/start', candidate, {})).status).toBe(
+    200,
+  );
   expect((await read()).attempts).toHaveLength(1);
 
   expect((await call(invite + '/withdraw', candidate, {})).status).toBe(204);
@@ -435,9 +377,9 @@ test('응시하던 지원자가 동의를 철회하면 풀이를 지우고 더 �
   expect(
     (await call(invite + '/assessment/events', candidate, batch)).status,
   ).toBe(404);
-  expect(
-    (await call(invite + '/assessment/start', candidate, {})).status,
-  ).toBe(404);
+  expect((await call(invite + '/assessment/start', candidate, {})).status).toBe(
+    404,
+  );
   const after = await read();
   expect(after.attempts).toEqual([]);
   expect(after.withdrawn).toEqual([person.id]);
@@ -457,7 +399,7 @@ test('공고별 초안과 발행본을 연결하고 중복 평가와 타 기업 
   });
   expect(create.status).toBe(201);
   const { id: openingId } = await create.json();
-  const assessment = { ...makePlan(), jobDescription: '고객 분석' };
+  const assessment = { ...createPlan(), jobDescription: '고객 분석' };
   const draft = {
     organizationId: org,
     openingId,

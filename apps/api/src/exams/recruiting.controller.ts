@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Body,
   ConflictException,
@@ -12,12 +13,15 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  MAX_EXAM_INVITES,
   hiringActionSchema,
+  listInvitableStages,
   type HiringAction,
   type HiringData,
 } from '@project-c/contracts';
 import {
   type Database,
+  createInviteToken,
   applications as people,
   openings as jobs,
   hiringEvents as events,
@@ -40,6 +44,7 @@ import { z } from 'zod';
 import { User, UserGuard } from '../identity/user.guard.js';
 import type { CurrentUser } from '../identity/access-token.js';
 import { DATABASE } from '../database/database.module.js';
+import { hasEnded } from './korean-date.js';
 
 import { authorize, requireManager, type Tx } from './recruiting-access.js';
 
@@ -215,6 +220,23 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
     return job;
   }
   if (a.type === 'update') {
+    // 초대할 때와 같이 공고를 먼저 잠근다. 순서가 다르면 서로 기다리다 한쪽이 실패한다.
+    await tx
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(
+          owned,
+          inArray(
+            jobs.id,
+            tx
+              .select({ id: people.jobId })
+              .from(people)
+              .where(eq(people.id, a.personId)),
+          ),
+        ),
+      )
+      .for('update');
     const [p] = await tx
       .select({
         ownerId: jobs.ownerId,
@@ -318,6 +340,8 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
         message: '서류 합격 · AI 활용평가 링크 전달 (테스트 메일함)',
       })),
     );
+  } else if (a.type === 'invite') {
+    await invite(tx, authorId, job, a.personIds);
   } else if (a.type === 'edit') {
     if ((job.examId || job.planId) && !a.stages.includes('AI 평가'))
       throw new ConflictException();
@@ -395,6 +419,87 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
     }
   }
   return { id: job.id };
+}
+
+interface InvitingJob {
+  readonly id: string;
+  readonly examId: string | null;
+  readonly stages: readonly string[];
+}
+
+/** 고른 지원자마다 응시 링크를 만들고 AI 평가 단계로 옮긴다. 한 명이라도 초대할 수 없으면 모두 취소한다. */
+async function invite(
+  tx: Tx,
+  authorId: string,
+  job: InvitingJob,
+  personIds: readonly string[],
+): Promise<void> {
+  if (!job.examId || !job.stages.includes('AI 평가')) {
+    throw new ConflictException();
+  }
+  const [exam] = await tx
+    .select({
+      hasEnded,
+      invited: sql<number>`(select count(*)::int from ${invites} where ${invites.examId} = ${job.examId})`,
+    })
+    .from(exams)
+    .where(eq(exams.id, job.examId));
+  if (
+    !exam ||
+    exam.hasEnded ||
+    exam.invited + personIds.length > MAX_EXAM_INVITES
+  ) {
+    throw new ConflictException();
+  }
+  const selected = await tx
+    .select({ id: people.id, name: people.name, stage: people.stage })
+    .from(people)
+    .where(
+      and(
+        eq(people.jobId, job.id),
+        isNull(people.inviteId),
+        inArray(people.stage, [...listInvitableStages(job.stages)]),
+        inArray(people.id, [...personIds]),
+      ),
+    )
+    .for('update');
+  if (selected.length !== personIds.length) {
+    throw new ConflictException();
+  }
+  const { examId } = job;
+  const rows = selected.map((person) => ({
+    person,
+    invite: {
+      id: randomUUID(),
+      examId,
+      applicantName: person.name,
+      token: createInviteToken(),
+    },
+  }));
+  await tx.insert(invites).values(rows.map((row) => row.invite));
+  const pairs = sql.join(
+    rows.map((row) => sql`(${row.person.id}::uuid, ${row.invite.id}::uuid)`),
+    sql`, `,
+  );
+  await tx
+    .update(people)
+    .set({
+      stage: 'AI 평가',
+      inviteId: sql`pair.invite_id`,
+      revision: sql`${people.revision} + 1`,
+    })
+    .from(sql`(values ${pairs}) as pair(person_id, invite_id)`)
+    .where(sql`${people.id} = pair.person_id`);
+  await tx.insert(events).values(
+    selected.map((person) => ({
+      personId: person.id,
+      authorId,
+      message:
+        person.stage === 'AI 평가'
+          ? '응시 링크 생성'
+          : person.stage + ' → AI 평가 · 응시 링크 생성',
+    })),
+  );
 }
 
 const trialBody = z

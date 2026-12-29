@@ -147,7 +147,10 @@ function unique(ids: readonly string[]): boolean {
   return new Set(ids).size === ids.length;
 }
 
-/** 초대 시점에 사용할 전체 평가의 불변 조건을 검사한다. */
+/**
+ * 발행할 때 전체 평가의 불변 조건을 검사한다.
+ * 채용 공고의 평가는 발행한 뒤에 지원자를 골라 초대하므로 지원자가 없을 수 있다.
+ */
 export const publishedAssessmentSchema = assessmentSchema
   .extend({
     title: text,
@@ -156,7 +159,6 @@ export const publishedAssessmentSchema = assessmentSchema
     expectations: z.array(expectationSchema).min(1),
     focusSkills: z.array(skill).min(1),
     problems: z.array(generatedProblemSchema).min(1),
-    applicants: assessmentSchema.shape.applicants.min(1),
     deadline: z.iso.date(),
     status: z.enum(['open', 'closed']),
   })

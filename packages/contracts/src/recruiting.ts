@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_EXAM_INVITES } from './exams.js';
 
 export const hiringStages = [
   '서류',
@@ -81,6 +82,13 @@ export const hiringDataSchema = z.object({
     }),
   ),
 });
+/** 응시 링크를 만들 수 있는 단계. AI 평가를 지난 지원자를 앞 단계로 되돌리지 않는다. */
+export function listInvitableStages(
+  stages: readonly string[],
+): readonly string[] {
+  return stages.slice(0, stages.indexOf('AI 평가') + 1);
+}
+
 const jobId = z.uuid();
 export const hiringActionSchema = z.discriminatedUnion('type', [
   z.object({
@@ -106,6 +114,15 @@ export const hiringActionSchema = z.discriminatedUnion('type', [
     previousDescription: z.string().max(5000),
   }),
   z.object({ type: z.literal('import'), jobId }),
+  z.object({
+    type: z.literal('invite'),
+    jobId,
+    personIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(MAX_EXAM_INVITES)
+      .refine((ids) => new Set(ids).size === ids.length),
+  }),
   z.object({ type: z.literal('close'), jobId, closed: z.boolean() }),
   z.object({ type: z.literal('connect'), jobId, examId: z.uuid() }),
   z.object({

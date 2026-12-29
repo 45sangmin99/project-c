@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -18,6 +18,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  createInviteToken,
   assessmentPlans as plans,
   openings,
   assessmentReviews as reviews,
@@ -84,6 +85,9 @@ export class AssessmentsService {
             (opening.planId !== null || revision !== 0)))
       )
         throw new ConflictException();
+      if (publishing && !opening && input.applicants.length === 0) {
+        throw new BadRequestException('지원자를 한 명 이상 입력해 주세요.');
+      }
       const now = new Date();
       const assessment: Assessment = { ...input, updatedAt: now.toISOString() };
       if (publishing) {
@@ -137,14 +141,16 @@ export class AssessmentsService {
           weights: assessment.weights,
           retentionDays: RECORD_RETENTION_DAYS,
         });
-        await tx.insert(examInvites).values(
-          assessment.applicants.map((person) => ({
-            id: person.id,
-            examId: id,
-            applicantName: person.name,
-            token: randomBytes(24).toString('base64url'),
-          })),
-        );
+        if (assessment.applicants.length > 0) {
+          await tx.insert(examInvites).values(
+            assessment.applicants.map((person) => ({
+              id: person.id,
+              examId: id,
+              applicantName: person.name,
+              token: createInviteToken(),
+            })),
+          );
+        }
         await tx
           .update(plans)
           .set({ examId: id })
@@ -211,9 +217,6 @@ export class AssessmentsService {
         assessment.applicants = assessment.applicants.filter(
           (p) => p.id === inviteId,
         );
-        if (!assessment.applicants.length) {
-          throw new NotFoundException();
-        }
       }
       if (!examId) {
         // 목록에는 원본 파일, 숨은 조건, 수정 중인 다른 문제를 내려보내지 않는다.
@@ -238,6 +241,7 @@ export class AssessmentsService {
       .select({
         id: examInvites.id,
         examId: examInvites.examId,
+        name: examInvites.applicantName,
         token: examInvites.token,
         startedAt: examInvites.startedAt,
         finishedAt: examInvites.finishedAt,
@@ -260,8 +264,20 @@ export class AssessmentsService {
           inviteId ? eq(examInvites.id, inviteId) : undefined,
         ),
       )
-      .orderBy(examInvites.id);
+      .orderBy(examInvites.createdAt, examInvites.id);
+    if (inviteId && participants.length === 0) {
+      throw new NotFoundException();
+    }
+    // 채용 공고에서는 발행한 뒤에도 초대한다. 발행본은 고치지 않으므로 나중에 초대한 지원자를 여기서 더한다.
+    const published = new Set(
+      result.assessments.flatMap(({ applicants }) =>
+        applicants.map(({ id }) => id),
+      ),
+    );
     for (const row of participants) {
+      if (!published.has(row.id)) {
+        byId.get(row.examId)?.applicants.push({ id: row.id, name: row.name });
+      }
       if (row.withdrawnAt) {
         result.withdrawn.push(row.id);
         continue;
