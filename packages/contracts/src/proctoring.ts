@@ -143,6 +143,12 @@ export const proctoringFlagSchema = z.object({
   channel: recordingChannelSchema.nullable(),
   startedAt: dateTimeSchema,
   endedAt: dateTimeSchema,
+  /** 짧게 되풀이한 것을 묶은 장면이면 하나씩의 시각. 시작한 순서로 있다. 한 번에 이어진 장면이면 null이다. */
+  repeats: z
+    .array(z.object({ startedAt: dateTimeSchema, endedAt: dateTimeSchema }))
+    .min(1)
+    .nullable()
+    .default(null),
   /** 담당자가 아직 보지 않았으면 null이다. 응시자에게는 항상 null을 준다. */
   verdict: flagVerdictSchema.nullable(),
 });

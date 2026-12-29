@@ -23,6 +23,8 @@ export interface PlaybackGap extends PlaybackRange {
 /** 재생 막대와 목록에 보여 줄 의심 장면 */
 export interface PlaybackScene
   extends PlaybackRange, Pick<ProctoringFlag, 'key' | 'type' | 'channel'> {
+  /** 짧게 되풀이한 것을 묶은 장면이면 하나씩의 구간 */
+  readonly repeats: readonly PlaybackRange[] | null;
   /** 기록을 읽을 때 저장되어 있던 판단 */
   readonly verdict: ProctoringFlag['verdict'];
 }
@@ -86,6 +88,7 @@ export function createPlayback(record: ProctoringRecord): Playback {
       type: flag.type,
       channel: flag.channel,
       verdict: flag.verdict,
+      repeats: flag.repeats?.map(toRange) ?? null,
       ...toRange(flag),
     })),
     uncheckedFaces: record.uncheckedFaces.map(toRange),

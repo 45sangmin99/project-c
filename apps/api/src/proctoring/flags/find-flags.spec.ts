@@ -118,7 +118,7 @@ test('모니터는 연결되면 바로 장면이 된다', () => {
   ]);
 });
 
-test('10초 넘게 얼굴이 없어야 장면이 된다', () => {
+test('5초 넘게 얼굴이 없어야 장면이 된다', () => {
   const absent = (seconds: number) =>
     find({
       cameraSegments: [
@@ -127,9 +127,9 @@ test('10초 넘게 얼굴이 없어야 장면이 된다', () => {
         }),
       ],
     });
-  expect(absent(9)).toEqual([]);
-  expect(absent(10)).toEqual([]);
-  expect(absent(11)).toEqual([['no-face', 5, 16]]);
+  expect(absent(4)).toEqual([]);
+  expect(absent(5)).toEqual([]);
+  expect(absent(6)).toEqual([['no-face', 5, 11]]);
 });
 
 test('3초 넘게 두 명 이상이어야 장면이 된다', () => {
@@ -148,10 +148,10 @@ test('조각에 걸친 장면을 하나로 잇고, 겹친 시간을 두 번 세�
   ];
   expect(find({ cameraSegments: pair })).toEqual([['no-face', 4, 15]]);
 
-  // 두 조각이 6초 겹친다. 따로 세면 7초와 8초를 더해 15초지만 실제로는 9초다.
+  // 두 조각이 6초 겹친다. 따로 세면 3초와 4초를 더해 7초지만 실제로는 5초다.
   const overlapped = [
-    segment(0, [...repeat(1, 3), ...repeat(0, 7)]),
-    segment(4, [...repeat(0, 8), 1, 1]),
+    segment(0, [...repeat(1, 3), ...repeat(0, 3), ...repeat(1, 4)]),
+    segment(4, [...repeat(0, 4), ...repeat(1, 6)]),
   ];
   expect(find({ cameraSegments: overlapped })).toEqual([]);
 });
@@ -185,20 +185,20 @@ test('조각을 받은 순서가 달라도 결과가 같다', () => {
 });
 
 test('녹화가 끊긴 시간은 얼굴이 없는 시간으로 세지 않는다', () => {
-  // 앞뒤로 6초씩 없었고 그 사이 30초는 영상이 없다.
+  // 앞뒤로 3초씩 없었고 그 사이 30초는 영상이 없다.
   const cameraSegments = [
-    segment(0, [...repeat(1, 4), ...repeat(0, 6)]),
-    segment(40, [...repeat(0, 6), ...repeat(1, 4)]),
+    segment(0, [...repeat(1, 7), ...repeat(0, 3)]),
+    segment(40, [...repeat(0, 3), ...repeat(1, 7)]),
   ];
   expect(find({ cameraSegments })).toEqual([]);
   // 조각 사이의 짧은 틈은 이어서 보지만 그 시간은 빼고 센다.
   const withShortGap = (absentAfter: number) => [
-    segment(0, [...repeat(1, 4), ...repeat(0, 6)]),
-    segment(11.5, [...repeat(0, absentAfter), 1]),
+    segment(0, [...repeat(1, 7), ...repeat(0, 3)]),
+    segment(11.5, [...repeat(0, absentAfter), ...repeat(1, 9 - absentAfter)]),
   ];
-  expect(find({ cameraSegments: withShortGap(4) })).toEqual([]);
-  expect(find({ cameraSegments: withShortGap(5) })).toEqual([
-    ['no-face', 4, 16.5],
+  expect(find({ cameraSegments: withShortGap(2) })).toEqual([]);
+  expect(find({ cameraSegments: withShortGap(3) })).toEqual([
+    ['no-face', 7, 14.5],
   ]);
 });
 
@@ -230,7 +230,7 @@ const findTurned = (yaws: readonly Readonly<HeadYaws>[]) =>
     ),
   });
 
-test('고개가 정면에서 30도 넘게 5초 넘게 돌아가야 장면이 된다', () => {
+test('고개가 정면에서 30도 넘게 3초 넘게 돌아가야 장면이 된다', () => {
   const front = repeat(0, 10);
   const turned = (yaw: number, seconds: number) =>
     findTurned([
@@ -238,9 +238,9 @@ test('고개가 정면에서 30도 넘게 5초 넘게 돌아가야 장면이 된
       front,
       [0, ...repeat(yaw, seconds), ...repeat(0, 9 - seconds)],
     ]);
-  expect(turned(45, 5)).toEqual([]);
-  expect(turned(45, 6)).toEqual([['head-turned', 21, 27]]);
-  expect(turned(-31, 6)).toEqual([['head-turned', 21, 27]]);
+  expect(turned(45, 3)).toEqual([]);
+  expect(turned(45, 4)).toEqual([['head-turned', 21, 25]]);
+  expect(turned(-31, 4)).toEqual([['head-turned', 21, 25]]);
   expect(turned(30, 9)).toEqual([]);
   // 조각에 걸치거나 잠깐 재지 못해도 이어서 본다.
   expect(
@@ -304,10 +304,10 @@ test('정면은 앞의 10분으로 정해, 웹캠을 옮기면 따라가고 이�
 });
 
 test('시험 밖의 시간은 세지 않는다', () => {
-  const cameraSegments = [segment(-5, repeat(0, 14), { duration: 14 })];
+  const cameraSegments = [segment(-5, repeat(0, 9), { duration: 9 })];
   expect(find({ cameraSegments })).toEqual([]);
   expect(
-    find({ endedAt: at(10), cameraSegments: [segment(0, repeat(0, 10))] }),
+    find({ endedAt: at(5), cameraSegments: [segment(0, repeat(0, 10))] }),
   ).toEqual([]);
 });
 
@@ -317,7 +317,7 @@ test('얼굴을 세지 못한 때는 얼굴 없음이 아니라 확인하지 못
     segment(10, null),
     segment(20, [null, null, null, null, 1, 1, 1, null, 1, 1]),
     segment(30, [...repeat(0, 5), null, null, null, null, null]),
-    segment(40, repeat(0, 9)),
+    segment(40, [...repeat(0, 5), ...repeat(1, 5)]),
   ];
   expect(find({ cameraSegments })).toEqual([]);
   expect(findUnchecked(cameraSegments)).toEqual([
@@ -340,12 +340,12 @@ test('조각의 뒷부분만 세지 못했거나 다른 조각과 겹치면 모�
 test('저장한 값이 같아도 기준을 바꾸면 장면이 달라진다', () => {
   const facts = {
     events: [left(10, 15)],
-    cameraSegments: [segment(0, repeat(0, 8), { duration: 8 })],
+    cameraSegments: [segment(0, repeat(0, 4), { duration: 4 })],
   };
   expect(find(facts)).toEqual([['window-left', 10, 15]]);
   expect(
-    find(facts, { ...DEFAULT_THRESHOLDS, windowLeftMs: 6000, noFaceMs: 5000 }),
-  ).toEqual([['no-face', 0, 8]]);
+    find(facts, { ...DEFAULT_THRESHOLDS, windowLeftMs: 6000, noFaceMs: 3000 }),
+  ).toEqual([['no-face', 0, 4]]);
 });
 
 test('장면의 이름은 종류와 시작 시각으로 만들고 겹치지 않는다', () => {
@@ -362,4 +362,94 @@ test('장면의 이름은 종류와 시작 시각으로 만들고 겹치지 않�
     'recording-gap:phone:2026-12-26T09:00:00.000Z',
     'window-left:2026-12-26T09:00:10.000Z',
   ]);
+});
+
+/** 되풀이한 장면만 [시작한 초, 끝난 초, 묶은 수]로 줄인다. */
+const findRepeated = (changes: Partial<FlagFacts>) =>
+  findFlags(createFacts({ endedAt: at(3600), now: at(3600), ...changes }))
+    .filter(({ repeats }) => repeats !== null)
+    .map(({ startedAt, endedAt, repeats }) => [
+      (Date.parse(startedAt) - START) / 1000,
+      (Date.parse(endedAt) - START) / 1000,
+      repeats?.length,
+    ]);
+
+test('짧게 벗어나도 5분 안에 세 번이면 한 장면으로 묶는다', () => {
+  const short = (...starts: number[]) => starts.map((s) => left(s, s + 2.9));
+  expect(findRepeated({ events: short(0, 100) })).toEqual([]);
+  expect(findRepeated({ events: short(0, 100, 290) })).toEqual([[0, 292.9, 3]]);
+  // 세 번째가 5분을 넘어서 끝나면 묶지 않는다.
+  expect(findRepeated({ events: short(0, 100, 298) })).toEqual([]);
+  // 먼저 온 것이 묶이지 않아도 그다음부터 다시 본다.
+  expect(findRepeated({ events: short(0, 250, 400, 500) })).toEqual([
+    [250, 502.9, 3],
+  ]);
+  // 1초 이하로 스친 것, 이미 따로 장면이 된 것, 아직 돌아오지 않은 것은 세지 않는다.
+  expect(findRepeated({ events: [...short(0, 100), left(150, 151)] })).toEqual(
+    [],
+  );
+  expect(find({ events: [...short(0, 100), left(150, 155)] })).toEqual([
+    ['window-left', 150, 155],
+  ]);
+  expect(
+    findRepeated({
+      endedAt: null,
+      now: at(152),
+      events: [...short(0, 100), left(150, null)],
+    }),
+  ).toEqual([]);
+});
+
+test('내내 되풀이하면 5분마다 나누고, 뒤에 더 생겨도 앞의 장면이 바뀌지 않는다', () => {
+  const events = Array.from({ length: 20 }, (_, i) => left(i * 60, i * 60 + 2));
+  const all = findRepeated({ events });
+  expect(all).toEqual([
+    [0, 242, 5],
+    [300, 542, 5],
+    [600, 842, 5],
+    [900, 1142, 5],
+  ]);
+  expect(findRepeated({ events: events.slice(0, 13) })).toEqual([
+    ...all.slice(0, 2),
+    [600, 722, 3],
+  ]);
+  expect(findRepeated({ events: events.toReversed() })).toEqual(all);
+});
+
+test('짧게 얼굴이 없던 시간이 10분 안에 모두 30초면 묶고, 한 번씩 놓친 것은 세지 않는다', () => {
+  /** 30초마다 seconds만큼 얼굴이 없다. */
+  const absent = (seconds: number, times: number) =>
+    Array.from({ length: times }, (_, i) =>
+      segment(i * 30, [...repeat(0, seconds), ...repeat(1, 30 - seconds)], {
+        duration: 30,
+      }),
+    );
+  expect(findRepeated({ cameraSegments: absent(5, 5) })).toEqual([]);
+  expect(findRepeated({ cameraSegments: absent(5, 6) })).toEqual([[0, 155, 6]]);
+  expect(findRepeated({ cameraSegments: absent(1, 60) })).toEqual([]);
+});
+
+test('짧게 고개를 돌린 것은 5분 안에 다섯 번이어야 묶는다', () => {
+  const turn = (times: number) =>
+    Array.from({ length: 12 }, (_, i) =>
+      segment(i * 20, repeat(1, 20), {
+        duration: 20,
+        yaws:
+          i < times
+            ? [...repeat(0, 10), 45, 45, ...repeat(0, 8)]
+            : repeat(0, 20),
+      }),
+    );
+  expect(findRepeated({ cameraSegments: turn(4) })).toEqual([]);
+  expect(findRepeated({ cameraSegments: turn(5) })).toEqual([[10, 92, 5]]);
+});
+
+test('되풀이한 장면은 하나짜리 장면과 이름이 다르다', () => {
+  const events = [left(0, 2), left(10, 12), left(20, 22)];
+  expect(
+    findFlags(createFacts({ events })).map(({ key, repeats }) => [
+      key,
+      repeats?.length,
+    ]),
+  ).toEqual([['window-left:repeated:2026-12-26T09:00:00.000Z', 3]]);
 });

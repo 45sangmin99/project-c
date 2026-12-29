@@ -3,11 +3,14 @@ import { flagVerdictSchema, proctoringFlagTypeSchema } from './proctoring.js';
 
 const dateTimeSchema = z.iso.datetime();
 
-/** 이보다 길어야 의심 장면이다. 응시자 화면의 알림과 서버의 계산이 함께 쓴다. */
+/**
+ * 한 번에 이보다 길어야 의심 장면이다. 응시자 화면의 알림과 서버의 계산이 함께 쓴다.
+ * 이보다 짧아도 여러 번 되풀이하면 서버가 한 장면으로 묶는다.
+ */
 export const MAX_WINDOW_LEFT_MS = 3000;
-export const MAX_NO_FACE_MS = 10_000;
+export const MAX_NO_FACE_MS = 5000;
 export const MAX_MULTIPLE_FACES_MS = 3000;
-export const MAX_HEAD_TURNED_MS = 5000;
+export const MAX_HEAD_TURNED_MS = 3000;
 
 /**
  * 고개가 그 사람의 정면에서 이보다 많이 돌아가야 옆을 본 것이다. 공개 사진(Head Pose Image Database) 15명에서 45도를

@@ -68,7 +68,8 @@ export function findOwnVerdicts(
       return true;
     }
     return (
-      !FIXED_TYPES.includes(flag.type) &&
+      // 되풀이한 장면은 서로 겹치지 않으므로 늦게 온 것으로 시작이 바뀌어도 이어 준다.
+      (flag.repeats !== null || !FIXED_TYPES.includes(flag.type)) &&
       judgedStartMs < endMs &&
       startMs < Date.parse(judgedEnd)
     );

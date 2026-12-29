@@ -79,6 +79,7 @@ test('기록의 시각을 녹화 시작부터 잰 시간으로 바꾼다', () =>
         channel: null,
         startedAt: '2026-12-26T09:00:12.000Z',
         endedAt: '2026-12-26T09:00:20.000Z',
+        repeats: null,
         verdict: 'ok',
       },
     ],

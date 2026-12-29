@@ -1,5 +1,5 @@
 import type { ProctoringFlag, RecordingChannel } from '@project-c/contracts';
-import type { PlaybackScene } from '../playback';
+import type { PlaybackRange, PlaybackScene } from '../playback';
 
 export const CHANNEL_NAMES: Readonly<Record<RecordingChannel, string>> = {
   screen: '화면',
@@ -17,14 +17,25 @@ export const SCENE_NAMES: Readonly<Record<ProctoringFlag['type'], string>> = {
   'recording-gap': '녹화 끊김',
 };
 
+/** 예: 창 이탈 반복 */
+export function getSceneName({
+  type,
+  repeats,
+}: Pick<PlaybackScene, 'type' | 'repeats'>): string {
+  return repeats ? `${SCENE_NAMES[type]} 반복` : SCENE_NAMES[type];
+}
+
 /** 무엇이 기록되었는지만 적고 부정행위라고 단정하지 않는다. */
 export function describeScene({
   type,
   channel,
   startMs,
   endMs,
+  repeats,
 }: Omit<PlaybackScene, 'key' | 'verdict'>): string {
-  const length = formatLength(endMs - startMs);
+  const length = repeats
+    ? `${formatLength(endMs - startMs)} 사이에 짧게 ${repeats.length}번, 모두 ${formatLength(sumLengths(repeats))}`
+    : formatLength(endMs - startMs);
   switch (type) {
     case 'window-left':
       return `${length} 동안 작업 화면을 벗어났습니다.`;
@@ -43,6 +54,13 @@ export function describeScene({
     default:
       throw new Error(`처리하지 않은 장면: ${type satisfies never}`);
   }
+}
+
+function sumLengths(ranges: readonly PlaybackRange[]): number {
+  return ranges.reduce(
+    (total, { startMs, endMs }) => total + endMs - startMs,
+    0,
+  );
 }
 
 /** 영상을 폐기한 뒤에는 직접 보라고 하지 않는다. */
