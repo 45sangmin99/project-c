@@ -1,5 +1,5 @@
 import { IconFileText, IconSend, IconSparkles } from '@tabler/icons-react';
-import type { Trace } from '@project-c/contracts';
+import type { ExamTools, Trace } from '@project-c/contracts';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../ui/button';
 import { TextArea } from '../../ui/fields';
@@ -99,17 +99,21 @@ export function TrialResources({ problem, traces, onRecord }: TrialToolsProps) {
 }
 
 interface TrialAssistantProps extends TrialToolsProps {
+  readonly assistant: Exclude<ExamTools['assistant'], 'off'>;
   readonly canAsk: () => boolean;
 }
 
 export function TrialAssistant({
+  assistant,
   problem,
   traces,
   onRecord,
   canAsk,
 }: TrialAssistantProps) {
   const [question, setQuestion] = useState('');
-  const [useRaon, setUseRaon] = useState(false);
+  const [selectedRaon, setUseRaon] = useState(false);
+  const useRaon =
+    assistant === 'raon-1-mini' || (assistant === 'choice' && selectedRaon);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -158,9 +162,11 @@ export function TrialAssistant({
     } catch (cause) {
       if (!controller.signal.aborted) {
         setError(
-          cause instanceof ChatUnavailable
-            ? cause.message
-            : '응답을 받지 못했습니다. 다시 시도하거나 모의 응답을 선택해 주세요.',
+          assistant === 'raon-1-mini'
+            ? '지정된 Raon 모델에 연결할 수 없습니다. 다시 시도하거나 담당자에게 알려 주세요.'
+            : cause instanceof ChatUnavailable
+              ? cause.message
+              : '응답을 받지 못했습니다. 다시 시도하거나 모의 응답을 선택해 주세요.',
         );
       }
     } finally {
@@ -182,18 +188,24 @@ export function TrialAssistant({
       <PanelHeading
         title="AI 대화"
         aside={
-          <label className="label-button inline-flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={useRaon}
-              onChange={(event) => {
-                cancelRequest();
-                setError('');
-                setUseRaon(event.target.checked);
-              }}
-            />
-            Raon으로 질문하기
-          </label>
+          assistant === 'choice' ? (
+            <label className="label-button inline-flex cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={useRaon}
+                onChange={(event) => {
+                  cancelRequest();
+                  setError('');
+                  setUseRaon(event.target.checked);
+                }}
+              />
+              Raon으로 질문하기
+            </label>
+          ) : (
+            <span className="text-caption text-muted">
+              {useRaon ? 'Raon 1 Mini' : '모의 응답'} · 평가에서 지정
+            </span>
+          )
         }
       />
       <p className="text-caption mt-1 text-muted">

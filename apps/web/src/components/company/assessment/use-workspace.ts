@@ -5,10 +5,13 @@ import { readWorkspace, type Workspace } from './workspace';
 
 const STORAGE_KEY = 'sphinx:company:trial:v1';
 
-export function useWorkspace() {
+export function useWorkspace(remote?: Workspace) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
+    if (remote) {
+      return;
+    }
     function load() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -32,9 +35,12 @@ export function useWorkspace() {
     }
     window.addEventListener('storage', update);
     return () => window.removeEventListener('storage', update);
-  }, []);
+  }, [remote]);
   const save = useCallback(
     (change: (current: Workspace) => Workspace): boolean => {
+      if (remote) {
+        return false;
+      }
       try {
         const next = change(readWorkspace(localStorage.getItem(STORAGE_KEY)));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -50,7 +56,7 @@ export function useWorkspace() {
         return false;
       }
     },
-    [],
+    [remote],
   );
-  return { workspace, save, error };
+  return { workspace: remote ?? workspace, save, error };
 }

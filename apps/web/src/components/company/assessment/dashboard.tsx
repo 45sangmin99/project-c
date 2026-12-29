@@ -7,18 +7,17 @@ import {
   IconArrowRight,
   IconChartBar,
 } from '@tabler/icons-react';
-import type { Assessment } from '@project-c/contracts';
+import type { AssessmentData } from '@project-c/contracts';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
 import { ButtonLink, TextLink } from '../../ui/button';
 import { Select, TextInput } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
 import { EmptyState } from '../../ui/layout';
 import { createApplicantHref } from '../applicant-result';
-import { localDay } from './examples';
-import { getCandidates } from './candidates';
-import { getAttempts, isClosed, type Workspace } from './workspace';
+import { assessmentRow, type CompanyListRow } from './company-list';
+import { RECORDING_ANCHOR } from '../../proctoring/recording-anchor';
 import { useWorkspace } from './use-workspace';
 
 const STAGES = [
@@ -38,28 +37,59 @@ function formatDate(value: string): string {
   return value ? value.replaceAll('-', '. ') : '미정';
 }
 
-function latestActivity(workspace: Workspace, exam: Assessment): string {
-  return workspace.attempts
-    .filter((t) => t.assessmentId === exam.id)
-    .reduce((latest, attempt) => {
-      const time =
-        attempt.submittedAt ??
-        attempt.traces.at(-1)?.timestamp ??
-        attempt.startedAt;
-      return time > latest ? time : latest;
-    }, exam.updatedAt);
+function CopyInvitation({
+  token,
+  name,
+}: {
+  readonly token: string;
+  readonly name: string;
+}) {
+  const [label, setLabel] = useState('응시 링크 복사');
+  const href = '/invite/' + encodeURIComponent(token);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(
+        new URL(href, window.location.origin).href,
+      );
+      setLabel('복사 완료');
+    } catch {
+      setLabel('링크 선택');
+    }
+  }
+  if (label === '링크 선택') {
+    return (
+      <TextInput
+        readOnly
+        aria-label={name + ' 응시 주소'}
+        value={new URL(href, window.location.origin).href}
+        onFocus={(event) => event.target.select()}
+      />
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="label-button text-blue-hover"
+      aria-label={name + ' ' + label}
+      onClick={() => void copy()}
+    >
+      {label}
+    </button>
+  );
 }
 
 function Applicants({
   exam,
-  workspace,
+  canProctor,
   stage,
+  invites,
   query,
   onReset,
 }: {
-  readonly exam: Assessment;
-  readonly workspace: Workspace;
+  readonly exam: CompanyListRow;
+  readonly canProctor: boolean;
   readonly stage: string;
+  readonly invites?: AssessmentData['invites'];
   readonly query: string;
   readonly onReset: () => void;
 }) {
@@ -67,8 +97,8 @@ function Applicants({
   const params = new URLSearchParams(query);
   params.set('exam', exam.id);
   const back = params.toString();
-  const rows = getCandidates(workspace, exam).filter(
-    ({ latest }) => !filtered || filtered.id === (latest?.status ?? 'invited'),
+  const rows = exam.candidates.filter(
+    (row) => !filtered || filtered.id === row.stage,
   );
   return (
     <div className="bg-soft rounded-panel p-4 md:p-6">
@@ -87,67 +117,91 @@ function Applicants({
             </button>
           )}
         </div>
-        <TextLink href={`/company/exams/${exam.id}/compare?${back}`}>
-          <Icon icon={IconChartBar} size={16} />
-          지원자 역량 비교
-        </TextLink>
+        <div className="flex flex-wrap items-center gap-4">
+          {canProctor && exam.isProctored && exam.candidates.length > 0 && (
+            <TextLink href={`/company/exams/${exam.id}/monitor`}>
+              응시 현황 보기
+            </TextLink>
+          )}
+          <TextLink href={`/company/exams/${exam.id}/compare?${back}`}>
+            <Icon icon={IconChartBar} size={16} />
+            지원자 역량 비교
+          </TextLink>
+        </div>
       </div>
-      <p className="text-cell text-muted mt-2">{exam.idealCandidate}</p>
+      {exam.idealCandidate && (
+        <p className="text-cell text-muted mt-2">{exam.idealCandidate}</p>
+      )}
       <div className="mt-4 divide-y divide-line border-y border-line">
-        {rows.map(({ person, latest, submitted: scored, score: summary }) => {
-          const status = STAGES.find(
-            (item) => item.id === (latest?.status ?? 'invited'),
-          );
-          const resume = latest?.status === 'in-progress';
-          return (
-            <div
-              key={person.id}
-              className="grid items-center gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
-            >
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <strong className="text-ink">{person.name}</strong>
-                <span className="text-caption inline-flex items-center gap-1.5 text-body">
-                  <span
-                    aria-hidden
-                    className={`size-2 rounded-round ${status?.color}`}
-                  />
-                  {status?.label}
-                </span>
-                {summary && summary.total.points !== null && (
-                  <span className="label-field tabular-nums">
-                    {resume ? '직전 ' : ''}
-                    {summary.total.points.toFixed(1)}점
+        {rows.map(
+          ({
+            person,
+            stage: state,
+            submitted,
+            finishedOn,
+            score: summary,
+            inviteToken,
+          }) => {
+            const status = STAGES.find((item) => item.id === state);
+            const resume = state === 'in-progress';
+            const token = invites?.[person.id] ?? inviteToken;
+            const scored = submitted || finishedOn;
+            const href = createApplicantHref(exam.id, person.id) + '?' + back;
+            return (
+              <div
+                key={person.id}
+                className="grid items-center gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <strong className="text-ink">{person.name}</strong>
+                  <span className="text-caption inline-flex items-center gap-1.5 text-body">
+                    <span
+                      aria-hidden
+                      className={`size-2 rounded-round ${status?.color}`}
+                    />
+                    {status?.label}
                   </span>
-                )}
-                {summary && summary.unmet.length > 0 && (
-                  <span className="text-caption rounded-control bg-retry-bg px-2 py-1 text-retry-ink">
-                    {resume ? '직전 ' : ''}필수 조건 미충족
-                  </span>
-                )}
+                  {summary && summary.total.points !== null && (
+                    <span className="label-field tabular-nums">
+                      {resume ? '직전 ' : ''}
+                      {summary.total.points.toFixed(1)}점
+                    </span>
+                  )}
+                  {summary && summary.unmet.length > 0 && (
+                    <span className="text-caption rounded-control bg-retry-bg px-2 py-1 text-retry-ink">
+                      {resume ? '직전 ' : ''}필수 조건 미충족
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  {token && state === 'invited' && exam.status === 'open' && (
+                    <CopyInvitation name={person.name} token={token} />
+                  )}
+                  {canProctor && exam.isProctored && state !== 'invited' && (
+                    <TextLink href={href + '#' + RECORDING_ANCHOR}>
+                      감독 기록 확인
+                    </TextLink>
+                  )}
+                  {!invites && (resume || exam.status === 'open') && (
+                    <TextLink href={`/trial/${exam.id}/${person.id}?${back}`}>
+                      {resume
+                        ? '이어서 풀기'
+                        : scored
+                          ? '다시 응시'
+                          : '모의 응시'}
+                    </TextLink>
+                  )}
+                  {scored && (
+                    <ButtonLink size="small" href={href}>
+                      {summary?.pending ? '보류 검토' : '리포트 보기'}
+                      <Icon icon={IconArrowRight} size={16} />
+                    </ButtonLink>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-4">
-                {(resume || !isClosed(exam)) && (
-                  <TextLink href={`/trial/${exam.id}/${person.id}?${back}`}>
-                    {resume
-                      ? '이어서 풀기'
-                      : scored
-                        ? '다시 응시'
-                        : '모의 응시'}
-                  </TextLink>
-                )}
-                {scored && (
-                  <ButtonLink
-                    size="small"
-                    href={createApplicantHref(exam.id, person.id) + '?' + back}
-                  >
-                    {summary?.pending ? '보류 검토' : '리포트 보기'}
-                    <Icon icon={IconArrowRight} size={16} />
-                  </ButtonLink>
-                )}
-              </div>
-            </div>
-          );
-        })}
+            );
+          },
+        )}
         {rows.length === 0 && (
           <p className="py-4 text-muted">현재 상태의 지원자가 없습니다.</p>
         )}
@@ -156,8 +210,22 @@ function Applicants({
   );
 }
 
-export function AssessmentDashboard() {
-  const { workspace, error } = useWorkspace();
+interface DashboardProps {
+  readonly server?: AssessmentData;
+  readonly standardExams?: readonly CompanyListRow[];
+  readonly companyName?: string;
+  readonly today?: string;
+  readonly canProctor?: boolean;
+}
+export function AssessmentDashboard({
+  server,
+  standardExams = [],
+  companyName,
+  today,
+  canProctor,
+}: DashboardProps) {
+  const { workspace, error } = useWorkspace(server);
+  const router = useRouter();
   const params = useSearchParams();
   // 주소 반영은 지연될 수 있어 입력 중인 한글은 별도 상태로 유지한다.
   const [q, setQuery] = useState(params.get('q') ?? '');
@@ -165,14 +233,21 @@ export function AssessmentDashboard() {
   const stage = params.get('stage') ?? '';
   const tab =
     SECTIONS.find((section) => section.id === params.get('tab'))?.id ?? 'open';
-  const assessments = workspace?.assessments ?? [];
-  const sectionOf = (exam: Assessment) =>
-    isClosed(exam) ? 'closed' : exam.status;
+  const assessments = useMemo(
+    () => [
+      ...(workspace?.assessments.map((exam) =>
+        assessmentRow(workspace, exam, today),
+      ) ?? []),
+      ...standardExams,
+    ],
+    [workspace, today, standardExams],
+  );
   const filtered = assessments.filter(
     (exam) =>
-      sectionOf(exam) === tab &&
+      exam.status === tab &&
       (!role || role === exam.jobRole) &&
-      (exam.title + ' ' + exam.jobRole)
+      [exam.title, exam.jobRole, exam.problemTitle]
+        .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
   );
@@ -201,12 +276,30 @@ export function AssessmentDashboard() {
         <div>
           <h1 className="title-page">평가 관리</h1>
           <p className="text-cell text-muted mt-1">
-            팀 테스트용 · 평가와 응시 기록은 이 브라우저에만 저장됩니다.
+            {server
+              ? companyName
+              : '팀 테스트용 · 평가와 응시 기록은 이 브라우저에만 저장됩니다.'}
           </p>
         </div>
-        <ButtonLink href="/company/exams/new" variant="primary">
-          <Icon icon={IconPlus} />새 평가
-        </ButtonLink>
+        <div className="flex flex-wrap items-center gap-4">
+          {server && (
+            <button
+              type="button"
+              className="label-button text-muted"
+              onClick={() => router.refresh()}
+            >
+              새로고침
+            </button>
+          )}
+          <ButtonLink
+            href={
+              server ? '/company/exams/new' : '/company/exams/new?mode=trial'
+            }
+            variant="primary"
+          >
+            <Icon icon={IconPlus} />새 평가
+          </ButtonLink>
+        </div>
       </div>
       {error && (
         <p role="alert" className="mt-4 text-red">
@@ -232,7 +325,7 @@ export function AssessmentDashboard() {
                   className="label-button rounded-control px-3 py-2 text-muted hover:bg-soft aria-pressed:bg-blue-bg aria-pressed:text-blue-hover"
                 >
                   {label}{' '}
-                  {assessments.filter((exam) => sectionOf(exam) === id).length}
+                  {assessments.filter((exam) => exam.status === id).length}
                 </button>
               ))}
             </div>
@@ -286,10 +379,7 @@ export function AssessmentDashboard() {
           </div>
           {filtered.map((exam) => {
             const expanded = exam.id === selected && exam.status !== 'draft';
-            const states = exam.applicants.map(
-              (person) =>
-                getAttempts(workspace, exam, person.id)[0]?.status ?? 'invited',
-            );
+            const states = exam.candidates.map((candidate) => candidate.stage);
             const toggle = () =>
               change({ exam: expanded ? 'none' : exam.id, stage: '' });
             const title = (
@@ -302,7 +392,14 @@ export function AssessmentDashboard() {
                     예시
                   </span>
                 )}
-                <span className="text-caption text-muted">v{exam.version}</span>
+                {exam.version && (
+                  <span className="text-caption text-muted">
+                    v{exam.version}
+                  </span>
+                )}
+                {exam.isProctored && (
+                  <span className="text-caption text-muted">감독 시험</span>
+                )}
               </>
             );
             return (
@@ -335,8 +432,9 @@ export function AssessmentDashboard() {
                       </button>
                     )}
                     <p className="mt-1 text-cell text-muted">
-                      {exam.jobRole || '직무 미정'} · {exam.problems.length}문제
-                      · {exam.timeLimitMinutes}분 · {exam.applicants.length}명
+                      {exam.jobRole || exam.problemTitle || '직무 미정'} ·{' '}
+                      {exam.problemCount}문제 · {exam.timeLimitMinutes}분 ·{' '}
+                      {exam.candidates.length}명
                     </p>
                   </div>
                   {exam.status === 'draft' ? (
@@ -382,9 +480,7 @@ export function AssessmentDashboard() {
                   )}
                   <div className="flex flex-wrap gap-x-3 text-cell text-muted lg:grid lg:w-40 lg:justify-items-end">
                     <span>
-                      {formatDate(
-                        localDay(new Date(latestActivity(workspace, exam))),
-                      )}
+                      {exam.lastActivity ? formatDate(exam.lastActivity) : '—'}
                     </span>
                     <span>마감 {formatDate(exam.deadline)}</span>
                   </div>
@@ -393,7 +489,8 @@ export function AssessmentDashboard() {
                   <div className="mt-4">
                     <Applicants
                       exam={exam}
-                      workspace={workspace}
+                      canProctor={!!canProctor}
+                      invites={server?.invites}
                       stage={stage}
                       query={params.toString()}
                       onReset={() => change({ stage: '' })}
@@ -425,8 +522,9 @@ export function AssessmentDashboard() {
         </>
       )}
       <p className="text-caption text-muted mt-5 border-t border-line pt-4">
-        모의 초대는 메일을 발송하지 않습니다. 검증용 가명과 공개 가능한 자료만
-        사용해 주세요.
+        {server
+          ? '평가 발행 후 지원자별 응시 링크를 복사해 전달하세요. 이메일은 자동 발송되지 않습니다.'
+          : '모의 초대는 메일을 발송하지 않습니다. 검증용 가명과 공개 가능한 자료만 사용해 주세요.'}
       </p>
     </main>
   );

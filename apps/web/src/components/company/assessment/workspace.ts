@@ -1,5 +1,6 @@
 import {
   assessmentSchema,
+  assessmentWorkspaceSchema,
   attemptSchema,
   publishedAssessmentSchema,
   type Assessment,
@@ -10,18 +11,7 @@ import { z } from 'zod';
 import { createExample, exampleAttempts, localDay } from './examples';
 import { scoreAssessment } from './scoring';
 
-const archiveSchema = z.object({
-  assessments: z.array(assessmentSchema),
-  attempts: z.array(attemptSchema),
-  reviews: z.array(
-    z.object({
-      attemptId: z.string(),
-      updatedAt: z.iso.datetime(),
-      results: attemptSchema.shape.results,
-    }),
-  ),
-});
-export type Workspace = z.infer<typeof archiveSchema>;
+export type Workspace = z.infer<typeof assessmentWorkspaceSchema>;
 
 export function createWorkspace(now: Date): Workspace {
   const sample = createExample(now);
@@ -36,7 +26,7 @@ export function readWorkspace(raw: string | null): Workspace {
   if (!raw) {
     return createWorkspace(new Date());
   }
-  return archiveSchema.parse(JSON.parse(raw));
+  return assessmentWorkspaceSchema.parse(JSON.parse(raw));
 }
 
 export function saveAssessment(

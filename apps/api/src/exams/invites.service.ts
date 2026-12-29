@@ -6,6 +6,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  isGeneratedExam,
+  examToolsSchema,
   type ClaimInvite,
   CONSENT_NOTICE_VERSION,
   type ExamInvite,
@@ -13,6 +15,7 @@ import {
 } from '@project-c/contracts';
 import {
   type Database,
+  assessmentPlans,
   examConsents,
   examInvites,
   exams,
@@ -38,6 +41,8 @@ export class InvitesService {
         problemId: exams.problemId,
         timeLimitMinutes: exams.timeLimitMinutes,
         isProctored: exams.isProctored,
+        // 초대 안내에는 모델 설정만 공개한다. 문제와 평가 기준은 내보내지 않는다.
+        tools: sql<unknown>`${assessmentPlans.definition} -> 'tools'`,
         startsOn: exams.startsOn,
         endsOn: exams.endsOn,
         retentionDays: exams.retentionDays,
@@ -48,6 +53,7 @@ export class InvitesService {
       })
       .from(examInvites)
       .innerJoin(exams, eq(exams.id, examInvites.examId))
+      .leftJoin(assessmentPlans, eq(assessmentPlans.examId, exams.id))
       .innerJoin(organizations, eq(organizations.id, exams.organizationId))
       .where(eq(examInvites.token, token));
     if (!invite) {
@@ -63,6 +69,7 @@ export class InvitesService {
       problemId: invite.problemId,
       timeLimitMinutes: invite.timeLimitMinutes,
       isProctored: invite.isProctored,
+      tools: examToolsSchema.optional().parse(invite.tools ?? undefined),
       startsOn: invite.startsOn,
       endsOn: invite.endsOn,
       retentionDays: invite.retentionDays,
@@ -150,7 +157,7 @@ export class InvitesService {
       .from(examInvites)
       .innerJoin(exams, eq(exams.id, examInvites.examId))
       .where(and(eq(examInvites.token, token), eq(exams.problemId, problemId)));
-    if (!invite) {
+    if (!invite || (isGeneratedExam(problemId) && !invite.isProctored)) {
       throw new NotFoundException();
     }
     if (invite.userId !== userId) {

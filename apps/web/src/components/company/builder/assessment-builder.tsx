@@ -18,6 +18,7 @@ import { Field, TextArea, TextInput } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
 import { Note } from '../../ui/layout';
 import { localDay } from '../assessment/examples';
+import { DEFAULT_TOOLS } from '../assessment/exam-tools';
 import { suggestAssessment, prepareDraft } from './local-planner';
 import {
   applicantNames,
@@ -26,12 +27,16 @@ import {
   parseApplicants,
   type Step,
 } from './plan-validation';
+import { ExamEnvironment, EnvironmentSummary } from './exam-environment';
 import { ProblemReview } from './problem-review';
 import { ProposalOptions } from './proposal-options';
 import { requestProposal } from './request-proposal';
 
 interface AssessmentBuilderProps {
   readonly initial: Assessment;
+  readonly online: boolean;
+  readonly canProctor: boolean;
+  readonly busy: boolean;
   readonly onSave: (assessment: Assessment) => void;
 }
 
@@ -39,10 +44,17 @@ const STEPS = [
   { step: 1, label: '직무·인재상', next: '제안 받기' },
   { step: 2, label: '제안 검토', next: '확정 후 문제 생성' },
   { step: 3, label: '문제·배점', next: '설정으로' },
-  { step: 4, label: '설정·초대', next: '평가 발행' },
+  { step: 4, label: '응시 환경', next: '초대 설정으로' },
+  { step: 5, label: '초대·발행', next: '평가 발행' },
 ] as const;
 
-export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
+export function AssessmentBuilder({
+  initial,
+  onSave,
+  online,
+  canProctor,
+  busy,
+}: AssessmentBuilderProps) {
   const [assessment, setAssessment] = useState(() => prepareDraft(initial));
   const [useModel, setUseModel] = useState(false);
   const [pending, setPending] = useState(false);
@@ -114,8 +126,33 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
     });
   }
 
+  function environmentError(): string {
+    if (!title.trim()) {
+      return '평가 이름을 입력해 주세요.';
+    }
+    if (!assessment.deadline || assessment.deadline < today) {
+      return '오늘 이후의 응시 마감일을 선택해 주세요.';
+    }
+    if (
+      !Number.isSafeInteger(Number(duration)) ||
+      Number(duration) < 1 ||
+      Number(duration) > 1440
+    ) {
+      return '제한 시간은 1분부터 1,440분까지 입력해 주세요.';
+    }
+    if (assessment.isProctored && (!canProctor || !online)) {
+      return '이 환경에서 감독을 사용할 수 없습니다. 시험 감독을 해제해 주세요.';
+    }
+    return '';
+  }
+
   function goTo(target: Step): void {
     if (pending || useModel || target > step + 1) {
+      return;
+    }
+    const issue = target === 5 && environmentError();
+    if (issue) {
+      setError(issue);
       return;
     }
     if (target === 2 && problems.length === 0) {
@@ -133,25 +170,32 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
   }
 
   function save(status: 'open' | 'draft'): void {
-    if (!Number.isSafeInteger(Number(duration)) || Number(duration) < 1) {
-      setError('제한 시간은 1분 이상의 정수로 입력해 주세요.');
+    if (
+      !Number.isSafeInteger(Number(duration)) ||
+      Number(duration) < 1 ||
+      Number(duration) > 1440
+    ) {
+      setError('제한 시간은 1분부터 1,440분까지 입력해 주세요.');
       return;
     }
     const applicants = parseApplicants(names, assessment.applicants);
+    const tools = assessment.tools ?? DEFAULT_TOOLS;
     const value: Assessment = {
       ...assessment,
+      tools: {
+        ...tools,
+        'claude-code': tools['claude-code']?.trim() || null,
+        codex: tools.codex?.trim() || null,
+      },
       applicants,
       status,
       updatedAt: new Date().toISOString(),
     };
     if (status === 'open') {
       delete value.unselectedProblems;
-      if (!title.trim()) {
-        setError('평가 이름을 입력해 주세요.');
-        return;
-      }
-      if (!assessment.deadline || assessment.deadline < today) {
-        setError('오늘 이후의 응시 마감일을 선택해 주세요.');
+      const issueWithEnvironment = environmentError();
+      if (issueWithEnvironment) {
+        setError(issueWithEnvironment);
         return;
       }
       if (!applicants.length) {
@@ -186,14 +230,14 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
         >
           {step === 1 ? '채용 평가 만들기' : title || '채용 평가 만들기'}
         </h1>
-        <Button disabled={pending} onClick={() => save('draft')}>
+        <Button disabled={pending || busy} onClick={() => save('draft')}>
           <Icon icon={IconDeviceFloppy} />
           초안 저장
         </Button>
       </div>
       <nav
         aria-label="평가 설계 단계"
-        className="my-6 grid grid-cols-2 gap-2 md:flex md:justify-center md:gap-5"
+        className="my-6 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:justify-center md:gap-2 lg:gap-5"
       >
         {STEPS.map((item) => (
           <button
@@ -246,6 +290,12 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                 )}
                 개 · 예상 {estimateMinutes(assessment)}분
               </p>
+              {step >= 4 && (
+                <p>
+                  시험 감독 ·{' '}
+                  {assessment.isProctored ? '녹화 사용' : '사용 안 함'}
+                </p>
+              )}
               {problems.map((item) => (
                 <p key={item.id} className="text-caption text-muted">
                   {item.source === 'model' ? 'Raon 생성' : '로컬 예시'} ·{' '}
@@ -318,7 +368,8 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                   '우리 회사가 찾는 사람',
                   'Agent 제안 검토',
                   '문제와 채점 기준',
-                  '응시 설정과 초대',
+                  '응시 환경',
+                  '지원자 초대 및 발행',
                 ][step - 1]
               }
             </h2>
@@ -340,7 +391,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
               <Field label="채용 직무">
                 <TextInput
                   value={jobRole}
-                  disabled={pending}
+                  disabled={pending || busy}
                   maxLength={100}
                   placeholder="예시) 퍼포먼스 마케터"
                   onChange={(event) =>
@@ -351,7 +402,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
               <Field label="인재상">
                 <TextArea
                   rows={4}
-                  disabled={pending}
+                  disabled={pending || busy}
                   maxLength={2000}
                   value={idealCandidate}
                   placeholder="AI가 만든 보고서를 원본과 대조하고, 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람"
@@ -362,7 +413,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
               </Field>
               <TextButton
                 className="justify-self-start"
-                disabled={pending}
+                disabled={pending || busy}
                 onClick={() =>
                   changeBrief({
                     jobRole: '퍼포먼스 마케터',
@@ -378,7 +429,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                   <input
                     type="checkbox"
                     checked={useModel}
-                    disabled={pending}
+                    disabled={pending || busy}
                     aria-describedby="model-notice"
                     onChange={(event) => {
                       setUseModel(event.target.checked);
@@ -441,6 +492,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                   <TextInput
                     type="number"
                     min={1}
+                    max={1440}
                     value={duration}
                     onChange={(event) => {
                       setDuration(event.target.value);
@@ -470,6 +522,17 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                   분입니다. 제한 시간이 더 짧으니 발행 전에 검토해 주세요.
                 </Note>
               )}
+              <ExamEnvironment
+                assessment={assessment}
+                onChange={update}
+                online={online}
+                canProctor={canProctor}
+              />
+            </div>
+          )}
+          {step === 5 && (
+            <div className="grid gap-5">
+              <EnvironmentSummary assessment={assessment} />
               <Field label="지원자 이름 또는 이메일">
                 <TextArea
                   rows={3}
@@ -485,9 +548,11 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
                 같은 항목은 한 번만 등록합니다. 동명이인은 이메일로 구분하세요.
               </p>
               <Note>
-                이 브라우저에서만 모의 응시할 수 있습니다. 이메일은 발송되지
-                않습니다. 응시 중 AI 대화, 자료 열람, 작업 내역과 제출 답변을
-                기록합니다.
+                {online
+                  ? '발행하면 지원자별 응시 링크가 생성됩니다. 평가 목록에서 링크를 복사해 전달하세요.'
+                  : '이 브라우저에서만 모의 응시할 수 있습니다.'}{' '}
+                이메일은 발송되지 않습니다. 응시 중 AI 대화, 자료 열람, 작업
+                내역과 제출 답변을 기록합니다.
               </Note>
               <p className="text-cell">
                 발행하면 문제와 자료, 배점, 필수 조건을 이 버전으로 고정합니다.
@@ -510,7 +575,7 @@ export function AssessmentBuilder({ initial, onSave }: AssessmentBuilderProps) {
             )}
             <Button
               variant="primary"
-              disabled={pending}
+              disabled={pending || busy}
               onClick={() => {
                 if (useModel) {
                   void askModel();

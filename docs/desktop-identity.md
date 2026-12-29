@@ -61,7 +61,7 @@ npm run dev
 
 `/login`에서 개발용 지원자, 담당자, 관리자로 들어간다. 이 버튼과 주소는 `next build`로 만든 서버에는 없다. 서명 키는 `apps/web/.local/auth-key.json`에 저절로 만들어진다.
 
-3000번이 아닌 포트나 휴대폰 확인용 임시 주소를 쓰면 `AUTH_URL`에 브라우저에서 보는 주소를 넣는다. 임시 주소를 켠 동안에는 주소를 아는 사람이 개발용 계정으로 들어올 수 있다.
+개발 서버는 `localhost`의 실행 포트를 자동으로 사용한다. 웹이 3031번 포트라면 `apps/api/.env.local`에 `WEB_ORIGIN=http://localhost:3031`을 지정하고 API를 다시 시작한다. 다른 호스트나 휴대폰 확인용 임시 주소를 쓰면 웹의 `AUTH_URL`에도 브라우저에서 보는 주소를 넣는다. 임시 주소를 켠 동안에는 주소를 아는 사람이 개발용 계정으로 들어올 수 있다.
 
 운영자 명령은 `npm run operate`로 본다. 관리자(`add-admin`, `remove-admin`)는 여기서만 정한다. 담당자(`add-reviewer`, `remove-reviewer`)도 넣고 빼거나 초대를 더할 수 있다(`add-invite`). 배포 서버에서는 API 이미지의 `node packages/database/dist/operate.js`로 실행한다. `--dev`는 배포 서버에서 쓰지 않는다.
 
@@ -73,7 +73,7 @@ Node 24 내장 SQLite를 단일 웹 서버에서 사용한다. 웹 서버의 DB 
 
 ## PostgreSQL 준비
 
-NestJS가 배포되지 않은 동안 인증과 풀이 저장은 Next.js 서버 전용 어댑터가 담당한다. DB 풀은 웹 프로세스당 최대 5개 연결을 사용한다. 운영 DB는 사설망에 두고 웹과 마이그레이션 실행 주체에만 접속을 허용한다.
+인증과 개인 풀이 저장은 Next.js 서버가 담당한다. 웹의 DB 풀은 프로세스당 최대 5개 연결을 사용한다. 기업 평가는 웹에서 NestJS API를 거쳐 저장한다. 운영 DB는 사설망에 두고 웹, API, 마이그레이션 실행 주체에만 접속을 허용한다.
 
 1. PostgreSQL 17에서 별도 마이그레이션 계정으로 `DATABASE_URL`을 지정하고 저장소 루트에서 `npm run db:migrate`를 한 번 실행한다. 앱 시작 시 자동 적용하지 않는다.
 2. 소유권이나 관리자 역할이 없는 웹 전용 계정에 필요한 권한을 부여한다. 아래는 DB가 `project_c`이고 역할이 `sphinx_web`인 경우다. 다른 역할과 `PUBLIC`에서 상속한 권한도 [PostgreSQL 권한 문서](https://www.postgresql.org/docs/17/sql-grant.html)에 따라 확인한다.
@@ -88,7 +88,7 @@ GRANT SELECT, INSERT, UPDATE (value, state, updated_at)
   ON public.attempt_snapshots TO sphinx_web;
 ```
 
-   API 계정이 `sphinx_api`인 경우다. 시험은 읽기만 하고, 초대는 계정과 상태만 바꾼다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다.
+   API 계정이 `sphinx_api`인 경우 기본 권한은 다음과 같다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다. 기업 평가 발행과 응시에는 [기업 평가용 권한](#기업-평가와-rds)도 적용한다.
 
 ```sql
 GRANT CONNECT ON DATABASE project_c TO sphinx_api;
@@ -111,8 +111,24 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.proctoring_statuses TO sphinx_api;
 ```
 
-3. RDS에서는 [AWS가 제공하는 CA 번들](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)을 읽기 전용으로 제공한다. DB 호스트에 RDS 엔드포인트 이름을 쓰고 [연결 URL](https://node-postgres.com/features/ssl)에 `sslmode=verify-full&sslrootcert=/run/certs/rds-bundle.pem`을 지정한다. 실제 마운트 경로에 맞춘다. 웹과 마이그레이션 모두 인증서 체인과 호스트 이름을 검증해야 한다. 이 설정은 운영자가 지정해야 한다.
+3. RDS에서는 [AWS가 제공하는 CA 번들](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.SSL.html)을 읽기 전용으로 제공한다. DB 호스트에 RDS 엔드포인트 이름을 쓰고 [연결 URL](https://node-postgres.com/features/ssl)에 `sslmode=verify-full&sslrootcert=/etc/ssl/rds.pem`을 지정한다. 웹, API, 마이그레이션 모두 배포 이미지에 포함된 서울 리전 인증서로 인증서 체인과 호스트 이름을 검증한다.
 4. 테스트 DB에서 올바른 인증서로 연결하고 `SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid();` 결과가 참인지 확인한다. 잘못된 CA나 호스트 이름으로는 연결이 거절되어야 한다.
+
+## 기업 평가와 RDS
+
+웹의 `API_ORIGIN`은 빌드와 실행 시 모두 `http://api:4000`이다. 웹은 로그인 세션을 확인하고 담당자 또는 응시자의 액세스 쿠키를 API에 전달한다. [web.env](../deploy/web.env.example)와 [api.env](../deploy/api.env.example)의 `DATABASE_URL`은 같은 RDS 엔드포인트와 DB 이름, 서로 다른 계정을 쓴다. 기업 평가용 DB 주소를 따로 두지 않는다.
+
+기존 운영 DB에서는 [배포 절차](../deploy/README.md#시험-감독-api)에 따라 `0010_company_assessments`가 포함된 API 이미지로 다음 명령을 실행한다. `/etc/project-c/migrate.env`에는 마이그레이션 계정의 `DATABASE_URL`만 넣는다. `sphinx_api`는 실제 `api.env`의 DB 계정 이름으로 바꾼다.
+
+```sh
+sudo docker run --rm --env-file /etc/project-c/migrate.env \
+  -e API_DB_ROLE=sphinx_api project-c-dev-api:<커밋 SHA> \
+  node packages/database/dist/migrate.js
+```
+
+- `API_DB_ROLE`을 지정하면 마이그레이션 후 [기업 평가 권한](../packages/database/src/assessment-access.ts)을 부여한다. 이미 테이블이 있는 DB에서도 재실행할 수 있다. 생략하면 스키마만 적용한다. 앱 실행 계정에는 테이블을 만들거나 권한을 부여할 권한이 필요 없다.
+- 평가 발행에는 시험과 초대를 추가할 권한이 필요하다. 담당자 자격을 확인하는 동안 행을 잠그기 위해 `memberships.created_at`에만 수정 권한을 준다. 평가 설계와 응시 기록은 필요한 컬럼만 수정하고, 검토 이력은 조회와 추가만 허용한다.
+- 새 API로 교체하기 전에 `GET /api/health/ready`가 200을 반환해야 한다. 테이블이나 권한이 빠지면 503을 반환한다. 이전 버전이 서비스 중이면 마이그레이션 후 새 버전의 배포 검사를 다시 실행한다.
 
 ## 배포 전 확인
 

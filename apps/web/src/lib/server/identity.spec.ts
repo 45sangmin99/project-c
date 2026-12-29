@@ -312,6 +312,30 @@ test('공개 키만 내보내고, 로그인을 켜지 않았으면 404다', asyn
   expect(jwks().status).toBe(404);
 });
 
+test('개발용 담당자 로그인은 실행 포트에서만 허용하고 원래 시험 목록으로 돌아간다', async () => {
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('AUTH_URL', undefined);
+  vi.stubEnv('PORT', '3031');
+  const address = 'http://localhost:3031';
+  function enter(origin: string) {
+    return loginForDevelopment(
+      new NextRequest(
+        address + '/api/auth/login/dev?as=company&returnTo=/company/exams',
+        {
+          method: 'POST',
+          headers: { origin, 'sec-fetch-site': 'same-origin' },
+        },
+      ),
+    );
+  }
+  const response = await enter(address);
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe(address + '/company/exams');
+  expect((await enter('http://localhost:3000')).status).toBe(403);
+  vi.stubEnv('AUTH_URL', ORIGIN);
+  expect((await enter(address)).status).toBe(403);
+});
+
 test('개발용 계정은 배포 빌드에서 쓸 수 없고, 로컬에서도 정해 둔 계정과 같은 출처만 받는다', async () => {
   const enter = (role: string, origin: string) =>
     loginForDevelopment(

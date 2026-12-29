@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { examToolsSchema } from './assessment.js';
 
 const dateSchema = z.iso.date();
 const dateTimeSchema = z.iso.datetime();
@@ -21,6 +22,7 @@ export const examInviteSchema = z.object({
   problemId: z.string(),
   timeLimitMinutes: z.int().positive(),
   isProctored: z.boolean(),
+  tools: examToolsSchema.optional(),
   /** 시작할 수 있는 첫날과 마지막 날. 한국 날짜다. */
   startsOn: dateSchema,
   endsOn: dateSchema,

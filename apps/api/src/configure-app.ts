@@ -22,6 +22,13 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
       next();
     },
   );
+  // 여러 파일이 포함된 평가와 작업 기록만 본문 크기 제한을 늘린다.
+  const assessmentJson = json({ limit: '2mb' });
+  app.use(
+    ['/api/company/assessments', /^\/api\/invites\/[^/]+\/assessment\//],
+    (req: Request, res: Response, next: NextFunction) =>
+      assessmentJson(req, res, next),
+  );
   // Nest는 jsonParser라는 이름이 이미 있으면 기본 파서를 앱 전체에서 생략한다.
   // 수집 경로만 별도 함수로 감싸고 나머지 API에는 기존 본문 제한을 유지한다.
   if (process.env.WORKSPACES_ENABLED === 'true') {

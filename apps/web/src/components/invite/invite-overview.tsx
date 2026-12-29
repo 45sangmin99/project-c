@@ -1,5 +1,6 @@
-import { FILE_RETENTION_DAYS } from '@project-c/contracts';
+import { FILE_RETENTION_DAYS, isGeneratedExam } from '@project-c/contracts';
 import type { ReactNode } from 'react';
+import { describeTools } from '../company/assessment/exam-tools';
 import { formatMonthDay, getWeekday } from '../company/exam-dates';
 import { ExamCalendar } from './exam-calendar';
 import { QUESTION_MINUTES, type Invite, type InvitePhase } from './invite';
@@ -18,25 +19,38 @@ interface InviteOverviewProps {
 export function InviteOverview({ invite, phase }: InviteOverviewProps) {
   const { applicantName, company, contact, examName, timeLimitMinutes } =
     invite;
-  const totalMinutes = timeLimitMinutes + QUESTION_MINUTES;
+  const generated = isGeneratedExam(invite.problemId);
+  const totalMinutes = timeLimitMinutes + (generated ? 0 : QUESTION_MINUTES);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,556px)] items-start gap-x-18 gap-y-11 max-lg:grid-cols-1">
-      <div>
-        <h1 className="text-[2.625rem] leading-[1.25] font-[760] tracking-[-0.045em] max-md:text-[2rem]">
-          {examName}
-        </h1>
-        <p className="mt-3.5 text-[1.0625rem] leading-[1.7]">
-          {company}에서 {applicantName} 님에게 보낸 시험입니다. AI 도구를 써서
-          고객의 문제를 해결하고, 만든 결과를 설명합니다. 시험은 Sphinx에서
-          진행합니다.
+    <div className="grid grid-cols-1 items-start gap-x-18 gap-y-11 lg:grid-cols-2">
+      <div className="min-w-0 wrap-anywhere">
+        <h1 className="title-page">{examName}</h1>
+        <p className="mt-3.5 text-reading">
+          {company}에서 {applicantName} 님에게 보낸 시험입니다.{' '}
+          {generated
+            ? '주어진 과제를 해결하고, 제출 후 풀이 과정에 대한 질문에 답합니다.'
+            : 'AI 도구를 써서 고객의 문제를 해결하고, 만든 결과를 설명합니다.'}{' '}
+          시험은 Sphinx에서 진행합니다.
         </p>
-        <dl className="mt-[30px] divide-y divide-line-row border-t border-b border-t-ink border-b-line-row">
+        <dl className="mt-7.5 divide-y divide-line-row border-t border-b border-t-ink border-b-line-row">
           <Fact name="보낸 곳">{company}</Fact>
           <Fact name="걸리는 시간">
-            최대 {totalMinutes}분. 풀이 {timeLimitMinutes}분, 제출 후 질문{' '}
-            {QUESTION_MINUTES}분
+            {generated ? (
+              <span>풀이 {timeLimitMinutes}분, 제출 후 확인 질문 별도</span>
+            ) : (
+              <>
+                최대 {totalMinutes}분. 풀이 {timeLimitMinutes}분, 제출 후 질문{' '}
+                {QUESTION_MINUTES}분
+              </>
+            )}
           </Fact>
-          <Fact name="사용할 AI 도구">본인 계정의 Claude Code 또는 Codex</Fact>
+          <Fact name="사용할 AI 도구">
+            {invite.tools
+              ? describeTools(invite.tools)
+              : generated
+                ? '평가 화면 내 AI 대화'
+                : '본인 계정의 Claude Code 또는 Codex'}
+          </Fact>
           <Fact name="응시 횟수">한 번</Fact>
           <Fact name="문의">{contact}</Fact>
         </dl>
@@ -53,7 +67,7 @@ interface FactProps {
 
 function Fact({ name, children }: FactProps) {
   return (
-    <div className="grid grid-cols-[104px_minmax(0,1fr)] gap-4 py-[13px]">
+    <div className="grid grid-cols-[var(--space-96)_minmax(0,1fr)] gap-4 py-3.5">
       <dt className="text-muted">{name}</dt>
       <dd className="font-medium text-ink">{children}</dd>
     </div>
@@ -69,6 +83,17 @@ function Schedule({ invite, phase, totalMinutes }: ScheduleProps) {
     invite;
   switch (phase) {
     case 'open':
+      if (isGeneratedExam(invite.problemId) && invite.state === 'in-progress') {
+        return (
+          <ScheduleSection
+            title="응시 중입니다"
+            calendar={<InviteCalendar invite={invite} isActive />}
+          >
+            <Lead>작업이 저장되었습니다.</Lead> 같은 계정으로 이어서 응시해
+            주세요. 창을 닫아도 시간은 계속 흐릅니다.
+          </ScheduleSection>
+        );
+      }
       return (
         <ScheduleSection
           title={
@@ -146,10 +171,7 @@ interface ScheduleSectionProps {
 function ScheduleSection({ title, calendar, children }: ScheduleSectionProps) {
   return (
     <section aria-labelledby="schedule-title">
-      <h2
-        id="schedule-title"
-        className="text-[1.75rem] leading-[1.35] font-[750] tracking-[-0.045em] max-md:text-[1.4375rem]"
-      >
+      <h2 id="schedule-title" className="title-list">
         {title}
       </h2>
       {calendar}

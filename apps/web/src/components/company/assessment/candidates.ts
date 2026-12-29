@@ -4,15 +4,28 @@ import {
   type Attempt,
   type Skill,
 } from '@project-c/contracts';
-import type { SkillScores } from '../../report/skills';
+import { calculateTotal, type SkillScores } from '../../report/skills';
+import type { CompanyExam } from '../exam';
+import type { ApplicantResult } from '../applicant-result';
 import { scoreAssessment, type AssessmentScore } from './scoring';
 import { getAttempts, type Workspace } from './workspace';
 
+// 과거 시험의 확정 점수는 원래의 배점 그대로 표시한다. 새 루브릭으로 역산하지 않는다.
+export type CandidateScore = Pick<
+  AssessmentScore,
+  'total' | 'skills' | 'unmet' | 'pending' | 'items'
+> & {
+  readonly explanations?: Readonly<Record<Skill, string>>;
+};
+
 export interface Candidate {
+  readonly stage: Attempt['status'] | 'invited';
+  readonly finishedOn?: string;
+  readonly inviteToken?: string;
   readonly person: Assessment['applicants'][number];
   readonly latest?: Attempt;
   readonly submitted?: Attempt;
-  readonly score: AssessmentScore | null;
+  readonly score: CandidateScore | null;
 }
 
 /** 재응시가 진행 중이면 직전 제출 점수와 시험일을 같이 표시한다. */
@@ -26,8 +39,72 @@ export function getCandidates(
     return {
       person,
       latest: attempts.at(0),
+      stage: attempts[0]?.status ?? 'invited',
       submitted,
       score: submitted ? scoreAssessment(exam, submitted.results) : null,
+    };
+  });
+}
+
+function recordedScore(points: number) {
+  return { points, maxPoints: 100, percent: points };
+}
+
+export function standardCandidates(
+  exam: CompanyExam,
+  results: readonly ApplicantResult[],
+): Candidate[] {
+  const byId = new Map(results.map((row) => [row.id, row]));
+  return exam.applicants.map((applicant) => {
+    const original = byId.get(applicant.id);
+    const { id, name, finishedOn, inviteToken, state } = applicant;
+    const stage =
+      state === 'not-started'
+        ? 'invited'
+        : state === 'completed'
+          ? original
+            ? 'completed'
+            : 'pending'
+          : state === 'grading'
+            ? 'grading'
+            : 'in-progress';
+    function explanation(skill: Skill) {
+      return (
+        original?.criteria[skill].map((item) => item.explanation).join(' ') ??
+        ''
+      );
+    }
+    const scores = original?.scores;
+    return {
+      person: { id, name },
+      stage,
+      finishedOn: finishedOn ?? undefined,
+      inviteToken:
+        state === 'not-started' ? (inviteToken ?? undefined) : undefined,
+      score: scores
+        ? {
+            pending: false,
+            items: [],
+            unmet: [],
+            explanations: {
+              설계: explanation('설계'),
+              결과물: explanation('결과물'),
+              '리소스 활용': explanation('리소스 활용'),
+              이해도: explanation('이해도'),
+              검증: explanation('검증'),
+              소통: explanation('소통'),
+            },
+            total: recordedScore(calculateTotal(scores, exam.weights)),
+            skills: {
+              설계: recordedScore(scores.설계),
+              결과물: recordedScore(scores.결과물),
+              '리소스 활용': recordedScore(scores['리소스 활용']),
+              이해도: recordedScore(scores.이해도),
+              검증: recordedScore(scores.검증),
+              소통: recordedScore(scores.소통),
+            },
+          }
+        : null,
     };
   });
 }
@@ -48,8 +125,8 @@ export function sortCandidates(
       );
     case 'date':
       return sorted.sort((a, b) =>
-        (b.submitted?.submittedAt ?? '').localeCompare(
-          a.submitted?.submittedAt ?? '',
+        (b.submitted?.submittedAt ?? b.finishedOn ?? '').localeCompare(
+          a.submitted?.submittedAt ?? a.finishedOn ?? '',
         ),
       );
     default:
@@ -63,7 +140,7 @@ export interface SkillProfile {
   readonly radar: SkillScores | null;
 }
 
-export function skillProfile(score: AssessmentScore): SkillProfile {
+export function skillProfile(score: CandidateScore): SkillProfile {
   const measured = SKILLS.flatMap((skill) => {
     const value = score.skills[skill].percent;
     // 동일하게 표시되는 점수는 공동 최고·최저로 취급한다.
@@ -85,7 +162,7 @@ export function skillProfile(score: AssessmentScore): SkillProfile {
 }
 
 // 미배점이나 보류 역량을 0점으로 그리지 않는다.
-function radarScores(score: AssessmentScore): SkillScores | null {
+function radarScores(score: CandidateScore): SkillScores | null {
   const {
     설계,
     결과물,
@@ -154,7 +231,10 @@ export function describeApproach(attempt: Attempt): string {
     .join('\n');
 }
 
-export function explainSkill(score: AssessmentScore, skill: Skill): string {
+export function explainSkill(score: CandidateScore, skill: Skill): string {
+  if (score.explanations) {
+    return score.explanations[skill];
+  }
   const items = score.items.filter(
     (item) =>
       item.criterion.skill === skill && item.result.rate !== 'not-applicable',
