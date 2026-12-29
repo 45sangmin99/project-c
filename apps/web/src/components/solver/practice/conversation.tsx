@@ -61,47 +61,76 @@ export function AgentWindow({
         />
       </PracticeOrca>
     );
+  const available = current.loginReady && current.models.includes(model);
   return (
-    <section className="flex min-h-0 flex-1 flex-col justify-center overflow-auto bg-surface text-ink">
-      <div className="mx-auto w-full max-w-md">
-        <h2 className="title-dialog">AI 도구 선택</h2>
-        <p className="text-reading mt-3">
-          {attempt.model
-            ? '라온과 작업을 이어갑니다.'
-            : '어떤 도구를 선택해도 라온이 답변하고 코드를 작성합니다.'}
+    <section className="flex min-h-0 flex-1 flex-col overflow-auto rounded-[14px] bg-(--paper) px-5 py-6 text-(--text)">
+      <div className="m-auto w-full max-w-[460px] text-center [--radius-control:12px]">
+        <h2 className="text-[22px] font-bold tracking-tight [color:var(--text)]">
+          {attempt.model ? '이전 도구로 이어 풀기' : '어떤 도구로 시작할까요?'}
+        </h2>
+        <p className="mt-2 text-[14px] text-(--sub)">
+          어떤 도구를 선택해도 라온이 답변하고 코드를 작성해요.
         </p>
-        <label className="label-field mt-6 grid gap-2 [color:var(--text)]">
-          사용할 도구
-          <select
-            className="min-h-control rounded-control border border-divider bg-surface px-3 text-ink"
-            disabled={!!attempt.model || !connected}
-            value={model}
-            onChange={(event) => onModel(event.target.value)}
+        <fieldset
+          className="mt-6 grid grid-cols-3 gap-2.5"
+          disabled={!!attempt.model || !connected}
+        >
+          <legend className="sr-only">사용할 도구</legend>
+          {current.models.map((name) => (
+            <label
+              key={name}
+              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[16px] border border-(--edge) bg-(--pale) px-1 py-4 text-[14px] font-semibold transition-colors hover:bg-(--hover) has-checked:border-(--accent) has-checked:bg-(--tint) has-checked:text-(--accent) has-checked:ring-1 has-checked:ring-(--accent) has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-disabled:cursor-default"
+            >
+              <input
+                className="sr-only"
+                type="radio"
+                name="practice-tool"
+                value={name}
+                checked={model === name}
+                onChange={() => onModel(name)}
+              />
+              <AppIcon
+                app={
+                  name === 'Codex'
+                    ? 'codex'
+                    : name === 'Claude Code'
+                      ? 'claude'
+                      : 'orca'
+                }
+                size={42}
+              />
+              {name}
+            </label>
+          ))}
+        </fieldset>
+        {!available && (
+          <div
+            role="status"
+            className="my-3 rounded-[12px] bg-(--pale) p-4 text-[14px]"
           >
-            {!current.models.length && (
-              <option value="">사용 가능한 모델이 없습니다</option>
-            )}
-            {current.models.map((name) => (
-              <option value={name} key={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {(!current.models.length || !current.models.includes(model)) && (
-          <p className="text-cell mt-2" role="status">
-            모델을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.
-          </p>
+            <p className="[color:var(--text)]">
+              도구 목록을 확인하지 못했어요. 같은 작업 공간에 다시 연결해
+              주세요.
+            </p>
+            <Button className="mt-3" size="small" onClick={link.reconnect}>
+              다시 연결
+            </Button>
+          </div>
         )}
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            onClick={onStart}
-            disabled={disabled || !connected || !current.models.includes(model)}
-          >
-            {attempt.model ? '풀이 재개' : '문제 시작'}
-          </Button>
-        </div>
+        <p className="mt-6 text-[13px] text-(--sub)">
+          {attempt.model
+            ? '복구한 파일로 작업을 이어갑니다.'
+            : '문제를 시작하면 풀이 시간이 흐르고 도구를 변경할 수 없어요.'}
+        </p>
+        <Button
+          className="mt-3 w-full"
+          size="large"
+          variant="primary"
+          onClick={onStart}
+          disabled={disabled || !connected || !available}
+        >
+          {attempt.model ? '풀이 재개' : '문제 시작'}
+        </Button>
       </div>
     </section>
   );
@@ -540,8 +569,8 @@ function AgentChat({
             <AtSign size={16} />
             <span>담당자</span>
           </button>
-          <small className="min-w-0 truncate" title={c.model}>
-            {c.model}
+          <small className="min-w-0 truncate" title="라온이 답변합니다">
+            {c.model && c.model !== '라온' ? c.model + ' · 라온' : '라온'}
           </small>
           {active ? (
             <button
