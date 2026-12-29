@@ -1,3 +1,18 @@
+import { writtenReviews } from '@project-c/database';
+import { eq } from 'drizzle-orm';
+import {
+  writtenGrade,
+  type WrittenInput,
+  type WrittenQuestion,
+  type WrittenResult,
+} from '@project-c/contracts';
+import {
+  showReview,
+  reviewContext,
+  evaluate,
+  discuss,
+} from './written-review.js';
+import { usable } from './raon-feedback.js';
 import { randomUUID } from 'node:crypto';
 import { NoSuchKey } from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
@@ -64,6 +79,97 @@ export class WorkspaceAnalysisService {
     private readonly storage: WorkspaceStorage,
     private readonly events: WorkspaceEvents,
   ) {}
+
+  private async writtenAttempt(userId: string, id: string) {
+    const a = await this.store.owned(userId, id);
+    if (a.state !== 'SUBMITTED' || !a.submissionRef || !a.submissionId)
+      fail('PENDING', '제출을 마친 뒤 평가할 수 있어요.');
+    const [saved] = await this.store.db
+      .select()
+      .from(writtenReviews)
+      .where(eq(writtenReviews.attemptId, id));
+    return { a, saved };
+  }
+  private async withCoach<T>(id: string, run: (key: string) => Promise<T>) {
+    const key = process.env.RAON_API_KEY?.trim();
+    if (!key) fail('DISABLED', '지금은 평가에 연결할 수 없어요.', 503);
+    if (this.chatting.has(id))
+      fail('BUSY', '진행 중인 평가를 기다려 주세요.', 429);
+    this.chatting.add(id);
+    try {
+      this.reserve();
+      return await run(key);
+    } finally {
+      this.chatting.delete(id);
+    }
+  }
+  async written(
+    userId: string,
+    id: string,
+    input?: WrittenInput,
+  ): Promise<WrittenResult> {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    const db = this.store.db;
+    if (saved) return showReview(db, a, writtenGrade.parse(saved.report));
+    if (!input) return { state: 'written' };
+    if (!usable(input.answer))
+      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
+    return this.withCoach(id, async (key) => {
+      const raw = await this.readObject(submitted(a) + 'assessment.json');
+      const official = raw === undefined ? undefined : gradeRecord.parse(raw);
+
+      const context = await reviewContext(
+        db,
+        this.storage,
+        this.events,
+        a,
+        input,
+      );
+      const report = await evaluate(key, context, official).catch(() =>
+        fail(
+          'FEEDBACK_UNAVAILABLE',
+          '평가를 끝내지 못했어요. 다시 시도해 주세요.',
+          503,
+        ),
+      );
+      await db
+        .insert(writtenReviews)
+        .values({ attemptId: id, ...input, report })
+        .onConflictDoNothing();
+      return this.written(userId, id);
+    });
+  }
+  async writtenChat(userId: string, id: string, input: WrittenQuestion) {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    if (!saved) fail('PENDING', '서술형 평가를 마친 뒤 질문해 주세요.');
+    if (
+      !usable(input.question) ||
+      (input.previous &&
+        (!usable(input.previous.question) || !usable(input.previous.reply)))
+    )
+      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
+    return this.withCoach(id, async (key) => {
+      const context = await reviewContext(
+        this.store.db,
+        this.storage,
+        this.events,
+        a,
+        { answer: saved.answer, file: saved.file },
+      );
+      return discuss(
+        key,
+        context,
+        writtenGrade.parse(saved.report),
+        input,
+      ).catch(() =>
+        fail(
+          'FEEDBACK_UNAVAILABLE',
+          '답변을 받지 못했어요. 다시 시도해 주세요.',
+          503,
+        ),
+      );
+    });
+  }
 
   private async submission(
     userId: string,

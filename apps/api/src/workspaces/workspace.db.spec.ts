@@ -1,3 +1,5 @@
+import { WorkspaceStorage } from './workspace-storage.js';
+import { NoSuchKey } from '@aws-sdk/client-s3';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -456,4 +458,98 @@ test('준비하는 동안에만 어디까지 됐는지 알리고, 다시 켠 환
     .set({ generation: 1, state: 'READY', taskId: randomUUID() })
     .where(eq(workspaces.id, id));
   expect((await find()).preparing).toBeNull();
+});
+
+test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 순위는 한 사람당 한 번 집계한다', async () => {
+  const owner = await agreed(),
+    other = await agreed();
+  const storage = app.get(WorkspaceStorage);
+  const grade = {
+    scores: { 기술: 81, 의도: 72, 인지: 34 },
+    feedback: { 기술: '테스트', 의도: '이유', 인지: '분기' },
+    summary: '변화',
+    next: '다음',
+  };
+  const realFetch = globalThis.fetch;
+  const calls: string[] = [];
+  const model = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url, init) => {
+      if (!String(url).startsWith('https://raon-api.'))
+        return realFetch(url, init);
+      calls.push(String(init?.body));
+      const content =
+        calls.length === 4 ? '설명을 보완해 보세요' : JSON.stringify(grade);
+      return new Response(
+        'data: ' +
+          JSON.stringify({
+            choices: [{ delta: { content }, finish_reason: 'stop' }],
+          }) +
+          '\n\ndata: [DONE]\n',
+      );
+    });
+  vi.stubEnv('RAON_API_KEY', 'test');
+  const get = vi
+    .spyOn(storage, 'get')
+    .mockRejectedValue(new NoSuchKey({ message: 'missing', $metadata: {} }));
+  const open = vi
+    .spyOn(storage, 'open')
+    .mockResolvedValue({ path: 'index.ts', text: 'if (n > 0) n--;' });
+  async function submit(user: Member, day: number) {
+    const id = await created(user);
+    await db
+      .update(workspaces)
+      .set({
+        state: 'SUBMITTED',
+        submissionId: randomUUID(),
+        submissionRef: 'manifest',
+        endedAt: new Date(Date.UTC(2026, 4, day)),
+      })
+      .where(eq(workspaces.id, id));
+    return '/' + id + '/analysis/written';
+  }
+  const input = { answer: '남은 수량을 줄입니다', file: 'index.ts' };
+  try {
+    const first = await submit(owner, 1);
+    expect(await (await send(owner, first)).json()).toEqual({
+      state: 'written',
+    });
+    expect((await send(other, first, input)).status).toBe(403);
+    expect((await send(owner, first, { answer: ' ' })).status).toBe(400);
+    expect(await (await send(owner, first, input)).json()).toMatchObject({
+      state: 'complete',
+      grade,
+    });
+    expect(calls[0]).toContain('n--');
+    grade.scores.인지 = 95;
+    await send(other, await submit(other, 2), input);
+    grade.scores.인지 = 60;
+    const second = await submit(owner, 3);
+    const result = await (await send(owner, second, input)).json();
+    expect(result).toMatchObject({
+      ranking: {
+        participants: 2,
+        overall: 2,
+        skills: { 기술: 1, 의도: 1, 인지: 2 },
+        average: { 인지: 78 },
+      },
+      points: [
+        { label: '05.01', score: 34 },
+        { label: '05.03', score: 60 },
+      ],
+    });
+    expect(
+      await (await send(owner, second, { ...input, answer: '변경' })).json(),
+    ).toEqual(result);
+    expect(calls).toHaveLength(3);
+    expect(
+      await (
+        await send(owner, second + '/chat', { question: '인지가 어때요?' })
+      ).json(),
+    ).toEqual({ reply: '설명을 보완해 보세요' });
+  } finally {
+    model.mockRestore();
+    get.mockRestore();
+    open.mockRestore();
+  }
 });

@@ -22,3 +22,4 @@ export * from './recruiting.js';
 export * from './catalog.js';
 export * from './ide.js';
 export * from './recruiting-search.js';
+export * from './written.js';
