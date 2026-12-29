@@ -30,11 +30,16 @@ import {
 import { and, eq, sql, inArray, isNull, isNotNull, gt } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { isOpenToday } from './korean-date.js';
+import { deleteStaleDrafts } from './stale-drafts.js';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 function owned(token: string, userId: string) {
-  return and(eq(examInvites.token, token), eq(examInvites.userId, userId));
+  return and(
+    eq(examInvites.token, token),
+    eq(examInvites.userId, userId),
+    isNull(examInvites.withdrawnAt),
+  );
 }
 
 async function lockInvite(tx: Transaction, token: string, userId: string) {
@@ -219,6 +224,7 @@ export class AssessmentWorkService {
     await this.db
       .delete(assessmentRuns)
       .where(inArray(assessmentRuns.inviteId, expired));
+    await deleteStaleDrafts(this.db);
   }
 
   async start(token: string, userId: string): Promise<ExamSession> {

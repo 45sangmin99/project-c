@@ -30,6 +30,7 @@ import {
 import type { Request } from 'express';
 import { z } from 'zod';
 import { readAccessToken, readPhoneToken } from '../session-access.js';
+import { LogAccess } from '../reviewer/access-log.js';
 import {
   ConnectedPhoneGuard,
   RecordViewerGuard,
@@ -105,6 +106,7 @@ export class PhotosController {
   @Get('sessions/:sessionId/photos/:photoId/image')
   @Redirect()
   @UseGuards(RecordViewerGuard)
+  @LogAccess('photo-viewed')
   @ApiOperation({ summary: '사진 보기' })
   async image(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
@@ -200,6 +202,7 @@ export class PhotosController {
 
   @Get('invites/:inviteToken/photos')
   @UseGuards(ReviewerGuard)
+  @LogAccess('photos-listed')
   @ApiOperation({ summary: '지원자가 시작하기 전에 찍은 사진 (담당자용)' })
   @ApiOkResponse({ standardSchema: proctoringPhotosSchema })
   findByInvite(

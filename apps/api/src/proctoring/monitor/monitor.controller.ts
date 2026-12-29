@@ -9,6 +9,7 @@ import {
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { type WatchAttempts, watchAttemptsSchema } from '@project-c/contracts';
 import type { Response } from 'express';
+import { LogAccess } from '../reviewer/access-log.js';
 import { ReviewerGuard } from '../session-guards.js';
 import { MonitorFeed } from './monitor-feed.service.js';
 
@@ -24,6 +25,7 @@ export class MonitorController {
   @Post('monitor/stream')
   @HttpCode(200)
   @UseGuards(ReviewerGuard)
+  @LogAccess('status-watched')
   @ApiOperation({
     summary:
       '여러 응시자의 현황을 이어서 받기 (담당자용). SSE로 monitorMessageSchema를 보낸다',

@@ -33,31 +33,40 @@ export const examInviteSchema = z.object({
   owner: z.enum(['none', 'mine', 'other']),
   /** 지금의 안내 문구에 필요한 항목을 모두 동의했는지. 본인이 아니면 false다. */
   hasConsented: z.boolean(),
+  /** 동의를 철회해 기록을 지웠는지. 본인이 아니면 false다. */
+  hasWithdrawn: z.boolean(),
   /** 응답을 만든 때의 한국 날짜 */
   today: dateSchema,
 });
 export type ExamInvite = z.infer<typeof examInviteSchema>;
 
 /** 응시 기록 안내의 문구를 바꾸면 이 값도 바꾼다. 바꾸면 다시 동의를 받는다. */
-export const CONSENT_NOTICE_VERSION = '2026-12-28.2';
+export const CONSENT_NOTICE_VERSION = '2026-12-29';
 
 export const consentKindSchema = z.enum([
   'records',
   'recording',
   'photos',
+  'face-match',
   'desk',
 ]);
 export type ConsentKind = z.infer<typeof consentKindSchema>;
 
-/** 감독하는 시험은 모두, 감독하지 않는 시험은 응시 기록에만 동의하면 된다. */
+/** 얼굴 비교는 민감정보를 다뤄 사진과 따로 동의받는다. 감독하는 시험은 모두, 감독하지 않는 시험은 응시 기록에만 동의하면 된다. */
 export function getRequiredConsents(
   isProctored: boolean,
 ): readonly ConsentKind[] {
   return isProctored ? consentKindSchema.options : ['records'];
 }
 
+/** 기업 시험의 풀이 화면이 초안과 답을 저장하는 이름. 뒤에 문제 ID가 붙는다. */
+export const EXAM_DRAFT_KEY_PREFIX = 'project-c:solver:exam:';
+
 export const claimInviteSchema = z.object({
-  consents: z.array(consentKindSchema).min(1).max(4),
+  consents: z
+    .array(consentKindSchema)
+    .min(1)
+    .max(consentKindSchema.options.length),
   /** 응시자가 읽은 안내의 버전. 그사이에 문구가 바뀌었으면 409로 거절한다. */
   noticeVersion: z.string().max(40),
 });
@@ -68,6 +77,8 @@ export const examApplicantSchema = z.object({
   name: z.string(),
   inviteToken: z.string(),
   state: inviteStateSchema,
+  /** 지원자가 동의를 철회해 기록을 지웠는지 */
+  hasWithdrawn: z.boolean(),
   /** 마친 날. 한국 날짜다. */
   finishedOn: dateSchema.nullable(),
   usedMinutes: z.int().nonnegative().nullable(),

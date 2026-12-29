@@ -47,6 +47,7 @@ import {
   getAccessCookieName,
   readAccessToken,
 } from './session-access.js';
+import { LogAccess } from './reviewer/access-log.js';
 import {
   RecordViewerGuard,
   ReviewerGuard,
@@ -179,6 +180,7 @@ export class ProctoringController {
   @Get('sessions/:sessionId/segments/:segmentId/video')
   @Redirect()
   @UseGuards(RecordViewerGuard)
+  @LogAccess('video-played')
   @ApiOperation({ summary: '영상 조각 재생' })
   async video(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
@@ -222,6 +224,7 @@ export class ProctoringController {
   @Post('sessions/:sessionId/complete-review')
   @HttpCode(204)
   @UseGuards(ReviewerGuard)
+  @LogAccess('review-completed')
   @ApiOperation({
     summary:
       '검토를 완료하고, 같은 초대로 먼저 시작한 응시까지 영상과 사진을 바로 폐기. 장면과 판단은 남는다. 응시 중이면 409 (담당자용)',
@@ -235,6 +238,7 @@ export class ProctoringController {
 
   @Get('invites/:inviteToken/record')
   @UseGuards(ReviewerGuard)
+  @LogAccess('record-viewed')
   @ApiOperation({ summary: '지원자의 감독 기록 (담당자용)' })
   @ApiOkResponse({ standardSchema: proctoringRecordSchema })
   findRecordByInvite(

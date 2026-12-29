@@ -382,7 +382,7 @@ test('판단한 장면 중 문제 없음의 비율을 종류별로 계산한다'
   expect(countAdded(await readRates(), 'window-left')).toEqual([1, 0]);
 });
 
-test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 판단은 더 바꿀 수 없다', async () => {
+test('영상을 폐기하면 얼굴을 비교한 장면과 그 판단만 빠지고, 나머지 장면과 오탐률은 같으며, 판단은 더 바꿀 수 없다', async () => {
   const readRates = async () => {
     const response = await fetch(`${baseUrl}/flags/false-positive-rates`, {
       headers: { cookie: reviewer.cookie },
@@ -409,8 +409,14 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
   const noFace = `no-face:${at(20).toISOString()}`;
   await judge(attempt.id, windowLeft, 'suspicious');
   await judge(attempt.id, noFace, 'ok');
+  const ratesWithoutFace = await readRates();
+  await judge(attempt.id, `different-face:${at(60).toISOString()}`, 'ok');
   const before = await readForReviewer(attempt);
-  const ratesBefore = await readRates();
+  expect(await readRates()).not.toEqual(ratesWithoutFace);
+  const remaining = before.flags.filter(
+    ({ type }) => type !== 'different-face',
+  );
+  expect(remaining).toHaveLength(before.flags.length - 1);
   // 종류마다 하나는 있어야 비교하는 뜻이 있다.
   expect(new Set(before.flags.map(({ type }) => type)).size).toBe(6);
   expect(before.comparedFaceCount).toBe(3);
@@ -423,13 +429,14 @@ test('영상을 폐기하기 전과 뒤의 장면, 판단, 오탐률이 같고, 
 
   const after = await readForReviewer(attempt);
   expect(after.files).toMatchObject({ status: 'deleted', reason: 'reviewed' });
-  expect(after.flags).toEqual(before.flags);
+  expect(after.flags).toEqual(remaining);
+  expect(after.comparedFaceCount).toBe(0);
   expect(after.gaps).toEqual(before.gaps);
   expect(after.segments).toEqual(before.segments);
-  expect(await readRates()).toEqual(ratesBefore);
+  expect(await readRates()).toEqual(ratesWithoutFace);
   expect(before.uncheckedFaces).toHaveLength(1);
   expect(after.uncheckedFaces).toEqual(before.uncheckedFaces);
 
   expect((await judge(attempt.id, noFace, 'suspicious')).status).toBe(410);
-  expect((await readForReviewer(attempt)).flags).toEqual(before.flags);
+  expect((await readForReviewer(attempt)).flags).toEqual(remaining);
 });
