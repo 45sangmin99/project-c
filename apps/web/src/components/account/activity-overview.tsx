@@ -32,13 +32,8 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
   const [targets, setTargets] = useState<readonly PracticeAttempt[]>([]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  const [latest, ...olderAttempts] = toPastAttempts(attempts);
-  const previous = olderAttempts.find(
-    ({ rubricVersion }) => rubricVersion === latest?.rubricVersion,
-  );
-  const outdated = olderAttempts.find(
-    ({ rubricVersion }) => rubricVersion !== latest?.rubricVersion,
-  );
+  const completed = toPastAttempts(attempts);
+  const paused = attempts.filter(({ state }) => state === 'paused');
 
   // 기록 삭제 API가 생기면 여기서 부른다. 지금은 새로고침하면 예시 기록이 돌아온다.
   function deleteTargets(): void {
@@ -57,20 +52,12 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
         />
       ) : (
         <>
-          <div className="mt-8 grid gap-4 max-md:mt-6">
-            {attempts
-              .filter(({ state }) => state === 'paused')
-              .map((attempt) => (
+          {completed.length > 0 && <GrowthChart attempts={completed} />}
+          {paused.length > 0 && (
+            <div className="mt-6 grid gap-4">
+              {paused.map((attempt) => (
                 <PausedAttempt key={attempt.id} attempt={attempt} />
               ))}
-          </div>
-          {latest && (
-            <div className="mt-12 max-md:mt-9">
-              <GrowthChart
-                latest={latest}
-                previous={previous ?? null}
-                outdated={outdated ?? null}
-              />
             </div>
           )}
           <section
@@ -103,7 +90,7 @@ export function ActivityOverview({ initialAttempts }: ActivityOverviewProps) {
               </h2>
               <p className="text-chat mt-1">
                 연습 {attempts.length}개의 파일, 고객 대화, 행동 기록, 리포트를
-                모두 지웁니다. 삭제한 기록은 되돌릴 수 없고 위의 변화 그림에서도
+                모두 지웁니다. 삭제한 기록은 되돌릴 수 없고 역량 분석에서도
                 빠집니다. 하나만 지우려면 목록에서 고르세요.
               </p>
             </div>
