@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { proctoringFlagSchema } from './proctoring.js';
+import {
+  proctoringFlagSchema,
+  proctoringFlagTypeSchema,
+} from './proctoring.js';
 
 const dateTimeSchema = z.iso.datetime();
 
@@ -65,6 +68,17 @@ export const lastFlagSchema = proctoringFlagSchema.pick({
 });
 export type LastFlag = z.infer<typeof lastFlagSchema>;
 
+/** 담당자가 아직 판단하지 않은 의심 장면을 종류마다 하나로 묶은 것 */
+export const unjudgedScenesSchema = z.object({
+  type: proctoringFlagTypeSchema,
+  count: z.int().positive(),
+  /** 장면의 길이를 모두 더한 것 */
+  totalMs: z.int().nonnegative(),
+  /** 가장 긴 장면의 길이 */
+  longestMs: z.int().nonnegative(),
+});
+export type UnjudgedScenes = z.infer<typeof unjudgedScenesSchema>;
+
 export const monitoredAttemptSchema = z.object({
   inviteToken: z.string(),
   state: monitoredStateSchema,
@@ -72,7 +86,12 @@ export const monitoredAttemptSchema = z.object({
   endedAt: dateTimeSchema.nullable(),
   /** 급한 순서. 응시 중일 때만 있다. */
   issues: z.array(attemptIssueSchema),
+  /** 판단한 것을 포함한 의심 장면의 수 */
   flagCount: z.int().nonnegative(),
+  /** 종류마다 하나씩. 영상을 폐기해 더 판단할 수 없으면 비어 있다. */
+  unjudgedScenes: z.array(unjudgedScenesSchema),
+  /** 영상을 폐기했거나 보관 기간이 지나 더 판단할 수 없는지 */
+  areFilesClosed: z.boolean(),
   /** 가장 늦게 시작한 의심 장면 */
   lastFlag: lastFlagSchema.nullable(),
 });

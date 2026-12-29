@@ -4,6 +4,7 @@ import {
   type MonitoredAttempt,
   type MonitoredState,
   type ProctoringEventType,
+  unjudgedScenesSchema,
 } from '@project-c/contracts';
 import {
   type Database,
@@ -16,6 +17,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { ABANDONED_AFTER_MINUTES } from '../attempts.js';
 import { isPhoneActive, toPhoneStatus } from '../phone.service.js';
+import { areFilesClosed } from '../session-files.js';
 import { isNotExpired } from '../session-state.js';
 import { findIssues } from './find-issues.js';
 
@@ -42,6 +44,7 @@ export class MonitorReader {
         inviteToken: proctoringSessions.inviteToken,
         startedAt: proctoringSessions.startedAt,
         endedAt: proctoringSessions.endedAt,
+        areFilesClosed,
         status: proctoringStatuses,
         phoneId: proctoringPhones.id,
         phoneSeenAt: proctoringPhones.seenAt,
@@ -81,7 +84,9 @@ export class MonitorReader {
         .filter(
           ({ startedAt, status }) =>
             startedAt &&
-            (!status || status.factsVersion !== status.flagsVersion),
+            (!status ||
+              status.factsVersion !== status.flagsVersion ||
+              status.unjudgedScenes === null),
         )
         .map(({ id }) => id),
       sessionIdsByToken: new Map(
@@ -104,6 +109,7 @@ interface AttemptRow {
   readonly inviteToken: string | null;
   readonly startedAt: Date | null;
   readonly endedAt: Date | null;
+  readonly areFilesClosed: boolean;
   readonly status: typeof proctoringStatuses.$inferSelect | null;
   readonly phoneId: number | null;
   readonly phoneSeenAt: Date | null;
@@ -142,6 +148,11 @@ function toAttempt(row: AttemptRow, now: Date): MonitoredAttempt {
           )
         : [],
     flagCount: status?.flagCount ?? 0,
+    // 영상을 볼 수 없으면 판단할 수도 없으므로 확인할 것으로 남기지 않는다.
+    unjudgedScenes: row.areFilesClosed
+      ? []
+      : unjudgedScenesSchema.array().parse(status?.unjudgedScenes ?? []),
+    areFilesClosed: row.areFilesClosed,
     lastFlag: lastFlagSchema.nullable().parse(status?.lastFlag ?? null),
   };
 }

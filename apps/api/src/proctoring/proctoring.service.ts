@@ -13,6 +13,7 @@ import {
   FILE_RETENTION_DAYS,
   FRONT_WINDOW_MS,
   type HeadYaws,
+  type ProctoringFlag,
   type ProctoringRecord,
   RECORD_RETENTION_DAYS,
   type RecordingChannel,
@@ -62,7 +63,7 @@ import {
   type UnjudgedFlag,
 } from './flags/find-flags.js';
 import { groupBySession } from './flags/group-by-session.js';
-import { addVerdicts } from './flags/match-verdicts.js';
+import { addVerdicts, type StoredVerdict } from './flags/match-verdicts.js';
 import { isPhoneActive } from './phone.service.js';
 import { hasRequiredPhotos } from './photos/required-photos.js';
 import { findRecordingGaps } from './recording-gaps.js';
@@ -621,14 +622,26 @@ export class ProctoringService {
     const { record, flags } = await this.findLatestRecord(
       eq(proctoringSessions.inviteToken, inviteToken),
     );
-    const verdicts = await this.db
+    const verdicts = await this.findVerdicts(record.id);
+    return { ...record, flags: addVerdicts(flags, verdicts) };
+  }
+
+  /** 담당자의 판단을 붙인 의심 장면. 시작하지 않은 감독이면 undefined다. */
+  async findJudgedFlags(
+    sessionId: string,
+  ): Promise<ProctoringFlag[] | undefined> {
+    const flags = (await this.findFlagsBySession([sessionId])).get(sessionId);
+    return flags && addVerdicts(flags, await this.findVerdicts(sessionId));
+  }
+
+  private findVerdicts(sessionId: string): Promise<StoredVerdict[]> {
+    return this.db
       .select({
         flagKey: proctoringVerdicts.flagKey,
         verdict: proctoringVerdicts.verdict,
       })
       .from(proctoringVerdicts)
-      .where(eq(proctoringVerdicts.sessionId, record.id));
-    return { ...record, flags: addVerdicts(flags, verdicts) };
+      .where(eq(proctoringVerdicts.sessionId, sessionId));
   }
 
   /** 시작한 감독의 의심 장면을 감독의 ID로 찾을 수 있게 돌려준다. */

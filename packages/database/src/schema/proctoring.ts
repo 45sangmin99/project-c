@@ -193,6 +193,13 @@ interface LastFlag {
   readonly endedAt: string;
 }
 
+interface UnjudgedScenes {
+  readonly type: LastFlag['type'];
+  readonly count: number;
+  readonly totalMs: number;
+  readonly longestMs: number;
+}
+
 /**
  * 시작한 응시의 지금 상태와, 저장한 사실로 계산한 의심 장면의 요약. 담당자의 현황판이 모든 기록을 훑지 않게 한다.
  * 다른 테이블의 사실로 다시 만들 수 있다. 몇 초마다 고치므로 감독의 행과 나눈다.
@@ -209,13 +216,15 @@ export const proctoringStatuses = pgTable('proctoring_statuses', {
   }),
   /** 웹캠에서 얼굴이 사라진 시각. 보이면 null이다. */
   faceAwayAt: timestamp('face_away_at', { withTimezone: true }),
-  /** 의심 장면이 달라질 수 있는 사실이 들어올 때마다 1씩 늘린다. */
+  /** 의심 장면이나 그 판단이 달라질 때마다 1씩 늘린다. */
   factsVersion: integer('facts_version').notNull().default(0),
   /** 아래의 요약을 계산할 때의 factsVersion. 다르면 다시 계산해야 한다. */
   flagsVersion: integer('flags_version').notNull().default(0),
   flagCount: integer('flag_count').notNull().default(0),
   /** 가장 늦게 시작한 의심 장면 */
   lastFlag: jsonb('last_flag').$type<LastFlag>(),
+  /** 판단하지 않은 의심 장면을 종류마다 묶은 것. 아직 계산하지 않았으면 null이다. */
+  unjudgedScenes: jsonb('unjudged_scenes').$type<UnjudgedScenes[]>(),
 });
 
 /** 담당자가 의심 장면마다 고른 판단 */

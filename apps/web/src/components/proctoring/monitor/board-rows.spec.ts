@@ -1,4 +1,4 @@
-import type { MonitoredAttempt } from '@project-c/contracts';
+import type { MonitoredAttempt, UnjudgedScenes } from '@project-c/contracts';
 import { expect, test } from 'vitest';
 import {
   createBoardRows,
@@ -7,6 +7,7 @@ import {
   describeSince,
   describeTime,
   keepOrder,
+  matchesFilter,
 } from './board-rows';
 
 const NOW = Date.parse('2026-12-28T10:00:00.000Z');
@@ -23,6 +24,8 @@ const createAttempt = (
   endedAt: null,
   issues: [],
   flagCount: 0,
+  unjudgedScenes: [],
+  areFilesClosed: false,
   lastFlag: null,
   ...changes,
 });
@@ -46,17 +49,58 @@ test('문제가 있는 응시자가 맨 위에 오고, 같으면 목록의 순�
 
   expect(rows.map(({ applicant }) => applicant.id).join('')).toBe('ecfgdba');
   expect(rows.at(-1)?.attempt).toBeNull();
-  expect(describeBoard(rows)).toBe('응시 중 3명, 확인 필요 1명');
 });
 
-test('응시 중인 사람이 없거나 문제가 없으면 그렇게 알린다', () => {
-  const applicants = createApplicants('ab');
-  expect(describeBoard(createBoardRows(applicants, []))).toBe(
-    '지금 응시 중인 지원자가 없습니다',
-  );
-  expect(describeBoard(createBoardRows(applicants, [createAttempt('a')]))).toBe(
-    '응시 중 1명, 모두 이상 없음',
-  );
+const createScenes = (
+  type: UnjudgedScenes['type'],
+  count = 1,
+  seconds = 5,
+): UnjudgedScenes => ({
+  type,
+  count,
+  totalMs: count * seconds * 1000,
+  longestMs: seconds * 1000,
+});
+
+test('응시가 끝났어도 확인할 장면이 있으면 지금 문제가 있는 사람보다 위에 온다', () => {
+  const rows = createBoardRows(createApplicants('abcdefg'), [
+    createAttempt('a', { issues: [{ type: 'phone-lost', since: null }] }),
+    createAttempt('b', { unjudgedScenes: [createScenes('recording-gap')] }),
+    createAttempt('c', { unjudgedScenes: [createScenes('head-turned', 9)] }),
+    createAttempt('d', { unjudgedScenes: [createScenes('window-left', 4)] }),
+    createAttempt('e', {
+      state: 'ended',
+      unjudgedScenes: [createScenes('different-face')],
+    }),
+    createAttempt('f', {
+      unjudgedScenes: [
+        createScenes('window-left', 4),
+        createScenes('head-turned'),
+      ],
+    }),
+    // 판단을 마쳤다.
+    createAttempt('g', { flagCount: 5 }),
+  ]);
+
+  expect(rows.map(({ applicant }) => applicant.id).join('')).toBe('efdcabg');
+  expect(describeBoard(rows)).toBe('확인할 지원자 4명, 장면 19개');
+  const list = (filter: Parameters<typeof matchesFilter>[1]) =>
+    rows
+      .filter((row) => matchesFilter(row, filter))
+      .map(({ applicant }) => applicant.id)
+      .join('');
+  expect(list('suspicious')).toBe('efdc');
+  expect(list('in-progress')).toBe('fdcabg');
+  expect(list('connection')).toBe('ab');
+  expect(list('all')).toBe('efdcabg');
+});
+
+test('확인할 장면이 없으면 그렇게 알린다', () => {
+  expect(
+    describeBoard(
+      createBoardRows(createApplicants('ab'), [createAttempt('a')]),
+    ),
+  ).toBe('지금 확인할 장면이 없습니다');
 });
 
 test('응시 중이면 지난 시간을, 끝났으면 걸린 시간을 적는다', () => {
@@ -73,11 +117,11 @@ test('응시 중이면 지난 시간을, 끝났으면 걸린 시간을 적는다
 });
 
 test.each([
-  [0, '창 이탈, 방금'],
-  [0.5, '창 이탈, 30초 전'],
-  [2.2, '창 이탈, 2분 전'],
-  [130, '창 이탈, 2시간 전'],
-  [60 * 50, '창 이탈, 2일 전'],
+  [0, '방금'],
+  [0.5, '30초 전'],
+  [2.2, '2분 전'],
+  [130, '2시간 전'],
+  [60 * 50, '2일 전'],
 ])('마지막 장면이 끝난 지 %s분이면 "%s"', (minutes, text) => {
   const flag = {
     type: 'window-left',

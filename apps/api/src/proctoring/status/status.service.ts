@@ -3,6 +3,7 @@ import type {
   ComputerHeartbeat,
   LastFlag,
   PhoneStatus,
+  UnjudgedScenes,
 } from '@project-c/contracts';
 import {
   type Database,
@@ -65,7 +66,7 @@ export class StatusService {
   }
 
   /**
-   * 의심 장면이 달라질 수 있는 사실을 저장한 다음에 부른다. 계산하기 전에 이 서버가 꺼져도 버전이 어긋난 것을 보고
+   * 의심 장면이 달라질 수 있는 사실이나 담당자의 판단을 저장한 다음에 부른다. 계산하기 전에 이 서버가 꺼져도 버전이 어긋난 것을 보고
    * 나중에 다시 계산한다.
    */
   async markFactsChanged(sessionId: string): Promise<void> {
@@ -92,6 +93,7 @@ export class StatusService {
     sessionId: string,
     flagsVersion: number,
     flags: readonly LastFlag[],
+    unjudgedScenes: readonly UnjudgedScenes[],
   ): Promise<void> {
     const last = flags.at(-1);
     const summary = {
@@ -100,6 +102,7 @@ export class StatusService {
       lastFlag: last
         ? { type: last.type, startedAt: last.startedAt, endedAt: last.endedAt }
         : null,
+      unjudgedScenes: [...unjudgedScenes],
     };
     await this.db
       .insert(proctoringStatuses)

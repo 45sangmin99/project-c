@@ -27,6 +27,7 @@ import {
   type Reviewer,
   registerInvite,
 } from '../../identity/members.fixture.js';
+import { ProctoringService } from '../proctoring.service.js';
 import { FlagSummaryService } from '../flags/flag-summary.service.js';
 import { StatusService } from '../status/status.service.js';
 import {
@@ -289,6 +290,65 @@ test('사실이 바뀐 응시의 의심 장면만 다시 세고, 계산하지 �
   board.close();
 });
 
+test('판단한 장면은 확인할 것에서 빠지고, 영상을 폐기하면 모두 빠진다', async () => {
+  const id = await createSession('판단', {
+    startedAt: ago(600),
+    endedAt: ago(10),
+  });
+  const addEvent = (start: number, end: number) =>
+    db.insert(proctoringEvents).values({
+      id: randomUUID(),
+      sessionId: id,
+      type: 'window-left',
+      startedAt: ago(start),
+      endedAt: ago(end),
+    });
+  await addEvent(500, 480);
+  await addEvent(400, 390);
+  // 이 컬럼이 생기기 전에 끝난 응시처럼 아직 묶지 않은 것도 보는 동안 채운다.
+  await db.insert(proctoringStatuses).values({ sessionId: id });
+  const board = await openBoard(['판단']);
+  const findWindowLeft = () =>
+    board.attempts
+      .get('판단')
+      ?.unjudgedScenes.find(({ type }) => type === 'window-left');
+  await vi.waitFor(() => expect(findWindowLeft()?.count).toBe(2), 6000);
+  expect(findWindowLeft()).toMatchObject({ longestMs: 20_000 });
+
+  const flags = (await app.get(ProctoringService).findJudgedFlags(id)) ?? [];
+  const longest = flags.find(({ type }) => type === 'window-left');
+  const response = await fetch(
+    `${baseUrl}/sessions/${id}/flags/${encodeURIComponent(longest?.key ?? '')}/verdict`,
+    {
+      method: 'PUT',
+      headers: { cookie: reviewer.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ verdict: 'ok' }),
+    },
+  );
+  expect(response.status).toBe(204);
+  await vi.waitFor(
+    () =>
+      expect(findWindowLeft()).toMatchObject({ count: 1, longestMs: 10_000 }),
+    3000,
+  );
+  expect(board.attempts.get('판단')?.flagCount).toBe(flags.length);
+
+  await db
+    .update(proctoringSessions)
+    .set({ filesDiscardReason: 'reviewed' })
+    .where(eq(proctoringSessions.id, id));
+  await vi.waitFor(
+    () =>
+      expect(board.attempts.get('판단')).toMatchObject({
+        unjudgedScenes: [],
+        areFilesClosed: true,
+        flagCount: flags.length,
+      }),
+    3000,
+  );
+  board.close();
+}, 15_000);
+
 test('더 오래된 사실로 계산한 요약은 새것을 덮어쓰지 않는다', async () => {
   const id = await createSession('순서', { startedAt: ago(10) });
   const status = app.get(StatusService);
@@ -297,8 +357,8 @@ test('더 오래된 사실로 계산한 요약은 새것을 덮어쓰지 않는�
     startedAt: ago(5).toISOString(),
     endedAt: ago(1).toISOString(),
   } as const;
-  await status.saveFlags(id, 2, [flag]);
-  await status.saveFlags(id, 1, []);
+  await status.saveFlags(id, 2, [flag], []);
+  await status.saveFlags(id, 1, [], []);
 
   const [saved] = await db
     .select()
