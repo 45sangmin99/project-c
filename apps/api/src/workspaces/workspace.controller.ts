@@ -288,6 +288,7 @@ export class WorkspaceController {
   }
 
   @Get(':id/submission')
+  @Header('Cache-Control', 'private, no-store')
   submission(
     @User() u: CurrentUser,
     @Param('id', { schema: idSchema }) id: string,

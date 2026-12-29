@@ -9,6 +9,7 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import {
+  writtenReviews,
   workspaces as w,
   workspaceConsents as consent,
   workspaceRequests as r,
@@ -506,6 +507,16 @@ export class WorkspaceService {
     const a = await this.store.owned(userId, id);
     if (a.state !== 'SUBMITTED' || !a.submissionRef)
       fail('PENDING', '저장을 마친 제출본만 열 수 있습니다.');
+    const [review] = await this.store.db
+      .select({ id: writtenReviews.attemptId })
+      .from(writtenReviews)
+      .where(eq(writtenReviews.attemptId, id));
+    if (!review)
+      fail(
+        'FORBIDDEN',
+        '서술형 평가를 마친 뒤 제출한 파일을 열 수 있어요.',
+        403,
+      );
     if (path) return this.files.open(a, path);
     const list = await this.files.manifest(a.submissionRef);
     return { files: list.files.map(({ path, size }) => ({ path, size })) };

@@ -7,7 +7,7 @@ export const writtenPrompt =
   '핵심 기능 하나를 골라 어떻게 구현했는지 설명해 주세요. 어떤 값을 확인하고, 조건에 따라 결과가 어떻게 달라지나요?';
 export const writtenInput = z.strictObject({
   answer: z.string().trim().min(1).max(4000),
-  file: workspacePath.regex(writtenFile),
+  file: workspacePath.regex(writtenFile).optional(),
 });
 export type WrittenInput = z.infer<typeof writtenInput>;
 export const writtenQuestion = z.strictObject({

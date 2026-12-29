@@ -493,6 +493,11 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
   const get = vi
     .spyOn(storage, 'get')
     .mockRejectedValue(new NoSuchKey({ message: 'missing', $metadata: {} }));
+  const manifest = vi
+    .spyOn(storage, 'manifest')
+    .mockResolvedValue({
+      files: [{ path: 'index.ts', size: 30, sha256: 'a'.repeat(64) }],
+    });
   const open = vi
     .spyOn(storage, 'open')
     .mockResolvedValue({ path: 'index.ts', text: 'if (n > 0) n--;' });
@@ -515,13 +520,31 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
     expect(await (await send(owner, first)).json()).toEqual({
       state: 'written',
     });
+    const files = first.replace('/analysis/written', '/submission');
+    expect((await send(owner, files)).status).toBe(403);
+    expect((await send(owner, files + '?path=index.ts')).status).toBe(403);
+    expect(open).not.toHaveBeenCalled();
+    expect(manifest).not.toHaveBeenCalled();
     expect((await send(other, first, input)).status).toBe(403);
     expect((await send(owner, first, { answer: ' ' })).status).toBe(400);
-    expect(await (await send(owner, first, input)).json()).toMatchObject({
+    expect(
+      await (await send(owner, first, { answer: input.answer })).json(),
+    ).toMatchObject({
       state: 'complete',
       grade,
     });
     expect(calls[0]).toContain('n--');
+    expect((await send(owner, files)).status).toBe(200);
+    expect((await send(owner, files + '?path=index.ts')).status).toBe(200);
+    expect((await send(other, files + '?path=index.ts')).status).toBe(403);
+    vi.stubEnv('DEMO_MODE', 'true');
+    const demo = await (await send(owner, first)).json();
+    expect(demo).toMatchObject({ grade, ranking: { participants: 101 } });
+    expect(demo.ranking.retryGain).toBeUndefined();
+    expect(demo.ranking.average.인지).toBeGreaterThan(50);
+    expect(demo.ranking.average.인지).toBeLessThan(80);
+    expect(await (await send(owner, first)).json()).toEqual(demo);
+    vi.stubEnv('DEMO_MODE', 'false');
     grade.scores.인지 = 95;
     await send(other, await submit(other, 2), input);
     grade.scores.인지 = 60;
@@ -557,13 +580,11 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
         [6, 90],
       ]) {
         const attemptId = (await submit(peer, day)).split('/')[1];
-        await db
-          .insert(writtenReviews)
-          .values({
-            attemptId,
-            ...input,
-            report: { ...grade, scores: { ...grade.scores, 인지: score } },
-          });
+        await db.insert(writtenReviews).values({
+          attemptId,
+          ...input,
+          report: { ...grade, scores: { ...grade.scores, 인지: score } },
+        });
       }
       const view = (await (await send(owner, second)).json()) as {
         ranking: { retryGain?: unknown };
@@ -576,5 +597,6 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
     model.mockRestore();
     get.mockRestore();
     open.mockRestore();
+    manifest.mockRestore();
   }
 });

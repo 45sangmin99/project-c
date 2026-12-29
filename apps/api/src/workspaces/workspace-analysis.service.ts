@@ -2,6 +2,7 @@ import { writtenReviews } from '@project-c/database';
 import { eq } from 'drizzle-orm';
 import {
   writtenGrade,
+  writtenFile,
   type WrittenInput,
   type WrittenQuestion,
   type WrittenResult,
@@ -33,7 +34,7 @@ import {
   type GradeRecord,
 } from './raon-feedback.js';
 import { WorkspaceEvents } from './workspace-events.js';
-import { type Attempt, fail, hash } from './workspace-policy.js';
+import { type Attempt, fail, hash, required } from './workspace-policy.js';
 import { submitted, WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore } from './workspace-store.js';
 
@@ -110,21 +111,40 @@ export class WorkspaceAnalysisService {
   ): Promise<WrittenResult> {
     const { a, saved } = await this.writtenAttempt(userId, id);
     const db = this.store.db;
-    if (saved) return showReview(db, a, writtenGrade.parse(saved.report));
+    if (saved)
+      return showReview(db, a, writtenGrade.parse(saved.report), demoEnabled());
     if (!input) return { state: 'written' };
     if (!usable(input.answer))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
     return this.withCoach(id, async (key) => {
+      const { files } = await this.storage.manifest(required(a.submissionRef));
+      const candidates = files.filter(
+        (f) =>
+          f.size > 0 &&
+          f.size <= 2097152 &&
+          writtenFile.test(f.path) &&
+          usable(f.path),
+      );
+      // 답안에서 언급한 구현 파일을 우선하고, 문서나 테스트보다 실제 소스 파일을 먼저 본다.
+      const priority = (path: string) => {
+        const name = path.split('/').at(-1) ?? path;
+        if (input.file === path || input.answer.includes(name)) return 3;
+        if (/\.(md|txt)$|(^|[./_-])(test|tests|spec)([./_-]|$)/i.test(path))
+          return 0;
+        return /service|controller|handler|main|app|index/i.test(name) ? 2 : 1;
+      };
+      const file = candidates.sort(
+        (x, y) => priority(y.path) - priority(x.path) || y.size - x.size,
+      )[0]?.path;
+      if (!file)
+        fail('INPUT', '제출본에 평가할 수 있는 소스 파일이 없어요.', 400);
       const raw = await this.readObject(submitted(a) + 'assessment.json');
       const official = raw === undefined ? undefined : gradeRecord.parse(raw);
 
-      const context = await reviewContext(
-        db,
-        this.storage,
-        this.events,
-        a,
-        input,
-      );
+      const context = await reviewContext(db, this.storage, this.events, a, {
+        ...input,
+        file,
+      });
       const report = await evaluate(key, context, official).catch(() =>
         fail(
           'FEEDBACK_UNAVAILABLE',
@@ -134,7 +154,7 @@ export class WorkspaceAnalysisService {
       );
       await db
         .insert(writtenReviews)
-        .values({ attemptId: id, ...input, report })
+        .values({ attemptId: id, answer: input.answer, file, report })
         .onConflictDoNothing();
       return this.written(userId, id);
     });

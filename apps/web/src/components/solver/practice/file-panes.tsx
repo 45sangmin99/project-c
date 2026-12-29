@@ -162,39 +162,6 @@ export function Submission({
   readonly browserRecordHref?: string;
   readonly children?: ReactNode;
 }) {
-  const [files, setFiles] = useState<FileList>([]);
-  const [file, setFile] = useState<FileData | null>(null);
-  const [notice, setNotice] = useState('');
-  const [loading, setLoading] = useState(true);
-  const latest = useRef('');
-  const path = '/' + attempt.attemptId + '/submission';
-  useEffect(() => {
-    const controller = new AbortController();
-    void api(path, workspaceFileList, undefined, undefined, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setFiles(result.files);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setNotice(describe(err));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [path]);
-  async function open(name: string) {
-    latest.current = name;
-    setNotice('');
-    try {
-      const data = await api(
-        path + '?path=' + encodeURIComponent(name),
-        workspaceFile,
-      );
-      if (latest.current === name) setFile(data);
-    } catch (error) {
-      if (latest.current === name) setNotice(describe(error));
-    }
-  }
   return (
     <main className={styles.page}>
       <div className={styles.dashboard}>
@@ -236,50 +203,88 @@ export function Submission({
         <div className={styles.wrap}>
           {children ?? (
             <SubmissionAnalysis
-              files={files}
-              loading={loading}
               key={attempt.attemptId}
               attemptId={attempt.attemptId}
-            />
+            >
+              <SubmittedFiles attempt={attempt} />
+            </SubmissionAnalysis>
           )}
-          <details className={styles.files}>
-            <summary>
-              <FolderClosed size={19} aria-hidden />
-              제출한 파일
-              {!loading && !notice && <span>{files.length}개</span>}
-              {!files.length && notice && <span>목록 확인 필요</span>}
-              <ChevronDown size={18} aria-hidden />
-            </summary>
-            <div className="grid h-[clamp(300px,44dvh,420px)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-t border-divider md:grid-cols-[minmax(280px,30%)_minmax(0,1fr)] md:grid-rows-1">
-              <div className="flex min-h-0 flex-col overflow-hidden border-divider max-md:max-h-[140px] max-md:border-b md:border-r">
-                {loading ? (
-                  <p role="status" className="p-4">
-                    파일 목록을 불러오고 있습니다.
-                  </p>
-                ) : (
-                  <List files={files} open={(name) => void open(name)} />
-                )}
-              </div>
-              <div className="flex min-h-0 min-w-0 flex-col overflow-auto bg-(--paper)">
-                {notice ? (
-                  <p role="alert" className="text-reading p-6">
-                    {notice}
-                  </p>
-                ) : !file ? (
-                  <p className="text-reading p-6">열어 볼 파일을 선택하세요.</p>
-                ) : /\.html?$/i.test(file.path) ? (
-                  <Preview file={file} />
-                ) : (
-                  <pre className="p-5 font-mono text-sm whitespace-pre-wrap text-ink">
-                    {file.text}
-                  </pre>
-                )}
-              </div>
-            </div>
-          </details>
           {attempt.problemVersionId && <WriteReview attempt={attempt} />}
         </div>
       </div>
     </main>
+  );
+}
+
+function SubmittedFiles({ attempt }: { readonly attempt: WorkspaceStatus }) {
+  const [files, setFiles] = useState<FileList>([]);
+  const [file, setFile] = useState<FileData | null>(null);
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const latest = useRef('');
+  const path = '/' + attempt.attemptId + '/submission';
+  useEffect(() => {
+    const controller = new AbortController();
+    void api(path, workspaceFileList, undefined, undefined, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setFiles(result.files);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setNotice(describe(err));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [path]);
+  async function open(name: string) {
+    latest.current = name;
+    setNotice('');
+    try {
+      const data = await api(
+        path + '?path=' + encodeURIComponent(name),
+        workspaceFile,
+      );
+      if (latest.current === name) setFile(data);
+    } catch (error) {
+      if (latest.current === name) setNotice(describe(error));
+    }
+  }
+  return (
+    <details className={styles.files}>
+      <summary>
+        <FolderClosed size={19} aria-hidden />
+        제출한 파일
+        {!loading && !notice && <span>{files.length}개</span>}
+        {!files.length && notice && <span>목록 확인 필요</span>}
+        <ChevronDown size={18} aria-hidden />
+      </summary>
+      <div className="grid h-[clamp(300px,44dvh,420px)] grid-cols-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-t border-divider md:grid-cols-[minmax(280px,30%)_minmax(0,1fr)] md:grid-rows-1">
+        <div className="flex min-h-0 flex-col overflow-hidden border-divider max-md:max-h-[140px] max-md:border-b md:border-r">
+          {loading ? (
+            <p role="status" className="p-4">
+              파일 목록을 불러오고 있습니다.
+            </p>
+          ) : (
+            <List files={files} open={(name) => void open(name)} />
+          )}
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-col overflow-auto bg-(--paper)">
+          {notice ? (
+            <p role="alert" className="text-reading p-6">
+              {notice}
+            </p>
+          ) : !file ? (
+            <p className="text-reading p-6">열어 볼 파일을 선택하세요.</p>
+          ) : /\.html?$/i.test(file.path) ? (
+            <Preview file={file} />
+          ) : (
+            <pre className="p-5 font-mono text-sm whitespace-pre-wrap text-ink">
+              {file.text}
+            </pre>
+          )}
+        </div>
+      </div>
+    </details>
   );
 }

@@ -15,7 +15,7 @@ import {
 } from '@project-c/database';
 import { and, eq, desc, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type Attempt, fail } from './workspace-policy.js';
+import { type Attempt, fail, hash } from './workspace-policy.js';
 import { type WorkspaceStorage } from './workspace-storage.js';
 import { type WorkspaceEvents } from './workspace-events.js';
 import { usable, userPrompts, type GradeRecord } from './raon-feedback.js';
@@ -28,7 +28,30 @@ const date = new Intl.DateTimeFormat('ko-KR', {
 const submittedAt = sql<Date>`coalesce(${w.endedAt},${w.createdAt})`;
 const sameProblem = (a: Attempt) =>
   and(eq(w.problemId, a.problemId), eq(w.state, 'SUBMITTED'));
-async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
+// 시연 서버에서만 같은 문제에 매번 같은 비교 집단을 더한다. 재응시 통계에는 넣지 않는다.
+function demoPeers(problemId: string) {
+  return Array.from({ length: 100 }, (_, i) => {
+    const bytes = Buffer.from(
+      hash('practice-peers:' + problemId + ':' + i),
+      'hex',
+    );
+    const spread = (n: number) =>
+      (bytes[n] + bytes[n + 1] + bytes[n + 2] - 382.5) / 128;
+    const common = spread(0) * 10;
+    const score = (mean: number, n: number) =>
+      Math.max(8, Math.min(99, Math.round(mean + common + spread(n) * 10)));
+    const 기술 = score(69, 3),
+      의도 = score(71, 6),
+      인지 = score(64, 9);
+    return { 기술, 의도, 인지, overall: 기술 + 의도 + 인지 };
+  });
+}
+async function ranking(
+  db: Database,
+  a: Attempt,
+  s: WrittenGrade['scores'],
+  demo: boolean,
+) {
   // 첫 두 평가만 비교한다. 한 사람이 여러 번 풀어도 평균에는 한 번만 반영한다.
   const attempts = sql`(partition by ${w.userId} order by ${submittedAt}, ${w.id} rows between unbounded preceding and unbounded following)`;
   const change = (axis: keyof WrittenGrade['scores']) => {
@@ -54,10 +77,21 @@ async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
     .where(and(sameProblem(a), sql`${w.userId} <> ${a.userId}`))
     .orderBy(w.userId, desc(submittedAt), desc(w.id))
     .as('latest');
-  const rank = (value: ReturnType<typeof sql>, mine: number) =>
-    sql<number>`(1+count(*) filter(where ${value} > ${mine}))::int`;
-  const average = (value: ReturnType<typeof sql>, mine: number) =>
-    sql<number>`round((coalesce(sum(${value}),0)+${mine})::numeric/(count(*)+1))::int`;
+  const sample = demo ? demoPeers(a.problemId) : [];
+  const rank = (
+    value: ReturnType<typeof sql>,
+    mine: number,
+    axis: keyof typeof s | 'overall',
+  ) => {
+    const higher = sample.filter((p) => p[axis] > mine).length;
+    return sql<number>`(${1 + higher}+count(*) filter(where ${value} > ${mine}))::int`;
+  };
+  const average = (
+    value: ReturnType<typeof sql>,
+    mine: number,
+    axis: keyof typeof s,
+  ) =>
+    sql<number>`round((coalesce(sum(${value}),0)+${sample.reduce((sum, p) => sum + p[axis], mine)})::numeric/(count(*)+${sample.length + 1}))::int`;
   const { tech, intent, understanding } = latest;
   const [row] = await db
     .select({
@@ -67,20 +101,21 @@ async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
         의도: sql<number>`coalesce(round(avg(${latest.intentChange})),0)::int`,
         인지: sql<number>`coalesce(round(avg(${latest.understandingChange})),0)::int`,
       },
-      participants: sql<number>`(count(*)+1)::int`,
+      participants: sql<number>`(count(*)+${sample.length + 1})::int`,
       overall: rank(
         sql`${tech}+${intent}+${understanding}`,
         s.기술 + s.의도 + s.인지,
+        'overall',
       ),
       skills: {
-        기술: rank(sql`${tech}`, s.기술),
-        의도: rank(sql`${intent}`, s.의도),
-        인지: rank(sql`${understanding}`, s.인지),
+        기술: rank(sql`${tech}`, s.기술, '기술'),
+        의도: rank(sql`${intent}`, s.의도, '의도'),
+        인지: rank(sql`${understanding}`, s.인지, '인지'),
       },
       average: {
-        기술: average(sql`${tech}`, s.기술),
-        의도: average(sql`${intent}`, s.의도),
-        인지: average(sql`${understanding}`, s.인지),
+        기술: average(sql`${tech}`, s.기술, '기술'),
+        의도: average(sql`${intent}`, s.의도, '의도'),
+        인지: average(sql`${understanding}`, s.인지, '인지'),
       },
     })
     .from(latest);
@@ -112,6 +147,7 @@ export async function showReview(
   db: Database,
   a: Attempt,
   grade: WrittenGrade,
+  demo = false,
 ): Promise<WrittenResult> {
   const previous = await previousReviews(db, a);
   const points = [
@@ -128,7 +164,7 @@ export async function showReview(
     state: 'complete',
     grade,
     points,
-    ranking: await ranking(db, a, grade.scores),
+    ranking: await ranking(db, a, grade.scores, demo),
   };
 }
 
@@ -139,7 +175,7 @@ export async function reviewContext(
   storage: WorkspaceStorage,
   events: WorkspaceEvents,
   a: Attempt,
-  input: WrittenInput,
+  input: Required<WrittenInput>,
 ) {
   const [task] = a.problemVersionId
     ? await db

@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
-  writtenFile,
   writtenPrompt,
   writtenReply,
   writtenResult,
@@ -15,17 +14,14 @@ import { api, describe } from './api';
 
 export function SubmissionAnalysis({
   attemptId,
-  files,
-  loading,
+  children,
 }: {
   readonly attemptId: string;
-  readonly files: { path: string; size: number }[];
-  readonly loading: boolean;
+  readonly children: ReactNode;
 }) {
   const path = '/' + attemptId + '/analysis/written';
   const [result, setResult] = useState<WrittenResult>();
   const [answer, setAnswer] = useState('');
-  const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -78,6 +74,7 @@ export function SubmissionAnalysis({
               : undefined
           }
         />
+        {children}
         <CoachingAgent
           repeated={points.length > 1}
           ask={(question, signal) =>
@@ -87,26 +84,12 @@ export function SubmissionAnalysis({
       </>
     );
   }
-  const options = files.filter(
-    (f) => f.size > 0 && f.size <= 2097152 && writtenFile.test(f.path),
-  );
-  if (!loading && !options.length)
-    return (
-      <section className="grid gap-3 p-6">
-        <h2>서술형 평가</h2>
-        <p>
-          구현 내용을 확인할 수 있는 2MB 이하의 텍스트 파일이 없어요. 제출한
-          파일 목록을 확인해 주세요.
-        </p>
-      </section>
-    );
-  const file = selected || (options.length === 1 ? options[0].path : undefined);
   async function submit() {
     if (busy || !answer.trim()) return;
     setBusy(true);
     setError('');
     try {
-      setResult(await api(path, writtenResult, { answer, file }));
+      setResult(await api(path, writtenResult, { answer }));
     } catch (err) {
       setError(describe(err));
     } finally {
@@ -126,25 +109,6 @@ export function SubmissionAnalysis({
         <label htmlFor="written-answer" className="text-body">
           {writtenPrompt}
         </label>
-        {options.length > 0 && (
-          <select
-            className="w-full min-w-0 rounded-control border border-line p-3"
-            aria-label="구현 파일"
-            value={file ?? ''}
-            onChange={(e) => setSelected(e.target.value)}
-            required
-            disabled={busy}
-          >
-            <option value="" disabled>
-              설명할 파일을 선택해 주세요
-            </option>
-            {options.map((f) => (
-              <option key={f.path} value={f.path}>
-                {f.path}
-              </option>
-            ))}
-          </select>
-        )}
         <textarea
           id="written-answer"
           className="w-full rounded-control border border-line p-4"
@@ -158,14 +122,9 @@ export function SubmissionAnalysis({
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
-            선택한 파일과 답안, 풀이 기록을 RAON이 분석해요.
+            제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.
           </span>
-          <Button
-            disabled={
-              busy || loading || !answer.trim() || (!file && options.length > 0)
-            }
-            type="submit"
-          >
+          <Button disabled={busy || !answer.trim()} type="submit">
             {busy ? '평가 중…' : '제출하고 결과 보기'}
           </Button>
         </div>
