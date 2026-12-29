@@ -11,7 +11,6 @@ import {
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { joinClassNames } from '@/lib/class-names';
 import { formatKoreanDay, formatKoreanTime } from '@/lib/korean-time';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '../ui/button';
@@ -278,7 +277,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
   return (
     <>
       <div className="container">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="relative flex flex-wrap items-end justify-between gap-x-2 gap-y-3">
           <div>
             <BackLink href="/author">내 문제 목록</BackLink>
             <h1 className="sphinx-title mt-3">
@@ -290,13 +289,17 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             </h1>
           </div>
           {!isReadOnly && (
-            <div className="flex items-center gap-[15px]">
-              <span className="text-cell text-muted">
+            <div className="flex items-center gap-4">
+              <span
+                aria-live="polite"
+                className="text-cell text-muted max-md:absolute max-md:top-0 max-md:right-0 max-md:text-caption"
+              >
                 {isDirty
-                  ? '저장하지 않은 내용이 있습니다'
+                  ? '저장하지 않은 변경 사항'
                   : savedAt && `${savedAt}에 저장함`}
               </span>
               <Button
+                variant="primary"
                 disabled={isSending}
                 onClick={() => void sendOnce(saveDraft)}
               >
@@ -323,15 +326,13 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
         )}
       </div>
 
-      {/* 넓은 화면에서는 보이는 것과 숨기는 것이 한 열씩 차지하고, 좁은 화면에서는 차례로 쌓인다. */}
-      <div className="mt-8 grid grid-flow-col grid-cols-2 grid-rows-[repeat(3,auto)] border-b border-divider max-lg:grid-flow-row max-lg:grid-cols-1 max-lg:grid-rows-none">
-        <PaneHeading
+      <div className="container mt-6 grid items-start gap-6 min-[980px]:grid-cols-2">
+        <EditorPane
           side="shown"
           icon={IconEye}
-          title="응시자에게 보이는 것"
-          description="문제 화면과 작업 공간에 그대로 나옵니다."
-        />
-        <Pane side="shown">
+          title="응시자에게 보이는 내용"
+          description="문제 설명과 시작 파일은 응시자가 바로 볼 수 있어요."
+        >
           <ShownFields
             content={content}
             onChange={changeContent}
@@ -339,37 +340,36 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             asks={asks}
             isReadOnly={isReadOnly}
           />
-        </Pane>
-        <Pane side="shown" hasDivider>
-          <ProblemFiles
-            title="시작 파일"
-            description="응시자의 작업 공간에 그대로 들어갑니다."
-            files={content.starterFiles}
-            ask={asks.get(FIELD_IDS.addStarterFile)}
-            onRemove={(file) =>
-              changeContent({
-                starterFiles: content.starterFiles.filter(
-                  (candidate) => candidate !== file,
-                ),
-              })
-            }
-            adders={[
-              {
-                id: FIELD_IDS.addStarterFile,
-                label: '파일 추가',
-                onAdd: addStarterFiles,
-              },
-            ]}
-            isReadOnly={isReadOnly}
-          />
-        </Pane>
-        <PaneHeading
+          <div className="mt-6 border-t border-line pt-6">
+            <ProblemFiles
+              title="시작 파일"
+              description="응시자의 작업 공간에 그대로 들어갑니다."
+              files={content.starterFiles}
+              ask={asks.get(FIELD_IDS.addStarterFile)}
+              onRemove={(file) =>
+                changeContent({
+                  starterFiles: content.starterFiles.filter(
+                    (candidate) => candidate !== file,
+                  ),
+                })
+              }
+              adders={[
+                {
+                  id: FIELD_IDS.addStarterFile,
+                  label: '파일 추가',
+                  onAdd: addStarterFiles,
+                },
+              ]}
+              isReadOnly={isReadOnly}
+            />
+          </div>
+        </EditorPane>
+        <EditorPane
           side="hidden"
           icon={IconEyeOff}
-          title="숨기는 것"
-          description="응시 중에는 보이지 않고, 숨긴 조건은 리포트에서 알려 줍니다."
-        />
-        <Pane side="hidden">
+          title="응시자에게 숨기는 내용"
+          description="문제 화면에는 숨긴 조건과 채점 자료가 표시되지 않아요."
+        >
           <ConditionFields
             conditions={content.conditions}
             onChange={(conditions) => changeContent({ conditions })}
@@ -380,31 +380,31 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             onRetry={runChecks}
             isReadOnly={isReadOnly}
           />
-        </Pane>
-        <Pane side="hidden" hasDivider>
-          <ProblemFiles
-            title="숨긴 데이터와 예시"
-            description="제출물을 채점하고 채점기를 확인할 때만 씁니다."
-            files={content.hiddenFiles}
-            ask={asks.get(getAddFileId('data'))}
-            onRemove={(file) =>
-              changeContent({
-                hiddenFiles: content.hiddenFiles.filter(
-                  (candidate) => candidate !== file,
-                ),
-              })
-            }
-            adders={HIDDEN_FILE_KINDS.map(({ kind, label, folder }) => ({
-              id: getAddFileId(kind),
-              label: `${label} 추가`,
-              onAdd: (files: readonly File[]) =>
-                addHiddenFiles(kind, folder, files),
-              missingText:
-                missingIds.has(getAddFileId(kind)) && '파일을 넣어 주세요.',
-            }))}
-            isReadOnly={isReadOnly}
-          />
-        </Pane>
+          <div className="mt-6 border-t border-line pt-6">
+            <ProblemFiles
+              title="숨긴 데이터와 예시"
+              description="제출물을 채점하고 채점기를 확인할 때만 씁니다."
+              files={content.hiddenFiles}
+              ask={asks.get(getAddFileId('data'))}
+              onRemove={(file) =>
+                changeContent({
+                  hiddenFiles: content.hiddenFiles.filter(
+                    (candidate) => candidate !== file,
+                  ),
+                })
+              }
+              adders={HIDDEN_FILE_KINDS.map(({ kind, label, folder }) => ({
+                id: getAddFileId(kind),
+                label: `${label} 추가`,
+                onAdd: (files: readonly File[]) =>
+                  addHiddenFiles(kind, folder, files),
+                missingText:
+                  missingIds.has(getAddFileId(kind)) && '파일을 넣어 주세요.',
+              }))}
+              isReadOnly={isReadOnly}
+            />
+          </div>
+        </EditorPane>
       </div>
 
       <div className="container mt-12">
@@ -498,61 +498,44 @@ function getSummaryAction(
   );
 }
 
-type PaneSide = 'shown' | 'hidden';
-
-/** 안쪽 내용의 바깥 끝을 본문 너비에 맞춘다. */
-const PANE_CLASSES: Readonly<Record<PaneSide, string>> = {
-  shown:
-    'ms-auto max-w-[640px] pr-12 pl-10 max-lg:max-w-none max-lg:px-[22px] max-md:px-[18px]',
-  hidden:
-    'me-auto max-w-[640px] pr-10 pl-12 max-lg:max-w-none max-lg:px-[22px] max-md:px-[18px]',
-};
-
-interface PaneHeadingProps {
-  readonly side: PaneSide;
+interface EditorPaneProps {
+  readonly side: 'shown' | 'hidden';
   readonly icon: TablerIcon;
   readonly title: string;
   readonly description: string;
-}
-
-function PaneHeading({ side, icon, title, description }: PaneHeadingProps) {
-  const isHidden = side === 'hidden';
-  return (
-    <div
-      className={joinClassNames(
-        'border-y border-divider',
-        isHidden ? 'bg-ink text-on-fill' : 'bg-(--sand) text-ink',
-      )}
-    >
-      <div className={PANE_CLASSES[side]}>
-        <div className="flex min-h-[90px] items-center gap-3.5 py-[15px]">
-          <Icon icon={icon} size={28} />
-          <div>
-            <h2 className="title-dialog text-inherit">{title}</h2>
-            <p className="text-cell">{description}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface PaneProps {
-  readonly side: PaneSide;
-  readonly hasDivider?: boolean;
   readonly children: ReactNode;
 }
 
-function Pane({ side, hasDivider = false, children }: PaneProps) {
+/** 한쪽에 조건이나 파일을 추가해도 다른 쪽의 입력 위치는 유지한다. */
+function EditorPane({
+  side,
+  icon,
+  title,
+  description,
+  children,
+}: EditorPaneProps) {
+  const isShown = side === 'shown';
   return (
-    <div
-      className={joinClassNames(
-        side === 'hidden' && 'bg-soft',
-        hasDivider && 'border-t',
-        hasDivider && (side === 'hidden' ? 'border-divider' : 'border-line'),
-      )}
+    <section
+      aria-labelledby={`editor-${side}`}
+      className="min-w-0 rounded-panel border border-line bg-surface"
     >
-      <div className={`pt-7 pb-8 ${PANE_CLASSES[side]}`}>{children}</div>
-    </div>
+      <div
+        className={`flex items-center gap-3.5 rounded-t-panel border-b border-line px-6 py-5 max-md:gap-3 max-md:p-4 ${isShown ? 'bg-blue-selected' : 'bg-soft'}`}
+      >
+        <span
+          className={`grid size-10 shrink-0 place-items-center rounded-control text-on-fill max-md:size-9 ${isShown ? 'bg-blue' : 'bg-ink'}`}
+        >
+          <Icon icon={icon} size={22} />
+        </span>
+        <div>
+          <h2 id={`editor-${side}`} className="title-dialog max-md:title-part">
+            {title}
+          </h2>
+          <p className="text-cell mt-1 text-body">{description}</p>
+        </div>
+      </div>
+      <div className="p-6 max-md:p-4">{children}</div>
+    </section>
   );
 }

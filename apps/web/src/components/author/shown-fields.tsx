@@ -47,7 +47,7 @@ export function ShownFields({
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <LabeledField
         id={FIELD_IDS.title}
         ask={asks.get(FIELD_IDS.title)}
@@ -58,11 +58,12 @@ export function ShownFields({
       >
         <TextInput
           {...getInputProps(FIELD_IDS.title)}
+          placeholder="예) 중복 주문을 제외한 매출 집계"
           value={content.title}
           onChange={(event) => onChange({ title: event.target.value })}
           maxLength={PROBLEM_TEXT_LIMITS.title}
           autoComplete="off"
-          className="text-[1.0625rem]! font-semibold! aria-invalid:border-red!"
+          className="text-[1.0625rem]! font-semibold! placeholder:font-normal aria-invalid:border-red!"
         />
       </LabeledField>
       <LabeledField
@@ -76,6 +77,7 @@ export function ShownFields({
       >
         <TextInput
           {...getInputProps(FIELD_IDS.client)}
+          placeholder="예) 온라인 쇼핑몰 정산 담당자"
           value={content.client}
           onChange={(event) => onChange({ client: event.target.value })}
           maxLength={PROBLEM_TEXT_LIMITS.client}
@@ -94,6 +96,7 @@ export function ShownFields({
       >
         <TextArea
           {...getInputProps(FIELD_IDS.scene)}
+          placeholder="주문 내역에 같은 주문이 여러 번 기록돼 실제보다 매출이 높게 나와요."
           value={content.scene}
           onChange={(event) => onChange({ scene: event.target.value })}
           maxLength={PROBLEM_TEXT_LIMITS.scene}
@@ -112,6 +115,7 @@ export function ShownFields({
       >
         <TextArea
           {...getInputProps(FIELD_IDS.request)}
+          placeholder="중복 주문을 제외하고 날짜별 매출을 표로 정리해 주세요."
           value={content.request}
           onChange={(event) => onChange({ request: event.target.value })}
           maxLength={PROBLEM_TEXT_LIMITS.request}
@@ -119,8 +123,8 @@ export function ShownFields({
           className="aria-invalid:border-red!"
         />
         <p className="text-cell mt-2 leading-[1.65] text-muted">
-          기본 문제만 적습니다. 자세한 조건은 숨긴 조건에 적어 고객에게 물어보게
-          합니다.
+          고객이 처음 요청할 내용만 적어 주세요. 질문해야 알 수 있는 정보는
+          ‘숨긴 조건’에 적어 주세요.
         </p>
       </LabeledField>
       <ChoiceGroup
