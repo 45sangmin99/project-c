@@ -114,9 +114,15 @@ export class WorkspaceController {
   create(
     @User() u: CurrentUser,
     @Headers('idempotency-key') key: string | undefined,
-    @Body({ schema: workspaceCreate }) body: { problemId: string },
+    @Body({ schema: workspaceCreate })
+    body: { problemId: string; problemVersionId?: string },
   ) {
-    return this.service.create(u.id, body.problemId, key);
+    return this.service.create(
+      u.id,
+      body.problemId,
+      key,
+      body.problemVersionId,
+    );
   }
 
   @Get(':id')

@@ -8,6 +8,7 @@ import {
 } from '@project-c/contracts';
 import { Button, ButtonLink, IconButton } from '../../ui/button';
 import { api, describe, formatBytes } from './api';
+import { WriteReview } from '../../problems/version-reviews';
 import type { FileData, FileList, PracticeLink } from './use-practice-link';
 import { ProjectFiles } from '../project-files';
 import type { ComponentProps } from 'react';
@@ -209,6 +210,7 @@ export function Submission({ attempt }: { readonly attempt: WorkspaceStatus }) {
           )}
         </div>
       </div>
+      {attempt.problemVersionId && <WriteReview attempt={attempt} />}
       <div className="mt-6 flex gap-3">
         <ButtonLink href={'/problems/' + attempt.problemId}>
           문제로 돌아가기

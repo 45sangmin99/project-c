@@ -21,10 +21,13 @@ export default async function SolvePage({
   const { problemId } = await params;
   const query = await searchParams;
   const { tool, mode, invite: token } = query;
+  const overview =
+    mode !== 'exam' && !token ? await getProblem(problemId) : undefined;
   const personal =
-    mode !== 'exam' && !token && (await usesWorkspace(problemId));
+    !!overview &&
+    (await usesWorkspace(problemId, overview.practice?.publication));
   const problem = personal
-    ? await getProblem(problemId)
+    ? overview
     : await getProblemWithStatement(problemId, true);
   if (!problem) notFound();
   const search = new URLSearchParams(
@@ -49,6 +52,12 @@ export default async function SolvePage({
         title={problem.title}
         client={problem.client}
         request={problem.request}
+        versionId={
+          problem.practice?.publication &&
+          (typeof query.version === 'string'
+            ? query.version
+            : problem.practice.publication.versionId)
+        }
         initialId={
           typeof query.attempt === 'string' ? query.attempt : undefined
         }

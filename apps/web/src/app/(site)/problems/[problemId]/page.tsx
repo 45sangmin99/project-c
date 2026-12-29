@@ -62,7 +62,10 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
   if (!problem) {
     notFound();
   }
-  const workspace = await usesWorkspace(problem.id);
+  const workspace = await usesWorkspace(
+    problem.id,
+    problem.practice?.publication,
+  );
   if (problem.practice) {
     return (
       <PracticeDetail

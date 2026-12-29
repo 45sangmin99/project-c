@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 export const workspaceConsentVersion = 'practice-v1';
 export const workspaceProblem = z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/);
-export const workspaceCreate = z.strictObject({ problemId: workspaceProblem });
+export const workspaceCreate = z.strictObject({
+  problemId: workspaceProblem,
+  problemVersionId: z.uuid().optional(),
+});
 export const workspaceConsent = z.strictObject({
   version: z.literal(workspaceConsentVersion),
   required: z.literal(true),
@@ -36,6 +39,15 @@ export const workspaceState = z.enum([
 ]);
 export const workspaceStatus = z.object({
   attemptId: z.uuid(),
+  problemVersionId: z.uuid().nullish(),
+  pinnedProblem: z
+    .object({
+      title: z.string(),
+      client: z.string(),
+      request: z.string(),
+      number: z.int().positive(),
+    })
+    .optional(),
   problemId: workspaceProblem,
   state: workspaceState,
   loginReady: z.boolean(),
@@ -147,7 +159,6 @@ export const workspaceInput = z.discriminatedUnion('type', [
     type: z.literal('staff.send'),
     data: z.strictObject({
       text: z.string().trim().min(1).max(8000),
-      reply: z.string().max(64000),
     }),
   }),
 ]);

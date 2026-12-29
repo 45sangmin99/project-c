@@ -20,7 +20,7 @@ interface ReviewNote {
 }
 
 /**
- * 회원이 출제한 문제. 승인해도 아직 문제 목록에는 나오지 않는다.
+ * 회원이 출제한 원고. 승인과 별도로 자료 검증을 마친 판만 목록에 나타난다.
  * draft와 returned만 고칠 수 있고, waiting과 approved는 잠근다.
  */
 export const authoredProblems = pgTable(

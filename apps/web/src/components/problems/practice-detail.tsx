@@ -11,6 +11,7 @@ import { Icon } from '../ui/icon';
 import { getSubmissionFields } from '../solver/submission-fields';
 import { ExamResources } from './exam-resources';
 import { ExamDetail } from './exam-detail';
+import { VersionReviews } from './version-reviews';
 import { practiceExams } from './practice-exams';
 
 import { PracticeEntry } from '../solver/practice/practice-entry';
@@ -57,10 +58,14 @@ export function PracticeDetail({
     !fields.some((field) => !field.optional)
   )
     formats.add(practice.acceptFiles ? '첨부 파일' : '작업 공간 파일');
-  const duration =
-    exam?.duration ??
-    (practice.timeLimitMinutes ? practice.timeLimitMinutes + '분' : null);
+  const duration = practice.publication
+    ? practice.publication.timeLimitMinutes + '분'
+    : (exam?.duration ??
+      (practice.timeLimitMinutes ? practice.timeLimitMinutes + '분' : null));
   const conditions = [
+    ...(practice.publication && workspace
+      ? [['공개 버전', practice.publication.number + '판']]
+      : []),
     ...(duration ? [['제한 시간', duration]] : []),
     ...(exam?.deadline ? [['제출 마감', exam.deadline]] : []),
     ...(!duration && !exam?.deadline
@@ -104,6 +109,44 @@ export function PracticeDetail({
               </div>
             ))}
           </dl>
+          {practice.publication?.statement && (
+            <details className="mt-7 border-t border-divider pt-5">
+              <summary className="title-section cursor-pointer">
+                {practice.publication.number}판 문제 지문
+              </summary>
+              <div className="text-reading mt-4 whitespace-pre-wrap wrap-anywhere">
+                {practice.publication.statement}
+              </div>
+            </details>
+          )}
+          {practice.publication?.source === '회원 출제' && (
+            <section className="mt-7 grid gap-3 text-reading wrap-anywhere">
+              <h2 className="title-section">업무 요청</h2>
+              <p className="whitespace-pre-line">{practice.request}</p>
+              {practice.sections.map((section) => (
+                <div key={section.title} className="whitespace-pre-line">
+                  {section.items.join('\n')}
+                </div>
+              ))}
+              {practice.publication.attachments.length > 0 && (
+                <>
+                  <h2 className="title-part mt-4">시작 파일</h2>
+                  <ul className="grid gap-1 text-cell">
+                    {practice.publication.attachments.map((file) => (
+                      <li key={file.path}>
+                        {file.path} ·{' '}
+                        {Math.ceil(file.size / 1024).toLocaleString('ko-KR')} KB
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p className="text-cell text-muted">
+                문제를 시작하면 작업 폴더에 지문과 자료가 열려요. 추가 조건은
+                담당자에게 직접 물어보세요.
+              </p>
+            </section>
+          )}
           {[exam?.posting, exam?.assignment].map(
             (section) =>
               section && (
@@ -146,7 +189,12 @@ export function PracticeDetail({
           </dl>
           <div className="grid gap-2">
             {workspace ? (
-              <PracticeEntry problemId={id} />
+              <PracticeEntry
+                problemId={id}
+                versionId={practice.publication?.versionId}
+              />
+            ) : practice.publication?.source === '회원 출제' ? (
+              <p role="status">지금은 개인 실습을 열 수 없습니다.</p>
             ) : (
               <ButtonLink
                 href={pendingAnswers ? href + '/questions' : href + '/solve'}
@@ -169,6 +217,9 @@ export function PracticeDetail({
             )}
           </div>
         </aside>
+        {workspace && practice.publication && (
+          <VersionReviews problem={practice.publication} />
+        )}
         <ExamDetail reviews={exam?.reviews ?? []} />
       </div>
     </main>

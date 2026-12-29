@@ -25,17 +25,24 @@ COPY workspace/sidecar.mjs workspace/snapshots.mjs workspace/journal.mjs workspa
 ENTRYPOINT ["node","workspace/sidecar.mjs"]
 
 FROM deps AS runner
+# 공통 도구는 이미지에만 설치한다. 개인 로그인과 문제 파일은 실행 중에만 생긴다.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    git curl unzip jq sqlite3 gcc g++ make python3-venv python3-pip \
+    openjdk-17-jdk-headless kotlin gradle maven && \
+    rm -rf /var/lib/apt/lists/* && \
+    npm install --global --no-audit --no-fund typescript@5.9.3 tsx@4.20.6 && \
+    python3 -m venv /opt/python && \
+    /opt/python/bin/pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
+      pandas numpy requests pytest fastapi uvicorn matplotlib openpyxl Pillow && \
+    chown -R root:12000 /opt/python && chmod -R g+w /opt/python
 # 개발자가 별도로 확보한 공식 Linux 바이너리를 사용한다. 기존 pilot 이미지와 빌드 경로를 공유하지 않는다.
 ARG AGY_SHA256
 RUN --mount=type=bind,from=agy,target=/mnt/cli,ro \
     test -n "$AGY_SHA256" && \
     echo "$AGY_SHA256  /mnt/cli/agy" | sha256sum -c - && \
     install -D -o root -g root -m 0555 /mnt/cli/agy /opt/cli/bin/agy
-RUN apt-get update && apt-get install -y --no-install-recommends python3-venv python3-pip && \
-    rm -rf /var/lib/apt/lists/* && \
-    groupadd -g 10000 sphinx && groupadd -g 12000 work && \
+RUN groupadd -g 10000 sphinx && groupadd -g 12000 work && \
     useradd -u 11000 -g 12000 -m agent && useradd -u 11001 -g 12000 -m candidate && \
-    python3 -m venv /opt/python && chown -R root:work /opt/python && chmod -R g+w /opt/python && \
     chmod 0700 /home/agent /home/candidate && \
     install -d -m 2770 -g work /workspace && \
     node -e "require('node-pty')"
