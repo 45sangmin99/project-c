@@ -64,6 +64,8 @@ interface AttemptPreparationProps {
   readonly solveHref?: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
+  /** 시연하느라 모니터가 두 대 이상이어도 막지 않는지 */
+  readonly allowsExtraMonitor: boolean;
   /** 가상 환경에서 풀 때만 넣는다. 준비하는 동안 미리 만들고, 제한 시간은 그 화면이 잰다. */
   readonly workspace?: {
     readonly versionId: string | undefined;
@@ -85,6 +87,7 @@ export function AttemptPreparation({
   problem,
   solveHref,
   canProctor,
+  allowsExtraMonitor,
   workspace,
   startsProctored = false,
   invite,
@@ -227,7 +230,13 @@ export function AttemptPreparation({
 
   async function start(): Promise<void> {
     // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
-    if (isProctored && !isInProgress && invite && hasSecondMonitor()) {
+    if (
+      isProctored &&
+      !isInProgress &&
+      invite &&
+      !allowsExtraMonitor &&
+      hasSecondMonitor()
+    ) {
       setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
       return;
     }
@@ -237,12 +246,12 @@ export function AttemptPreparation({
       await enterFullscreen();
     }
     if (scope === 'computer' && !isInProgress) {
-      await startPractice(problemId);
+      await startPractice(problemId, { allowsExtraMonitor });
     }
     if (scope === 'phone' && !isInProgress) {
       setStartError(null);
       try {
-        await startProctoring(input);
+        await startProctoring(input, { allowsExtraMonitor });
       } catch (error) {
         reportError(error);
         leaveFullscreen().catch(reportError);
