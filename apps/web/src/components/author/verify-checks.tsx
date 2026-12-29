@@ -96,7 +96,7 @@ export function VerifyChecks({
             className="text-cell me-auto leading-[1.65] max-md:w-full"
           >
             {blockedReason ??
-              '신청하면 운영자가 살펴보고 승인합니다. 승인해도 문제 목록에는 아직 나오지 않습니다.'}
+              '운영자가 심사합니다. 승인한 원고는 자료 검증을 거쳐 공개됩니다.'}
           </p>
           <Button size="large" onClick={onRun}>
             {isFirstRun ? '확인하기' : '모두 다시 확인'}

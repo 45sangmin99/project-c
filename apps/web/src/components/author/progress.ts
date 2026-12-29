@@ -47,7 +47,7 @@ export function getProgress(source: ProgressSource): EditorProgress {
     return {
       ...rest,
       title: '운영자가 승인한 문제입니다',
-      text: `${problem.approvedAt}에 승인됐습니다. 문제 목록에 공개하는 기능은 준비하고 있습니다. 승인된 문제는 고칠 수 없습니다.`,
+      text: `${problem.approvedAt}에 승인됐습니다. 이 원고는 잠겨 있습니다. 공개한 문제는 수정 초안으로 다시 신청할 수 있어요.`,
       blockedReason: '이미 승인됐습니다.',
     };
   }

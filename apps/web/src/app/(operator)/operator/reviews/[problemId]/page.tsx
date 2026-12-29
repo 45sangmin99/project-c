@@ -30,7 +30,11 @@ export default async function ReviewPage({
       <div className="mt-8">
         <VerifyChecks checks={findChecks(content)} isReadOnly />
       </div>
-      <ProblemReview key={requestedAt} problem={problem} />
+      <ProblemReview
+        key={requestedAt}
+        problem={problem}
+        catalog={process.env.PROBLEM_CATALOG_ENABLED === 'true'}
+      />
     </main>
   );
 }

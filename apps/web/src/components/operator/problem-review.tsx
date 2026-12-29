@@ -15,13 +15,18 @@ import { TextArea } from '../ui/fields';
 import { ActionRow, Note } from '../ui/layout';
 import { Toast } from '../ui/toast';
 import { useAdminAction } from './use-admin-action';
+import { PublicationPanel } from '../author/publication-panel';
 
 interface ProblemReviewProps {
   readonly problem: AdminProblem;
+  readonly catalog?: boolean;
 }
 
 /** 항목마다 고칠 것을 적어 돌려보내거나, 적은 것이 없으면 승인한다. */
-export function ProblemReview({ problem }: ProblemReviewProps) {
+export function ProblemReview({
+  problem,
+  catalog = false,
+}: ProblemReviewProps) {
   const { id, state, requestedAt, content, notes } = problem;
   const router = useRouter();
   const { isSending, toast, hideToast, send } = useAdminAction();
@@ -50,7 +55,8 @@ export function ProblemReview({ problem }: ProblemReviewProps) {
     });
     setIsConfirming(false);
     if (isDone) {
-      router.push('/operator/reviews');
+      if (catalog) router.refresh();
+      else router.push('/operator/reviews');
     }
   }
 
@@ -77,8 +83,9 @@ export function ProblemReview({ problem }: ProblemReviewProps) {
       <div className="mt-3.5">
         {isWaiting ? (
           <Note>
-            파일은 이름만 저장되어 있어 열어 볼 수 없습니다. 고칠 것이 있으면
-            항목 옆에 적고 돌려보내세요.
+            {catalog
+              ? '첨부 자료를 확인하고, 고칠 내용은 해당 항목 옆에 적어 주세요.'
+              : '파일은 이름만 저장됩니다. 고칠 내용은 해당 항목 옆에 적어 주세요.'}
           </Note>
         ) : (
           <Note icon={state === 'approved' ? IconCircleCheck : IconRotate}>
@@ -88,6 +95,26 @@ export function ProblemReview({ problem }: ProblemReviewProps) {
           </Note>
         )}
       </div>
+      {catalog && state === 'approved' && <PublicationPanel id={id} admin />}
+      {catalog && (isWaiting || state === 'approved') && (
+        <ul className="text-cell mt-4 space-y-1">
+          {[...content.starterFiles, ...content.hiddenFiles].map((file) => (
+            <li key={file.path} className="wrap-anywhere">
+              {file.uploadId ? (
+                <a
+                  className="underline"
+                  download
+                  href={'/api/publications/' + id + '/files/' + file.uploadId}
+                >
+                  {file.path} 내려받기
+                </a>
+              ) : (
+                file.path + ' · 재등록 필요'
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       <ul className="mt-5 border-b border-line">
         {listReviewPlaces(content).map((place) => (
           <PlaceRow
@@ -134,8 +161,10 @@ export function ProblemReview({ problem }: ProblemReviewProps) {
         onClose={() => setIsConfirming(false)}
       >
         <p>
-          승인하면 되돌릴 수 없고, 출제자도 더 고칠 수 없습니다. 문제 목록에는
-          아직 나오지 않습니다.
+          승인하면 이 원고는 잠깁니다.{' '}
+          {catalog
+            ? '자료 검증을 마친 뒤에만 목록에 공개됩니다.'
+            : '심사 결과를 기록합니다.'}
         </p>
         <ActionRow>
           <Button onClick={() => setIsConfirming(false)}>취소</Button>

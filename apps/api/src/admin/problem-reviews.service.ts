@@ -22,6 +22,7 @@ import {
 } from '@project-c/database';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { catalogEnabled, freezeProblem } from '../catalog/freeze-problem.js';
 import { type ReviewRow, toReviewSummary } from './review-summary.js';
 
 const MAX_WAITING = 200;
@@ -105,7 +106,21 @@ export class ProblemReviewsService {
         .set({ state: 'approved', decidedAt: new Date() })
         .where(isSameRequest(problemId, requestedAt))
         .returning({ id: authoredProblems.id });
+      if (!approved.length && catalogEnabled()) {
+        const [already] = await tx
+          .select({ id: authoredProblems.id })
+          .from(authoredProblems)
+          .where(
+            and(
+              eq(authoredProblems.id, problemId),
+              eq(authoredProblems.state, 'approved'),
+              eq(authoredProblems.requestedAt, new Date(requestedAt)),
+            ),
+          );
+        if (already) return;
+      }
       requireDecided(approved);
+      if (catalogEnabled()) await freezeProblem(tx, problemId);
       await tx.insert(adminLogs).values({
         adminId,
         action: 'problem-approved',

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceChatLine, WorkspaceStatus } from '@project-c/contracts';
 import { AppIcon, Avatar } from '../desktop-art';
-import { getContactReply, getContacts } from '../solver';
+import { getContacts } from '../solver';
 import { Button } from '../../ui/button';
 import { SlackPane } from '../conversations';
 import { PaperIcon } from '../mac-desktop/paper-icon';
@@ -53,7 +53,9 @@ export function AgentWindow({
     return (
       <>
         <div className="border-b border-divider bg-(--paper) p-5">
-          <h2 className="title-dialog">개인 Google 계정으로 연결하세요</h2>
+          <h2 className="title-dialog [color:var(--text)]">
+            개인 Google 계정으로 연결하세요
+          </h2>
           <p className="text-cell mt-2">
             로그인 시작을 누르고 Google에서 받은 코드를 아래 로그인 터미널에만
             붙여 넣으세요. 로그인 터미널은 풀이 기록에 저장하지 않습니다. AI
@@ -79,16 +81,18 @@ export function AgentWindow({
   return (
     <section className="flex min-h-0 flex-1 flex-col justify-center overflow-auto bg-(--paper) px-6 py-5">
       <div className="mx-auto w-full max-w-md">
-        <h2 className="title-dialog">Antigravity에 연결됐어요</h2>
+        <h2 className="title-dialog [color:var(--text)]">
+          Antigravity에 연결됐어요
+        </h2>
         <p className="text-reading mt-3">
           {attempt.model
             ? '이전과 같은 모델로 작업을 이어갑니다.'
             : '시작하면 문제 자료가 열리고 풀이 시간이 흐릅니다. 시작 후에는 모델을 바꿀 수 없어요.'}
         </p>
-        <label className="label-field mt-6 grid gap-2">
+        <label className="label-field mt-6 grid gap-2 [color:var(--text)]">
           사용할 모델
           <select
-            className="min-h-control rounded-control border border-divider bg-(--paper) px-3 text-ink"
+            className="min-h-control rounded-control border border-(--edge) bg-(--paper) px-3 [color:var(--text)]"
             disabled={!!attempt.model || !connected}
             value={model}
             onChange={(event) => onModel(event.target.value)}
@@ -172,7 +176,7 @@ export function StaffWindow({
     if (
       send({
         type: 'staff.send',
-        data: { text, reply: getContactReply(contact, text) },
+        data: { text },
       })
     ) {
       setDraft('');

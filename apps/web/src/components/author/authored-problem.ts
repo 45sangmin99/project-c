@@ -12,6 +12,8 @@ export interface ConditionDraft {
 }
 
 export interface StarterFile {
+  readonly uploadId?: string;
+  readonly size?: number;
   readonly path: string;
   readonly description: string;
 }
@@ -72,7 +74,7 @@ export interface WaitingProblem extends AuthoredProblemBase {
   readonly requestedAt: string;
 }
 
-/** 승인했지만 문제 목록에 공개하는 기능은 아직 없다. */
+/** 승인 결과와 자료 검증 후의 공개 상태는 따로 조회한다. */
 export interface ApprovedProblem extends AuthoredProblemBase {
   readonly state: 'approved';
   readonly approvedAt: string;

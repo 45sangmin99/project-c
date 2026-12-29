@@ -48,6 +48,7 @@ export function status(w: Attempt): WorkspaceStatus {
   return {
     attemptId: w.id,
     problemId: w.problemId,
+    problemVersionId: w.problemVersionId,
     state: w.state,
     loginReady: w.loginReady,
     prepareUntil: w.prepareUntil?.toISOString() ?? null,

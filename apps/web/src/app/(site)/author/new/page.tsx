@@ -11,7 +11,10 @@ export default async function NewProblemPage() {
   }
   return (
     <main className="personal-page pt-9 pb-16 max-md:pt-6">
-      <ProblemEditor problem={null} />
+      <ProblemEditor
+        problem={null}
+        catalog={process.env.PROBLEM_CATALOG_ENABLED === 'true'}
+      />
     </main>
   );
 }

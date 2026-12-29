@@ -14,6 +14,7 @@ import {
 import { WebSocketServer, WebSocket } from 'ws';
 import { z } from 'zod';
 import { AccessTokenVerifier } from '../identity/access-token.js';
+import { staffReply } from '../catalog/attempt-version.js';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceEvents } from './workspace-events.js';
@@ -223,7 +224,13 @@ export class WorkspaceRelay
             deny(browser, 'SLOW', true);
             return;
           }
-          gateway.send(JSON.stringify(msg.data));
+          if (msg.data.type === 'staff.send') {
+            const { text } = msg.data.data;
+            const reply = await staffReply(this.store.db, latest, text);
+            gateway.send(
+              JSON.stringify({ type: 'staff.send', data: { text, reply } }),
+            );
+          } else gateway.send(JSON.stringify(msg.data));
         })
         .catch(() => deny(browser, 'INPUT', true));
     });
