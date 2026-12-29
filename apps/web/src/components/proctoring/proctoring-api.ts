@@ -17,6 +17,8 @@ import {
   proctoringSessionSchema,
   type ReserveSegment,
   segmentUploadSchema,
+  type Stills,
+  stillsSchema,
 } from '@project-c/contracts';
 import { announceLocked } from './reviewer/reviewer-lock';
 
@@ -242,6 +244,22 @@ export async function findRecord(
     }
     throw error;
   }
+}
+
+/** 담당자가 부른다. 그 순간의 정지 화면에 쓸 파일을 찾는다. */
+export async function findStills(
+  inviteToken: string,
+  at: string,
+): Promise<Stills> {
+  const response = await send(
+    `/invites/${encodeURIComponent(inviteToken)}/stills?${new URLSearchParams({ at })}`,
+  );
+  return stillsSchema.parse(await response.json());
+}
+
+/** 담당자의 카드에만 쓴다. 재생할 때는 createVideoUrl을 쓴다. */
+export function createStillUrl(sessionId: string, segmentId: string): string {
+  return `${BASE_URL}/sessions/${sessionId}/segments/${segmentId}/still`;
 }
 
 export function createVideoUrl(sessionId: string, segmentId: string): string {

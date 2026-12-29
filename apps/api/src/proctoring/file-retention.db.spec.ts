@@ -370,17 +370,24 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
         verdict: 'suspicious' as const,
       })),
     );
+    const scene = { startedAt: '', endedAt: '' };
+    const summary = {
+      lastFlag: { type: 'different-face' as const, ...scene },
+      unjudgedScenes: [
+        {
+          type: 'different-face' as const,
+          count: 1,
+          totalMs: 0,
+          longest: { key: '', ...scene },
+        },
+      ],
+    };
     await db
       .insert(proctoringStatuses)
-      .values({
-        sessionId: attempt.id,
-        lastFlag: { type: 'different-face', startedAt: '', endedAt: '' },
-      })
+      .values({ sessionId: attempt.id, ...summary })
       .onConflictDoUpdate({
         target: proctoringStatuses.sessionId,
-        set: {
-          lastFlag: { type: 'different-face', startedAt: '', endedAt: '' },
-        },
+        set: summary,
       });
   };
   const readMatches = async ({ id }: Attempt) => {
@@ -396,7 +403,10 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
       .from(proctoringPhotos)
       .where(eq(proctoringPhotos.sessionId, id));
     const [status] = await db
-      .select({ lastFlag: proctoringStatuses.lastFlag })
+      .select({
+        lastFlag: proctoringStatuses.lastFlag,
+        unjudgedScenes: proctoringStatuses.unjudgedScenes,
+      })
       .from(proctoringStatuses)
       .where(eq(proctoringStatuses.sessionId, id));
     const verdicts = await db
@@ -407,6 +417,7 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
       ...segment,
       hasPhotoMatch: photo.faceMatch !== null,
       hasLastFlag: status.lastFlag !== null,
+      hasUnjudgedScenes: status.unjudgedScenes !== null,
       verdicts: verdicts.map(({ key }) => key.split(':')[0]).toSorted(),
     };
   };
@@ -420,12 +431,14 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
     counts: [1],
     hasPhotoMatch: false,
     hasLastFlag: false,
+    hasUnjudgedScenes: false,
     verdicts: ['no-face'],
   });
   expect(await readMatches(kept)).toMatchObject({
     similarity: expect.closeTo(0.1),
     hasPhotoMatch: true,
     hasLastFlag: true,
+    hasUnjudgedScenes: true,
     verdicts: ['different-face', 'no-face'],
   });
 });

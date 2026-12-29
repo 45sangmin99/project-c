@@ -310,4 +310,15 @@ test('담당자가 본 것만 누가 어디에서 무엇을 봤는지 남긴다'
     { ...seen, action: 'record-viewed', sessionId: null, fileId: null },
     { ...seen, action: 'video-played', sessionId, fileId: segmentId },
   ]);
+
+  // 현황판의 카드에서 정지 화면만 본 것은 재생과 구별한다.
+  const stills = `/proctoring/invites/${token}/stills?at=${new Date().toISOString()}`;
+  const still = `/proctoring/sessions/${sessionId}/segments/${segmentId}/still`;
+  expect((await call('GET', stills, reviewer.cookie)).status).toBe(200);
+  expect((await call('GET', still, reviewer.cookie)).status).toBe(302);
+  expect((await call('GET', still, cookie)).status).toBe(404);
+  expect((await findLogs()).slice(2)).toEqual([
+    { ...seen, action: 'stills-listed', sessionId: null, fileId: null },
+    { ...seen, action: 'still-viewed', sessionId, fileId: segmentId },
+  ]);
 });

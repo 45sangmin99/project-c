@@ -1,15 +1,8 @@
-import type { FlagVerdict, ProctoringFlag } from '@project-c/contracts';
+import type { FlagVerdict } from '@project-c/contracts';
 import {
   IconAlertTriangle,
-  IconAppWindow,
   IconCheck,
-  IconDevicesPlus,
   IconPlayerPlayFilled,
-  IconUserOff,
-  IconUserQuestion,
-  IconUsers,
-  IconUserShare,
-  IconVideoOff,
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
@@ -20,21 +13,12 @@ import { MoreDetails } from '../../ui/more-details';
 import { formatPosition, type Playback, type PlaybackScene } from '../playback';
 import { RequestError, setFlagVerdict } from '../proctoring-api';
 import { findNextUnjudged } from './next-scene';
+import { SCENE_ICONS } from './scene-icons';
 import {
   describeScene,
   describeUncheckedFaces,
   SCENE_NAMES,
 } from './scene-text';
-
-const SCENE_ICONS: Readonly<Record<ProctoringFlag['type'], TablerIcon>> = {
-  'window-left': IconAppWindow,
-  'monitor-added': IconDevicesPlus,
-  'no-face': IconUserOff,
-  'multiple-faces': IconUsers,
-  'different-face': IconUserQuestion,
-  'head-turned': IconUserShare,
-  'recording-gap': IconVideoOff,
-};
 
 interface SceneListProps {
   readonly sessionId: string;
