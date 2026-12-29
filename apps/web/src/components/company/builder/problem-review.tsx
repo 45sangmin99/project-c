@@ -69,7 +69,7 @@ export function ProblemReview({ assessment, onChange }: ProblemReviewProps) {
       </div>
       <div className="grid gap-2">
         <span className="text-caption text-muted">
-          {original.source === 'model' ? 'Raon 생성 과제' : '로컬 예시 과제'} ·
+          {original.source === 'model' && 'Raon 생성 과제 · '}
           예상 {original.estimatedMinutes}분
         </span>
         <h3 className="title-sub">{problem.title}</h3>

@@ -65,4 +65,19 @@ export class InvitesController {
   ): Promise<void> {
     return this.invites.claimInvite(token, user.id, input);
   }
+
+  @Post(':token/withdraw')
+  @HttpCode(204)
+  @UseGuards(UserGuard)
+  @ApiOperation({
+    summary:
+      '동의를 철회하고 이 시험의 기록을 모두 지운다. 다시 응시할 수 없다. 내 계정에 묶인 초대가 아니면 404',
+  })
+  @ApiNoContentResponse()
+  withdraw(
+    @Param('token', { schema: tokenSchema }) token: string,
+    @User() user: CurrentUser,
+  ): Promise<void> {
+    return this.invites.withdrawConsent(token, user.id);
+  }
 }

@@ -126,6 +126,8 @@ export class FlagsService {
           set: { verdict: sql`excluded.verdict`, updatedAt: sql`now()` },
         });
     });
+    // 현황판의 확인할 장면에서 방금 판단한 것이 빠지게 한다.
+    await this.status.markFactsChanged(sessionId);
   }
 
   /**

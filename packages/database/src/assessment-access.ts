@@ -1,18 +1,45 @@
 import { getTableName, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './client.js';
 import {
+  applications,
   assessmentPlans,
   assessmentReviews,
   assessmentRuns,
+  attemptSnapshots,
   examConsents,
   examInvites,
   exams,
+  hiringEvents,
   memberships,
+  openings,
   organizations,
+  proctoringAccessLogs,
 } from './schema/index.js';
 
 // 마이그레이션과 API 준비 검사가 같은 권한 목록을 쓴다. 수정은 실제로 쓰는 컬럼에만 허용한다.
 const ACCESS = [
+  {
+    table: openings,
+    actions: ['SELECT', 'INSERT'],
+    updates: [
+      openings.title,
+      openings.description,
+      openings.idealCandidate,
+      openings.ownerId,
+      openings.reviewerId,
+      openings.stages,
+      openings.planId,
+      openings.examId,
+      openings.closed,
+      openings.revision,
+    ],
+  },
+  {
+    table: applications,
+    actions: ['SELECT', 'INSERT'],
+    updates: [applications.stage, applications.inviteId, applications.revision],
+  },
+  { table: hiringEvents, actions: ['SELECT', 'INSERT'], updates: [] },
   { table: organizations, actions: ['SELECT'], updates: [] },
   // 담당자 삭제와 발행이 겹치지 않게 FOR SHARE로 잠그려면 한 컬럼의 UPDATE가 필요하다.
   { table: memberships, actions: ['SELECT'], updates: [memberships.createdAt] },
@@ -26,6 +53,7 @@ const ACCESS = [
       examInvites.state,
       examInvites.startedAt,
       examInvites.finishedAt,
+      examInvites.withdrawnAt,
     ],
   },
   { table: examConsents, actions: ['SELECT', 'INSERT'], updates: [] },
@@ -50,6 +78,9 @@ const ACCESS = [
     ],
   },
   { table: assessmentReviews, actions: ['SELECT', 'INSERT'], updates: [] },
+  // 보관 기간이 지났거나 동의를 철회한 시험의 풀이를 지운다. 저장하는 것은 웹이다.
+  { table: attemptSnapshots, actions: ['SELECT', 'DELETE'], updates: [] },
+  { table: proctoringAccessLogs, actions: ['INSERT'], updates: [] },
 ] as const;
 
 /** 실제 API 연결의 search_path와 권한으로 검사한다. 데이터는 읽거나 변경하지 않는다. */
@@ -68,7 +99,7 @@ export async function checkAssessmentAccess(db: Database): Promise<void> {
     sql`select ${sql.join(checks, sql` and `)} as ready`,
   );
   if (!rows[0]?.ready) {
-    throw new Error('기업 평가용 테이블의 API 계정 권한을 확인하세요.');
+    throw new Error('기업 시험용 테이블의 API 계정 권한을 확인하세요.');
   }
 }
 

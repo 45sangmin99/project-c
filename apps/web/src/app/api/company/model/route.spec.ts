@@ -105,3 +105,34 @@ test('대화 요청은 공개 자료와 기존 문답을 분리하고 최신 질
     { role: 'user', content: '집계 방법은?' },
   ]);
 });
+
+test('배포 서버는 같은 출처의 기업 담당자에게만 과제 생성을 허용한다', async () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('B2B_COMPANY_RAON', '1');
+  const origin = 'https://company.example';
+  const currentUser = vi.fn();
+  const findCompany = vi.fn();
+  vi.doMock('../../../../lib/server/identity-config', () => ({
+    getIdentityConfig: () => ({ origin }),
+    canPost: (headers: Headers, allowed: string) =>
+      headers.get('origin') === allowed,
+  }));
+  vi.doMock('../../../../lib/server/identity', () => ({ currentUser }));
+  vi.doMock('../../../../lib/server/exams', () => ({ findCompany }));
+  try {
+    expect((await call(inputs, 'https://external.invalid')).status).toBe(403);
+    expect((await call(inputs, origin)).status).toBe(403);
+    currentUser.mockResolvedValue({ id: 'user' });
+    findCompany.mockResolvedValue({ organizations: [] });
+    expect((await call(inputs, origin)).status).toBe(403);
+    findCompany.mockResolvedValue({ organizations: [{ id: 'company' }] });
+    expect((await call(chat, origin)).status).toBe(403);
+    api.mockResolvedValueOnce(reply('invalid'));
+    expect((await call(inputs, origin)).status).toBe(502);
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.doUnmock('../../../../lib/server/identity-config');
+    vi.doUnmock('../../../../lib/server/identity');
+    vi.doUnmock('../../../../lib/server/exams');
+  }
+});

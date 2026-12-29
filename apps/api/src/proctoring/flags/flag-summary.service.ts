@@ -3,6 +3,7 @@ import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { hideQueryValues } from '../../database/query-error.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { StatusService } from '../status/status.service.js';
+import { summarizeUnjudged } from './summarize-unjudged.js';
 
 /** 한 번 계산하면 걸린 시간의 이만큼을 쉰다. 계산할 것이 밀려도 응시자의 요청을 처리할 여유를 남긴다. */
 const REST_RATIO = 3;
@@ -78,11 +79,14 @@ export class FlagSummaryService implements OnModuleDestroy {
   private async refresh(sessionId: string): Promise<void> {
     // 계산한 다음에 읽으면 그사이에 들어온 사실을 이미 센 것으로 잘못 적을 수 있다.
     const version = await this.status.findFactsVersion(sessionId);
-    const flags = (await this.proctoring.findFlagsBySession([sessionId])).get(
-      sessionId,
-    );
+    const flags = await this.proctoring.findJudgedFlags(sessionId);
     if (flags) {
-      await this.status.saveFlags(sessionId, version, flags);
+      await this.status.saveFlags(
+        sessionId,
+        version,
+        flags,
+        summarizeUnjudged(flags),
+      );
     }
   }
 }

@@ -1,0 +1,2 @@
+ALTER TABLE "openings" ADD COLUMN "recruitment_type" text DEFAULT '수시채용' NOT NULL;--> statement-breakpoint
+ALTER TABLE "openings" ADD CONSTRAINT "openings_recruitment_type" CHECK ("openings"."recruitment_type" in ('수시채용','공개채용'));

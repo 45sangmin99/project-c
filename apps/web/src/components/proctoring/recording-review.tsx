@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DiscardedRecording } from './discarded-recording';
 import { findRecord } from './proctoring-api';
 import { canRecordGrow, RECORD_REFRESH_MS } from './record-refresh';
-import { RECORDING_ANCHOR } from './recording-anchor';
+import { readSceneKey, RECORDING_ANCHOR } from './recording-anchor';
 import { RecordingPlayer } from './recording-player';
 import { CompleteReview } from './retention/complete-review';
 import { announceDiscard, onDiscard } from './retention/discard-signal';
@@ -126,7 +126,10 @@ export function RecordingReview({ inviteToken }: RecordingReviewProps) {
       <p className="text-chat">
         {describeFiles(state.record.files, Date.now())}
       </p>
-      <RecordingPlayer record={state.record} />
+      <RecordingPlayer
+        record={state.record}
+        sceneKey={readSceneKey(location.search)}
+      />
       <CompleteReview record={state.record} onRefresh={refreshNow} />
     </>
   );

@@ -1,6 +1,11 @@
-import type { AttemptIssue, MonitoredAttempt } from '@project-c/contracts';
+import type {
+  AttemptIssue,
+  MonitoredAttempt,
+  UnjudgedScenes,
+} from '@project-c/contracts';
 import type { AttemptState } from '../../attempt/attempt-status';
-import { formatLength, SCENE_NAMES } from '../flags/scene-text';
+import { formatLength } from '../flags/scene-text';
+import { getPriority, getSceneRank, sortScenes } from './scene-priority';
 
 export interface BoardApplicant {
   readonly id: string;
@@ -16,7 +21,10 @@ export interface BoardRow {
   readonly attempt: MonitoredAttempt | null;
 }
 
-/** 먼저 봐야 하는 순서. 문제가 있으면 새로 생긴 것부터, 나머지는 지원자 목록의 순서를 지킨다. */
+/**
+ * 먼저 봐야 하는 순서. 응시가 끝났어도 판단하지 않은 의심 장면이 있으면 위에 둔다.
+ * 그다음은 지금 이어지는 문제가 새로 생긴 것부터, 나머지는 지원자 목록의 순서를 지킨다.
+ */
 export function createBoardRows(
   applicants: readonly BoardApplicant[],
   attempts: readonly MonitoredAttempt[],
@@ -31,9 +39,68 @@ export function createBoardRows(
     }))
     .toSorted(
       (a, b) =>
+        compareScenes(listSuspicious(a.attempt), listSuspicious(b.attempt)) ||
         getRank(a.attempt) - getRank(b.attempt) ||
         getLatestIssueMs(b.attempt) - getLatestIssueMs(a.attempt),
     );
+}
+
+/** 담당자가 확인할 장면. 잠깐 끊긴 녹화는 뺀다. 먼저 볼 것이 앞에 온다. */
+export function listSuspicious(
+  attempt: MonitoredAttempt | null,
+): UnjudgedScenes[] {
+  return sortScenes(attempt?.unjudgedScenes ?? []).filter(
+    (scenes) => getPriority(scenes) !== 'connection',
+  );
+}
+
+/** 가장 먼저 볼 종류를 견주고, 같으면 그 횟수가 많은 쪽을, 그것도 같으면 다음 종류를 견준다. */
+function compareScenes(
+  a: readonly UnjudgedScenes[],
+  b: readonly UnjudgedScenes[],
+): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const [mine, other] = [a.at(i), b.at(i)];
+    if (!mine || !other) {
+      return mine ? -1 : 1;
+    }
+    const order =
+      getSceneRank(mine) - getSceneRank(other) || other.count - mine.count;
+    if (order !== 0) {
+      return order;
+    }
+  }
+  return 0;
+}
+
+export type BoardFilter = 'suspicious' | 'in-progress' | 'connection' | 'all';
+
+const CONNECTION_ISSUES: readonly AttemptIssue['type'][] = [
+  'computer-lost',
+  'phone-lost',
+  'phone-camera-off',
+];
+
+export function matchesFilter(
+  { attempt }: BoardRow,
+  filter: BoardFilter,
+): boolean {
+  switch (filter) {
+    case 'suspicious':
+      return listSuspicious(attempt).length > 0;
+    case 'in-progress':
+      return attempt?.state === 'in-progress';
+    case 'connection':
+      return (
+        attempt !== null &&
+        (attempt.issues.some(({ type }) => CONNECTION_ISSUES.includes(type)) ||
+          attempt.unjudgedScenes.some(({ type }) => type === 'recording-gap'))
+      );
+    case 'all':
+      return true;
+    default:
+      throw new Error(`처리하지 않은 목록: ${filter satisfies never}`);
+  }
 }
 
 /** 보고 있던 순서를 지킨다. 누르려는 사이에 줄이 움직이지 않게 한다. */
@@ -75,20 +142,16 @@ function getRank(attempt: MonitoredAttempt | null): number {
   }
 }
 
-/** 예: 응시 중 3명, 확인 필요 1명 */
+/** 예: 확인할 지원자 3명, 장면 7개 */
 export function describeBoard(rows: readonly BoardRow[]): string {
-  const ongoing = rows.filter(
-    ({ attempt }) => attempt?.state === 'in-progress',
-  );
-  if (ongoing.length === 0) {
-    return '지금 응시 중인 지원자가 없습니다';
-  }
-  const troubled = ongoing.filter(
-    ({ attempt }) => attempt && attempt.issues.length > 0,
-  );
-  return troubled.length === 0
-    ? `응시 중 ${ongoing.length}명, 모두 이상 없음`
-    : `응시 중 ${ongoing.length}명, 확인 필요 ${troubled.length}명`;
+  const counts = rows
+    .map(({ attempt }) =>
+      listSuspicious(attempt).reduce((total, { count }) => total + count, 0),
+    )
+    .filter((count) => count > 0);
+  return counts.length === 0
+    ? '지금 확인할 장면이 없습니다'
+    : `확인할 지원자 ${counts.length}명, 장면 ${counts.reduce((total, count) => total + count, 0)}개`;
 }
 
 /** 시작한 뒤 지난 시간. 끝났으면 끝날 때까지 걸린 시간이고, 언제 나갔는지 모르면 null이다. */
@@ -111,24 +174,23 @@ export function describeTime(
   return `${timeLimitMinutes}분 중 ${minutes}분`;
 }
 
-/** 예: 창 이탈, 2분 전 */
+/** 마지막 장면이 끝난 지 얼마나 됐는지. 예: 2분 전 */
 export function describeLastFlag(
-  { type, endedAt }: NonNullable<MonitoredAttempt['lastFlag']>,
+  { endedAt }: NonNullable<MonitoredAttempt['lastFlag']>,
   nowMs: number,
 ): string {
   const elapsedMs = nowMs - Date.parse(endedAt);
   const minutes = Math.floor(elapsedMs / 60_000);
   const hours = Math.floor(minutes / 60);
-  const name = SCENE_NAMES[type];
   if (hours >= 24) {
-    return `${name}, ${Math.floor(hours / 24)}일 전`;
+    return `${Math.floor(hours / 24)}일 전`;
   }
   if (hours >= 1) {
-    return `${name}, ${hours}시간 전`;
+    return `${hours}시간 전`;
   }
   return elapsedMs < 1000
-    ? `${name}, 방금`
-    : `${name}, ${formatLength(minutes >= 1 ? minutes * 60_000 : elapsedMs)} 전`;
+    ? '방금'
+    : `${formatLength(minutes >= 1 ? minutes * 60_000 : elapsedMs)} 전`;
 }
 
 /** 문제가 이어진 시간. 예: 12초째. 언제부터인지 모르면 null이다. */

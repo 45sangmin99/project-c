@@ -28,20 +28,22 @@ type Rate = (typeof RATES)[number];
 
 interface RecordingPlayerProps {
   readonly record: ProctoringRecord;
+  /** 현황판의 카드에서 고른 장면. 늦게 온 영상으로 장면이 바뀌어 없으면 처음 볼 장면을 고른다. */
+  readonly sceneKey: string | null;
 }
 
-export function RecordingPlayer({ record }: RecordingPlayerProps) {
+export function RecordingPlayer({ record, sceneKey }: RecordingPlayerProps) {
   const playback = createPlayback(record);
   const { durationMs, segments } = playback;
   const videosRef = useRef<HTMLDivElement>(null);
   /** 처음 볼 장면. 판단하지 않은 것이 있으면 그것부터 본다. */
   const [currentKey, setCurrentKey] = useState(
-    () => findFirstScene(playback)?.key,
+    () => findFirstScene(playback, sceneKey)?.key,
   );
   const [positionMs, setPositionMs] = useState(() =>
     findVisiblePosition(
       playback,
-      getLeadPosition(findFirstScene(playback)?.startMs ?? 0),
+      getLeadPosition(findFirstScene(playback, sceneKey)?.startMs ?? 0),
     ),
   );
   const [isPlaying, setIsPlaying] = useState(false);
@@ -154,10 +156,15 @@ export function RecordingPlayer({ record }: RecordingPlayerProps) {
   );
 }
 
-function findFirstScene({
-  scenes,
-}: Playback): Playback['scenes'][number] | undefined {
-  return scenes.find(({ verdict }) => verdict === null) ?? scenes[0];
+function findFirstScene(
+  { scenes }: Playback,
+  sceneKey: string | null,
+): Playback['scenes'][number] | undefined {
+  return (
+    scenes.find(({ key }) => key === sceneKey) ??
+    scenes.find(({ verdict }) => verdict === null) ??
+    scenes[0]
+  );
 }
 
 function getLeadPosition(startMs: number): number {

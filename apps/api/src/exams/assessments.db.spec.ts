@@ -340,13 +340,11 @@ test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인
   expect(created.status).toBe(201);
   const { id } = proctoringSessionSchema.parse(await created.json());
   expect((await call(start, candidate, {})).status).toBe(409);
-  await db
-    .insert(proctoringPhones)
-    .values({
-      sessionId: id,
-      accessTokenHash: randomUUID(),
-      seenAt: sql`now()`,
-    });
+  await db.insert(proctoringPhones).values({
+    sessionId: id,
+    accessTokenHash: randomUUID(),
+    seenAt: sql`now()`,
+  });
   await pretendPreparation(db, id);
   const proctoring = app.get(ProctoringService);
   const active = await proctoring.startSession(id);
@@ -409,4 +407,83 @@ test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인
   );
   expect(reviewed.attempts[0].traces).toEqual([reply, submission, answer]);
   expect(reviewed.attempts[0].results[0].rate).toBe(100);
+});
+
+test('응시하던 지원자가 동의를 철회하면 풀이를 지우고 더 저장하지 않으며, 담당자에게는 철회로 나온다', async () => {
+  const assessment = makePlan();
+  const path = root + '/' + assessment.id;
+  expect(
+    (await call(root, owner, { organizationId: org, assessment, revision: 0 }))
+      .status,
+  ).toBe(201);
+  const read = async () =>
+    assessmentDataSchema.parse(await (await call(path, owner)).json());
+  const [person] = (await read()).assessments[0].applicants;
+  const invite = '/invites/' + (await read()).invites[person.id];
+  await call(invite + '/claim', candidate, {
+    consents: ['records'],
+    noticeVersion: CONSENT_NOTICE_VERSION,
+  });
+  expect(
+    (await call(invite + '/assessment/start', candidate, {})).status,
+  ).toBe(200);
+  expect((await read()).attempts).toHaveLength(1);
+
+  expect((await call(invite + '/withdraw', candidate, {})).status).toBe(204);
+
+  const batch = { offset: 0, traces: [], finish: false };
+  expect(
+    (await call(invite + '/assessment/events', candidate, batch)).status,
+  ).toBe(404);
+  expect(
+    (await call(invite + '/assessment/start', candidate, {})).status,
+  ).toBe(404);
+  const after = await read();
+  expect(after.attempts).toEqual([]);
+  expect(after.withdrawn).toEqual([person.id]);
+  expect(after.invites[person.id]).toBeUndefined();
+});
+
+test('공고별 초안과 발행본을 연결하고 중복 평가와 타 기업 접근을 거절한다', async () => {
+  const path = '/company/recruiting/' + org;
+  const create = await call(path, owner, {
+    type: 'open',
+    title: '채용 공고',
+    description: '고객 분석',
+    idealCandidate: '근거 검증',
+    examId: null,
+    stages: ['접수', 'AI 평가', '합격', '불합격'],
+    ownerId: owner.id,
+  });
+  expect(create.status).toBe(201);
+  const { id: openingId } = await create.json();
+  const assessment = { ...makePlan(), jobDescription: '고객 분석' };
+  const draft = {
+    organizationId: org,
+    openingId,
+    revision: 0,
+    assessment: { ...assessment, status: 'draft' },
+  };
+  expect((await call(root, outsider, draft)).status).toBe(404);
+  expect((await call(root, owner, draft)).status).toBe(201);
+  const read = async () =>
+    (await (await call(path, owner)).json()).jobs.find(
+      (j: { id: string }) => j.id === openingId,
+    );
+  expect(await read()).toMatchObject({ planId: assessment.id, examId: null });
+  expect(
+    (
+      await call(root, owner, {
+        ...draft,
+        assessment: { ...draft.assessment, id: randomUUID() },
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await call(root, owner, { ...draft, revision: 1, assessment })).status,
+  ).toBe(201);
+  expect(await read()).toMatchObject({
+    planId: assessment.id,
+    examId: assessment.id,
+  });
 });

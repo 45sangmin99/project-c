@@ -34,18 +34,22 @@ export async function requestProposal(
     body: JSON.stringify({
       mode: 'proposal',
       jobRole: assessment.jobRole.trim(),
+      jobDescription: assessment.jobDescription,
       idealCandidate: assessment.idealCandidate.trim(),
     }),
     signal,
   });
+  if (response.status === 403) {
+    throw new Error('채용 담당자 계정으로 로그인한 뒤 다시 요청하세요.');
+  }
   if (response.status === 503) {
     throw new Error(
-      'Raon 모델이 설정되지 않았습니다. 설정 후 다시 시도하거나 AI 요청을 해제해 예시 모드를 선택하세요.',
+      'Raon 모델이 설정되지 않았습니다. 설정 후 다시 시도하세요.',
     );
   }
   if (!response.ok) {
     throw new Error(
-      'Raon에서 제안을 받지 못했습니다. 다시 시도하거나 AI 요청을 해제해 예시 모드를 선택하세요.',
+      'Raon에서 제안을 받지 못했습니다. 잠시 후 다시 시도하세요.',
     );
   }
   const data: unknown = await response.json().catch(() => null);
@@ -53,7 +57,7 @@ export async function requestProposal(
   const result = responseSchema.safeParse(data);
   if (!result.success) {
     throw new Error(
-      '생성한 과제의 자료나 채점 기준이 올바르지 않습니다. 다시 요청하거나 예시 모드를 선택하세요.',
+      '생성한 과제의 자료나 채점 기준이 올바르지 않습니다. 다시 요청하세요.',
     );
   }
   return suggestAssessment(assessment, result.data.proposal);

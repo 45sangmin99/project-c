@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { examInvites } from './exams.js';
 import { identityUsers } from './identity.js';
 
 /** 응시 한 번의 감독. 응시 테이블이 생기면 문제와 초대 대신 응시를 가리킨다. */
@@ -193,6 +194,17 @@ interface LastFlag {
   readonly endedAt: string;
 }
 
+interface UnjudgedScenes {
+  readonly type: LastFlag['type'];
+  readonly count: number;
+  readonly totalMs: number;
+  readonly longest: {
+    readonly key: string;
+    readonly startedAt: string;
+    readonly endedAt: string;
+  };
+}
+
 /**
  * 시작한 응시의 지금 상태와, 저장한 사실로 계산한 의심 장면의 요약. 담당자의 현황판이 모든 기록을 훑지 않게 한다.
  * 다른 테이블의 사실로 다시 만들 수 있다. 몇 초마다 고치므로 감독의 행과 나눈다.
@@ -209,13 +221,15 @@ export const proctoringStatuses = pgTable('proctoring_statuses', {
   }),
   /** 웹캠에서 얼굴이 사라진 시각. 보이면 null이다. */
   faceAwayAt: timestamp('face_away_at', { withTimezone: true }),
-  /** 의심 장면이 달라질 수 있는 사실이 들어올 때마다 1씩 늘린다. */
+  /** 의심 장면이나 그 판단이 달라질 때마다 1씩 늘린다. */
   factsVersion: integer('facts_version').notNull().default(0),
   /** 아래의 요약을 계산할 때의 factsVersion. 다르면 다시 계산해야 한다. */
   flagsVersion: integer('flags_version').notNull().default(0),
   flagCount: integer('flag_count').notNull().default(0),
   /** 가장 늦게 시작한 의심 장면 */
   lastFlag: jsonb('last_flag').$type<LastFlag>(),
+  /** 판단하지 않은 의심 장면을 종류마다 묶은 것. 아직 계산하지 않았으면 null이다. */
+  unjudgedScenes: jsonb('unjudged_scenes').$type<UnjudgedScenes[]>(),
 });
 
 /** 담당자가 의심 장면마다 고른 판단 */
@@ -293,5 +307,52 @@ export const proctoringPhotos = pgTable(
       sql`${table.kind} in ('face', 'id-card', 'desk', 'surroundings', 'placement')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
+  ],
+);
+
+/**
+ * 담당자가 감독 기록을 보거나 바꾼 내역. 영상과 감독을 지운 뒤에도 남긴다.
+ * API의 DB 계정은 더하기만 할 수 있고 읽거나 고칠 수 없다.
+ */
+export const proctoringAccessLogs = pgTable(
+  'proctoring_access_logs',
+  {
+    id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    viewerId: uuid('viewer_id')
+      .notNull()
+      .references(() => identityUsers.id),
+    /** 누구의 기록인지 */
+    inviteId: uuid('invite_id')
+      .notNull()
+      .references(() => examInvites.id),
+    action: text({
+      enum: [
+        'record-viewed',
+        'photos-listed',
+        'video-played',
+        'stills-listed',
+        'still-viewed',
+        'photo-viewed',
+        'status-watched',
+        'verdict-set',
+        'review-completed',
+      ],
+    }).notNull(),
+    /** 본 감독. 감독이 먼저 지워지므로 외래 키를 걸지 않는다. 초대로 찾아본 것이면 null이다. */
+    sessionId: uuid('session_id'),
+    /** 재생하거나 정지 화면으로 본 영상 조각, 또는 사진 */
+    fileId: uuid('file_id'),
+    /** 접속한 곳. 알 수 없으면 null이다. */
+    ipAddress: text('ip_address'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'proctoring_access_logs_action_check',
+      sql`${table.action} in ('record-viewed', 'photos-listed', 'video-played', 'stills-listed', 'still-viewed', 'photo-viewed', 'status-watched', 'verdict-set', 'review-completed')`,
+    ),
+    index('proctoring_access_logs_invite_id_index').on(table.inviteId),
   ],
 );

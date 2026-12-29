@@ -45,7 +45,7 @@ curl -fsS --max-time 5 http://127.0.0.1/api/storage/health
 
 ```sh
 # DATABASE_URL 한 줄만 있는 root 전용 파일을 쓰고, 끝나면 지운다. 이미지는 방금 배포한 커밋의 것이다.
-sudo docker run --rm --env-file /etc/project-c/migrate.env project-c-dev-api:<커밋 SHA> node packages/database/dist/migrate.js
+sudo docker run --rm --env-file /etc/project-c/migrate.env -e API_DB_ROLE=<API 계정> project-c-dev-api:<커밋 SHA> node packages/database/dist/migrate.js
 ```
 
 3. 영상용 S3 버킷은 비공개로 두고, CORS에서 웹 주소의 `GET`, `PUT`과 `Content-Type`, `If-None-Match` 헤더를 허용한다. EC2의 `ProjectCDevWebNode` 역할에 `proctoring/` 폴더의 파일 읽기, 쓰기, 삭제와 버킷의 목록 권한만 준다. 목록 권한이 없으면 아직 올라오지 않은 파일을 확인할 때 404 대신 403이 와서 실패한다.

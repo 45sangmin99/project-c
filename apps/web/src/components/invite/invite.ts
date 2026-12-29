@@ -25,6 +25,8 @@ export interface Invite {
   readonly owner: 'none' | 'mine' | 'other';
   /** 지금의 안내에 모두 동의했는지. 내 초대가 아니면 false다. */
   readonly hasConsented: boolean;
+  /** 동의를 철회해 기록을 지웠는지. 내 초대가 아니면 false다. */
+  readonly hasWithdrawn: boolean;
   /** 한국 날짜. YYYY-MM-DD */
   readonly today: string;
 }
@@ -32,11 +34,14 @@ export interface Invite {
 /** 제출한 뒤 질문에 답하는 시간 */
 export const QUESTION_MINUTES = 10;
 
-export type InvitePhase = 'upcoming' | 'open' | 'closed' | 'used';
+export type InvitePhase = 'upcoming' | 'open' | 'closed' | 'used' | 'withdrawn';
 
 /** 응시는 한 번뿐이라 끝낸 초대는 다시 쓸 수 없다. 시작하고 끝내지 않은 시험은 마감이 지나도 이어서 본다. */
 export function getInvitePhase(invite: Invite): InvitePhase {
   const { today } = invite;
+  if (invite.hasWithdrawn) {
+    return 'withdrawn';
+  }
   if (invite.state === 'in-progress') {
     return 'open';
   }

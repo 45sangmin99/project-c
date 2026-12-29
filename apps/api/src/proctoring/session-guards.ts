@@ -10,9 +10,15 @@ import {
 import { watchAttemptsSchema } from '@project-c/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
+import { Reflector } from '@nestjs/core';
 import { AccessTokenVerifier } from '../identity/access-token.js';
 import { type Phone, PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
+import {
+  type AccessAction,
+  AccessLog,
+  LogAccess,
+} from './reviewer/access-log.js';
 import { ReviewerAccess } from './reviewer/reviewer-access.js';
 import { readAccessToken, readPhoneToken } from './session-access.js';
 
@@ -90,13 +96,15 @@ export class ConnectedPhoneGuard implements CanActivate {
 
 /**
  * 주소의 감독이나 초대, 본문의 초대 목록이 자기 기업의 것인 담당자만 통과시킨다.
- * 로그인하지 않았으면 401, 다른 기업의 것이면 있는지도 알리지 않고 404다.
+ * 로그인하지 않았으면 401, 다른 기업의 것이면 있는지도 알리지 않고 404다. 통과시키기 전에 열람 기록을 남긴다.
  */
 @Injectable()
 export class ReviewerGuard implements CanActivate {
   constructor(
     private readonly reviewers: ReviewerAccess,
     private readonly tokens: AccessTokenVerifier,
+    private readonly log: AccessLog,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -105,49 +113,79 @@ export class ReviewerGuard implements CanActivate {
     if (!user) {
       throw new UnauthorizedException('로그인해야 합니다.');
     }
-    if (await this.canReview(user.id, request)) {
+    const action = readAction(this.reflector, context);
+    const { sessionId } = request.params;
+    if (typeof sessionId === 'string') {
+      if (!(await canReviewSession(this.reviewers, request, user.id))) {
+        throw new NotFoundException();
+      }
+      await this.log.write(user.id, action, { sessionId }, request);
       return true;
     }
-    throw new NotFoundException();
-  }
-
-  private canReview(userId: string, request: Request): Promise<boolean> {
-    const { sessionId, inviteToken } = request.params;
-    if (sessionId !== undefined) {
-      return canReviewSession(this.reviewers, request, userId);
+    const inviteTokens = readInviteTokens(request);
+    if (!(await this.reviewers.canReviewInvites(user.id, inviteTokens))) {
+      throw new NotFoundException();
     }
-    if (inviteToken !== undefined) {
-      const token = inviteTokenSchema.safeParse(inviteToken);
-      if (!token.success) {
-        throw new BadRequestException();
-      }
-      return this.reviewers.canReviewInvites(userId, [token.data]);
-    }
-    const body = watchAttemptsSchema.safeParse(request.body);
-    if (!body.success) {
-      throw new BadRequestException();
-    }
-    return this.reviewers.canReviewInvites(userId, body.data.inviteTokens);
+    await this.log.write(user.id, action, { inviteTokens }, request);
+    return true;
   }
 }
 
-/** 녹화한 영상은 담당자와 본인만 볼 수 있다. */
+function readInviteTokens(request: Request): readonly string[] {
+  const { inviteToken } = request.params;
+  if (inviteToken !== undefined) {
+    const token = inviteTokenSchema.safeParse(inviteToken);
+    if (!token.success) {
+      throw new BadRequestException();
+    }
+    return [token.data];
+  }
+  const body = watchAttemptsSchema.safeParse(request.body);
+  if (!body.success) {
+    throw new BadRequestException();
+  }
+  return body.data.inviteTokens;
+}
+
+/** 이름을 빠뜨리면 기록 없이 열리므로 바로 실패한다. */
+function readAction(
+  reflector: Reflector,
+  context: ExecutionContext,
+): AccessAction {
+  const action = reflector.get(LogAccess, context.getHandler());
+  if (action === undefined) {
+    throw new Error('담당자가 부르는 주소에 LogAccess가 없습니다.');
+  }
+  return action;
+}
+
+/** 녹화한 영상은 담당자와 본인만 볼 수 있다. 담당자가 보면 열람 기록을 남긴다. */
 @Injectable()
 export class RecordViewerGuard implements CanActivate {
   constructor(
     private readonly proctoring: ProctoringService,
     private readonly reviewers: ReviewerAccess,
     private readonly tokens: AccessTokenVerifier,
+    private readonly log: AccessLog,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     const user = await this.tokens.findUser(request);
+    if (!user) {
+      throw new NotFoundException();
+    }
+    if (await isSessionUser(this.proctoring, request, user.id)) {
+      return true;
+    }
+    const { sessionId } = request.params;
     if (
-      user &&
-      ((await isSessionUser(this.proctoring, request, user.id)) ||
-        (await canReviewSession(this.reviewers, request, user.id)))
+      typeof sessionId === 'string' &&
+      (await canReviewSession(this.reviewers, request, user.id))
     ) {
+      const action = readAction(this.reflector, context);
+      await this.log.write(user.id, action, { sessionId }, request);
       return true;
     }
     throw new NotFoundException();

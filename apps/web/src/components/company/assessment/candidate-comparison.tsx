@@ -49,8 +49,10 @@ export function CandidateComparison({
     const match = workspace?.assessments.find(
       (item) => item.id === examId && item.status !== 'draft',
     );
-    return match && workspace ? assessmentRow(workspace, match) : null;
-  }, [standard, workspace, examId]);
+    return match && workspace
+      ? assessmentRow(workspace, match, { withdrawn: server?.withdrawn })
+      : null;
+  }, [standard, workspace, examId, server?.withdrawn]);
   const back = new URLSearchParams(params);
   if (!server && !standard) {
     back.set('mode', 'trial');
@@ -312,7 +314,9 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
         ? '응시 중'
         : row.stage === 'grading'
           ? '채점 중'
-          : '미응시';
+          : row.stage === 'withdrawn'
+            ? '동의 철회'
+            : '미응시';
   const points = score?.total.points;
   return (
     <article>

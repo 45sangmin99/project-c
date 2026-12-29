@@ -14,6 +14,8 @@ import {
   proctoringPhotos,
   proctoringSegments,
   proctoringSessions,
+  proctoringStatuses,
+  proctoringVerdicts,
 } from '@project-c/database';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { PgInsertValue, PgUpdateSetSource } from 'drizzle-orm/pg-core';
@@ -342,6 +344,103 @@ test('14일이 지난 감독은 영상과 사진만 지우고 기록을 남긴�
 
   expect(await hasSegmentFile(kept, keptSegment.id)).toBe(true);
   expect(await readFiles(kept)).toMatchObject({ status: 'kept' });
+});
+
+test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단도 지우고, 다른 감독과 나머지 판단은 남긴다', async () => {
+  const [discarded, kept] = [await createAttempt(), await createAttempt()];
+  const range = '2026-12-26T09:00:00.000Z/2026-12-26T09:01:00.000Z';
+  const addMatches = async (attempt: Attempt) => {
+    const segment = await addSegment(attempt);
+    const photoId = await addPhoto(attempt);
+    await db
+      .update(proctoringSegments)
+      .set({ faceSimilarity: 0.1, faceCounts: [1] })
+      .where(eq(proctoringSegments.id, segment.id));
+    await db
+      .update(proctoringPhotos)
+      .set({
+        kind: 'id-card',
+        faceMatch: { facePhotoId: photoId, similarity: 0.1 },
+      })
+      .where(eq(proctoringPhotos.id, photoId));
+    await db.insert(proctoringVerdicts).values(
+      ['different-face', 'no-face'].map((type) => ({
+        sessionId: attempt.id,
+        flagKey: `${type}:${range}`,
+        verdict: 'suspicious' as const,
+      })),
+    );
+    const scene = { startedAt: '', endedAt: '' };
+    const summary = {
+      lastFlag: { type: 'different-face' as const, ...scene },
+      unjudgedScenes: [
+        {
+          type: 'different-face' as const,
+          count: 1,
+          totalMs: 0,
+          longest: { key: '', ...scene },
+        },
+      ],
+    };
+    await db
+      .insert(proctoringStatuses)
+      .values({ sessionId: attempt.id, ...summary })
+      .onConflictDoUpdate({
+        target: proctoringStatuses.sessionId,
+        set: summary,
+      });
+  };
+  const readMatches = async ({ id }: Attempt) => {
+    const [segment] = await db
+      .select({
+        similarity: proctoringSegments.faceSimilarity,
+        counts: proctoringSegments.faceCounts,
+      })
+      .from(proctoringSegments)
+      .where(eq(proctoringSegments.sessionId, id));
+    const [photo] = await db
+      .select({ faceMatch: proctoringPhotos.faceMatch })
+      .from(proctoringPhotos)
+      .where(eq(proctoringPhotos.sessionId, id));
+    const [status] = await db
+      .select({
+        lastFlag: proctoringStatuses.lastFlag,
+        unjudgedScenes: proctoringStatuses.unjudgedScenes,
+      })
+      .from(proctoringStatuses)
+      .where(eq(proctoringStatuses.sessionId, id));
+    const verdicts = await db
+      .select({ key: proctoringVerdicts.flagKey })
+      .from(proctoringVerdicts)
+      .where(eq(proctoringVerdicts.sessionId, id));
+    return {
+      ...segment,
+      hasPhotoMatch: photo.faceMatch !== null,
+      hasLastFlag: status.lastFlag !== null,
+      hasUnjudgedScenes: status.unjudgedScenes !== null,
+      verdicts: verdicts.map(({ key }) => key.split(':')[0]).toSorted(),
+    };
+  };
+  await addMatches(discarded);
+  await addMatches(kept);
+
+  expect((await completeReview(discarded)).status).toBe(204);
+
+  expect(await readMatches(discarded)).toEqual({
+    similarity: null,
+    counts: [1],
+    hasPhotoMatch: false,
+    hasLastFlag: false,
+    hasUnjudgedScenes: false,
+    verdicts: ['no-face'],
+  });
+  expect(await readMatches(kept)).toMatchObject({
+    similarity: expect.closeTo(0.1),
+    hasPhotoMatch: true,
+    hasLastFlag: true,
+    hasUnjudgedScenes: true,
+    verdicts: ['different-face', 'no-face'],
+  });
 });
 
 test('담당자가 검토를 완료하면 바로 지우고, 여러 번 눌러도 처음 지운 시각이 남는다', async () => {

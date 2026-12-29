@@ -72,7 +72,16 @@ export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
   company: {
     badge: '기업',
     menus: [
-      { href: '/company/exams', label: '시험', sections: ['/company/exams'] },
+      {
+        href: '/company/hiring',
+        label: '채용 관리',
+        sections: ['/company/hiring'],
+      },
+      {
+        href: '/company/exams',
+        label: '평가 기록',
+        sections: ['/company/exams'],
+      },
       {
         href: '/company/members',
         label: '구성원',

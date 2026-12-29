@@ -50,10 +50,16 @@ export function standardRow(
   };
 }
 
+interface AssessmentRowOptions {
+  readonly today?: string;
+  /** 동의를 철회해 기록을 지운 지원자의 ID */
+  readonly withdrawn?: readonly string[];
+}
+
 export function assessmentRow(
   workspace: Workspace,
   exam: Assessment,
-  today?: string,
+  { today, withdrawn }: AssessmentRowOptions = {},
 ): CompanyListRow {
   const latest = workspace.attempts
     .filter((row) => row.assessmentId === exam.id)
@@ -75,6 +81,6 @@ export function assessmentRow(
     isProctored: !!exam.isProctored,
     idealCandidate: exam.idealCandidate,
     step: exam.step,
-    candidates: getCandidates(workspace, exam),
+    candidates: getCandidates(workspace, exam, withdrawn),
   };
 }
