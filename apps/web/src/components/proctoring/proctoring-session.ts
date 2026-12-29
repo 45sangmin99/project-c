@@ -80,12 +80,15 @@ const activeSessionSchema = z.object({
   problemId: z.string(),
   /** 휴대폰을 연결하느라 서버에 감독을 만들었는지. 기업 시험은 항상 만든다. */
   hasPhone: z.boolean().default(true),
+  /** 시연하느라 모니터가 두 대 이상이어도 막거나 기록하지 않는지. 시작할 때 정한다. */
+  allowsExtraMonitor: z.boolean().default(false),
   /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값 */
   clockOffsetMs: z.number(),
   /** 끝냈지만 아직 디스크에 다 적지 못했을 때만 있다. 새로고침하면 이 시각으로 마저 끝낸다. */
   endedAt: z.iso.datetime().optional(),
 });
 export type ActiveSession = z.infer<typeof activeSessionSchema>;
+type StartOptions = Pick<ActiveSession, 'allowsExtraMonitor'>;
 
 interface ProctoringState {
   /** 새로고침 전에 진행하던 감독을 읽었는지 */
@@ -97,7 +100,7 @@ interface ProctoringState {
   /** 준비하거나 녹화하는 중인 감독의 휴대폰. 아직 모르면 null이다. */
   readonly phone: PhoneStatus | null;
   readonly streams: Readonly<Record<ComputerChannel, MediaStream | null>>;
-  /** 녹화하는 동안 모니터가 두 대 이상 연결되어 있는지 */
+  /** 녹화하는 동안 모니터가 두 대 이상 연결되어 있는지. 여러 대를 허용했으면 항상 false다. */
   readonly hasExtraMonitor: boolean;
   readonly isFullscreen: boolean;
   /** 웹캠에서 얼굴이 사라졌는지. 얼굴을 확인하지 못하고 있으면 false다. */
@@ -433,6 +436,7 @@ export function watchPhone(sessionId: string): () => void {
 /** 준비한 기업 시험이나, 휴대폰까지 연결한 연습을 시작한다. */
 export async function startProctoring(
   input: CreateProctoringSession,
+  { allowsExtraMonitor }: StartOptions,
 ): Promise<void> {
   const { prepared } = state;
   if (!prepared || !isPreparedFor(prepared, input)) {
@@ -442,18 +446,29 @@ export async function startProctoring(
   const { clockOffsetMs } = await startOrForget(id);
   // 시작하지 못하면 앞의 시험을 그대로 이어 간다. 끝내는 것은 되돌릴 수 없다.
   await finishPrevious();
-  activate({ id, mode, problemId, hasPhone: true, clockOffsetMs });
+  activate({
+    id,
+    mode,
+    problemId,
+    hasPhone: true,
+    allowsExtraMonitor,
+    clockOffsetMs,
+  });
   forgetPreparation();
 }
 
 /** 휴대폰 없이 연습을 시작한다. 서버에 아무것도 보내지 않는다. */
-export async function startPractice(problemId: string): Promise<void> {
+export async function startPractice(
+  problemId: string,
+  { allowsExtraMonitor }: StartOptions,
+): Promise<void> {
   await finishPrevious();
   activate({
     id: crypto.randomUUID(),
     mode: 'practice',
     problemId,
     hasPhone: false,
+    allowsExtraMonitor,
     clockOffsetMs: 0,
   });
 }
@@ -562,7 +577,7 @@ export function allowLeaving(isAllowed: boolean): void {
  */
 export function trackEvents({
   isFocused,
-  hasExtraMonitor,
+  hasExtraMonitor: isExtended,
   isFullscreen,
 }: {
   readonly isFocused: boolean;
@@ -570,6 +585,8 @@ export function trackEvents({
   readonly isFullscreen: boolean;
 }): void {
   const wasFullscreen = state.isFullscreen;
+  const hasExtraMonitor =
+    isExtended && state.active?.allowsExtraMonitor !== true;
   if (
     state.hasExtraMonitor !== hasExtraMonitor ||
     wasFullscreen !== isFullscreen

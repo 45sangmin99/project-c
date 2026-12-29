@@ -4,6 +4,7 @@ import { getProblem } from '@/lib/practice-catalog';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
+import { isExtraMonitorAllowed } from '@/lib/extra-monitor';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { findInvite } from '@/lib/server/exams';
 import { usesWorkspace } from '@/lib/server/practice-environment';
@@ -58,6 +59,7 @@ export default async function PreparePage({
             : undefined
         }
         canProctor={canProctor}
+        allowsExtraMonitor={isExtraMonitorAllowed()}
         workspace={
           hasWorkspace
             ? {
