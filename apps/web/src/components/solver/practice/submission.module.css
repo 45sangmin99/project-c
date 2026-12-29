@@ -394,6 +394,9 @@
   .wrap:has(> aside) {
     grid-template-columns: minmax(0, 1fr);
   }
+  .wrap:has(> aside) > .files {
+    grid-row: 2;
+  }
   .wrap > aside {
     grid-column: 1;
     grid-row: auto;

@@ -234,6 +234,14 @@ export function Submission({
           </p>
         )}
         <div className={styles.wrap}>
+          {children ?? (
+            <SubmissionAnalysis
+              files={files}
+              loading={loading}
+              key={attempt.attemptId}
+              attemptId={attempt.attemptId}
+            />
+          )}
           <details className={styles.files}>
             <summary>
               <FolderClosed size={19} aria-hidden />
@@ -269,14 +277,6 @@ export function Submission({
               </div>
             </div>
           </details>
-          {children ?? (
-            <SubmissionAnalysis
-              files={files}
-              loading={loading}
-              key={attempt.attemptId}
-              attemptId={attempt.attemptId}
-            />
-          )}
           {attempt.problemVersionId && <WriteReview attempt={attempt} />}
         </div>
       </div>

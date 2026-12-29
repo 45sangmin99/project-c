@@ -53,3 +53,27 @@ test('같은 날 다시 풀어도 각 점수와 변화, 비교 순위가 보인�
   ])
     expect(html).toContain(text);
 });
+
+test('인지 0점은 평가 대신 구체적인 첫 단계를 안내하고 통계를 지어내지 않는다', () => {
+  const props = {
+    scores: { ...scores, 인지: 0 },
+    feedback: { ...feedback, 인지: '무의미한 문자' },
+  };
+  const html = renderToStaticMarkup(createElement(CoachingReport, props));
+  expect(html).not.toContain('무의미한');
+  expect(html).toContain('조건문 하나');
+  expect(html).not.toContain('점 올랐어요');
+  const ranked = renderToStaticMarkup(
+    createElement(CoachingReport, {
+      ...props,
+      ranking: {
+        overall: 6,
+        participants: 6,
+        skills: scores,
+        average: scores,
+        retryGain: { 기술: 2, 의도: -2, 인지: 5 },
+      },
+    }),
+  );
+  expect(ranked).toContain('인지 점수가 평균 5점 올랐어요');
+});

@@ -5,6 +5,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { workspaceConsentVersion, workspaceTicket } from '@project-c/contracts';
 import {
+  writtenReviews,
   type Database,
   workspaces,
   workspaceTasks,
@@ -547,6 +548,30 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
         await send(owner, second + '/chat', { question: '인지가 어때요?' })
       ).json(),
     ).toEqual({ reply: '설명을 보완해 보세요' });
+    // 본인과 한 번만 응시한 사람은 제외하고, 세 번째 점수는 평균에 섞지 않는다.
+    for (let i = 0; i < 5; i++) {
+      const peer = await agreed();
+      for (const [day, score] of [
+        [4, 40],
+        [5, 43 + i],
+        [6, 90],
+      ]) {
+        const attemptId = (await submit(peer, day)).split('/')[1];
+        await db
+          .insert(writtenReviews)
+          .values({
+            attemptId,
+            ...input,
+            report: { ...grade, scores: { ...grade.scores, 인지: score } },
+          });
+      }
+      const view = (await (await send(owner, second)).json()) as {
+        ranking: { retryGain?: unknown };
+      };
+      if (i < 4) expect(view.ranking.retryGain).toBeUndefined();
+      else
+        expect(view.ranking.retryGain).toEqual({ 기술: 0, 의도: 0, 인지: 5 });
+    }
   } finally {
     model.mockRestore();
     get.mockRestore();

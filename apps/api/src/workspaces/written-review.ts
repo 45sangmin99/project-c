@@ -29,9 +29,20 @@ const submittedAt = sql<Date>`coalesce(${w.endedAt},${w.createdAt})`;
 const sameProblem = (a: Attempt) =>
   and(eq(w.problemId, a.problemId), eq(w.state, 'SUBMITTED'));
 async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
+  // 첫 두 평가만 비교한다. 한 사람이 여러 번 풀어도 평균에는 한 번만 반영한다.
+  const attempts = sql`(partition by ${w.userId} order by ${submittedAt}, ${w.id} rows between unbounded preceding and unbounded following)`;
+  const change = (axis: keyof WrittenGrade['scores']) => {
+    const score = sql`(${r.report}->'scores'->>${axis}::text)::int`;
+    return sql<
+      number | null
+    >`nth_value(${score},2) over ${attempts} - first_value(${score}) over ${attempts}`;
+  };
   // 다른 사용자는 마지막으로 평가를 마친 풀이 하나만 집계한다.
   const latest = db
     .selectDistinctOn([w.userId], {
+      techChange: change('기술').as('tech_change'),
+      intentChange: change('의도').as('intent_change'),
+      understandingChange: change('인지').as('understanding_change'),
       tech: sql<number>`(${r.report}->'scores'->>'기술')::int`.as('tech'),
       intent: sql<number>`(${r.report}->'scores'->>'의도')::int`.as('intent'),
       understanding: sql<number>`(${r.report}->'scores'->>'인지')::int`.as(
@@ -50,6 +61,12 @@ async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
   const { tech, intent, understanding } = latest;
   const [row] = await db
     .select({
+      repeaters: sql<number>`count(${latest.techChange})::int`,
+      gain: {
+        기술: sql<number>`coalesce(round(avg(${latest.techChange})),0)::int`,
+        의도: sql<number>`coalesce(round(avg(${latest.intentChange})),0)::int`,
+        인지: sql<number>`coalesce(round(avg(${latest.understandingChange})),0)::int`,
+      },
       participants: sql<number>`(count(*)+1)::int`,
       overall: rank(
         sql`${tech}+${intent}+${understanding}`,
@@ -67,7 +84,9 @@ async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
       },
     })
     .from(latest);
-  return row.participants > 1 ? row : undefined;
+  if (row.participants <= 1) return undefined;
+  const { repeaters, gain, ...summary } = row;
+  return repeaters >= 5 ? { ...summary, retryGain: gain } : summary;
 }
 export async function previousReviews(db: Database, a: Attempt) {
   return db
@@ -168,7 +187,7 @@ export async function evaluate(
         role: 'system',
         content:
           instructions +
-          ' 세 역량을 각각 0~100점으로 평가하세요. 기술은 제출 코드의 작동, 속도, 예외 처리로, 의도는 요구사항을 풀기 위한 선택과 그 이유 및 구조로 채점하세요. fixed가 있으면 그 두 점수를 유지하세요. 인지는 이번 서술형 답안이 실제 구현을 얼마나 정확히 설명하는지만 평가하세요. 결과만 쓰면 낮게, 값의 변화와 분기 순서를 정확히 짚으면 높게 주세요. 무관한 답은 인지 0점입니다. feedback은 역량별로 다음에 무엇을 하면 좋을지 쉬운 말로 제안하는 60자 이내 한 문장씩, summary는 직전 답안 대비 이번 설명에서 달라진 점 한 문장, next는 다음 답안에 더할 구체적인 내용 한 문장입니다. 이전 기록이 없으면 이번 설명만 평가하세요.',
+          ' 세 역량을 각각 0~100점으로 평가하세요. 기술은 제출 코드의 작동, 속도, 예외 처리로, 의도는 요구사항을 풀기 위한 선택과 그 이유 및 구조로 채점하세요. fixed가 있으면 그 두 점수를 유지하세요. 인지는 이번 서술형 답안이 실제 구현을 얼마나 정확히 설명하는지만 평가하세요. 결과만 쓰면 낮게, 값의 변화와 분기 순서를 정확히 짚으면 높게 주세요. 무관한 답은 인지 0점입니다. feedback은 역량별로 이번 풀이에서 바로 시도할 행동 한 가지를 쉬운 말로 60자 이내 한 문장씩 제안하세요. 답변을 무의미하다고 평가하거나 점수 상승을 약속하지 마세요. 통계와 재도전 권유는 화면에서 별도 제공하니 쓰지 마세요. summary는 직전 답안 대비 이번 설명에서 달라진 점 한 문장, next는 다음 답안에 더할 구체적인 내용 한 문장입니다. 이전 기록이 없으면 이번 설명만 평가하세요.',
       },
       { role: 'user', content: JSON.stringify({ ...context, fixed }) },
     ],

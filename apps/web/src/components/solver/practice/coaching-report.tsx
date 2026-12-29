@@ -11,6 +11,7 @@ interface ReportProps {
   readonly scores: SkillScores;
   readonly ranking?: {
     readonly overall: number;
+    readonly retryGain?: SkillScores;
     readonly average: SkillScores;
     readonly participants: number;
     readonly skills: Readonly<Record<(typeof axes)[number], number>>;
@@ -30,7 +31,8 @@ export function CoachingReport({
   feedback,
   progress,
 }: ReportProps) {
-  const focus = axes.reduce((a, b) => (scores[a] <= scores[b] ? a : b));
+  const focus = axes.reduce((a, b) => (scores[a] < scores[b] ? a : b));
+  const gain = focus ? ranking?.retryGain?.[focus] : undefined;
   return (
     <section className={styles.analysis} aria-label="이번 문제의 역량 분석">
       <div className={styles.radar}>
@@ -82,7 +84,22 @@ export function CoachingReport({
             {focus}
             <b>{scores[focus]}점</b>
           </h3>
-          <p>{feedback[focus]}</p>
+          <p>
+            {focus === '인지' && scores.인지 === 0
+              ? '이번 답안에서는 코드가 어떻게 동작하는지 확인하기 어려웠어요.'
+              : feedback[focus]}
+          </p>
+          {gain !== undefined && gain > 0 && (
+            <p className="mt-2">
+              이 문제를 다시 푼 분들은 두 번째에 {focus} 점수가 평균 {gain}점
+              올랐어요.
+            </p>
+          )}
+          <p className="mt-2">
+            {focus === '인지' && scores.인지 === 0
+              ? '다시 풀 때는 조건문 하나를 골라, 조건에 따라 결과가 어떻게 달라지는지 적어 볼까요?'
+              : '이 부분만 바꿔서 한 번 더 풀어볼까요?'}
+          </p>
         </div>
       </div>
       {progress && (

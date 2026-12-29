@@ -46,6 +46,7 @@ export const writtenResult = z.discriminatedUnion('state', [
         participants: z.number(),
         skills: axes(z.number()),
         average: scores,
+        retryGain: axes(z.int().min(-100).max(100)).optional(),
       })
       .optional(),
   }),
