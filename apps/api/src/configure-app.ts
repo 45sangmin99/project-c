@@ -25,7 +25,7 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
   const applicantJson = json({ limit: '1mb', inflate: false });
   const applicantCsv = raw({ type: 'text/csv', limit: '1mb', inflate: false });
   app.use(
-    /^\/api\/company\/recruiting\/[^/]+\/jobs\/[^/]+\/applicants(?:\/imports)?\/?$/i,
+    /^\/api\/company\/recruiting\/[^/]+\/jobs\/[^/]+\/applicants(?:\/(?:imports|removals))?\/?$/i,
     (req: Request, res: Response, next: NextFunction) => {
       res.setHeader('Cache-Control', 'private, no-store');
       if (req.is('text/csv')) applicantCsv(req, res, next);

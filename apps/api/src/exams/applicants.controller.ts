@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import {
+  Logger,
   BadRequestException,
   Body,
   Req,
@@ -30,6 +32,7 @@ import {
   type Database,
   applications as people,
   hiringEvents as events,
+  hiringTrials as trials,
   openings as jobs,
 } from '@project-c/database';
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
@@ -52,6 +55,20 @@ const move = z.strictObject({
     .max(5000)
     .refine((ids) => new Set(ids).size === ids.length),
 });
+const confirmation = z
+  .strictObject({
+    count: z.int().positive(),
+    snapshot: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .optional();
+const removal = z.discriminatedUnion('scope', [
+  z.strictObject({ scope: z.literal('all'), confirmation }),
+  z.strictObject({
+    scope: z.literal('selected'),
+    personIds: move.shape.personIds,
+    confirmation,
+  }),
+]);
 const marker = { name: 'X-Sphinx-Request', required: true, example: 'hiring' };
 const csvExample =
   '이름,이메일,지원 직무,서류 평가 점수\n김민준,minjun@example.com,백엔드,87';
@@ -63,7 +80,12 @@ async function access(
 ) {
   await authorize(tx, user, org);
   const [job] = await tx
-    .select({ owner: jobs.ownerId, closed: jobs.closed, stages: jobs.stages })
+    .select({
+      owner: jobs.ownerId,
+      closed: jobs.closed,
+      stages: jobs.stages,
+      revision: jobs.revision,
+    })
     .from(jobs)
     .where(and(eq(jobs.organizationId, org), eq(jobs.id, jobId)))
     .for(write ? 'update' : 'share');
@@ -403,5 +425,162 @@ export class ApplicantsController {
       );
       return { moved: changed.length };
     });
+  }
+
+  @Post('removals')
+  @HttpCode(200)
+  @ApiHeader(marker)
+  @ApiOperation({
+    summary: '공고 담당자 · 선택 또는 전체 삭제 미리보기와 확정',
+    description:
+      'confirmation 생략 시 미리보기. 동일한 scope와 대상에 count 및 snapshot을 첨부하면 지원자와 활동 기록을 영구 삭제합니다. 초대 또는 체험 연결자는 보호합니다.',
+  })
+  @ApiBody({
+    schema: {
+      oneOf: ['selected', 'all'].map((scope) => ({
+        type: 'object' as const,
+        additionalProperties: false,
+        required: scope === 'selected' ? ['scope', 'personIds'] : ['scope'],
+        properties: {
+          scope: { type: 'string' as const, enum: [scope] },
+          ...(scope === 'selected'
+            ? {
+                personIds: {
+                  type: 'array' as const,
+                  minItems: 1,
+                  maxItems: 5000,
+                  uniqueItems: true,
+                  items: { type: 'string' as const, format: 'uuid' },
+                },
+              }
+            : {}),
+          confirmation: {
+            type: 'object' as const,
+            additionalProperties: false,
+            required: ['count', 'snapshot'],
+            properties: {
+              count: { type: 'integer' as const, minimum: 1 },
+              snapshot: { type: 'string' as const, pattern: '^[a-f0-9]{64}$' },
+            },
+          },
+        },
+      })),
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: '대상 수, 보호 수, 삭제 가능 수, 확인값, 실제 삭제 수',
+    schema: {
+      type: 'object',
+      required: ['total', 'protected', 'count', 'snapshot', 'deleted'],
+      properties: {
+        total: { type: 'integer' },
+        protected: { type: 'integer' },
+        count: { type: 'integer' },
+        snapshot: { type: 'string' },
+        deleted: { type: 'integer' },
+      },
+    },
+  })
+  async remove(
+    @User() user: CurrentUser,
+    @Param(path) scope: Scope,
+    @Headers('x-sphinx-request') mark: string,
+    @Query({ schema: z.strictObject({}) }) _query: Record<string, never>,
+    @Body({ schema: removal }) input: z.infer<typeof removal>,
+  ) {
+    if (mark !== 'hiring') throw new ForbiddenException();
+    const result = await this.db.transaction(async (tx) => {
+      const job = await access(tx, scope, user.id, true);
+      const target = and(
+        eq(people.jobId, scope.jobId),
+        input.scope === 'selected'
+          ? inArray(people.id, input.personIds)
+          : undefined,
+      );
+      // 잠금 이후 연결을 다시 조회해 신규 초대와 삭제가 엇갈리지 않도록 한다.
+      const rows = await tx
+        .select({
+          id: people.id,
+          revision: people.revision,
+          invite: people.inviteId,
+        })
+        .from(people)
+        .where(target)
+        .orderBy(people.id)
+        .for('update');
+      if (input.scope === 'selected' && rows.length !== input.personIds.length)
+        throw new ConflictException();
+      const linked = new Set(
+        (
+          await tx
+            .select({ id: trials.personId })
+            .from(trials)
+            .innerJoin(people, eq(people.id, trials.personId))
+            .where(target)
+        ).map((row) => row.id),
+      );
+      const eligible = rows.filter((row) => !row.invite && !linked.has(row.id));
+      const count = eligible.length;
+      const snapshot = createHash('sha256')
+        .update(
+          JSON.stringify([
+            scope.org,
+            scope.jobId,
+            user.id,
+            input.scope,
+            job.revision,
+            rows,
+            eligible.map((p) => p.id),
+          ]),
+        )
+        .digest('hex');
+      const summary = {
+        total: rows.length,
+        protected: rows.length - count,
+        count,
+        snapshot,
+        deleted: 0,
+      };
+      if (!input.confirmation) return summary;
+      if (
+        input.confirmation.count !== count ||
+        input.confirmation.snapshot !== snapshot
+      )
+        throw new ConflictException('대상이 변경되었습니다. 다시 확인하세요.');
+      const ids = sql`(select value::uuid from jsonb_array_elements_text(${JSON.stringify(eligible.map((r) => r.id))}::jsonb))`;
+      const allowed = and(
+        eq(people.jobId, scope.jobId),
+        isNull(people.inviteId),
+        inArray(people.id, ids),
+      );
+      await tx
+        .delete(events)
+        .where(
+          inArray(
+            events.personId,
+            tx.select({ id: people.id }).from(people).where(allowed),
+          ),
+        );
+      const removed = await tx
+        .delete(people)
+        .where(allowed)
+        .returning({ id: people.id });
+      if (removed.length !== count) throw new ConflictException();
+      return { ...summary, deleted: removed.length };
+    });
+    if (result.deleted)
+      Logger.log(
+        {
+          action: 'applicants.removed',
+          org: scope.org,
+          jobId: scope.jobId,
+          actor: user.id,
+          scope: input.scope,
+          deleted: result.deleted,
+        },
+        'ApplicantsController',
+      );
+    return result;
   }
 }

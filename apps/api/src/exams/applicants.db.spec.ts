@@ -6,6 +6,9 @@ import {
   memberships,
   organizations,
   applications,
+  hiringTrials,
+  examInvites,
+  hiringEvents,
 } from '@project-c/database';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -13,7 +16,11 @@ import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
 import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
-import { createMember, testKeys } from '../identity/members.fixture.js';
+import {
+  createMember,
+  testKeys,
+  createInvite,
+} from '../identity/members.fixture.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -179,6 +186,18 @@ test('CSV 4165명 등록, 필터링, 잘못된 ID 혼입 시 롤백, 986명 이�
   expect(rows.filter((p) => p.stage === 'AI 평가' && !p.invite)).toHaveLength(
     986,
   );
+
+  const clear = url + '/removals';
+  const preview = await (await send(clear, { scope: 'all' })).json();
+  expect(preview).toMatchObject({ count: 4165, deleted: 0 });
+  const confirmation = { snapshot: preview.snapshot, count: preview.count };
+  expect(
+    await (await send(clear, { scope: 'all', confirmation })).json(),
+  ).toMatchObject({ deleted: 4165 });
+  expect((await send(clear, { scope: 'all', confirmation })).status).toBe(409);
+  expect(
+    (await (await fetch(url, { headers: { cookie: owner } })).json()).items,
+  ).toHaveLength(0);
 }, 30000);
 
 test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과 마감', async () => {
@@ -248,4 +267,101 @@ test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과
   ).toBe(201);
   expect((await send(second, patch, reviewer, 'PATCH')).status).toBe(409);
   expect((await send(path, [row], reviewer)).status).toBe(409);
+});
+
+test('선택과 전체 삭제의 권한, 재확인, 공고 격리와 초대 보호', async () => {
+  const newJob = async () =>
+    (
+      await (
+        await send(root, {
+          type: 'open',
+          title: '삭제 테스트',
+          description: '',
+          examId: null,
+        })
+      ).json()
+    ).id as string;
+  const id = await newJob();
+  const sibling = await newJob();
+  const token = await createInvite(db, null);
+  const [invite] = await db
+    .select({ id: examInvites.id })
+    .from(examInvites)
+    .where(eq(examInvites.token, token));
+  const [a, b, c, d, e] = await db
+    .insert(applications)
+    .values([
+      { jobId: id, name: '가' },
+      { jobId: id, name: '나' },
+      { jobId: id, name: '다', inviteId: invite.id },
+      { jobId: id, name: '라' },
+      { jobId: sibling, name: '마' },
+    ])
+    .returning({ id: applications.id });
+  await db.insert(hiringTrials).values({ personId: d.id });
+  const path = url.replace(jobId, id) + '/removals';
+  const all = { scope: 'all' };
+  const selected = { scope: 'selected', personIds: [a.id] };
+  expect((await send(path, {})).status).toBe(400);
+  expect((await send(path + '?dryRun=true', all)).status).toBe(400);
+  expect((await send(path, { ...all, personIds: [a.id] })).status).toBe(400);
+  expect((await send(path, { scope: 'selected', personIds: [] })).status).toBe(
+    400,
+  );
+  expect((await send(path, all, reviewer)).status).toBe(403);
+  expect((await send(path, all, other)).status).toBe(404);
+  expect(
+    (await send(path, { scope: 'selected', personIds: [a.id, e.id] })).status,
+  ).toBe(409);
+  const before = await (await send(path, all)).json();
+  expect(before).toMatchObject({
+    total: 4,
+    protected: 2,
+    count: 2,
+    deleted: 0,
+  });
+  const { count, snapshot } = await (await send(path, selected)).json();
+  expect(
+    (await send(path, { ...selected, confirmation: { count: 2, snapshot } }))
+      .status,
+  ).toBe(409);
+  expect(
+    await (
+      await send(path, { ...selected, confirmation: { count, snapshot } })
+    ).json(),
+  ).toMatchObject({ deleted: 1 });
+  expect(
+    (
+      await send(path, {
+        ...all,
+        confirmation: { count: before.count, snapshot: before.snapshot },
+      })
+    ).status,
+  ).toBe(409);
+  const current = await (await send(path, all)).json();
+  expect(
+    await (
+      await send(path, {
+        ...all,
+        confirmation: { count: current.count, snapshot: current.snapshot },
+      })
+    ).json(),
+  ).toMatchObject({ deleted: 1, protected: 2 });
+  const kept = await db
+    .select({ id: applications.id })
+    .from(applications)
+    .where(eq(applications.jobId, id));
+  expect(kept.map((p) => p.id).sort()).toEqual([c.id, d.id].sort());
+  expect(
+    await db
+      .select({ id: applications.id })
+      .from(applications)
+      .where(eq(applications.jobId, sibling)),
+  ).toEqual([e]);
+  expect(
+    await db
+      .select({ id: hiringEvents.id })
+      .from(hiringEvents)
+      .where(eq(hiringEvents.personId, b.id)),
+  ).toHaveLength(0);
 });

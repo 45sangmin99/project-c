@@ -48,6 +48,7 @@ test('문서를 켜면 요청과 응답 형식이 Zod 스키마대로 나온다'
   expect(html).toContain('/api/sample');
   expect(html).toContain('requestBody');
   expect(html).toContain('/applicants/imports');
+  expect(html).toContain('/applicants/removals');
   expect(html).toContain('text/csv');
   expect(html).toContain('X-Sphinx-Request');
 });

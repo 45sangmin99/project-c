@@ -36,10 +36,10 @@ const ACCESS = [
   },
   {
     table: applications,
-    actions: ['SELECT', 'INSERT'],
+    actions: ['SELECT', 'INSERT', 'DELETE'],
     updates: [applications.stage, applications.inviteId, applications.revision],
   },
-  { table: hiringEvents, actions: ['SELECT', 'INSERT'], updates: [] },
+  { table: hiringEvents, actions: ['SELECT', 'INSERT', 'DELETE'], updates: [] },
   { table: organizations, actions: ['SELECT'], updates: [] },
   // 담당자 삭제와 발행이 겹치지 않게 FOR SHARE로 잠그려면 한 컬럼의 UPDATE가 필요하다.
   { table: memberships, actions: ['SELECT'], updates: [memberships.createdAt] },
@@ -85,7 +85,9 @@ const ACCESS = [
 
 /** 실제 API 연결의 search_path와 권한으로 검사한다. 데이터는 읽거나 변경하지 않는다. */
 export async function checkAssessmentAccess(db: Database): Promise<void> {
-  const checks: SQL[] = [];
+  const checks: SQL[] = [
+    sql`has_column_privilege('hiring_trials','person_id','SELECT')`,
+  ];
   for (const { table, actions, updates } of ACCESS) {
     const name = getTableName(table);
     for (const action of actions) {
@@ -123,6 +125,10 @@ export async function grantAssessmentAccess(
     return sql`GRANT ${sql.join(permissions, sql`, `)}
       ON public.${sql.identifier(getTableName(table))} TO ${sql.identifier(role)}`;
   });
+  // 삭제 보호에 필요한 연결 여부만 읽는다. 체험 토큰과 응답은 권한에서 제외한다.
+  grants.push(
+    sql`GRANT SELECT (person_id) ON public.hiring_trials TO ${sql.identifier(role)}`,
+  );
   await db.transaction(async (tx) => {
     await tx.execute(sql.join(grants, sql`; `));
   });
