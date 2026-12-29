@@ -35,7 +35,7 @@ const base = z.object({ type: z.string() });
 const textPart = z.object({ text: z.string(), requestId: z.string() });
 const message = z.object({ text: z.string() });
 const issues: Record<string, string> = {
-  LOGIN_REQUIRED: '라온을 준비하고 있습니다.',
+  LOGIN_REQUIRED: 'RAON을 준비하고 있습니다.',
   MODEL: '선택한 도구를 사용할 수 없습니다.',
   DUPLICATE:
     '다른 창에서 동시에 접속해 두 연결을 종료했습니다. 한 창에서만 다시 연결해 주세요.',

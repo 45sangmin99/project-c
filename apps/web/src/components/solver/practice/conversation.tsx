@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceChatLine, WorkspaceStatus } from '@project-c/contracts';
 import { AppIcon, Avatar } from '../desktop-art';
+import { APP_NAMES } from '../windows';
 import { getContacts } from '../solver';
 import { Button } from '../../ui/button';
 import { SlackPane } from '../conversations';
@@ -22,6 +23,11 @@ import desktop from '../desktop.module.css';
 import styles from '../studio.module.css';
 
 import type { PracticeLink } from './use-practice-link';
+
+// 실행기가 확인하는 모델 값은 그대로 전송하고 화면에만 RAON을 표시한다.
+function toolLabel(model: string): string {
+  return model === '라온' ? APP_NAMES.orca : model;
+}
 
 interface AgentProps {
   readonly link: PracticeLink;
@@ -69,7 +75,7 @@ export function AgentWindow({
           {attempt.model ? '이전 도구로 이어 풀기' : '어떤 도구로 시작할까요?'}
         </h2>
         <p className="mt-2 text-[14px] text-(--sub)">
-          어떤 도구를 선택해도 라온이 답변하고 코드를 작성해요.
+          어떤 도구를 선택해도 RAON이 답변하고 코드를 작성해요.
         </p>
         <fieldset
           className="mt-6 grid grid-cols-3 gap-2.5"
@@ -99,7 +105,7 @@ export function AgentWindow({
                 }
                 size={42}
               />
-              {name}
+              {toolLabel(name)}
             </label>
           ))}
         </fieldset>
@@ -337,7 +343,7 @@ function Line({ line }: { readonly line: WorkspaceChatLine }) {
   ) : (
     <article>
       <div className={styles.speaker}>
-        <AppIcon app="orca" size={24} /> 라온
+        <AppIcon app="orca" size={24} /> {APP_NAMES.orca}
       </div>
       <p>{line.text}</p>
     </article>
@@ -409,10 +415,10 @@ function AgentChat({
     >
       <div className={styles.sessionBar + ' yl-heading'}>
         <AppIcon app="orca" size={18} />
-        <h2>라온</h2>
+        <h2>{APP_NAMES.orca}</h2>
         <span aria-hidden="true" />
       </div>
-      <div className={styles.log} ref={area} role="log" aria-label="라온 대화">
+      <div className={styles.log} ref={area} role="log" aria-label="RAON 대화">
         {!previous.length && !lines.length && !active && (
           <article className={styles.welcome}>
             <span className={styles.brand + ' yl-art'}>
@@ -534,10 +540,10 @@ function AgentChat({
           </button>
         )}
         <textarea
-          aria-label="라온에게 요청"
+          aria-label="RAON에게 요청"
           rows={1}
           maxLength={16000}
-          placeholder="라온에게 요청하기"
+          placeholder="RAON에게 요청하기"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -569,8 +575,10 @@ function AgentChat({
             <AtSign size={16} />
             <span>담당자</span>
           </button>
-          <small className="min-w-0 truncate" title="라온이 답변합니다">
-            {c.model && c.model !== '라온' ? c.model + ' · 라온' : '라온'}
+          <small className="min-w-0 truncate" title="RAON이 답변합니다">
+            {c.model && toolLabel(c.model) !== APP_NAMES.orca
+              ? c.model + ' · ' + APP_NAMES.orca
+              : APP_NAMES.orca}
           </small>
           {active ? (
             <button

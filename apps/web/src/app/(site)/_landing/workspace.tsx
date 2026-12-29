@@ -16,7 +16,8 @@ import {
   useTransform,
   type MotionValue,
 } from 'motion/react';
-import Image from 'next/image';
+import { AppIcon } from '@/components/solver/desktop-art';
+import { APP_NAMES } from '@/components/solver/windows';
 import { phraseOpacity } from '@/app/(focus)/prototype/yeoul/message-timing';
 import { HANDOFF } from './journey';
 import {
@@ -34,7 +35,7 @@ import { Icon } from '@/components/ui/icon';
 import { BUS_EXAMPLE } from '../bus-example';
 import type { SceneProps } from './use-arrival';
 
-function TitleBar({ app }: { readonly app: 'Slack' | 'Orca' }) {
+function TitleBar({ app }: { readonly app: 'slack' | 'orca' }) {
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-line-row bg-soft/70 px-4 py-2.5 md:px-5">
       <div className="flex gap-1.5" aria-hidden="true">
@@ -43,15 +44,8 @@ function TitleBar({ app }: { readonly app: 'Slack' | 'Orca' }) {
         <span className="size-3 rounded-round bg-[#28c840]" />
       </div>
       <h3 className="label-field flex items-center gap-1.5">
-        <Image
-          src={app === 'Slack' ? '/solver/slack.svg' : '/solver/codex.png'}
-          alt=""
-          className="rounded-control"
-          width={22}
-          height={22}
-          unoptimized
-        />
-        {app}
+        <AppIcon app={app} size={22} />
+        {APP_NAMES[app]}
       </h3>
       <Icon icon={IconLayoutSidebar} className="justify-self-end text-dim" />
     </div>
@@ -79,7 +73,7 @@ export function Slack(props: SceneProps) {
   const rise = useTransform(phase, [0.34, 1], ['10%', '0%']);
   return (
     <div className="overflow-hidden rounded-window border border-line bg-surface shadow-window">
-      <TitleBar app="Slack" />
+      <TitleBar app="slack" />
       <div className="flex items-center gap-1 border-b border-line-row px-5 py-3 md:px-7">
         <Icon icon={IconHash} size={20} />
         <strong className="title-sub">교통정책팀</strong>
@@ -205,7 +199,7 @@ export function Orca(props: SceneProps) {
   );
   return (
     <div className="overflow-hidden rounded-window border border-line bg-surface shadow-window">
-      <TitleBar app="Orca" />
+      <TitleBar app="orca" />
       <div className="grid gap-5 p-5 md:p-7 lg:gap-6 lg:p-9">
         <div className="rounded-window border border-line bg-soft p-4">
           <div className="mb-3 flex items-center gap-1.5 text-muted">
