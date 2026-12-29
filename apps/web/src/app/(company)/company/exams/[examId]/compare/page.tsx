@@ -25,6 +25,7 @@ export default async function ComparePage({
     return (
       <CandidateComparison
         examId={examId}
+        opening={exam.opening}
         server={await findAssessments(examId)}
       />
     );
@@ -32,6 +33,7 @@ export default async function ComparePage({
   return (
     <CandidateComparison
       examId={examId}
+      opening={exam.opening}
       standard={standardRow(exam, getSampleResults(exam))}
     />
   );

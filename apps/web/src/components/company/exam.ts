@@ -1,3 +1,4 @@
+import type { ExamOpening } from '@project-c/contracts';
 import type { AttemptState } from '../attempt/attempt-status';
 import type { SkillWeights } from '../report/skills';
 
@@ -27,5 +28,7 @@ export interface CompanyExam {
   readonly startsOn: string | null;
   readonly endsOn: string | null;
   readonly weights: SkillWeights;
+  /** 이 평가를 연결한 채용 공고. 연결하지 않았으면 없거나 null이다. */
+  readonly opening?: ExamOpening | null;
   readonly applicants: readonly ExamApplicant[];
 }

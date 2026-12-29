@@ -7,6 +7,7 @@ import { Chip } from '../../ui/chip';
 import { DataTable } from '../../ui/data-table';
 import { Tabs } from '../../ui/tabs';
 import { SCENE_ICONS } from '../flags/scene-icons';
+import { addOrigins, type Origin } from '../../company/return-path';
 import { createRecordHref } from '../recording-anchor';
 import { AttemptCard } from './attempt-card';
 import { AttemptState, Issues } from './attempt-parts';
@@ -49,6 +50,8 @@ const FILTERS: readonly { value: BoardFilter; label: string; empty: string }[] =
 
 interface AttemptBoardProps {
   readonly examId: string;
+  /** 현황판까지 거쳐 온 화면. 기록에서 되돌아올 때 그대로 돌려받는다. */
+  readonly origins: readonly Origin[];
   readonly timeLimitMinutes: number;
   readonly applicants: readonly BoardApplicant[];
 }
@@ -84,13 +87,17 @@ function applyMessage(board: Board | null, message: MonitorMessage): Board {
 /** 판단하지 않은 의심 장면이 있는 응시자부터 보여 준다. 영상은 지원자 상세 화면에서 본다. */
 export function AttemptBoard({
   examId,
+  origins,
   timeLimitMinutes,
   applicants,
 }: AttemptBoardProps) {
   const createHref = useCallback(
     (applicantId: string, sceneKey?: string) =>
-      createRecordHref(examId, applicantId, sceneKey),
-    [examId],
+      addOrigins(createRecordHref(examId, applicantId, sceneKey), [
+        ...origins,
+        'monitor',
+      ]),
+    [examId, origins],
   );
   const [board, setBoard] = useState<Board | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
@@ -131,8 +138,8 @@ export function AttemptBoard({
     return (
       <p role="status" className="text-chat mt-[34px]">
         {hasFailed
-          ? '응시 현황을 불러오지 못했습니다. 저절로 다시 연결합니다.'
-          : '응시 현황을 불러오고 있습니다.'}
+          ? '감독 현황판을 불러오지 못했습니다. 저절로 다시 연결합니다.'
+          : '감독 현황판을 불러오고 있습니다.'}
       </p>
     );
   }

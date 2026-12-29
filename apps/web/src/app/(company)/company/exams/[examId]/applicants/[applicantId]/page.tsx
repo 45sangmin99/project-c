@@ -7,6 +7,11 @@ import type { ApplicantResult } from '@/components/company/applicant-result';
 import { AttemptEntry } from '@/components/company/assessment/attempt-entry';
 import { CriterionEvidenceTabs } from '@/components/company/criterion-evidence-tabs';
 import type { CompanyExam, ExamApplicant } from '@/components/company/exam';
+import {
+  EXAMS_LABEL,
+  findReturn,
+  toSearchParams,
+} from '@/components/company/return-path';
 import { formatMonthDay } from '@/components/company/exam-dates';
 import {
   Mismatches,
@@ -63,7 +68,10 @@ export async function generateMetadata({
   return entry ? { title: `${entry.applicant.name} 결과` } : {};
 }
 
-export default async function ApplicantPage({ params }: ApplicantPageProps) {
+export default async function ApplicantPage({
+  params,
+  searchParams,
+}: ApplicantPageProps) {
   const ids = await params;
   const entry = await findEntry(params);
   if (ids.examId.startsWith('local-') || ids.examId.startsWith('sample-')) {
@@ -108,6 +116,7 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
         <AttemptEntry
           mode="report"
           {...ids}
+          opening={exam.opening}
           server={await findAssessments(exam.id, applicant.id)}
         />
         {records && (
@@ -121,12 +130,12 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   const result = applicant.hasWithdrawn
     ? undefined
     : findSampleResult(exam, applicant);
+  const search = toSearchParams(await searchParams);
+  const back = findReturn(search, exam.id, exam.opening);
   return (
     <main className="container pt-8 pb-18">
       <div className="mx-auto max-w-result">
-        <BackLink href={`/company/exams/${exam.id}/compare`}>
-          지원자 역량 비교
-        </BackLink>
+        <BackLink href={back.href}>{back.label}</BackLink>
         <h1 className="mt-4 mb-2 title-page">{applicant.name}</h1>
         <MetaLine>
           <span>{exam.name}</span>
@@ -154,7 +163,9 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
                   : '아직 볼 수 있는 결과가 없어요'
               }
               description={describeMissingResult(exam, applicant)}
-              action={<ButtonLink href="/company/exams">평가 관리</ButtonLink>}
+              action={
+                <ButtonLink href="/company/exams">{EXAMS_LABEL}</ButtonLink>
+              }
             />
           </div>
         )}

@@ -8,7 +8,7 @@ import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { findCompany, findAssessments } from '@/lib/server/exams';
 import { requireLogin } from '@/lib/server/require-login';
 
-export const metadata: Metadata = { title: '평가 관리' };
+export const metadata: Metadata = { title: '평가 기록' };
 
 export default async function CompanyExamsPage({
   searchParams,

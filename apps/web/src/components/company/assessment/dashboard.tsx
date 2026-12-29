@@ -16,6 +16,12 @@ import { Select, TextInput } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
 import { EmptyState } from '../../ui/layout';
 import { createApplicantHref } from '../applicant-result';
+import { CopyInvitation } from '../copy-invitation';
+import {
+  createCompareHref,
+  createMonitorHref,
+  EXAMS_LABEL,
+} from '../return-path';
 import { assessmentRow, type CompanyListRow } from './company-list';
 import { RECORDING_ANCHOR } from '../../proctoring/recording-anchor';
 import { useWorkspace } from './use-workspace';
@@ -38,47 +44,6 @@ function formatDate(value: string): string {
   return value ? value.replaceAll('-', '. ') : '미정';
 }
 
-function CopyInvitation({
-  token,
-  name,
-}: {
-  readonly token: string;
-  readonly name: string;
-}) {
-  const [label, setLabel] = useState('응시 링크 복사');
-  const href = '/invite/' + encodeURIComponent(token);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(
-        new URL(href, window.location.origin).href,
-      );
-      setLabel('복사 완료');
-    } catch {
-      setLabel('링크 선택');
-    }
-  }
-  if (label === '링크 선택') {
-    return (
-      <TextInput
-        readOnly
-        aria-label={name + ' 응시 주소'}
-        value={new URL(href, window.location.origin).href}
-        onFocus={(event) => event.target.select()}
-      />
-    );
-  }
-  return (
-    <button
-      type="button"
-      className="label-button text-blue-hover"
-      aria-label={name + ' ' + label}
-      onClick={() => void copy()}
-    >
-      {label}
-    </button>
-  );
-}
-
 function Applicants({
   exam,
   canProctor,
@@ -97,6 +62,7 @@ function Applicants({
   const filtered = STAGES.find((item) => item.id === stage);
   const params = new URLSearchParams(query);
   params.set('exam', exam.id);
+  params.set('from', 'exams');
   const back = params.toString();
   const rows = exam.candidates.filter(
     (row) => !filtered || filtered.id === row.stage,
@@ -120,11 +86,11 @@ function Applicants({
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {canProctor && exam.isProctored && exam.candidates.length > 0 && (
-            <TextLink href={`/company/exams/${exam.id}/monitor`}>
-              응시 현황 보기
+            <TextLink href={createMonitorHref(exam.id) + '?' + back}>
+              감독 현황판
             </TextLink>
           )}
-          <TextLink href={`/company/exams/${exam.id}/compare?${back}`}>
+          <TextLink href={createCompareHref(exam.id) + '?' + back}>
             <Icon icon={IconChartBar} size={16} />
             지원자 역량 비교
           </TextLink>
@@ -280,7 +246,7 @@ export function AssessmentDashboard({
     <main className="container pt-8 pb-18">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="title-page">평가 관리</h1>
+          <h1 className="title-page">{EXAMS_LABEL}</h1>
           <p className="text-cell text-muted mt-1">
             {server
               ? companyName
