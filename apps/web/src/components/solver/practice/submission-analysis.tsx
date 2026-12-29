@@ -5,6 +5,7 @@ import {
   writtenPrompt,
   writtenReply,
   writtenResult,
+  type WrittenInput,
   type WrittenResult,
 } from '@project-c/contracts';
 import { CoachingReport } from './coaching-report';
@@ -23,7 +24,6 @@ export function SubmissionAnalysis({
 }) {
   const path = '/' + attemptId + '/analysis/written';
   const [result, setResult] = useState<WrittenResult>();
-  const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -87,12 +87,31 @@ export function SubmissionAnalysis({
       </>
     );
   }
+  return (
+    <WrittenForm
+      onSubmit={async (input) =>
+        setResult(await api(path, writtenResult, input))
+      }
+    />
+  );
+}
+
+export function WrittenForm({
+  onSubmit,
+}: {
+  readonly onSubmit: (input: WrittenInput) => Promise<void>;
+}) {
+  const [answer, setAnswer] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   async function submit() {
-    if (busy || !answer.trim()) return;
+    if (busy || !answer.trim()) {
+      return;
+    }
     setBusy(true);
     setError('');
     try {
-      setResult(await api(path, writtenResult, { answer }));
+      await onSubmit({ answer });
     } catch (err) {
       setError(describe(err));
     } finally {

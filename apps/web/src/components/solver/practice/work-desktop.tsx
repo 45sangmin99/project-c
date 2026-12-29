@@ -20,7 +20,7 @@ import { useWindows } from '../mac-desktop/use-windows';
 import { AgentWindow, StaffWindow } from './conversation';
 import { FilesWindow, Preview } from './file-panes';
 import { api, describe, formatBytes, formatTime, PracticeFailure } from './api';
-import { usePracticeLink } from './use-practice-link';
+import { usePracticeLink, type PracticeLink } from './use-practice-link';
 import type { PracticeProps } from './practice-workspace';
 
 interface Props {
@@ -86,17 +86,33 @@ function Dialog({
   );
 }
 
-export function WorkDesktop({
+export function WorkDesktop(props: Props) {
+  const link = usePracticeLink(props.attempt);
+  return <WorkDesktopView {...props} link={link} />;
+}
+
+type WorkDesktopViewProps = Omit<Props, 'adopt'> & {
+  readonly link: PracticeLink;
+} & (
+    | { readonly adopt: Props['adopt']; readonly local?: never }
+    | {
+        readonly adopt?: never;
+        readonly local: { onSubmit: () => void; onExit: () => void };
+      }
+  );
+
+export function WorkDesktopView({
+  link,
+  local,
   problem,
   attempt,
   adopt,
   offset,
   serverNotice,
-}: Props) {
+}: WorkDesktopViewProps) {
   const ready = attempt.state === 'READY';
   const preparation = useWindows('orca');
   const windows = useWindows('vsc');
-  const link = usePracticeLink(attempt);
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
   const [now, setNow] = useState(() => Date.now());
@@ -200,6 +216,10 @@ export function WorkDesktop({
   }, [ready, connected, windows.active, send]);
 
   async function action(name: string, body: unknown = {}) {
+    if (local) {
+      local.onExit();
+      return;
+    }
     if (busy) return;
     setBusy(true);
     setNotice('');
@@ -236,6 +256,10 @@ export function WorkDesktop({
     setModal('submit');
   }
   async function submit(choice: WorkspaceSubmit) {
+    if (local) {
+      local.onSubmit();
+      return;
+    }
     if (busy) return;
     setBusy(true);
     const body = JSON.stringify(choice);
@@ -319,6 +343,7 @@ export function WorkDesktop({
             onExit={() => setModal('exit')}
             onSubmit={askSubmit}
             onProblem={problemWindow}
+            brief={problem}
             practice={{
               disabled: blocked,
               notice: !connected

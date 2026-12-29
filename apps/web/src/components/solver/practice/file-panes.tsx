@@ -252,6 +252,30 @@ function SubmittedFiles({ attempt }: { readonly attempt: WorkspaceStatus }) {
     }
   }
   return (
+    <SubmittedFilesView
+      files={files}
+      file={file}
+      notice={notice}
+      loading={loading}
+      open={open}
+    />
+  );
+}
+
+export function SubmittedFilesView({
+  files,
+  file,
+  notice,
+  loading,
+  open,
+}: {
+  readonly files: FileList;
+  readonly file: FileData | null;
+  readonly notice: string;
+  readonly loading: boolean;
+  readonly open: (name: string) => void;
+}) {
+  return (
     <details className={styles.files}>
       <summary>
         <FolderClosed size={19} aria-hidden />
