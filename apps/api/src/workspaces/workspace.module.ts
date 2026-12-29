@@ -4,6 +4,7 @@ import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
 import { TaskRuntime } from './task-runtime.js';
 import { WorkspaceConfig } from './workspace-config.js';
+import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import { WorkspaceLifecycle } from './workspace-lifecycle.js';
 import { WorkspaceRelay } from './workspace-relay.js';
@@ -21,6 +22,7 @@ import { WorkspaceService } from './workspace.service.js';
     WorkspaceStore,
     WorkspaceStorage,
     WorkspaceEvents,
+    WorkspaceAnalysisService,
     TaskRuntime,
     PreparationProgress,
     GatewayLink,

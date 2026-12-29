@@ -284,7 +284,14 @@ export function PracticeWorkspace(props: PracticeProps) {
         </ButtonLink>
       </Page>
     );
-  if (attempt.state === 'SUBMITTED') return <Submission attempt={attempt} />;
+  if (attempt.state === 'SUBMITTED')
+    return (
+      <Submission
+        key={attempt.attemptId}
+        attempt={attempt}
+        title={props.title}
+      />
+    );
   if (attempt.state === 'READY' || attempt.state === 'RUNNING') {
     return (
       <ProctoringGate isFullHeight>

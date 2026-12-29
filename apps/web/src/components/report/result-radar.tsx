@@ -26,14 +26,18 @@ const baseline = polygon(REFERENCE_SCORE);
 
 interface ResultRadarProps {
   readonly scores: SkillScores;
+  readonly showReference?: boolean;
 }
 
-export function ResultRadar({ scores }: ResultRadarProps) {
+export function ResultRadar({
+  scores,
+  showReference = true,
+}: ResultRadarProps) {
   const clip = useId();
   const actual = polygon(scores);
   const description = SKILLS.map(
     (skill) =>
-      `${skill} ${scores[skill]}점${scores[skill] < REFERENCE_SCORE ? ' 기준 미만' : ''}`,
+      `${skill} ${scores[skill]}점${showReference && scores[skill] < REFERENCE_SCORE ? ' 기준 미만' : ''}`,
   ).join(', ');
 
   return (
@@ -49,14 +53,16 @@ export function ResultRadar({ scores }: ResultRadarProps) {
             <polygon points={baseline} />
           </clipPath>
         </defs>
-        {[100, 80, 40, 20].map((ring) => (
-          <polygon
-            key={ring}
-            points={polygon(ring)}
-            fill="none"
-            stroke="var(--line)"
-          />
-        ))}
+        {(showReference ? [100, 80, 40, 20] : [100, 80, 60, 40, 20]).map(
+          (ring) => (
+            <polygon
+              key={ring}
+              points={polygon(ring)}
+              fill="none"
+              stroke="var(--line)"
+            />
+          ),
+        )}
         {SKILLS.map((skill, i) => {
           const { x, y } = point(i, 100);
           return (
@@ -72,13 +78,15 @@ export function ResultRadar({ scores }: ResultRadarProps) {
           );
         })}
         {/* 기준선 안에서 실제 점수 다각형이 덮지 않는 부분만 칠한다. */}
-        <path
-          d={`M${baseline}Z M${actual}Z`}
-          fill="var(--improve-mark)"
-          fillOpacity={0.22}
-          fillRule="evenodd"
-          clipPath={`url(#${clip})`}
-        />
+        {showReference && (
+          <path
+            d={`M${baseline}Z M${actual}Z`}
+            fill="var(--improve-mark)"
+            fillOpacity={0.22}
+            fillRule="evenodd"
+            clipPath={`url(#${clip})`}
+          />
+        )}
         <polygon
           points={actual}
           stroke="var(--green)"
@@ -86,13 +94,15 @@ export function ResultRadar({ scores }: ResultRadarProps) {
           fill="var(--green)"
           fillOpacity={0.16}
         />
-        <polygon
-          points={baseline}
-          stroke="var(--muted)"
-          strokeWidth={1.7}
-          strokeDasharray="5 4"
-          fill="none"
-        />
+        {showReference && (
+          <polygon
+            points={baseline}
+            stroke="var(--muted)"
+            strokeWidth={1.7}
+            strokeDasharray="5 4"
+            fill="none"
+          />
+        )}
         {SKILLS.map((skill, index) => {
           const { x, y } = point(index, scores[skill]);
           const label = point(index, 130);
@@ -121,7 +131,7 @@ export function ResultRadar({ scores }: ResultRadarProps) {
                   dy={17}
                   fontWeight={700}
                   fill={
-                    scores[skill] < REFERENCE_SCORE
+                    showReference && scores[skill] < REFERENCE_SCORE
                       ? 'var(--improve)'
                       : 'var(--ink)'
                   }
@@ -133,16 +143,18 @@ export function ResultRadar({ scores }: ResultRadarProps) {
           );
         })}
       </svg>
-      <div className="text-caption mt-2 flex justify-center gap-5 text-muted">
-        <span className="inline-flex items-center gap-2">
-          <span className="w-5 border-t-2 border-dashed border-muted" />
-          기준선 {REFERENCE_SCORE}
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <span className="size-3 rounded-[3px] bg-(--improve-mark) opacity-30" />
-          기준 미만
-        </span>
-      </div>
+      {showReference && (
+        <div className="text-caption mt-2 flex justify-center gap-5 text-muted">
+          <span className="inline-flex items-center gap-2">
+            <span className="w-5 border-t-2 border-dashed border-muted" />
+            기준선 {REFERENCE_SCORE}
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span className="size-3 rounded-[3px] bg-(--improve-mark) opacity-30" />
+            기준 미만
+          </span>
+        </div>
+      )}
     </div>
   );
 }

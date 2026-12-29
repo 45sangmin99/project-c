@@ -4,6 +4,7 @@ import {
   Catch,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   HttpException,
@@ -17,6 +18,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  coachingQuestion,
+  type CoachingQuestion,
   workspaceConfirm,
   workspaceConsent,
   workspaceCreate,
@@ -34,6 +37,7 @@ import { z } from 'zod';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
 import { WorkspaceService } from './workspace.service.js';
+import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
 
 const idSchema = z.uuid();
 const output = z.object({
@@ -78,7 +82,10 @@ class WorkspaceErrors implements ExceptionFilter {
 @UseGuards(UserGuard)
 @UseFilters(WorkspaceErrors)
 export class WorkspaceController {
-  constructor(private readonly service: WorkspaceService) {}
+  constructor(
+    private readonly service: WorkspaceService,
+    private readonly analysis: WorkspaceAnalysisService,
+  ) {}
   @Get('consent')
   consent(@User() u: CurrentUser) {
     return this.service.consent(u.id);
@@ -206,6 +213,40 @@ export class WorkspaceController {
     @Body({ schema: workspaceSubmit }) body: WorkspaceSubmit,
   ) {
     return this.service.submit(u.id, id, body, key);
+  }
+
+  @Get(':id/analysis')
+  @Header('Cache-Control', 'private, no-store')
+  getAnalysis(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
+  ) {
+    return this.analysis.read(u.id, id, false, demoId);
+  }
+
+  @Post(':id/analysis/chat')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  askCoach(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: coachingQuestion }) input: CoachingQuestion,
+    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
+  ) {
+    return this.analysis.ask(u.id, id, input, demoId);
+  }
+
+  @Post(':id/analysis')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  feedback(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: z.strictObject({}) }) _body: Record<string, never>,
+    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
+  ) {
+    return this.analysis.read(u.id, id, true, demoId);
   }
 
   @Get(':id/submission')
