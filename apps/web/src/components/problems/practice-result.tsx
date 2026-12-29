@@ -151,8 +151,8 @@ export function PracticeResult({
             ) : submitted === null ? (
               <>
                 <p>
-                  가상환경에서 새로 응시하려면 문제 페이지에서 ‘응시하기’를 눌러
-                  주세요. 제출 후 역량 분석과 RAON 피드백을 확인할 수 있어요.
+                  문제 페이지에서 연습 방식을 선택해 새로 응시해 주세요.
+                  제출 후 역량 분석과 RAON 피드백을 확인할 수 있어요.
                 </p>
                 <ButtonLink href={problemHref} variant="primary">
                   문제 페이지로 가기

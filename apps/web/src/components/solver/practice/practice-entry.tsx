@@ -37,20 +37,6 @@ export function PracticeEntry({
     latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
   return (
     <>
-      <ButtonLink
-        href={
-          active
-            ? url + '?attempt=' + latest.attemptId
-            : versionId
-              ? url + '?version=' + versionId
-              : url
-        }
-        variant="primary"
-        size="large"
-        prefetch={false}
-      >
-        {active ? '이어 풀기' : submitted ? '다시 응시하기' : '응시하기'}
-      </ButtonLink>
       {canProctor && (
         <ProctoredPracticeLink
           problemId={problemId}
@@ -63,6 +49,20 @@ export function PracticeEntry({
           }
         />
       )}
+      <ButtonLink
+        href={
+          active
+            ? url + '?attempt=' + latest.attemptId
+            : versionId
+              ? url + '?version=' + versionId
+              : url
+        }
+        variant={canProctor ? 'secondary' : 'primary'}
+        size={canProctor ? 'medium' : 'large'}
+        prefetch={false}
+      >
+        {active ? '자유 연습 이어 풀기' : '자유 연습하기'}
+      </ButtonLink>
       {active &&
         latest.pinnedProblem &&
         latest.problemVersionId !== versionId && (
