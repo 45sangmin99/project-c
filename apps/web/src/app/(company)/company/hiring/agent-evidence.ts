@@ -399,7 +399,7 @@ export async function addEvidence(
       )
         return [];
       try {
-        const res = await fetch(url + '/' + row.id, {
+        const res = await (ctx.read ?? fetch)(url + '/' + row.id, {
           signal,
           cache: 'no-store',
         });

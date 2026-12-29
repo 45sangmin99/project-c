@@ -7,6 +7,7 @@ import { interpretSearch } from './agent-intent';
 
 export type Applicant = HiringData['people'][number];
 export type Context = {
+  read?: typeof fetch;
   people: Applicant[];
   organization?: Pick<HiringData, 'jobs' | 'people' | 'events'>;
   now?: number;
@@ -39,6 +40,7 @@ export type Finding = {
   draft?: Assessment;
   conversationOnly?: boolean;
   sourceIds?: string[];
+  remainingExcluded?: string[];
   table?: { head: string[]; rows: string[][] };
   listLimit?: number;
 };

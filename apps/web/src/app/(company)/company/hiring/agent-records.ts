@@ -52,7 +52,7 @@ export async function findRecords(
   let after: string | null = null;
   do {
     signal.throwIfAborted();
-    const page: Response = await fetch(url + '/search', {
+    const page: Response = await (ctx.read ?? fetch)(url + '/search', {
       method: 'POST',
       cache: 'no-store',
       signal,

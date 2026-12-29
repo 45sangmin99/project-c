@@ -10,7 +10,8 @@ import { useState, useEffect, useRef } from 'react';
 import s from './hiring-agent.module.css';
 
 import { composeLink, mailRecipients } from './agent-mail';
-import { runAgent, type Turn } from './agent-run';
+import type { Turn } from './agent-run';
+import { runBoardAgent } from './agent-server';
 import { type Applicant, type Context, type Finding } from './agent-tools';
 import type { Step } from '@/lib/hiring-plan';
 type Props = Context & {
@@ -165,7 +166,7 @@ export function HiringAgent(props: Props) {
     request.current = controller;
     setPending(question);
     try {
-      const results = await runAgent(
+      const results = await runBoardAgent(
         { ...props, stages: job.stages },
         job,
         org,

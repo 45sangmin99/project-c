@@ -4,19 +4,23 @@ import { findRecords } from './agent-records';
 import { runQuery, type Context, type Finding } from './agent-tools';
 
 export function selectRanked(request: string, ctx: Context, role?: string) {
+  const verb = request.match(
+    /(?:선택|선정|체크|골라|뽑아)(?:해|해주|하기|하자|해봐)?(?:줘요?|주세요|세요)?[.!]*$/i,
+  );
+  if (verb) return rankedScreening(request.slice(0, verb.index), ctx, role);
+}
+
+export function rankedScreening(request: string, ctx: Context, role?: string) {
   const input = request
     .replace(/^(?:자|그럼|그러면|이제|좋아)[,.!]*(?=서류)/, '')
     .replace(/(?<=\d),(?=\d{3}(?:명|등|위))/g, '');
   const scope = role ? input.replace(role.replace(/\s/g, ''), '') : input;
   const command = scope.match(
-    /^(?:에서|중)?서류(?:전형|점수|평가)?(?:가|기준으로|에서|중|는)?(?:지원자)?(.+?)(?:인|인분|인사람|인분들|인사람들)?(?:지원자|사람|후보자)?(?:들)?(?:(?<!미)만|을|를)?(?:전부|모두|다)?(?:선택|선정|체크|골라|뽑아)(?:해|해주|하기|하자|해봐)?(?:줘요?|주세요|세요)?[.!]*$/i,
+    /^(?:에서|중)?서류(?:전형|점수|평가)?(?:가|기준으로|에서|중|는)?(?:지원자)?(.+?)(?:인|인분|인사람|인분들|인사람들)?(?:지원자|사람|후보자)?(?:들)?(?:(?<!미)만|을|를)?(?:전부|모두|다)?$/i,
   );
   if (!command) return;
   // 순위만 말하면 보드 첫 행부터 그 순위까지, 한 명을 명시하면 해당 행만 선택한다.
-  const single =
-    /(?:등|위)(?:(?:한|1)명(?:만)?|만)(?:을|를)?(?:선택|선정|체크|골라|뽑아)/.test(
-      scope,
-    );
+  const single = /(?:등|위)(?:(?:한|1)명(?:만)?|만)(?:을|를)?$/.test(scope);
   const condition = single
     ? command[1].replace(/(?:한|1)명(?:만)?$/, '')
     : command[1];
@@ -102,14 +106,16 @@ export function selectRanked(request: string, ctx: Context, role?: string) {
   )?.screeningScore;
   if (cutoff == null) return '서류 전형에 점수가 있는 지원자가 없어요.';
   result.boardSelection = true;
+  const count = n.toLocaleString('ko-KR');
+  const scopeLabel = role ? role + ' ' : '';
+  const group =
+    n < take
+      ? `서류 점수가 있는 ${count}명을 모두`
+      : `서류 점수 ${lowest ? '하위' : '상위'} ${count}명을`;
   result.summary =
-    (role ? role + ' ' : '') +
-    (n < take
-      ? '서류 점수가 있는 ' + n + '명을 모두'
-      : (lowest ? '서류 점수 하위 ' : '서류 점수 상위 ') + n + '명을') +
-    (lowest ? ' 선택했어요. 최고점은 ' : ' 선택했어요. 최저점은 ') +
-    cutoff +
-    '점이에요.';
+    scopeLabel +
+    group +
+    ` 선택했어요. ${lowest ? '최고점' : '최저점'}은 ${cutoff}점이에요.`;
   return result;
 }
 
@@ -132,7 +138,34 @@ export async function secondLook(
   source: Step['from'],
   last: Finding | undefined,
   role?: string,
+  remaining = false,
 ): Promise<Finding> {
+  // 이동 확인창이 열려 있으면 아직 전형이 서류이므로 대상 ID를 직접 제외한다.
+  if (remaining) {
+    const excluded =
+      last?.step.action === 'move' || last?.boardSelection
+        ? new Set(last.ids)
+        : new Set(last?.remainingExcluded ?? ctx.selected);
+    const people = ctx.people.filter(
+      (p) =>
+        p.stage === '서류' &&
+        !excluded.has(p.id) &&
+        (!role || role === p.position),
+    );
+    const scope = '남은 서류 지원자';
+    const result = await reviewEvidence(
+      ctx,
+      url,
+      signal,
+      people,
+      scope,
+      role,
+      undefined,
+      true,
+    );
+    result.remainingExcluded = [...excluded];
+    return result;
+  }
   const stage = ctx.people.flatMap((p) =>
     p.stage === '서류' && p.screeningScore != null
       ? [{ ...p, screeningScore: p.screeningScore }]
@@ -165,11 +198,35 @@ export async function secondLook(
         cutoff.toFixed(1) +
         '점)');
   const eligible = pool.filter((p) => p.screeningScore < cutoff);
+  return reviewEvidence(
+    ctx,
+    url,
+    signal,
+    eligible,
+    scope + ' 미만',
+    role,
+    !pool.length
+      ? '비교할 서류 점수가 없어요.'
+      : scope + ' 미만인 지원자는 없어요.',
+  );
+}
+
+export async function reviewEvidence(
+  ctx: Context,
+  url: string,
+  signal: AbortSignal,
+  eligible: Context['people'],
+  scope: string,
+  role?: string,
+  emptyMessage = '서류 전형에 남은 지원자가 없어요.',
+  includeChanges = false,
+  count = 3,
+): Promise<Finding> {
   const step = jobStep.parse({
     stage: '서류',
     metric: '서류',
     role,
-    order: 'high',
+    order: 'none',
     show: 'list',
     take: 5,
     records: {
@@ -184,78 +241,114 @@ export async function secondLook(
     ids: [],
     details: [],
   });
-  if (!pool.length) return empty('비교할 서류 점수가 없어요.');
-  if (!eligible.length) return empty(scope + ' 미만인 지원자는 없어요.');
-  const records = await findRecords(step.records!, ctx, url, signal);
-  const result = runQuery(
-    step,
-    { ...ctx, people: eligible, records },
-    undefined,
-    undefined,
-    new Map(),
-  );
-  const checked = eligible.filter((p) => !records.missing.has(p.id)).length;
+  if (!eligible.length) return empty(emptyMessage);
+  eligible.sort((a, b) => (b.screeningScore ?? -1) - (a.screeningScore ?? -1));
+  const result = empty('');
+  const reasons = new Set<string>();
+  let unconfirmed = false;
+  let checked = 0;
+  let matched = false;
+  // 전후 수치가 있는 테스트 결과와 직접 문제를 해결한 사례를 각각 원문으로 확인한다.
+  const searches = includeChanges
+    ? [
+        jobStep.parse({
+          ...step,
+          records: {
+            source: '서류',
+            performed: true,
+            terms: [],
+            evidence: 'change',
+          },
+        }),
+        step,
+      ]
+    : [step];
+  searchEvidence: for (const search of searches) {
+    const records = await findRecords(search.records!, ctx, url, signal);
+    checked = Math.max(
+      checked,
+      eligible.filter((p) => !records.missing.has(p.id)).length,
+    );
+    const candidates = eligible.filter(
+      (p) => records.matched.has(p.id) && !result.ids.includes(p.id),
+    );
+    if (!candidates.length) continue;
+    matched = true;
+    // 중복 사례는 건너뛰되 검색별 원문 요청은 최대 다섯 묶음으로 제한한다.
+    const batchSize = search.take!;
+    const limit = Math.min(
+      candidates.length,
+      includeChanges ? batchSize * 5 : batchSize,
+    );
+    for (let start = 0; start < limit; start += batchSize) {
+      const batch = runQuery(
+        search,
+        { ...ctx, people: candidates.slice(start, start + batchSize), records },
+        undefined,
+        undefined,
+        new Map(),
+      );
+      await addEvidence(batch, ctx, url, signal, false);
+      for (const row of batch.details) {
+        const excerpt = row.evidence;
+        if (
+          !excerpt ||
+          /^(?:검색 이후 기록이|지원서 내용을 불러오지|확인할 수 있는 지원서)/.test(
+            excerpt,
+          )
+        )
+          continue;
+        const change = search.records?.evidence === 'change';
+        if (
+          /싶|예정|계획|목표|하지 못|하지 않|미검증/.test(excerpt) ||
+          (!change &&
+            !/(?:수정|해결|개선|검증)(?:했|해|한|하였|했음|하여|하고|을 통해)|줄였/.test(
+              excerpt,
+            ))
+        ) {
+          unconfirmed = true;
+          continue;
+        }
+        if (reasons.has(excerpt)) continue;
+        reasons.add(excerpt);
+        const why = change
+          ? '전후 차이를 수치로 확인할 수 있어요.'
+          : /줄였|단축|절감/.test(excerpt)
+            ? '어떻게 줄였는지 확인해 볼 만해요.'
+            : /오류|버그|문제|장애/.test(excerpt)
+              ? '문제에 어떻게 대응했는지 적었어요.'
+              : /검증/.test(excerpt)
+                ? '결과를 어떻게 검증했는지 들어볼 만해요.'
+                : '어떤 부분을 직접 바꿨는지 확인해 볼 만해요.';
+        result.details.push({ ...row, evidence: why + '\n' + excerpt });
+        result.ids.push(row.id);
+        if (result.ids.length === count) break searchEvidence;
+      }
+    }
+  }
   if (!checked)
     return empty(
-      scope + ' 미만 ' + eligible.length + '명의 지원서 본문이 비어 있어요.',
+      scope + ' ' + eligible.length + '명의 지원서 본문이 비어 있어요.',
     );
-  if (!result.ids.length)
+  if (!matched)
     return empty(
       scope +
-        ' 미만인 ' +
+        ' ' +
         checked +
         '명의 지원서를 확인했지만, 문제를 해결하거나 결과를 검증한 구체적인 사례를 찾지 못했어요.',
     );
-  await addEvidence(result, ctx, url, signal, false);
-  const reasons = new Set<string>();
-  let unconfirmed = false;
-  result.details = result.details
-    .filter(
-      (row) =>
-        row.evidence &&
-        !/^(?:검색 이후 기록이|지원서 내용을 불러오지|확인할 수 있는 지원서)/.test(
-          row.evidence,
-        ),
-    )
-    .flatMap((row) => {
-      const excerpt = row.evidence!;
-      if (
-        /싶|예정|계획|목표|하지 못|하지 않|미검증/.test(excerpt) ||
-        !/(?:수정|해결|개선|검증)(?:했|해|한|하였|했음|하여|하고|을 통해)|줄였/.test(
-          excerpt,
-        )
-      ) {
-        unconfirmed = true;
-        return [];
-      }
-      if (reasons.has(excerpt)) return [];
-      reasons.add(excerpt);
-      const why = /줄였|단축|절감/.test(excerpt)
-        ? '바꾸기 전과 후의 차이를 구체적으로 적었어요.'
-        : /오류|버그|문제|장애/.test(excerpt)
-          ? '어떤 상황에서 문제가 생겼고 어떻게 대응했는지 적었어요.'
-          : /검증/.test(excerpt)
-            ? '결과를 어떻게 검증했는지 들어볼 만해요.'
-            : /배포|출시|공개/.test(excerpt)
-              ? '기능을 개선한 뒤 실제로 배포한 경험이 있어요.'
-              : '어떤 부분을 직접 바꿨는지 확인해 볼 만해요.';
-      return [{ ...row, evidence: why + '\n' + excerpt }];
-    })
-    .slice(0, 3);
   if (!result.details.length)
     return empty(
       unconfirmed
         ? '검색된 지원서에서 실제로 개선하거나 검증한 경험까지는 확인하기 어려웠어요.'
         : '지원서 원문을 다시 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
     );
-  result.ids = result.details.map((row) => row.id);
-  result.reply = undefined;
   result.summary =
     scope +
-    ' 미만인 ' +
-    checked.toLocaleString('ko-KR') +
-    '명의 지원서를 살펴봤어요. 이 중 ' +
+    ' ' +
+    eligible.length.toLocaleString('ko-KR') +
+    '명 중 문제 해결이나 검증 경험이 구체적인 ' +
     result.ids.length +
-    '명을 먼저 추천해요.';
+    '명을 먼저 볼 만해요.';
   return result;
 }

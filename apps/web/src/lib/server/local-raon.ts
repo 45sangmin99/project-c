@@ -57,6 +57,7 @@ export async function serveLocalRaon<T>(
     readonly enableBuild: boolean;
     readonly authorizeRemote?: (input: T) => Promise<boolean>;
     readonly timeoutMs: number;
+    readonly maxRequestBytes?: number;
     readonly run: (
       input: T,
       key: string,
@@ -73,7 +74,10 @@ export async function serveLocalRaon<T>(
   ) {
     return new Response(null, { status: 415 });
   }
-  const raw = await readLimitedText(request.body, 192 * 1024).catch(() => null);
+  const raw = await readLimitedText(
+    request.body,
+    options.maxRequestBytes ?? 192 * 1024,
+  ).catch(() => null);
   if (raw === null) {
     return new Response(null, { status: 413 });
   }
