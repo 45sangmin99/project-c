@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
-import { sampleModelOptions } from '@/app/sample-exam-drafts';
-import { SAMPLE_TODAY } from '@/app/sample-exams';
+import { notFound } from 'next/navigation';
+import { findCompany } from '@/lib/server/exams';
 import { BuilderEntry } from '@/components/company/assessment/builder-entry';
-import { ExamForm } from '@/components/company/exam-form';
-import { listProblems } from '@/lib/practice-catalog';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { requireLogin } from '@/lib/server/require-login';
 
@@ -13,26 +11,18 @@ export default async function NewExamPage({
   searchParams,
 }: PageProps<'/company/exams/new'>) {
   const { mode, source } = await searchParams;
-  const company = mode === 'company';
-  const user = await requireLogin(
-    company ? '/company/exams/new?mode=company' : '/company/exams/new',
-  );
-  if (!user || !company) {
+  const trial = mode === 'trial';
+  const user = await requireLogin(trial ? '/company/exams/new?mode=trial' : '/company/exams/new');
+  if (!user || trial) {
     return (
       <BuilderEntry
         sourceId={typeof source === 'string' ? source : undefined}
       />
     );
   }
-  return (
-    <main className="container pt-8 pb-16">
-      <ExamForm
-        problems={await listProblems()}
-        modelOptions={sampleModelOptions}
-        userName={user.name}
-        today={SAMPLE_TODAY}
-        canProctor={isProctoringEnabled()}
-      />
-    </main>
-  );
+  const { organizations } = await findCompany();
+  if (!organizations.length) {
+    notFound();
+  }
+  return <BuilderEntry canProctor={isProctoringEnabled()} organizations={organizations}/>;
 }

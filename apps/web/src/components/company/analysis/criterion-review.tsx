@@ -9,7 +9,7 @@ import { describeTrace, EvidenceLinks, type TraceContext } from './trace-panel';
 
 interface ReviewProps extends TraceContext {
   readonly item: ScoredCriterion;
-  readonly onReview: (results: CriterionResult[]) => boolean;
+  readonly onReview: (results: CriterionResult[]) => Promise<boolean>;
 }
 
 const OPTIONS: readonly CriterionResult['rate'][] = [
@@ -43,16 +43,18 @@ function ReviewForm({
   const [traceIds, setTraceIds] = useState(() =>
     result.traceIds.filter((id) => traces.some((trace) => trace.id === id)),
   );
+  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   return (
     <form
       className="bg-soft rounded-panel mt-4 grid gap-4 p-4"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
-        if (!reasoning.trim()) {
+        if (busy || !reasoning.trim()) {
           return;
         }
-        const saved = onReview(
+        setBusy(true);
+        const saved = await onReview(
           reviewResults(attempt.results, {
             criterionId: criterion.id,
             rate,
@@ -60,6 +62,7 @@ function ReviewForm({
             traceIds,
           }),
         );
+        setBusy(false);
         if (saved) {
           onClose();
         } else {
@@ -134,7 +137,11 @@ function ReviewForm({
       )}
       <ActionRow>
         <Button onClick={onClose}>취소</Button>
-        <Button type="submit" variant="primary" disabled={!reasoning.trim()}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || !reasoning.trim()}
+        >
           판정 저장
         </Button>
       </ActionRow>

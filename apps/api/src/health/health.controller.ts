@@ -11,7 +11,11 @@ import {
   ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
 import { type Health, healthSchema } from '@project-c/contracts';
-import { type Database, proctoringSessions } from '@project-c/database';
+import {
+  checkAssessmentAccess,
+  type Database,
+  proctoringSessions,
+} from '@project-c/database';
 import { DATABASE } from '../database/database.module.js';
 import { hideQueryValues } from '../database/query-error.js';
 
@@ -39,6 +43,7 @@ export class HealthController {
         .select({ id: proctoringSessions.id })
         .from(proctoringSessions)
         .limit(1);
+      await checkAssessmentAccess(this.db);
     } catch (error) {
       // 이유에는 DB 주소가 들어 있을 수 있어 응답하지 않고 기록에만 남긴다.
       this.logger.error(`DB에 연결하지 못했습니다. ${hideQueryValues(error)}`);

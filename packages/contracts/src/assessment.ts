@@ -61,6 +61,14 @@ export const modelProposalSchema = generatedProblemSchema
     focusSkills: z.array(skill).min(1).max(6).refine(unique),
   });
 
+// 이전 초안과 발행본에는 응시 환경이 없다. 이 경우 기존 AI 선택 방식을 유지한다.
+export const examToolsSchema = z.object({
+  assistant: z.enum(['choice', 'example', 'raon-1-mini', 'off']),
+  'claude-code': text.max(100).nullable(),
+  codex: text.max(100).nullable(),
+});
+export type ExamTools = z.infer<typeof examToolsSchema>;
+
 // 초안과 발행본의 공통 입력 형식. 각 단계의 필수값은 발행 전에 검증한다.
 export const assessmentSchema = z.object({
   id: text,
@@ -76,7 +84,9 @@ export const assessmentSchema = z.object({
   timeLimitMinutes: z.int().positive(),
   deadline: z.string(),
   applicants: z.array(z.object({ id: text, name: text })),
-  step: z.literal([1, 2, 3, 4]),
+  step: z.literal([1, 2, 3, 4, 5]),
+  isProctored: z.boolean().optional(),
+  tools: examToolsSchema.optional(),
   status: z.enum(['draft', 'open', 'closed']),
   updatedAt: z.iso.datetime(),
 });

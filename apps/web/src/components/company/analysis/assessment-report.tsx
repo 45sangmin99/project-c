@@ -30,7 +30,7 @@ interface AssessmentReportProps {
   readonly attempt: Attempt;
   readonly backHref: string;
   readonly backLabel: string;
-  readonly onReview: (results: CriterionResult[]) => void | boolean;
+  readonly onReview: (results: CriterionResult[]) => boolean | Promise<boolean>;
 }
 
 const REPORT_TABS = [
@@ -235,8 +235,8 @@ export function AssessmentReport({
                       item={item}
                       attempt={attempt}
                       onOpen={setTrace}
-                      onReview={(results) => {
-                        if (onReview(results) === false) {
+                      onReview={async (results) => {
+                        if (!(await onReview(results))) {
                           setReviewed('');
                           return false;
                         }

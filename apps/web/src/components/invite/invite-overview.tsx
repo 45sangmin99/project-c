@@ -1,4 +1,4 @@
-import { FILE_RETENTION_DAYS } from '@project-c/contracts';
+import { FILE_RETENTION_DAYS, isGeneratedExam } from '@project-c/contracts';
 import type { ReactNode } from 'react';
 import { formatMonthDay, getWeekday } from '../company/exam-dates';
 import { ExamCalendar } from './exam-calendar';
@@ -18,7 +18,8 @@ interface InviteOverviewProps {
 export function InviteOverview({ invite, phase }: InviteOverviewProps) {
   const { applicantName, company, contact, examName, timeLimitMinutes } =
     invite;
-  const totalMinutes = timeLimitMinutes + QUESTION_MINUTES;
+  const generated = isGeneratedExam(invite.problemId);
+  const totalMinutes = timeLimitMinutes + (generated ? 0 : QUESTION_MINUTES);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,556px)] items-start gap-x-18 gap-y-11 max-lg:grid-cols-1">
       <div>
@@ -33,10 +34,20 @@ export function InviteOverview({ invite, phase }: InviteOverviewProps) {
         <dl className="mt-[30px] divide-y divide-line-row border-t border-b border-t-ink border-b-line-row">
           <Fact name="보낸 곳">{company}</Fact>
           <Fact name="걸리는 시간">
-            최대 {totalMinutes}분. 풀이 {timeLimitMinutes}분, 제출 후 질문{' '}
-            {QUESTION_MINUTES}분
+            {generated ? (
+              <span>풀이 {timeLimitMinutes}분, 제출 후 확인 질문 별도</span>
+            ) : (
+              <>
+                최대 {totalMinutes}분. 풀이 {timeLimitMinutes}분, 제출 후 질문{' '}
+                {QUESTION_MINUTES}분
+              </>
+            )}
           </Fact>
-          <Fact name="사용할 AI 도구">본인 계정의 Claude Code 또는 Codex</Fact>
+          <Fact name="사용할 AI 도구">
+            {generated
+              ? '평가 화면 내 AI 대화'
+              : '본인 계정의 Claude Code 또는 Codex'}
+          </Fact>
           <Fact name="응시 횟수">한 번</Fact>
           <Fact name="문의">{contact}</Fact>
         </dl>
@@ -69,6 +80,17 @@ function Schedule({ invite, phase, totalMinutes }: ScheduleProps) {
     invite;
   switch (phase) {
     case 'open':
+      if (isGeneratedExam(invite.problemId) && invite.state === 'in-progress') {
+        return (
+          <ScheduleSection
+            title="응시 중입니다"
+            calendar={<InviteCalendar invite={invite} isActive />}
+          >
+            <Lead>작업이 저장되었습니다.</Lead> 같은 계정으로 이어서 응시해
+            주세요. 창을 닫아도 시간은 계속 흐릅니다.
+          </ScheduleSection>
+        );
+      }
       return (
         <ScheduleSection
           title={

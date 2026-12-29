@@ -1,11 +1,15 @@
 'use client';
 
-import { SKILLS, type Assessment, type Attempt } from '@project-c/contracts';
+import {
+  SKILLS,
+  type AssessmentData,
+  type Attempt,
+} from '@project-c/contracts';
 import { IconChevronDown, IconSparkles } from '@tabler/icons-react';
 import { useSearchParams } from 'next/navigation';
 import { useId, useMemo, useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
-import type { AssessmentScore } from './scoring';
+import { assessmentRow, type CompanyListRow } from './company-list';
 import { ResultRadar } from '../../report/result-radar';
 import { TextLink } from '../../ui/button';
 import { Select, TextInput } from '../../ui/fields';
@@ -16,7 +20,7 @@ import { formatScore } from '../analysis/analysis';
 import {
   describeApproach,
   explainSkill,
-  getCandidates,
+  type CandidateScore,
   skillProfile,
   sortCandidates,
   type Candidate,
@@ -24,16 +28,30 @@ import {
 } from './candidates';
 import { localDay } from './examples';
 import { useWorkspace } from './use-workspace';
-import type { Workspace } from './workspace';
 
-export function CandidateComparison({ examId }: { readonly examId: string }) {
-  const { workspace, error } = useWorkspace();
+
+export function CandidateComparison({
+  examId,
+  server,
+  standard,
+}: {
+  readonly examId: string;
+  readonly server?: AssessmentData;
+  readonly standard?: CompanyListRow;
+}) {
+  const { workspace, error } = useWorkspace(standard?{assessments:[],attempts:[],reviews:[]}:server);
   const params = useSearchParams();
-  const exam = workspace?.assessments.find(
-    (item) => item.id === examId && item.status !== 'draft',
-  );
+  const exam=useMemo(()=>{
+    if(standard){return standard;}
+    const match=workspace?.assessments.find(item=>item.id===examId&&item.status!=='draft');
+    return match&&workspace?assessmentRow(workspace,match):null;
+  },[standard,workspace,examId]);
   const back = new URLSearchParams(params);
-  back.set('mode', 'trial');
+  if (!server && !standard) {
+    back.set('mode', 'trial');
+  } else {
+    back.delete('mode');
+  }
   back.set('exam', examId);
   return (
     <main className="container pt-8 pb-18">
@@ -57,15 +75,14 @@ export function CandidateComparison({ examId }: { readonly examId: string }) {
           description="평가를 발행한 브라우저에서 다시 열어 주세요."
         />
       ) : (
-        <Directory exam={exam} workspace={workspace} query={back.toString()} />
+        <Directory exam={exam} query={back.toString()} />
       )}
     </main>
   );
 }
 
 interface DirectoryProps {
-  readonly exam: Assessment;
-  readonly workspace: Workspace;
+  readonly exam: CompanyListRow;
   readonly query: string;
 }
 const COLUMNS =
@@ -73,11 +90,11 @@ const COLUMNS =
 const SKILL_COLUMNS =
   'grid min-w-0 grid-cols-3 gap-x-3 gap-y-4 md:grid-cols-6 lg:w-11/12 lg:justify-self-center lg:gap-x-2';
 
-function Directory({ exam, workspace, query }: DirectoryProps) {
+function Directory({ exam, query }: DirectoryProps) {
   const [term, setTerm] = useState('');
   const [order, setOrder] = useState('default');
   const [completedOnly, setCompletedOnly] = useState(false);
-  const rows = useMemo(() => getCandidates(workspace, exam), [workspace, exam]);
+  const rows = exam.candidates;
   const completed = rows.filter((row) => row.score && !row.score.pending);
   const matches = sortCandidates(
     (completedOnly ? completed : rows).filter((row) =>
@@ -88,7 +105,7 @@ function Directory({ exam, workspace, query }: DirectoryProps) {
   return (
     <section aria-label="지원자별 비교" className="mt-2">
       <p className="text-cell text-muted">
-        {exam.title} · v{exam.version} · 최근 제출 기준
+        {exam.title} · {exam.version ? 'v'+exam.version+' · ':''}최근 제출 기준
       </p>
       <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="sr-only" aria-live="polite">
@@ -212,7 +229,7 @@ interface CandidateRowProps {
 }
 
 interface SkillRatesProps {
-  readonly score: AssessmentScore;
+  readonly score: CandidateScore;
   readonly profile: SkillProfile;
 }
 
@@ -278,15 +295,15 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const { person, submitted, latest, score } = row;
-  const date = submitted?.submittedAt ?? latest?.startedAt;
+  const date = submitted?.submittedAt ?? row.finishedOn ?? latest?.startedAt;
   const profile = score && skillProfile(score);
   const hasScores =
     score && SKILLS.some((skill) => score.skills[skill].percent !== null);
-  const status = score?.pending
+  const status = row.stage === 'pending'
     ? '판정 보류'
-    : latest?.status === 'in-progress'
+    : row.stage === 'in-progress'
       ? '응시 중'
-      : latest?.status === 'grading'
+      : row.stage === 'grading'
         ? '채점 중'
         : '미응시';
   const points = score?.total.points;
@@ -356,7 +373,7 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
       </button>
       <div id={detailsId} hidden={!open}>
         {open &&
-          (score && submitted && profile ? (
+          (score && (submitted || score.original) && profile ? (
             <CandidateDetails
               name={person.name}
               submitted={submitted}
@@ -366,8 +383,7 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
             />
           ) : (
             <p className="text-cell border-t border-line p-5 text-muted">
-              아직 제출한 답안이 없습니다. 채점이 끝나면 역량별 점수와 풀이
-              방식을 확인할 수 있습니다.
+              {row.finishedOn?'제출은 완료되었지만 아직 확정된 점수가 없습니다.':'아직 제출한 답안이 없습니다. 채점이 끝나면 역량별 점수와 풀이 방식을 확인할 수 있습니다.'}
             </p>
           ))}
       </div>
@@ -377,11 +393,11 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
 
 interface CandidateDetailsProps extends SkillRatesProps {
   readonly name: string;
-  readonly submitted: Attempt;
-  readonly reportHref: string;
+  readonly submitted?: Attempt;
+  readonly reportHref?: string;
 }
 
-function CandidateDetails({
+export function CandidateDetails({
   name,
   submitted,
   reportHref,
@@ -414,12 +430,12 @@ function CandidateDetails({
             <Icon icon={IconSparkles} size={18} className="text-green" />
             풀이 방식
           </h4>
-          <TextLink href={reportHref}>
+          {reportHref && <TextLink href={reportHref}>
             {score.pending ? '보류 검토' : '리포트 보기'} →
-          </TextLink>
+          </TextLink>}
         </div>
         <p className="text-reading mt-2 mb-4 whitespace-pre-line">
-          {describeApproach(submitted)}
+          {submitted ? describeApproach(submitted) : score.original?.criteria.설계.map(item=>item.explanation).join(' ')}
         </p>
         <dl className="grid gap-3 lg:grid-cols-2">
           {SKILLS.map((skill) => {

@@ -46,7 +46,6 @@ const configSchema = z.object({
   AUTH_ENABLED: z.literal('true'),
   AUTH_URL: z.url(),
 });
-const LOCAL_ORIGIN = 'http://localhost:3000';
 const LOCAL_DATABASE_URL =
   'postgres://postgres:postgres@127.0.0.1:5433/project_c';
 
@@ -86,7 +85,9 @@ export function getIdentityConfig(): IdentityConfig | null {
     hasDevLogin
       ? {
           AUTH_ENABLED: 'true',
-          AUTH_URL: process.env.AUTH_URL ?? LOCAL_ORIGIN,
+          AUTH_URL:
+            process.env.AUTH_URL ??
+            `http://localhost:${process.env.PORT ?? '3000'}`,
         }
       : process.env,
   );

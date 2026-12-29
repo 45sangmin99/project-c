@@ -25,6 +25,7 @@ import {
 import { TrialAssistant, TrialResources } from './trial-tools';
 
 interface TrialWorkspaceProps {
+  readonly online?: boolean;
   readonly exam: TrialExam;
   readonly attempt: Attempt;
   readonly onSave: (attempt: Attempt) => void;
@@ -54,7 +55,12 @@ function Brief({ problem }: { readonly problem: TrialProblem }) {
   );
 }
 
-export function TrialWorkspace({ exam, attempt, onSave }: TrialWorkspaceProps) {
+export function TrialWorkspace({
+  exam,
+  attempt,
+  onSave,
+  online = false,
+}: TrialWorkspaceProps) {
   const [session, setSession] = useState(attempt);
   const [activeId, setActiveId] = useState(
     attempt.traces.at(-1)?.problemId ?? exam.problems[0]?.id,
@@ -181,7 +187,9 @@ export function TrialWorkspace({ exam, attempt, onSave }: TrialWorkspaceProps) {
     <main className="container pb-16">
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface py-4">
         <div>
-          <p className="label-head text-muted">{exam.jobRole} · 모의 응시</p>
+          <p className="label-head text-muted">
+            {exam.jobRole} · {online ? '기업 평가' : '모의 응시'}
+          </p>
           <h1 className="title-page">{exam.title}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -204,9 +212,16 @@ export function TrialWorkspace({ exam, attempt, onSave }: TrialWorkspaceProps) {
           </Note>
         ) : (
           <p className="text-cell text-muted">
-            답안은 이 브라우저에 자동 저장됩니다. 시간이 끝나면 작성한 내용이
-            제출되고 확인 질문으로 넘어갑니다.
+            답안은 {online ? '서버' : '이 브라우저'}에 자동 저장됩니다. 시간이
+            끝나면 작성한 내용이 제출되고 확인 질문으로 넘어갑니다.
           </p>
+        )}
+        {!submission && exam.tools && (
+          <div className="rounded-panel bg-soft p-4 text-cell">
+            <strong>AI 도구의 모델</strong>
+            <p className="mt-1">Claude Code · {exam.tools['claude-code'] ?? '사용 안 함'}　Codex · {exam.tools.codex ?? '사용 안 함'}</p>
+            <p className="text-caption mt-1 text-muted">외부 도구는 본인 계정에서 위 모델을 사용해 주세요. {exam.tools.assistant === 'off' && '이 시험에서는 내장 AI 대화를 사용할 수 없습니다.'}</p>
+          </div>
         )}
         {exam.problems.length > 1 && (
           <Tabs
@@ -287,8 +302,9 @@ export function TrialWorkspace({ exam, attempt, onSave }: TrialWorkspaceProps) {
               )}
             </div>
           </Panel>
-          {!submission && (
+          {!submission && exam.tools?.assistant !== 'off' && (
             <TrialAssistant
+              assistant={exam.tools?.assistant ?? 'choice'}
               problem={problem}
               traces={events}
               onRecord={record}

@@ -2,7 +2,11 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import type { Attempt } from '@project-c/contracts';
+import type {
+  Attempt,
+  AssessmentData,
+  ReviewAssessment,
+} from '@project-c/contracts';
 import { Button, TextLink } from '../../ui/button';
 import { Select } from '../../ui/fields';
 import { BackLink, EmptyState, Panel } from '../../ui/layout';
@@ -15,30 +19,41 @@ import { getAttempts, isClosed, saveAttempt, reviewAttempt } from './workspace';
 import { useWorkspace } from './use-workspace';
 
 interface AttemptEntryProps {
+  readonly server?: AssessmentData;
   readonly examId: string;
   readonly applicantId: string;
   readonly mode: 'trial' | 'report';
 }
 
-export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
+export function AttemptEntry({
+  examId,
+  applicantId,
+  mode,
+  server,
+}: AttemptEntryProps) {
   const router = useRouter();
   const params = useSearchParams();
-  const { workspace, save, error } = useWorkspace();
+  const { workspace, save, error } = useWorkspace(server);
+  const [failure, setFailure] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [finished, setFinished] = useState(false);
   const exam = workspace?.assessments.find((item) => item.id === examId);
   const person = exam?.applicants.find((item) => item.id === applicantId);
   const back = new URLSearchParams(params);
-  back.set('mode', 'trial');
+  if (!server) {
+    back.set('mode', 'trial');
+  } else {
+    back.delete('mode');
+  }
   back.set('exam', examId);
   const fromComparison = back.get('from') === 'compare';
   back.delete('from');
   const backHref = fromComparison
     ? `/company/exams/${encodeURIComponent(examId)}/compare?${back}`
     : '/company/exams?' + back.toString() + '#' + encodeURIComponent(examId);
-  const message = error && (
+  const message = (error || failure) && (
     <p role="alert" className="container py-3 text-red">
-      {error}
+      {error || failure}
     </p>
   );
   if (!workspace) {
@@ -86,9 +101,11 @@ export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
         <div className="container pt-5">
           <div className="mx-auto flex max-w-result flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
             <span className="text-caption text-muted">
-              {current.id.startsWith('sample-')
-                ? '가상 예시'
-                : '모의 응시 · 기록과 키워드로 채점'}{' '}
+              {server
+                ? '기업 평가 · 기록과 키워드로 채점'
+                : current.id.startsWith('sample-')
+                  ? '가상 예시'
+                  : '모의 응시 · 기록과 키워드로 채점'}{' '}
               · 검토 이력 {revisions.length}건
             </span>
             {completed.length > 1 && (
@@ -112,9 +129,11 @@ export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
               className="label-button text-blue-hover"
               onClick={() => {
                 const record = {
-                  source: current.id.startsWith('sample-')
-                    ? 'example'
-                    : 'trial',
+                  source: server
+                    ? 'company'
+                    : current.id.startsWith('sample-')
+                      ? 'example'
+                      : 'trial',
                   assessment: { ...exam, applicants: [person] },
                   attempt: current,
                   revisions,
@@ -141,11 +160,47 @@ export function AttemptEntry({ examId, applicantId, mode }: AttemptEntryProps) {
           attempt={current}
           backHref={backHref}
           backLabel={fromComparison ? '지원자 역량 비교' : '지원자 목록'}
-          onReview={(results) =>
-            save((currentState) =>
-              reviewAttempt(currentState, current, results),
-            )
-          }
+          onReview={async (results) => {
+            if (!server) {
+              return save((currentState) =>
+                reviewAttempt(currentState, current, results),
+              );
+            }
+            const result = results.find(
+              (item) => !current.results.includes(item),
+            );
+            if (!result) {
+              return false;
+            }
+            try {
+              const body: ReviewAssessment = {
+                revision: server.revisions[current.id],
+                result,
+              };
+              const response = await fetch(
+                `/api/company/assessments/${examId}/applicants/${applicantId}/review`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(body),
+                },
+              );
+              if (!response.ok) {
+                setFailure(
+                  response.status === 409
+                    ? '판정이 변경되었습니다. 새로고침 후 확인하세요.'
+                    : '판정을 저장할 수 없습니다.',
+                );
+                return false;
+              }
+              setFailure('');
+              router.refresh();
+              return true;
+            } catch {
+              setFailure('서버 연결을 확인해 주세요.');
+              return false;
+            }
+          }}
         />
       </>
     );

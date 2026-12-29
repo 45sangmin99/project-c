@@ -1,10 +1,14 @@
 import 'server-only';
 import {
   companyExamsSchema,
+  assessmentDataSchema,
+  type AssessmentData,
+  type CompanyExams,
   type CompanyExamRecord,
   type ExamInvite,
   examInviteSchema,
 } from '@project-c/contracts';
+import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { z } from 'zod';
 import type { CompanyExam } from '@/components/company/exam';
@@ -41,6 +45,7 @@ function toKoreanDate(date: Date): string {
 }
 
 export interface Company {
+  readonly organizations: CompanyExams['organizations'];
   /** 속한 기업이 없으면 null이다. */
   readonly name: string | null;
   readonly exams: readonly CompanyExam[];
@@ -58,6 +63,7 @@ export const findCompany = cache(async (): Promise<Company> => {
     await response.json(),
   );
   return {
+    organizations,
     name: organizations.map(({ name }) => name).join(', ') || null,
     exams: exams.map((exam) => toCompanyExam(exam, today)),
     today,
@@ -80,4 +86,24 @@ function toCompanyExam(exam: CompanyExamRecord, today: string): CompanyExam {
     state: today > exam.endsOn ? 'closed' : 'open',
     weights: weightsSchema.parse(exam.weights),
   };
+}
+
+/** 초안·채점표와 응시자 개인정보는 기업 권한이 확인된 응답에서만 가져온다. */
+export async function findAssessments(
+  examId?: string,
+  applicantId?: string,
+): Promise<AssessmentData> {
+  const path = examId
+    ? '/' +
+      encodeURIComponent(examId) +
+      (applicantId ? '/applicants/' + encodeURIComponent(applicantId) : '')
+    : '';
+  const response = await fetchApi('/company/assessments' + path);
+  if ([400, 403, 404].includes(response.status)) {
+    notFound();
+  }
+  if (!response.ok) {
+    throw new Error('평가 정보를 불러오지 못했습니다.');
+  }
+  return assessmentDataSchema.parse(await response.json());
 }

@@ -2,40 +2,130 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import type { Assessment } from '@project-c/contracts';
+import type {
+  Assessment,
+  AssessmentData,
+  CompanyExams,
+  SaveAssessment,
+} from '@project-c/contracts';
+import { Select } from '../../ui/fields';
 import { BackLink, EmptyState } from '../../ui/layout';
 import { AssessmentBuilder } from '../builder/assessment-builder';
 import { blankAssessment } from './examples';
 import { saveAssessment } from './workspace';
 import { useWorkspace } from './use-workspace';
 
+const EMPTY = { assessments: [], attempts: [], reviews: [] };
+
 interface BuilderEntryProps {
+  readonly canProctor?: boolean;
+  readonly organizations?: CompanyExams['organizations'];
+  readonly data?: AssessmentData;
   readonly draftId?: string;
   readonly sourceId?: string;
 }
-export function BuilderEntry({ draftId, sourceId }: BuilderEntryProps) {
-  const { workspace, save, error } = useWorkspace();
+export function BuilderEntry({
+  draftId,
+  canProctor = false,
+  sourceId,
+  organizations,
+  data,
+}: BuilderEntryProps) {
+  const online = !!organizations;
+  const {
+    workspace,
+    save,
+    error: storageError,
+  } = useWorkspace(online ? (data ?? EMPTY) : undefined);
+  const [organizationId, setOrganizationId] = useState(
+    (draftId && data?.owners[draftId]) || organizations?.[0]?.id || '',
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const error = message || storageError;
   const router = useRouter();
   const prior = workspace?.assessments.find(
     (item) => item.id === (draftId ?? sourceId),
   );
-  function commit(assessment: Assessment) {
-    if (save((current) => saveAssessment(current, assessment))) {
-      router.replace(
-        '/company/exams?mode=trial&' +
-          new URLSearchParams(
-            assessment.status === 'draft'
-              ? { tab: 'draft' }
-              : { exam: assessment.id },
-          ),
-      );
+  async function commit(assessment: Assessment) {
+    if (busy) {
+      return;
     }
+    setMessage('');
+    const params = new URLSearchParams();
+    if (online) {
+      setBusy(true);
+      try {
+        const input: SaveAssessment = {
+          assessment,
+          revision: data?.revisions[assessment.id] ?? 0,
+          organizationId,
+        };
+        const response = await fetch('/api/company/assessments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+        if (!response.ok) {
+          setMessage(
+            response.status === 409
+              ? '다른 곳에서 먼저 저장했습니다. 목록에서 다시 열어 주세요.'
+              : '평가를 저장하지 못했습니다. 기업 권한과 입력값을 확인해 주세요.',
+          );
+          setBusy(false);
+          return;
+        }
+      } catch {
+        setBusy(false);
+        setMessage('서버에 연결할 수 없습니다. 다시 시도해 주세요.');
+        return;
+      }
+    } else {
+      if (!save((current) => saveAssessment(current, assessment))) {
+        return;
+      }
+      params.set('mode', 'trial');
+    }
+    if (assessment.status === 'draft') {
+      params.set('tab', 'draft');
+    } else {
+      params.set('exam', assessment.id);
+    }
+    router.replace('/company/exams?' + params);
+    router.refresh();
   }
   return (
     <main className="container py-8">
       <div className="mb-4">
-        <BackLink href="/company/exams?mode=trial">평가 목록</BackLink>
+        <BackLink
+          href={online ? '/company/exams' : '/company/exams?mode=trial'}
+        >
+          평가 목록
+        </BackLink>
       </div>
+      {organizations && (
+        <label className="mb-4 flex flex-wrap items-center gap-3 text-cell">
+          <span>평가 기업</span>
+          {organizations.length > 1 ? (
+            <div className="w-side max-w-full">
+              <Select
+                aria-label="평가 기업"
+                value={organizationId}
+                disabled={!!draftId || busy}
+                onChange={(event) => setOrganizationId(event.target.value)}
+              >
+                {organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : (
+            <strong>{organizations[0]?.name}</strong>
+          )}
+        </label>
+      )}
       {error && (
         <p role="alert" className="my-3 text-red">
           {error}
@@ -45,31 +135,45 @@ export function BuilderEntry({ draftId, sourceId }: BuilderEntryProps) {
         ((draftId && prior?.status !== 'draft') || (sourceId && !prior) ? (
           <EmptyState
             title="초안을 열 수 없어요"
-            description="이 브라우저에 저장된 초안을 선택해 주세요."
+            description="평가 목록에서 저장한 초안을 선택해 주세요."
           />
         ) : (
-          <LocalBuilder
+          <BuilderDraft
             key={draftId ?? sourceId ?? 'new'}
             prior={prior}
-            onSave={commit}
+            canProctor={canProctor}
+            online={online}
+            busy={busy}
+            onSave={(assessment) => {
+              void commit(assessment);
+            }}
           />
         ))}
     </main>
   );
 }
 
-function LocalBuilder({
+function BuilderDraft({
   prior,
   onSave,
+  online,
+  canProctor,
+  busy,
 }: {
   readonly prior?: Assessment;
+  readonly online: boolean;
+  readonly canProctor: boolean;
+  readonly busy: boolean;
   readonly onSave: (assessment: Assessment) => void;
 }) {
   const [initial] = useState(() => {
     if (prior?.status === 'draft') {
       return prior;
     }
-    const fresh = blankAssessment('local-' + crypto.randomUUID(), new Date());
+    const fresh = blankAssessment(
+      (online ? '' : 'local-') + crypto.randomUUID(),
+      new Date(),
+    );
     if (!prior) {
       return fresh;
     }
@@ -84,5 +188,13 @@ function LocalBuilder({
       updatedAt: fresh.updatedAt,
     };
   });
-  return <AssessmentBuilder initial={initial} onSave={onSave} />;
+  return (
+    <AssessmentBuilder
+      canProctor={canProctor}
+      online={online}
+      busy={busy}
+      initial={initial}
+      onSave={onSave}
+    />
+  );
 }

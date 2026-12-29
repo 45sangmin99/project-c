@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { AssessmentWorkService } from '../exams/assessment-work.service.js';
 import { hideQueryValues } from '../database/query-error.js';
 import { FileRetentionService } from './file-retention.service.js';
 import { ProctoringService } from './proctoring.service.js';
@@ -14,6 +15,7 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
   constructor(
     private readonly proctoring: ProctoringService,
     private readonly files: FileRetentionService,
+    private readonly assessments: AssessmentWorkService,
   ) {}
 
   /** 테스트와 다른 실행에서는 지우지 않도록 main.ts에서만 부른다. */
@@ -51,6 +53,7 @@ export class ExpiredSessionCleaner implements OnApplicationShutdown {
         }
       }),
       this.run(() => this.proctoring.deleteLateSegments()),
+      this.run(() => this.assessments.deleteExpired()),
     ]);
   }
 

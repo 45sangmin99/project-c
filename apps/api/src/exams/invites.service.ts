@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  isGeneratedExam,
   type ClaimInvite,
   CONSENT_NOTICE_VERSION,
   type ExamInvite,
@@ -150,7 +151,7 @@ export class InvitesService {
       .from(examInvites)
       .innerJoin(exams, eq(exams.id, examInvites.examId))
       .where(and(eq(examInvites.token, token), eq(exams.problemId, problemId)));
-    if (!invite) {
+    if (!invite || (isGeneratedExam(problemId) && !invite.isProctored)) {
       throw new NotFoundException();
     }
     if (invite.userId !== userId) {

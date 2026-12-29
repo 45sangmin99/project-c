@@ -56,7 +56,8 @@ const START_TITLE = '응시 시작';
 const CHANNELS: readonly ComputerChannel[] = ['screen', 'camera'];
 
 interface AttemptPreparationProps {
-  readonly problem: ProblemDetails;
+  readonly problem: Pick<ProblemDetails,'id'|'title'|'timeLimitMinutes'>;
+  readonly solveHref?: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
   /** 기업의 초대로 들어왔을 때만 넣는다. 초대 화면에서 이미 기록에 동의했다. */
@@ -70,6 +71,7 @@ interface AttemptPreparationProps {
 /** 앞의 단계를 모두 마쳐야 시작할 수 있다. */
 export function AttemptPreparation({
   problem,
+  solveHref,
   canProctor,
   invite,
 }: AttemptPreparationProps) {
@@ -211,7 +213,7 @@ export function AttemptPreparation({
       }
     }
     router.push(
-      `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
+      solveHref ?? `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
     );
   }
 

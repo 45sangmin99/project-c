@@ -1,3 +1,4 @@
+import { isGeneratedExam } from '@project-c/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ExamFlow } from '@/components/invite/exam-flow';
@@ -38,21 +39,35 @@ export default async function InvitePage({ params }: InvitePageProps) {
   // 로그인하지 않았으면 내 초대인지 알 수 없다. 로그인한 다음에 다시 본다.
   const isTaken = user !== null && invite.owner === 'other';
   const loginHref = createLoginHref(`/invite/${invite.token}`);
-  const prepareHref = `/problems/${invite.problemId}/prepare?invite=${invite.token}`;
+  const generated = isGeneratedExam(invite.problemId);
+  const prepareHref = generated
+    ? `/invite/${encodeURIComponent(invite.token)}/assessment${invite.isProctored ? "/prepare" : ""}`
+    : `/problems/${invite.problemId}/prepare?invite=${invite.token}`;
   const isProctored = invite.isProctored && isProctoringEnabled();
   return (
     <>
       <InviteHeader applicantName={invite.applicantName} />
       <main className="container pt-13 pb-18">
         <InviteOverview invite={invite} phase={phase} />
-        {phase === 'open' && (
+        {phase === 'open' && !generated && (
           <ExamFlow
             timeLimitMinutes={invite.timeLimitMinutes}
             isProctored={isProctored}
           />
         )}
-        {(phase === 'open' || phase === 'upcoming') && (
+        {!generated && (phase === 'open' || phase === 'upcoming') && (
           <ExamRequirements isProctored={isProctored} />
+        )}
+        {phase === 'open' && generated && (
+          <p className="mt-6 rounded-panel bg-soft p-4 text-reading">
+            자료를 검토해 답안을 작성하고, 제출 후 확인 질문에 직접 답합니다.{' '}
+            {invite.isProctored
+              ? '화면 공유와 웹캠·마이크, 휴대폰 연결과 본인 확인을 마치고 시작하세요. 감독은 제출 후 확인 질문까지 이어집니다.'
+              : invite.state === 'in-progress'
+              ? '동의한 계정으로 이어서 응시할 수 있습니다.'
+              : '다음 화면에서 응시 시작을 누르면 시간이 흐릅니다.'}{' '}
+            AI 대화와 작업 기록, 답변은 서버에 저장됩니다.
+          </p>
         )}
         {phase === 'open' && isTaken && (
           <OtherAccount
@@ -61,7 +76,10 @@ export default async function InvitePage({ params }: InvitePageProps) {
             loginHref={loginHref}
           />
         )}
-        {phase === 'open' && !isTaken && (
+        {phase === 'open' && generated && invite.isProctored && !isProctored && (
+          <p role="alert" className="mt-4 text-caution-ink">시험 감독을 사용할 수 없습니다. 담당자에게 문의해 주세요.</p>
+        )}
+        {phase === 'open' && !isTaken && !(generated && invite.isProctored && !isProctored) && (
           <RecordingNotice
             company={invite.company}
             retentionDays={invite.retentionDays}

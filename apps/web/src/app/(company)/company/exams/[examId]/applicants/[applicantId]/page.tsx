@@ -19,12 +19,17 @@ import { RecordingReview } from '@/components/proctoring/recording-review';
 import { ReviewerGate } from '@/components/proctoring/reviewer/reviewer-gate';
 import { ConditionList } from '@/components/report/condition-list';
 import { EvidenceTimeline } from '@/components/report/evidence-timeline';
-import { ScoreRadar } from '@/components/report/score-radar';
-import { calculateTotal, SKILLS } from '@/components/report/skills';
+import { CandidateDetails } from '@/components/company/assessment/candidate-comparison';
+import {
+  skillProfile,
+  standardCandidates,
+} from '@/components/company/assessment/candidates';
+import { calculateTotal } from '@/components/report/skills';
 import { ButtonLink } from '@/components/ui/button';
 import { BackLink, EmptyState, MetaLine } from '@/components/ui/layout';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
-import { findCompanyExam } from '@/lib/server/exams';
+import { isGeneratedExam } from '@project-c/contracts';
+import { findCompanyExam, findAssessments } from '@/lib/server/exams';
 import { requireLogin } from '@/lib/server/require-login';
 
 type ApplicantPageProps =
@@ -66,16 +71,52 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   }
   const { exam, applicant } = entry;
   const { inviteToken } = applicant;
+  const records =
+    exam.isProctored && inviteToken !== null && isProctoringEnabled() ? (
+      <ReviewerGate>
+        <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
+          아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다. 사진과
+          영상을 직접 보고 판단해 주세요.
+        </p>
+        <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
+          <IdentityReview inviteToken={inviteToken} />
+        </ResultSection>
+        <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
+          <DeskReview inviteToken={inviteToken} />
+        </ResultSection>
+        <ResultSection
+          id={RECORDING_ANCHOR}
+          title="감독 기록 확인"
+          aside="점수에 넣지 않습니다"
+        >
+          <RecordingReview inviteToken={inviteToken} />
+        </ResultSection>
+      </ReviewerGate>
+    ) : null;
+  if (isGeneratedExam(exam.problemId)) {
+    return (
+      <>
+        <AttemptEntry
+          mode="report"
+          {...ids}
+          server={await findAssessments(exam.id, applicant.id)}
+        />
+        {records && (
+          <div className="container pb-18">
+            <div className="mx-auto max-w-result">{records}</div>
+          </div>
+        )}
+      </>
+    );
+  }
   const result = findSampleResult(exam, applicant);
   return (
-    <main className="container pt-[30px] pb-18">
-      <div className="mx-auto max-w-[1000px]">
+    <main className="container pt-8 pb-18">
+      <div className="mx-auto max-w-result">
         <BackLink href={`/company/exams/${exam.id}/compare`}>
-          지원자 비교
+          지원자 역량 비교
         </BackLink>
-        <h1 className="mt-3 mb-2.5 text-[1.875rem] leading-[1.35] font-[750] tracking-[-0.04em]">
-          {applicant.name}
-        </h1>
+        <h1 className="mt-4 mb-2 title-page">{applicant.name}</h1>
         <MetaLine>
           <span>{exam.name}</span>
           <span>{exam.problemTitle}</span>
@@ -88,37 +129,15 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
         {result ? (
           <Result exam={exam} result={result} />
         ) : (
-          <div className="mt-[34px] border-t border-line">
+          <div className="mt-8 border-t border-line">
             <EmptyState
               title="아직 볼 수 있는 결과가 없어요"
               description={describeMissingResult(exam, applicant)}
-              action={
-                <ButtonLink href="/company/exams">시험 목록 보기</ButtonLink>
-              }
+              action={<ButtonLink href="/company/exams">평가 관리</ButtonLink>}
             />
           </div>
         )}
-        {exam.isProctored && inviteToken !== null && isProctoringEnabled() && (
-          <ReviewerGate>
-            <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
-              아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다.
-              사진과 영상을 직접 보고 판단해 주세요.
-            </p>
-            <ResultSection title="본인 확인" aside="점수에 넣지 않습니다">
-              <IdentityReview inviteToken={inviteToken} />
-            </ResultSection>
-            <ResultSection title="책상과 배치" aside="점수에 넣지 않습니다">
-              <DeskReview inviteToken={inviteToken} />
-            </ResultSection>
-            <ResultSection
-              id={RECORDING_ANCHOR}
-              title="감독 기록"
-              aside="점수에 넣지 않습니다"
-            >
-              <RecordingReview inviteToken={inviteToken} />
-            </ResultSection>
-          </ReviewerGate>
-        )}
+        {records}
       </div>
     </main>
   );
@@ -150,60 +169,35 @@ function Result({ exam, result }: ResultProps) {
   const foundCount = conditions.filter(
     ({ result: found }) => found !== 'missed',
   ).length;
+  const summary = standardCandidates(exam, [result]).find(
+    (row) => row.person.id === result.id,
+  )?.score;
   return (
     <>
-      <div className="mt-[34px] grid grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] items-start gap-x-13 gap-y-9 border-t border-line pt-9 max-lg:grid-cols-1">
-        <section aria-labelledby="scores-title">
-          <SectionHeading
-            id="scores-title"
-            title="역량별 점수"
-            aside="각 100점 만점"
-          />
-          <ScoreRadar scores={scores} />
-        </section>
-        <div>
-          <section aria-labelledby="total-title">
-            <SectionHeading
-              id="total-title"
-              title="비중을 넣은 총점"
-              aside="시험의 평가 비중으로 계산"
-            />
-            <p className="mt-2 text-[2.75rem] leading-[1.2] font-[740] tracking-[-0.045em] text-ink tabular-nums">
-              {calculateTotal(scores, exam.weights)}점
-            </p>
-            <dl className="text-cell mt-3 grid grid-cols-3 gap-x-5 gap-y-2.5 tabular-nums">
-              {SKILLS.map((skill) => (
-                <div
-                  key={skill}
-                  className="flex justify-between gap-2 border-t border-line-row pt-2"
-                >
-                  <dt>{skill}</dt>
-                  <dd className="font-medium text-ink">
-                    {exam.weights[skill]}%
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          <section aria-labelledby="facts-title" className="mt-9">
-            <h2 id="facts-title" className="title-dialog">
-              점수에 넣지 않은 기록
-            </h2>
-            <dl className="mt-3 divide-y divide-line-row border-y border-line">
-              <Fact name="도구와 모델">{result.tool}</Fact>
-              <Fact name="응시">
-                {formatMonthDay(result.finishedOn)},{' '}
-                {exam.timeLimitMinutes !== null &&
-                  `${exam.timeLimitMinutes}분 중 `}
-                {result.usedMinutes}분 사용
-              </Fact>
-              <Fact name="기록 불일치">
-                <Mismatches applicant={result} baseHref="" />
-              </Fact>
-            </dl>
-          </section>
+      <section className="mt-6 rounded-panel border border-line">
+        <div className="flex items-center justify-between p-4">
+          <h2 className="title-section">평가 요약</h2>
+          <span className="title-section">
+            총점 {calculateTotal(scores, exam.weights)} / 100
+          </span>
         </div>
-      </div>
+        {summary && (
+          <CandidateDetails
+            name={result.name}
+            score={summary}
+            profile={skillProfile(summary)}
+          />
+        )}
+      </section>
+      <dl className="text-cell mt-4 divide-y divide-line-row border-y border-line">
+        <Fact name="도구와 모델">{result.tool}</Fact>
+        <Fact name="응시">
+          {formatMonthDay(result.finishedOn)} · {result.usedMinutes}분 사용
+        </Fact>
+        <Fact name="기록 불일치">
+          <Mismatches applicant={result} baseHref="" />
+        </Fact>
+      </dl>
       <ResultSection
         title="채점 근거"
         aside="역량마다 세부 항목 점수를 더합니다"
@@ -236,7 +230,7 @@ interface FactProps {
 
 function Fact({ name, children }: FactProps) {
   return (
-    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-3 py-3 leading-[1.6]">
+    <div className="grid grid-cols-[var(--space-96)_minmax(0,1fr)] gap-3 py-3 leading-[1.6]">
       <dt className="label-field text-ink">{name}</dt>
       <dd>{children}</dd>
     </div>
@@ -251,7 +245,7 @@ interface SectionHeadingProps {
 
 function SectionHeading({ id, title, aside }: SectionHeadingProps) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-[18px] gap-y-1">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4.5 gap-y-1">
       <h2 id={id} className="title-dialog">
         {title}
       </h2>
