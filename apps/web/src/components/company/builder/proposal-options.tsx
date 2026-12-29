@@ -99,8 +99,9 @@ export function ProposalOptions({
                   <span className="text-caption flex items-center gap-1 text-muted">
                     <Icon icon={IconClock} size={16} />
                     {problem.source === 'model'
-                      ? 'Raon 생성'
-                      : '로컬 예시'} · {problem.estimatedMinutes}분 · 자료{' '}
+                      ? 'Raon 생성 · '
+                      : '로컬 예시 · '}
+                    {problem.estimatedMinutes}분 · 자료{' '}
                     {problem.resources.length}개 · {problem.deliverables[0]}
                   </span>
                   {selected && (

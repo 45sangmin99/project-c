@@ -29,6 +29,7 @@ export type AssessmentData = z.infer<typeof assessmentDataSchema>;
 export const saveAssessmentSchema = z
   .strictObject({
     organizationId: z.uuid(),
+    openingId: z.uuid().optional(),
     revision: z.int().nonnegative(),
     assessment: z.union([
       assessmentSchema.extend({ status: z.literal('draft') }),

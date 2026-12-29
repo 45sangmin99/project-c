@@ -78,6 +78,41 @@
       "when": 1798506937447,
       "tag": "0010_company_assessments",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798517032917,
+      "tag": "0011_recruiting",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798518411774,
+      "tag": "0012_opening_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798519425425,
+      "tag": "0013_recruitment_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798519548932,
+      "tag": "0014_opening_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798519762666,
+      "tag": "0015_green_naoko",
+      "breakpoints": true
     }
   ]
 }

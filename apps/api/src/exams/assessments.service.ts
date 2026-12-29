@@ -19,6 +19,7 @@ import {
 import {
   type Database,
   assessmentPlans as plans,
+  openings,
   assessmentReviews as reviews,
   assessmentRuns as runs,
   examInvites,
@@ -35,7 +36,7 @@ export class AssessmentsService {
 
   async save(
     userId: string,
-    { organizationId, assessment: input, revision }: SaveAssessment,
+    { organizationId, assessment: input, revision, openingId }: SaveAssessment,
   ): Promise<{ id: string }> {
     return this.db.transaction(async (tx) => {
       const [membership] = await tx
@@ -56,6 +57,33 @@ export class AssessmentsService {
         throw new BadRequestException('마감일이 지났습니다.');
       }
       const id = input.id;
+      // 공고와 초안을 같은 트랜잭션에서 잠가 동시 생성과 타 기업 연결을 막는다.
+      const [opening] = await tx
+        .select({
+          id: openings.id,
+          planId: openings.planId,
+          examId: openings.examId,
+          closed: openings.closed,
+          stages: openings.stages,
+        })
+        .from(openings)
+        .where(
+          and(
+            eq(openings.organizationId, organizationId),
+            openingId ? eq(openings.id, openingId) : eq(openings.planId, id),
+          ),
+        )
+        .for('update');
+      if (openingId && !opening) throw new NotFoundException();
+      if (
+        opening &&
+        (opening.closed ||
+          opening.examId ||
+          !opening.stages.includes('AI 평가') ||
+          (opening.planId !== id &&
+            (opening.planId !== null || revision !== 0)))
+      )
+        throw new ConflictException();
       const now = new Date();
       const assessment: Assessment = { ...input, updatedAt: now.toISOString() };
       if (publishing) {
@@ -122,6 +150,17 @@ export class AssessmentsService {
           .set({ examId: id })
           .where(
             and(eq(plans.id, id), eq(plans.organizationId, organizationId)),
+          );
+      }
+      if (opening) {
+        await tx
+          .update(openings)
+          .set({ planId: id, examId: publishing ? id : null })
+          .where(
+            and(
+              eq(openings.id, opening.id),
+              eq(openings.organizationId, organizationId),
+            ),
           );
       }
       return { id };

@@ -1,18 +1,43 @@
 import { getTableName, sql, type SQL } from 'drizzle-orm';
 import type { Database } from './client.js';
 import {
+  applications,
   assessmentPlans,
   assessmentReviews,
   assessmentRuns,
   examConsents,
   examInvites,
   exams,
+  hiringEvents,
   memberships,
+  openings,
   organizations,
 } from './schema/index.js';
 
 // 마이그레이션과 API 준비 검사가 같은 권한 목록을 쓴다. 수정은 실제로 쓰는 컬럼에만 허용한다.
 const ACCESS = [
+  {
+    table: openings,
+    actions: ['SELECT', 'INSERT'],
+    updates: [
+      openings.title,
+      openings.description,
+      openings.idealCandidate,
+      openings.ownerId,
+      openings.reviewerId,
+      openings.stages,
+      openings.planId,
+      openings.examId,
+      openings.closed,
+      openings.revision,
+    ],
+  },
+  {
+    table: applications,
+    actions: ['SELECT', 'INSERT'],
+    updates: [applications.stage, applications.inviteId, applications.revision],
+  },
+  { table: hiringEvents, actions: ['SELECT', 'INSERT'], updates: [] },
   { table: organizations, actions: ['SELECT'], updates: [] },
   // 담당자 삭제와 발행이 겹치지 않게 FOR SHARE로 잠그려면 한 컬럼의 UPDATE가 필요하다.
   { table: memberships, actions: ['SELECT'], updates: [memberships.createdAt] },
