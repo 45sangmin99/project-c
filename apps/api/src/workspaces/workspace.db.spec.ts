@@ -192,6 +192,37 @@ test('정원이 한 명이면 동시 요청 중 하나만 열고 회수 전에�
   }
 });
 
+test('재응시 중에도 본인이 같은 문제에 제출한 마지막 결과만 조회한다', async () => {
+  const user = await agreed();
+  const latest = '/latest/' + problemId;
+  const result = latest + '?state=SUBMITTED';
+  const completed = await created(user);
+  expect(await (await send(user, result)).json()).toEqual({ attempt: null });
+  await db
+    .update(workspaces)
+    .set({
+      state: 'SUBMITTED',
+      submissionId: randomUUID(),
+      endedAt: new Date(),
+    })
+    .where(eq(workspaces.id, completed));
+  const next = await created(user);
+  expect(await (await send(user, latest)).json()).toMatchObject({
+    attempt: { attemptId: next, state: 'PREPARING' },
+  });
+  expect(await (await send(user, result)).json()).toMatchObject({
+    attempt: { attemptId: completed, state: 'SUBMITTED' },
+  });
+  expect(await (await send(await agreed(), result)).json()).toEqual({
+    attempt: null,
+  });
+  expect(
+    await (await send(user, '/latest/other?state=SUBMITTED')).json(),
+  ).toEqual({ attempt: null });
+  expect((await send(null, result)).status).toBe(401);
+  expect((await send(user, latest + '?state=RUNNING')).status).toBe(400);
+});
+
 test('같은 회원의 동시 요청과 재시도는 실행 요청 한 개만 등록한다', async () => {
   const user = await agreed();
   const ids = await Promise.all(

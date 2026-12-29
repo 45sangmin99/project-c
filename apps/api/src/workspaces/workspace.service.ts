@@ -205,11 +205,19 @@ export class WorkspaceService {
   async latest(
     userId: string,
     problemId: string,
+    state?: 'SUBMITTED',
   ): Promise<WorkspaceStatus | null> {
+    // 이어 풀기는 최신 응시를, 결과 화면은 재응시 중에도 마지막으로 제출한 응시를 찾는다.
     const [a] = await this.store.db
       .select()
       .from(w)
-      .where(and(eq(w.userId, userId), eq(w.problemId, problemId)))
+      .where(
+        and(
+          eq(w.userId, userId),
+          eq(w.problemId, problemId),
+          state && eq(w.state, state),
+        ),
+      )
       .orderBy(desc(w.createdAt))
       .limit(1);
     return a ? attemptStatus(this.store.db, a) : null;

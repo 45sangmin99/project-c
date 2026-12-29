@@ -8,6 +8,7 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
+import { usesWorkspace } from '@/lib/server/practice-environment';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
 import type { SampleProblem } from '@/components/problems/problem';
@@ -87,6 +88,7 @@ function preview(problem: SampleProblem) {
 
 export default async function ResultPage({
   params,
+  searchParams,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
   const problem = await getProblem(problemId);
@@ -94,7 +96,20 @@ export default async function ResultPage({
     notFound();
   }
   if (problem.practice) {
-    return <PracticeResult id={problem.id} practice={problem.practice} />;
+    const workspace = await usesWorkspace(
+      problem.id,
+      problem.practice.publication,
+    );
+    const browserRecord = (await searchParams).source === 'browser';
+    return (
+      <PracticeResult
+        key={problem.id}
+        id={problem.id}
+        practice={problem.practice}
+        workspace={workspace}
+        browserRecord={browserRecord}
+      />
+    );
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);

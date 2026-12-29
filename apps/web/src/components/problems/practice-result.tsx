@@ -1,7 +1,10 @@
 'use client';
 
 import { IconDownload } from '@tabler/icons-react';
+import type { WorkspaceStatus } from '@project-c/contracts';
 import { useEffect, useState } from 'react';
+import { api, describe, latestSchema } from '../solver/practice/api';
+import { Submission } from '../solver/practice/file-panes';
 import {
   readPracticeRecord,
   type PracticeRecord,
@@ -19,11 +22,46 @@ import { Icon } from '../ui/icon';
 import { BackLink, Note } from '../ui/layout';
 import type { PracticeDetailProps } from './practice-detail';
 
-export function PracticeResult({ id, practice }: PracticeDetailProps) {
-  const [record, setRecord] = useState<PracticeRecord | null>(null);
+export function PracticeResult({
+  id,
+  practice,
+  workspace,
+  browserRecord,
+}: PracticeDetailProps & { readonly browserRecord: boolean }) {
+  const [record, setRecord] = useState<PracticeRecord | null>();
+  const [submitted, setSubmitted] = useState<WorkspaceStatus | null>();
+  const [lookupError, setLookupError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const problemHref = '/problems/' + id;
   const [hasError, setHasError] = useState(false);
   const [savedOnServer, setSavedOnServer] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!workspace) return;
+    // 결과 조회에서는 응시를 생성하거나, 진행 중인 가상환경에 입장하지 않는다.
+    const controller = new AbortController();
+    void api(
+      '/latest/' + id + '?state=SUBMITTED',
+      latestSchema,
+      undefined,
+      undefined,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+    )
+      .then(({ attempt }) => {
+        if (controller.signal.aborted) return;
+        if (
+          attempt &&
+          (attempt.problemId !== id || attempt.state !== 'SUBMITTED')
+        ) {
+          throw new Error('제출 기록 불일치');
+        }
+        setSubmitted(attempt);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setLookupError(describe(error));
+      });
+    return () => controller.abort();
+  }, [id, workspace, retry]);
   useEffect(() => {
     void readPracticeRecord(id)
       .then(({ record, owner }) => {
@@ -61,6 +99,27 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
       setHasError(true);
     }
   }
+  if (workspace && !browserRecord) {
+    if (submitted) {
+      return (
+        <Submission
+          key={submitted.attemptId}
+          attempt={submitted}
+          title={practice.title}
+          browserRecordHref={
+            record ? problemHref + '/result?source=browser' : undefined
+          }
+        />
+      );
+    }
+    if (submitted === undefined && !lookupError) {
+      return (
+        <p role="status" className="container py-12">
+          가상환경 제출 기록을 확인하고 있어요.
+        </p>
+      );
+    }
+  }
   return (
     <main className="container pt-8 pb-16">
       <div className="mx-auto max-w-result">
@@ -69,6 +128,45 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
           {practice.client} · 제출 기록
         </p>
         <h1 className="title-page mt-2 mb-5">{practice.title}</h1>
+        {workspace && (
+          <div className="mb-6 grid justify-items-start gap-3 rounded-panel border border-line bg-soft p-5">
+            {lookupError ? (
+              <>
+                <p role="alert">
+                  가상환경 제출 기록을 확인하지 못했어요. {lookupError}
+                </p>
+                <Button
+                  onClick={() => {
+                    setLookupError('');
+                    setRetry((value) => value + 1);
+                  }}
+                >
+                  다시 확인하기
+                </Button>
+              </>
+            ) : submitted ? (
+              <ButtonLink href={problemHref + '/result'}>
+                가상환경 제출 결과 보기
+              </ButtonLink>
+            ) : submitted === null ? (
+              <>
+                <p>
+                  가상환경에서 새로 응시하려면 문제 페이지에서 ‘응시하기’를 눌러
+                  주세요. 제출 후 역량 분석과 RAON 피드백을 확인할 수 있어요.
+                </p>
+                <ButtonLink href={problemHref} variant="primary">
+                  문제 페이지로 가기
+                </ButtonLink>
+              </>
+            ) : null}
+            {record && (
+              <p className="text-cell text-muted">
+                아래 파일과 답변은 이전 브라우저 풀이 기록이에요. 가상환경에
+                자동으로 옮겨지지 않아요.
+              </p>
+            )}
+          </div>
+        )}
         {record ? (
           <>
             <p className="mb-6">
@@ -194,7 +292,9 @@ export function PracticeResult({ id, practice }: PracticeDetailProps) {
           <p>
             {unavailable
               ? '제출 기록을 불러오지 못했습니다.'
-              : '저장된 제출 기록이 없습니다.'}
+              : record === undefined
+                ? '이전 제출 기록을 확인하고 있어요.'
+                : '저장된 제출 기록이 없습니다.'}
           </p>
         )}
         <div className="mt-8">

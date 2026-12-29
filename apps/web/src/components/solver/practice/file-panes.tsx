@@ -154,10 +154,12 @@ export function FilesWindow({ link, limit, ...props }: FilesProps) {
 export function Submission({
   attempt,
   title,
+  browserRecordHref,
   children,
 }: {
   readonly attempt: WorkspaceStatus;
   readonly title: string;
+  readonly browserRecordHref?: string;
   readonly children?: ReactNode;
 }) {
   const [files, setFiles] = useState<FileList>([]);
@@ -204,7 +206,12 @@ export function Submission({
             <h1>제출이 완료됐어요</h1>
             <p>{attempt.pinnedProblem?.title ?? title}</p>
           </div>
-          <nav aria-label="문제 이동">
+          <nav aria-label="문제 이동" className="flex-wrap">
+            {browserRecordHref && (
+              <ButtonLink href={browserRecordHref} prefetch={false}>
+                이전 브라우저 기록
+              </ButtonLink>
+            )}
             <ButtonLink href={'/problems/' + attempt.problemId}>
               <ArrowLeft size={16} aria-hidden />
               문제로 돌아가기
