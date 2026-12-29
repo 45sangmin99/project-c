@@ -1,6 +1,6 @@
 import { isGeneratedExam } from '@project-c/contracts';
 import type { Metadata } from 'next';
-import { getSampleResults } from '@/app/sample-applicant-results';
+import { getExamResults } from '@/app/exam-results';
 import { standardRow } from '@/components/company/assessment/company-list';
 import { AssessmentDashboard } from '@/components/company/assessment/dashboard';
 import { EmptyState } from '@/components/ui/layout';
@@ -10,18 +10,15 @@ import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '평가 기록' };
 
-export default async function CompanyExamsPage({
-  searchParams,
-}: PageProps<'/company/exams'>) {
-  const { mode } = await searchParams;
-  const trial = mode === 'trial';
-  const user = await requireLogin(
-    trial ? '/company/exams?mode=trial' : '/company/exams',
-  );
-  // 모의 평가에서는 기업 API를 호출하거나 실제 초대 정보를 읽지 않는다.
-  if (!user || trial) {
-    return <AssessmentDashboard />;
-  }
+export default async function CompanyExamsPage() {
+  const user = await requireLogin('/company/exams');
+  if (!user)
+    return (
+      <EmptyState
+        title="기업 담당자 로그인이 필요합니다"
+        description="소속 기업 계정으로 로그인해 주세요."
+      />
+    );
   const { name, exams, today } = await findCompany();
   if (!name) {
     return (
@@ -35,7 +32,7 @@ export default async function CompanyExamsPage({
   }
   const standard = exams
     .filter((exam) => !isGeneratedExam(exam.problemId))
-    .map((exam) => standardRow(exam, getSampleResults(exam)));
+    .map((exam) => standardRow(exam, getExamResults(exam)));
   return (
     <AssessmentDashboard
       server={await findAssessments()}

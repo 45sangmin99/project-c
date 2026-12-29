@@ -232,6 +232,10 @@ test('채용 공고, 평가 초대, 전형 변경 이력은 소속 기업 안에
   const open = {
     type: 'open',
     title: '[공개채용] 신입 개발자',
+    department: '개발',
+    experience: '신입',
+    employment: '정규직',
+    intake: '접수 예정',
     description: '',
     examId: owner.examId,
   };
@@ -249,7 +253,33 @@ test('채용 공고, 평가 초대, 전형 변경 이력은 소속 기업 안에
       201,
     );
   const { people, jobs } = await read();
-  expect(jobs[0].title).toBe(open.title);
+  expect(jobs[0]).toMatchObject({
+    title: open.title,
+    department: '개발',
+    experience: '신입',
+    employment: '정규직',
+    intake: '접수 예정',
+  });
+  expect(new Date(jobs[0].createdAt).toISOString()).toBe(jobs[0].createdAt);
+  const edit = {
+    ...open,
+    type: 'edit',
+    jobId,
+    previousTitle: open.title,
+    previousDescription: open.description,
+    revision: 0,
+  };
+  expect((await post(path, { ...edit, intake: '오류' }, owner)).status).toBe(
+    400,
+  );
+  expect((await post(path, { ...edit, intake: '접수 중' }, owner)).status).toBe(
+    201,
+  );
+  expect((await read()).jobs[0]).toMatchObject({
+    intake: '접수 중',
+    closed: false,
+    createdAt: jobs[0].createdAt,
+  });
   expect(jobs[0]).not.toHaveProperty('recruitmentType');
   expect(people).toHaveLength(1);
   const action = {

@@ -12,6 +12,7 @@ const fields: Record<string, string> = {
   name: '이름',
   email: '이메일',
   position: '지원 직무',
+  applicationText:'지원서',
   screeningScore: '서류 평가 점수',
   duplicate: '파일 내 중복 이메일',
   existing: '이미 등록된 이메일',

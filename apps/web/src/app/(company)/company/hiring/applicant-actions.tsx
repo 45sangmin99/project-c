@@ -3,6 +3,7 @@ import s from './hiring.module.css';
 
 type Person = HiringData['people'][number];
 export type SelectionAction = {
+  initial?: string;
   title: '평가 메모 추가' | '연락하기' | '일정 만들기' | '불합격 처리';
   people: Person[];
 };
@@ -110,11 +111,17 @@ export function ActionForm({
             : mail
               ? '메일 내용'
               : '메모'}
-        <textarea name="content" rows={4} required={!reject} maxLength={1000} />
+        <textarea
+          defaultValue={action.initial?.slice(0, 1000)}
+          name="content"
+          rows={4}
+          required={!reject}
+          maxLength={1000}
+        />
       </label>
       <small>
         {reject
-          ? '시연용 보드에서만 제외됩니다. 불합격 안내는 발송되지 않습니다.'
+          ? '불합격 안내는 발송되지 않습니다.'
           : mail || meeting
             ? '지원자 메모에 저장됩니다. 메일이나 캘린더 초대는 발송되지 않습니다.'
             : '지원자별 기존 메모에 추가됩니다.'}

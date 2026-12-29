@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { examToolsSchema } from './assessment.js';
+import { examToolsSchema, SKILLS } from './assessment.js';
 
 const dateSchema = z.iso.date();
 const dateTimeSchema = z.iso.datetime();
@@ -75,7 +75,62 @@ export const claimInviteSchema = z.object({
 });
 export type ClaimInvite = z.infer<typeof claimInviteSchema>;
 
+const skill = z.enum(SKILLS);
+export const examReportSchema = z.object({
+  rubricVersion: z.int(),
+  tool: z.string(),
+  criteria: z.record(
+    skill,
+    z.array(
+      z.object({
+        name: z.string(),
+        points: z.number(),
+        maxPoints: z.number(),
+        kind: z.enum([
+          '고객에게 한 질문',
+          '입력한 요청',
+          '실행한 명령',
+          '자료를 연 기록',
+          '채점 실행',
+          '제출 후 답변',
+        ]),
+        minutes: z.number().nullable(),
+        text: z.string(),
+        explanation: z.string(),
+        recordId: z.string(),
+      }),
+    ),
+  ),
+  conditions: z.array(
+    z.object({
+      id: z.string(),
+      text: z.string(),
+      result: z.enum(['asked', 'discovered', 'missed']),
+      explanation: z.string(),
+    }),
+  ),
+  records: z.array(
+    z.object({
+      id: z.string(),
+      time: z.string(),
+      kind: z.enum([
+        'question',
+        'instruction',
+        'file-change',
+        'command',
+        'unrecorded',
+        'submission',
+        'answers',
+      ]),
+      text: z.string(),
+      note: z.string().optional(),
+      skill: skill.optional(),
+    }),
+  ),
+});
+export type ExamReport = z.infer<typeof examReportSchema>;
 export const examApplicantSchema = z.object({
+  report: examReportSchema.optional(),
   id: z.uuid(),
   name: z.string(),
   inviteToken: z.string(),

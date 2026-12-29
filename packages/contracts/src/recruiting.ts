@@ -1,3 +1,4 @@
+import { assessmentSchema } from './assessment.js';
 import { z } from 'zod';
 import { MAX_EXAM_INVITES } from './exams.js';
 
@@ -19,13 +20,20 @@ export const pipelineSchema = z
       values.at(-2) === '합격' &&
       values.at(-1) === '불합격',
   );
+export const intakeStates = ['접수 예정', '접수 중', '접수 마감'] as const;
+const detail = z.string().trim().max(50);
 const settings = {
+  department: detail.optional(),
+  experience: detail.optional(),
+  employment: detail.optional(),
+  intake: z.enum(intakeStates).nullable().optional(),
   idealCandidate: z.string().trim().max(2000).default(''),
   ownerId: z.uuid().nullable().default(null),
   reviewerId: z.uuid().nullable().default(null),
   stages: pipelineSchema.default([...hiringStages]),
 };
 const job = z.object({
+  createdAt: z.iso.datetime(),
   ...settings,
   planId: z.uuid().nullable(),
   revision: z.int(),
@@ -40,13 +48,72 @@ const applicant = z.object({
   jobId: z.uuid(),
   name: z.string(),
   email: z.string(),
+  hasProfile: z.boolean().optional(),
+  memo: z.string().optional(),
   screeningScore: z.int().nullable().optional(),
   position: z.string().optional(),
   stage,
   inviteId: z.uuid().nullable(),
   revision: z.int(),
 });
+
+const numbers = z.array(z.number()).length(6);
+export const hiringReportSchema = z.object({
+  total: z.number(),
+  scores: numbers,
+  points: numbers,
+  weights: numbers,
+  skills: z.array(z.string()).length(6),
+  evidence: z.object({
+    prompt: z.string(),
+    decision: z.string(),
+    proof: z.string(),
+    limit: z.string(),
+    tests: z.array(z.boolean()),
+  }),
+  question: z.string(),
+  idealCandidate: z.string(),
+  task: assessmentSchema.shape.problems.element,
+  caseGroups: z.array(
+    z.object({
+      name: z.string(),
+      cases: z.array(
+        z.object({
+          index: z.int(),
+          label: z.string(),
+          expected: z.string(),
+          failed: z.string(),
+        }),
+      ),
+    }),
+  ),
+});
+export type HiringReport = z.infer<typeof hiringReportSchema>;
 export const hiringDataSchema = z.object({
+  rounds: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        jobId: z.uuid(),
+        title: z.string(),
+        definition: assessmentSchema.nullable(),
+      }),
+    )
+    .default([]),
+  entries: z
+    .array(
+      z.object({
+        personId: z.uuid(),
+        roundId: z.uuid(),
+        start: z.iso.datetime(),
+        end: z.iso.datetime(),
+        state: z.enum(['미응시', '응시 중', '제출 완료', '채점 완료']),
+        reminded: z.boolean(),
+        report: hiringReportSchema.nullable(),
+      }),
+    )
+    .default([]),
+
   trialExamId: z.uuid().nullable(),
   trials: z.array(
     z.object({
@@ -90,7 +157,39 @@ export function listInvitableStages(
 }
 
 const jobId = z.uuid();
+const targets = z
+  .array(z.object({ id: z.uuid(), revision: z.int().nonnegative() }))
+  .min(1)
+  .max(5000)
+  .refine((list) => new Set(list.map((p) => p.id)).size === list.length);
 export const hiringActionSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('round'), jobId, definition: assessmentSchema }),
+  z.object({
+    type: z.literal('assign'),
+    jobId,
+    targets,
+    roundId: z.uuid(),
+    start: z.iso.datetime(),
+    end: z.iso.datetime(),
+  }),
+  z.object({
+    type: z.literal('batch'),
+    jobId,
+    targets,
+    operation: z.enum([
+      'return',
+      'reject',
+      'restore',
+      'remind',
+      'interview',
+      'memo',
+      'append',
+    ]),
+    note: z.string().max(12000).default(''),
+    previous: stage.optional(),
+    interviews: z.array(z.uuid()).max(5000).optional(),
+  }),
+
   z.object({
     type: z.literal('trial'),
     jobId,
@@ -127,6 +226,7 @@ export const hiringActionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('connect'), jobId, examId: z.uuid() }),
   z.object({
     type: z.literal('add'),
+    applicationText: z.string().trim().max(12000).optional(),
     jobId,
     name: z.string().trim().min(1).max(80),
     email: z.union([z.literal(''), z.email().max(254)]),

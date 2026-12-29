@@ -1,24 +1,32 @@
-import {
-  cohort,
-  task,
-  developerResult,
-  criteria,
-  caseGroups,
-  skills,
-  weights,
-} from './developer-results';
+import type { HiringReport } from '@project-c/contracts';
 import s from './developer-evidence.module.css';
-export function DeveloperEvidence({ index }: { index: number }) {
-  const { evidence, points } = developerResult(index);
+export function DeveloperEvidence({
+  report,
+}: {
+  report: HiringReport & {
+    reviewNotes?: { checks: boolean[][]; reason: string };
+  };
+}) {
+  const {
+    task,
+    evidence,
+    points,
+    caseGroups,
+    skills,
+    weights,
+    idealCandidate,
+  } = report;
+  const criteria = skills.map((skill) =>
+    task.criteria.find((c) => c.skill === skill),
+  );
   return (
     <div className={s.evidence}>
-      <small>신입 개발자 공채 · 공통 과제 · 시연</small>
       <h3>{task.title}</h3>
       <p>{task.scenario}</p>
       <details>
         <summary>출제 기준과 원본 자료</summary>
         <b>인재상</b>
-        <p>{cohort.idealCandidate}</p>
+        <p>{idealCandidate}</p>
         <b>평가 기준</b>
         <p>{task.criteria.find((c) => c.skill === '결과물')?.description}</p>
         {task.resources.map((r) => (
@@ -63,7 +71,7 @@ export function DeveloperEvidence({ index }: { index: number }) {
           </div>
         );
       })}
-      <p>{evidence.limit}</p>
+      <p>{report.reviewNotes?.reason ?? evidence.limit}</p>
       <details>
         <summary>항목별 채점 근거</summary>
         {criteria.map((item, i) => (
@@ -71,7 +79,28 @@ export function DeveloperEvidence({ index }: { index: number }) {
             <b>
               {skills[i]} · {points[i]} / {weights[i]}점
             </b>
-            <p>{item.scoringGuide}</p>
+            {report.reviewNotes &&
+            item?.scoringGuide.split('. ').at(-1)?.split(' / ').length === 4 ? (
+              <>
+                {item.scoringGuide
+                  .split('. ')
+                  .at(-1)
+                  ?.split(' / ')
+                  .map((label, k) => {
+                    const met = report.reviewNotes!.checks[i][k];
+                    return (
+                      <div className={s.check} key={label}>
+                        <span>{label}</span>
+                        <strong data-pass={met}>
+                          {met ? '+' + weights[i] / 4 + '점' : '근거 미확인'}
+                        </strong>
+                      </div>
+                    );
+                  })}
+              </>
+            ) : (
+              <p>{item?.scoringGuide}</p>
+            )}
           </div>
         ))}
       </details>

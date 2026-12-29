@@ -1,3 +1,10 @@
+import {
+  applicantSearchSchema,
+  applicationSections,
+  createRecordMatcher,
+  type ApplicantMatches,
+  type ApplicantSearch,
+} from '@project-c/contracts';
 import { createHash } from 'node:crypto';
 import {
   Logger,
@@ -8,6 +15,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Headers,
   HttpCode,
   Inject,
@@ -33,6 +41,7 @@ import {
   applications as people,
   hiringEvents as events,
   hiringTrials as trials,
+  hiringEntries,
   openings as jobs,
 } from '@project-c/database';
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
@@ -115,6 +124,30 @@ async function access(
 @Controller('company/recruiting/:org/jobs/:jobId/applicants')
 export class ApplicantsController {
   constructor(@Inject(DATABASE) private readonly db: Database) {}
+
+  @Get(':personId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: '지원자 상세에서 지원서 본문 조회' })
+  async application(
+    @User() user: CurrentUser,
+    @Param({ schema: path.schema.extend({ personId: z.uuid() }) })
+    scope: Scope & { personId: string },
+  ) {
+    return this.db.transaction(async (tx) => {
+      await access(tx, scope, user.id, false);
+      const [row] = await tx
+        .select({
+          applicationText: people.applicationText,
+          profile: people.profile,
+        })
+        .from(people)
+        .where(
+          and(eq(people.jobId, scope.jobId), eq(people.id, scope.personId)),
+        );
+      if (!row) throw new NotFoundException();
+      return row.profile ? row : { applicationText: row.applicationText };
+    });
+  }
 
   @Get()
   @ApiOperation({ summary: '기업 담당자 · 지원자 목록 조회' })
@@ -209,6 +242,58 @@ export class ApplicantsController {
     });
   }
 
+  @Post('search')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiHeader(marker)
+  @ApiOperation({
+    summary: '지원서 원문에서 요청한 업무 경험을 검색하고 지원 건 ID만 반환',
+  })
+  async search(
+    @User() user: CurrentUser,
+    @Param(path) scope: Scope,
+    @Headers('x-sphinx-request') header: string | undefined,
+    @Body({ schema: applicantSearchSchema }) input: ApplicantSearch,
+  ): Promise<ApplicantMatches> {
+    if (header !== 'hiring') {
+      throw new ForbiddenException();
+    }
+    const records = await this.db.transaction(async (tx) => {
+      await access(tx, scope, user.id, false);
+      return tx
+        .select({
+          id: people.id,
+          applicationText: people.applicationText,
+          profile: sql<unknown>`jsonb_build_object('rows', ${people.profile}->'rows')`,
+        })
+        .from(people)
+        .where(
+          and(
+            eq(people.jobId, scope.jobId),
+            input.after ? gt(people.id, input.after) : undefined,
+          ),
+        )
+        .orderBy(people.id)
+        .limit(1001);
+    });
+    const match = createRecordMatcher(input.filter);
+    const matches: string[] = [];
+    const missing: string[] = [];
+    for (const row of records.slice(0, 1000)) {
+      const lines = applicationSections(row.profile, row.applicationText);
+      if (!lines.length) {
+        missing.push(row.id);
+      } else if (match(lines).matched) {
+        matches.push(row.id);
+      }
+    }
+    return {
+      matches,
+      missing,
+      next: records.length > 1000 ? records[999].id : null,
+    };
+  }
+
   @Post('imports')
   @HttpCode(200)
   @ApiHeader(marker)
@@ -235,6 +320,7 @@ export class ApplicantsController {
                 email: { type: 'string', format: 'email' },
                 position: { type: 'string', maxLength: 80 },
                 screeningScore: { type: 'integer', minimum: 0, maximum: 100 },
+                applicationText: { type: 'string', maxLength: 12000 },
               },
             },
           },
@@ -520,6 +606,12 @@ export class ApplicantsController {
             .where(target)
         ).map((row) => row.id),
       );
+      for (const row of await tx
+        .select({ id: hiringEntries.personId })
+        .from(hiringEntries)
+        .innerJoin(people, eq(people.id, hiringEntries.personId))
+        .where(target))
+        linked.add(row.id);
       const eligible = rows.filter((row) => !row.invite && !linked.has(row.id));
       const count = eligible.length;
       const snapshot = createHash('sha256')

@@ -10,7 +10,8 @@ import { changeWeight } from '../../report/skills';
 import { Button, IconButton, TextButton } from '../../ui/button';
 import { TextArea, Field } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
-import { refineProblem, revisePlan } from './local-planner';
+import { revisePlan } from './local-planner';
+import { reviseProposal } from './request-proposal';
 
 interface PlanEditorProps {
   readonly assessment: Assessment;
@@ -27,6 +28,37 @@ export function PlanEditor({
 }: PlanEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [request, setRequest] = useState('');
+  const [revised, setRevised] = useState<Assessment>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const requestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => requestRef.current?.abort(), []);
+  async function revise() {
+    if (!problem || !request.trim() || requestRef.current) return;
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setError('');
+    setPending(true);
+    try {
+      const next = await reviseProposal(
+        assessment,
+        problem,
+        request,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setRevised(next);
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof Error && !(e instanceof TypeError)
+            ? e.message
+            : 'Raon에 연결할 수 없습니다. 다시 요청해 주세요.',
+        );
+    } finally {
+      requestRef.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
   const [weights, setWeights] = useState(assessment.weights);
   const [start, setStart] = useState<{
     skill: Skill;
@@ -40,22 +72,14 @@ export function PlanEditor({
     setStart({ skill, weights: base });
     setWeights(changeWeight(base, skill, value));
   }
-  const updated =
-    problem && request.trim() ? refineProblem(problem, request) : undefined;
+  const updated = revised?.problems.find((item) => item.id === problem?.id);
   const omitted = assessment.expectations.filter((expectation) =>
     expectation.skills.every((skill) => weights[skill] === 0),
   );
   function apply(): void {
-    if (updated) {
-      onApply({
-        ...assessment,
-        problems: assessment.problems.map((item) =>
-          item.id === updated.id ? updated : item,
-        ),
-      });
-    } else {
-      onApply(revisePlan(assessment, weights));
-    }
+    if (!problem) onApply(revisePlan(assessment, weights));
+    else if (revised) onApply(revised);
+    else void revise();
   }
   return (
     <dialog
@@ -84,25 +108,37 @@ export function PlanEditor({
             <Field label="추가 요청">
               <TextArea
                 value={request}
-                maxLength={Math.max(0, 1500 - problem.scenario.length - 1)}
-                onChange={(event) => setRequest(event.target.value)}
+                disabled={pending}
+                maxLength={2000}
+                onChange={(event) => {
+                  setRequest(event.target.value);
+                  setRevised(undefined);
+                  setError('');
+                }}
                 rows={3}
-                placeholder="예시) 40분 과제로 바꾸고 팀에 보낼 메일로 제출하게 해 주세요."
               />
             </Field>
             <p className="text-caption text-muted">
-              추가 요청은 이 브라우저에서 처리합니다. 분 단위 시간과
-              메일·보고서·제안서 형식을 인식하며 요청 문구는 응시자가 읽을
-              과제에 그대로 추가됩니다.
+              직무 정보와 인재상, 문제와 공개 자료, 수정 요청을 Raon에
+              전송합니다.
             </p>
+            {error && <p role="alert">{error}</p>}
             {updated && (
               <div className="rounded-panel bg-soft p-4 text-cell">
                 <b>변경 미리보기</b>
+                <h4 className="title-sub mt-2">{updated.title}</h4>
                 <p className="mt-2">
                   {problem.estimatedMinutes}분 → {updated.estimatedMinutes}분 ·{' '}
                   {problem.deliverables[0]} → {updated.deliverables[0]}
                 </p>
                 <p className="mt-2 whitespace-pre-wrap">{updated.scenario}</p>
+                <p className="mt-2 whitespace-pre-wrap">
+                  {updated.instructions}
+                </p>
+                <p className="mt-2">
+                  {updated.resources.map((r) => r.name).join(' · ')}
+                </p>
+                <p className="mt-2">{updated.requirement}</p>
               </div>
             )}
           </>
@@ -156,10 +192,14 @@ export function PlanEditor({
         <Button onClick={onCancel}>취소</Button>
         <Button
           variant="primary"
-          disabled={problem ? !updated : omitted.length > 0}
+          disabled={pending || (problem ? !request.trim() : omitted.length > 0)}
           onClick={apply}
         >
-          변경 반영
+          {pending
+            ? '수정 중'
+            : problem && !revised
+              ? 'Raon에 수정 요청'
+              : '변경 반영'}
         </Button>
       </div>
     </dialog>

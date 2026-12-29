@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   pgTable,
+  jsonb,
   uuid,
   text,
   boolean,
@@ -23,6 +24,10 @@ export const openings = pgTable(
       .notNull()
       .references(() => organizations.id),
     title: text().notNull(),
+    department: text().notNull().default(''),
+    experience: text().notNull().default(''),
+    employment: text().notNull().default(''),
+    intake: text({ enum: ['접수 예정', '접수 중', '접수 마감'] }),
     description: text().notNull(),
     idealCandidate: text('ideal_candidate').notNull().default(''),
     ownerId: uuid('owner_id').references(() => identityUsers.id),
@@ -43,7 +48,13 @@ export const openings = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index('openings_org_idx').on(t.organizationId)],
+  (t) => [
+    index('openings_org_idx').on(t.organizationId),
+    check(
+      'openings_intake',
+      sql`${t.intake} in ('접수 예정','접수 중','접수 마감')`,
+    ),
+  ],
 );
 
 export const applications = pgTable(
@@ -54,6 +65,9 @@ export const applications = pgTable(
       .notNull()
       .references(() => openings.id),
     name: text().notNull(),
+    applicationText: text('application_text'),
+    profile: jsonb(),
+    memo: text().notNull().default(''),
     position: text().notNull().default(''),
     screeningScore: integer('screening_score'),
     email: text().notNull().default(''),
@@ -109,3 +123,46 @@ export const hiringTrials = pgTable('hiring_trials', {
   prompt: text(),
   total: integer(),
 });
+
+// 공고별로 확정한 평가 내용은 이후 JD 수정과 독립적으로 보존한다.
+export const hiringRounds = pgTable(
+  'hiring_rounds',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    jobId: uuid('job_id')
+      .notNull()
+      .references(() => openings.id),
+    title: text().notNull(),
+    definition: jsonb(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('hiring_rounds_job_idx').on(t.jobId)],
+);
+export const hiringEntries = pgTable(
+  'hiring_entries',
+  {
+    personId: uuid('person_id')
+      .primaryKey()
+      .references(() => applications.id),
+    roundId: uuid('round_id')
+      .notNull()
+      .references(() => hiringRounds.id),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    state: text({ enum: ['미응시', '응시 중', '제출 완료', '채점 완료'] })
+      .notNull()
+      .default('미응시'),
+    report: jsonb(),
+  },
+  (t) => [
+    index('hiring_entries_round_idx').on(t.roundId),
+    check('entry_period', sql`${t.startsAt}<${t.endsAt}`),
+    check(
+      'entry_report',
+      sql`(${t.state}='채점 완료') = (${t.report} is not null)`,
+    ),
+  ],
+);

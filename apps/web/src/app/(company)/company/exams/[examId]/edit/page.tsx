@@ -15,9 +15,6 @@ export default async function EditExamPage({
 }: PageProps<'/company/exams/[examId]/edit'>) {
   const { examId } = await params;
   await requireLogin(`/company/exams/${examId}/edit`);
-  if (examId.startsWith('local-')) {
-    return <BuilderEntry draftId={examId} />;
-  }
   if (z.uuid().safeParse(examId).success) {
     const [data, company] = await Promise.all([
       findAssessments(examId),

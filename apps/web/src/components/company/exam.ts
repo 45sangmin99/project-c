@@ -1,8 +1,9 @@
-import type { ExamOpening } from '@project-c/contracts';
+import type { ExamOpening, ExamReport } from '@project-c/contracts';
 import type { AttemptState } from '../attempt/attempt-status';
 import type { SkillWeights } from '../report/skills';
 
 export interface ExamApplicant {
+  readonly report?: ExamReport;
   readonly id: string;
   readonly name: string;
   /** 응시 링크에 들어가는 값. 이 브라우저에서만 만들어 본 시험이면 null이다. */

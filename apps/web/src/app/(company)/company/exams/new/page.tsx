@@ -7,21 +7,8 @@ import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '기업 시험 만들기' };
 
-export default async function NewExamPage({
-  searchParams,
-}: PageProps<'/company/exams/new'>) {
-  const { mode, source } = await searchParams;
-  const trial = mode === 'trial';
-  const user = await requireLogin(
-    trial ? '/company/exams/new?mode=trial' : '/company/exams/new',
-  );
-  if (!user || trial) {
-    return (
-      <BuilderEntry
-        sourceId={typeof source === 'string' ? source : undefined}
-      />
-    );
-  }
+export default async function NewExamPage() {
+  if (!(await requireLogin('/company/exams/new'))) notFound();
   const { organizations } = await findCompany();
   if (!organizations.length) {
     notFound();

@@ -1,0 +1,383 @@
+'use client';
+
+import type { Assessment, HiringData } from '@project-c/contracts';
+import {
+  IconArrowUp,
+  IconChevronDown,
+  IconSparkles,
+} from '@tabler/icons-react';
+import { useState, useEffect, useRef } from 'react';
+import s from './hiring-agent.module.css';
+
+import { runAgent, type Turn } from './agent-run';
+import { type Applicant, type Context, type Finding } from './agent-tools';
+import type { Step } from '@/lib/hiring-plan';
+type Props = Context & {
+  org: string;
+  job: HiringData['jobs'][number];
+  manage: boolean;
+  reviewDraft: (draft: Assessment) => void;
+  review: (p: Applicant, ids: string[]) => void;
+  execute: (
+    action: Step['action'],
+    people: Applicant[],
+    text?: string,
+    destination?: string,
+  ) => void;
+  applyScore?: (score: number) => void;
+};
+const actions = {
+  select: '보드에서 선택',
+  move: 'AI 평가로 이동 검토',
+  interview: '면접 이동 검토',
+  accept: '합격 처리 검토',
+  invite: '평가 배정 열기',
+  csv: 'CSV 다운로드',
+  reject: '불합격 처리 검토',
+  note: '메모 작성',
+  none: '',
+};
+function CopyAnswer({ text }: { text: string }) {
+  const [label, setLabel] = useState('복사');
+  return (
+    <button
+      className={s.apply}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setLabel('복사됨');
+        } catch {
+          setLabel('직접 선택해 복사해 주세요');
+        }
+      }}
+      onBlur={() => setLabel('복사')}
+    >
+      {label}
+    </button>
+  );
+}
+export function HiringAgent(props: Props) {
+  const { org, job, people, applyScore, review, execute, manage } = props;
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const [progress, setProgress] = useState('');
+  const [draft, setDraft] = useState('');
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [pending, setPending] = useState('');
+  const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    let frame = 0;
+    function resize() {
+      if (!el) return;
+      const top = Math.max(20, el.getBoundingClientRect().top);
+      el.style.setProperty('--panel-top', top + 'px');
+    }
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    }
+    resize();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.body);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, []);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const el = log.current;
+    const latest = el?.lastElementChild;
+    if (el && latest)
+      el.scrollTop +=
+        latest.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        16;
+  }, [turns, pending, open]);
+
+  async function ask(value: string) {
+    const question = value.trim();
+    if (!question || request.current) return;
+    setDraft('');
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(question);
+    try {
+      const results = await runAgent(
+        { ...props, stages: job.stages },
+        job,
+        org,
+        question,
+        turns,
+        controller.signal,
+        setProgress,
+      );
+      if (!controller.signal.aborted) {
+        setTurns((old) => [...old, { question, results }]);
+        // 명시적인 이동 요청은 기존 확인창까지만 연다. 실제 변경은 HR이 확정한다.
+        const move = results.length === 1 ? results[0] : undefined;
+        if (manage && move?.previewAction) {
+          const targets = move.ids.flatMap((id) => byId.get(id) ?? []);
+          if (targets.length && targets.length === move.ids.length)
+            execute(move.step.action, targets, move.text, move.destination);
+        }
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setTurns((old) => [
+          ...old,
+          {
+            question,
+            results: [],
+            error: '응답을 받지 못했어요. 다시 시도해 주세요.',
+          },
+        ]);
+        setDraft(question);
+      }
+    } finally {
+      request.current = null;
+      setPending('');
+    }
+  }
+  function resultView(result: Finding, index: number) {
+    const { step, summary, ids, details, text, table, listLimit = 5 } = result;
+    const rows = ids.flatMap((id) => byId.get(id) ?? []);
+    const individual =
+      !result.anonymous &&
+      rows.length === 1 &&
+      details.length === 1 &&
+      details[0].evidence &&
+      !text &&
+      step.action === 'none' &&
+      !summary;
+    if (individual)
+      return (
+        <section className={s.result} key={index}>
+          <p>{details[0].evidence}</p>
+          <button className={s.apply} onClick={() => review(rows[0], ids)}>
+            {rows[0].name} 님 기록 보기
+          </button>
+        </section>
+      );
+    const reply =
+      !text &&
+      !result.anonymous &&
+      !result.assessmentSubject &&
+      !(details.length === 1 && details[0].evidence && !summary) &&
+      !result.pipeline &&
+      !result.draft &&
+      !table &&
+      summary &&
+      step.action === 'none'
+        ? result.reply
+        : undefined;
+    const show =
+      step.show === 'list' || step.show === 'compare' || step.action !== 'none';
+    const allowed = step.action === 'csv' || step.action === 'select' || manage;
+    const canAct = rows.length > 0 && rows.length === ids.length;
+    return (
+      <section className={s.result} key={index}>
+        {reply && (
+          <>
+            <p>{reply}</p>
+            <details className={s.basis}>
+              <summary>조회 기준과 집계</summary>
+              <p>{summary}</p>
+            </details>
+          </>
+        )}
+        {!reply &&
+          (step.show !== 'text' ||
+            !text ||
+            step.action !== 'none' ||
+            (step.writer === 'draft' && step.from !== 'all' && !ids.length)) &&
+          summary !== text &&
+          (table ? (
+            <>
+              <p>
+                {summary.split('\n').slice(0, -table.rows.length).join('\n')}
+              </p>
+              <div className={s.tableWrap}>
+                <table className={s.stats}>
+                  <thead>
+                    <tr>
+                      {table.head.map((cell) => (
+                        <th scope="col" key={cell}>
+                          {cell}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {table.rows.map((cells, i) => (
+                      <tr key={i}>
+                        {cells.map((cell, j) => (
+                          <td key={j}>{cell || '–'}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p>{summary}</p>
+          ))}
+        {show &&
+          details.slice(0, listLimit).map(({ id, label, evidence }) => {
+            const p = byId.get(id);
+            return (
+              p && (
+                <button
+                  className={s.person}
+                  key={id}
+                  onClick={() => review(p, ids)}
+                >
+                  <b>{p.name}</b>
+                  <span>{label}</span>
+                  {evidence && <span className={s.evidence}>{evidence}</span>}
+                </button>
+              )
+            );
+          })}
+        {show && rows.length > listLimit && (
+          <button className={s.apply} onClick={() => review(rows[0], ids)}>
+            {rows.length.toLocaleString('ko-KR')}명 이어서 검토
+          </button>
+        )}
+        {text && <p>{text}</p>}
+        {text && text !== summary && <CopyAnswer text={text} />}
+        {result.draft && (
+          <button
+            className={s.apply}
+            onClick={() => {
+              if (result.draft) props.reviewDraft(result.draft);
+            }}
+          >
+            문제와 채점 기준 검토
+          </button>
+        )}
+        {canAct &&
+          step.action !== 'none' &&
+          (allowed ? (
+            <button
+              className={s.apply}
+              onClick={() =>
+                execute(step.action, rows, text, result.destination)
+              }
+            >
+              {result.destination
+                ? result.destination + ' 이동 검토'
+                : actions[step.action]}{' '}
+              · {rows.length}명
+            </button>
+          ) : (
+            <p>공고 담당자만 변경할 수 있어요.</p>
+          ))}
+        {!result.anonymous &&
+          step.min != null &&
+          step.metric === '서류' &&
+          step.stage === '서류' &&
+          step.max == null &&
+          !step.take &&
+          !step.role &&
+          step.from === 'all' &&
+          !step.who &&
+          !step.state &&
+          !step.memo &&
+          applyScore && (
+            <button className={s.apply} onClick={() => applyScore(step.min!)}>
+              서류 필터 적용
+            </button>
+          )}
+      </section>
+    );
+  }
+  return (
+    <aside
+      ref={panel}
+      className={s.agent}
+      aria-label="AI Agent"
+      data-open={open}
+    >
+      <div className={s.heading}>
+        <IconSparkles size={19} aria-hidden />
+        <strong>AI Agent</strong>
+        <button
+          type="button"
+          aria-label={open ? 'AI Agent 접기' : 'AI Agent 열기'}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <IconChevronDown size={18} />
+        </button>
+      </div>
+      <div className={s.body}>
+        <div ref={log} className={s.log} role="log" aria-label="AI Agent 대화">
+          {turns.map((t, i) => (
+            <div key={i}>
+              <p className={s.question}>{t.question}</p>
+              {t.error && <p>{t.error}</p>}
+              {t.results.map(resultView)}
+            </div>
+          ))}
+          {pending && (
+            <div>
+              <p className={s.question}>{pending}</p>
+              <p role="status">{progress}…</p>
+              <button
+                className={s.apply}
+                onClick={() => {
+                  request.current?.abort();
+                  setDraft(pending);
+                }}
+              >
+                중단
+              </button>
+            </div>
+          )}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ask(draft);
+          }}
+        >
+          <textarea
+            aria-label="채용 관련 질문"
+            placeholder="채용 업무를 요청하세요"
+            rows={2}
+            maxLength={2000}
+            disabled={!!pending}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === 'Enter' &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                void ask(draft);
+              }
+            }}
+          />
+          <button
+            aria-label="질문 보내기"
+            disabled={!!pending || !draft.trim()}
+          >
+            <IconArrowUp size={18} />
+          </button>
+        </form>
+      </div>
+    </aside>
+  );
+}

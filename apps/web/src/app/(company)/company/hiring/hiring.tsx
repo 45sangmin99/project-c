@@ -1,9 +1,11 @@
 'use client';
 
+import { HiringAgent } from './hiring-agent';
 import { ApplicantImport } from './applicant-import';
-import demoDescriptions from './demo-descriptions.json';
+import { OpeningList, OpeningFields, type Opening } from './opening-list';
 import {
   hiringStages,
+  intakeStates,
   pipelineSchema,
   type HiringData,
   type HiringAction,
@@ -35,7 +37,6 @@ import {
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Fragment,
   useState,
   useMemo,
   useRef,
@@ -48,7 +49,6 @@ import {
 import { ScrollItems } from './scroll-items';
 import s from './hiring.module.css';
 
-import { developerResult } from './developer-results';
 import { AssessmentFlow } from './assessment-flow';
 import { CopyInvitation } from '@/components/company/copy-invitation';
 import type { CompanyExam } from '@/components/company/exam';
@@ -56,17 +56,9 @@ import { createRecordHref } from '@/components/proctoring/record-href';
 import { canInvite, getInviteState } from './invite-state';
 import { InviteStatus } from './invite-status';
 import { Toast, type ToastMessage } from '@/components/ui/toast';
-import {
-  designJobId,
-  ongoingEntries,
-  encodeEntries,
-  restoreEntries,
-  type Flow,
-  type Entry,
-} from './assessment-session';
+import { type Flow, type Entry } from './assessment-session';
+import { RecordPaper } from './record-paper';
 import { CandidateReview } from './candidate-review';
-import type { Application } from './application';
-import { sampleExam, sampleScreening } from './screening';
 import {
   ActionForm,
   downloadSelection,
@@ -150,96 +142,40 @@ export function Hiring({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const { jobs: serverJobs, people: original, events, exams, invites } = data;
-  const opening = serverJobs.find(
-    (j) =>
-      j.examId === sampleExam &&
-      !original.some((p) => p.jobId === j.id && p.screeningScore != null) &&
-      j.stages.includes('서류') &&
-      j.stages.includes('AI 평가'),
-  );
-  const {
-    generated,
-    scores: demoScores,
-    profiles,
-  } = useMemo(
+
+  const { jobs, people, events, exams, invites } = data;
+  const scores = useMemo(
     () =>
-      opening
-        ? sampleScreening(opening.id, original)
-        : {
-            generated: [],
-            profiles: new Map<string, Application>(),
-            scores: new Map<string, number>(),
-          },
-    [opening, original],
-  );
-  const scores = useMemo(() => {
-    const result = new Map(demoScores);
-    for (const p of original)
-      if (p.screeningScore != null) result.set(p.id, p.screeningScore);
-    return result;
-  }, [demoScores, original]);
-  const jobs = opening
-    ? [
-        opening,
-        {
-          ...opening,
-          id: designJobId,
-          title: '[공개채용] 2027 신입 프로덕트 디자이너 채용',
-          examId: null,
-          planId: null,
-          ...demoDescriptions['신입 프로덕트 디자이너'],
-          closed: false,
-          stages: [...hiringStages],
-        },
-        ...serverJobs.filter((j) => j !== opening),
-      ]
-    : serverJobs;
-  const seed = useMemo(
-    () =>
-      ongoingEntries(
-        generated.filter((p) => p.stage === 'AI 평가').map((p) => p.id),
+      new Map(
+        people.flatMap((p) =>
+          p.screeningScore == null ? [] : [[p.id, p.screeningScore] as const],
+        ),
       ),
-    [generated],
+    [people],
   );
-  const [sent, setSent] = useState(seed);
-  const sessionKey = 'sphinx:demo:assessment:v2:' + org + ':' + opening?.id;
-  useEffect(() => {
-    if (!opening) return;
-    try {
-      const raw = sessionStorage.getItem(sessionKey);
-      setSent(raw ? restoreEntries(raw, seed, new Set(scores.keys())) : seed);
-    } catch {
-      setSent(seed);
-    }
-  }, [sessionKey, seed, scores, opening]);
-  function saveEntries(entries: Map<string, Entry>) {
-    setSent(entries);
-    try {
-      sessionStorage.setItem(sessionKey, encodeEntries(entries));
-    } catch {
-      // 저장소 접근이 제한된 브라우저에서는 현재 화면의 상태를 유지한다.
-    }
-  }
+  const notes = new Map(people.map((p) => [p.id, p.memo]));
+  const sent = useMemo(() => {
+    const names = new Map(data.rounds.map((r) => [r.id, r.title]));
+    const result = new Map<string, Entry>();
+    for (const e of data.entries)
+      result.set(e.personId, { ...e, examName: names.get(e.roundId) });
+    return result;
+  }, [data]);
+  const moved = new Set(
+    people
+      .filter((p) => p.stage === 'AI 평가' && !p.inviteId && !sent.has(p.id))
+      .map((p) => p.id),
+  );
   const [message, notify] = useState<ToastMessage | null>(null);
-  const [moved, setMoved] = useState(new Set<string>());
   const [threshold, setThreshold] = useState('');
 
   const [action, setAction] = useState<SelectionAction>();
+  const [stagePreview, setStagePreview] = useState<{
+    people: Person[];
+    to: string;
+  }>();
   const [reviewIds, reviewOnly] = useState<Set<string>>();
-  const [rejected, reject] = useState(new Set<string>());
   const [undo, setUndo] = useState<Person[]>([]);
-  const people: Person[] = [...generated, ...original].map((p) =>
-    rejected.has(p.id)
-      ? { ...p, stage: '불합격' }
-      : moved.has(p.id) || sent.has(p.id)
-        ? {
-            ...p,
-            stage: sent.get(p.id)?.interview ? '면접' : 'AI 평가',
-          }
-        : p,
-  );
-
   const job = jobs.find((j) => j.id === params.get('job'));
   const view: View =
     params.get('view') === 'list'
@@ -274,6 +210,8 @@ export function Hiring({
   const [pending, start] = useTransition();
   const [error, setError] = useState('');
   const [closed, setClosed] = useState(false);
+  const [targetId, setTargetId] = useState('');
+  const formJob = targetId ? jobs.find((j) => j.id === targetId) : job;
   const linked = new Set(jobs.map((j) => j.examId));
   const available = exams.filter((e) => !linked.has(e.id));
   const taken = new Set(people.map((p) => p.inviteId));
@@ -282,6 +220,7 @@ export function Hiring({
   );
   const byInvite = new Map(invites.map((i) => [i.id, i]));
   const byJob = new Map(jobs.map((j) => [j.id, j]));
+  const personRound = person && sent.get(person.id);
   const invite = person?.inviteId ? byInvite.get(person.inviteId) : undefined;
   const applicants = new Map(
     linkedExams.flatMap((e) => e.applicants.map((a) => [a.id, a])),
@@ -292,10 +231,9 @@ export function Hiring({
   const pool = people.filter((p) =>
     job ? p.jobId === job.id : view !== 'home' || !byJob.get(p.jobId)?.closed,
   );
-  const [notes, setNotes] = useState(new Map<string, string>());
-  const [candidate, setCandidate] = useState<Person>();
+  const [selection, setCandidate] = useState<Person>();
+  const candidate = selection && people.find((p) => p.id === selection.id);
   const [flow, setFlow] = useState<Flow>();
-  const designJob = job?.id === designJobId;
   const [mode, setMode] = useState<'direct' | 'csv' | 'api'>('direct');
   const manages = (j: typeof job) =>
     !!j &&
@@ -306,18 +244,17 @@ export function Hiring({
         data.members[0].id === userId));
   const applicantsUrl =
     '/api/company/recruiting/' + org + '/jobs/' + job?.id + '/applicants';
-  // 시연 공고의 지원자는 브라우저에서만 만든 가상의 인물이라 실제로 초대하지 않는다.
-  const isDemo = job && (job === opening || designJob);
-  const canSend = isDemo && manages(job) && !job.closed;
-  const canCreateLinks =
-    !isDemo && manages(job) && !job?.closed && exam?.state === 'open';
+  const canSend =
+    job && manages(job) && job.stages.includes('AI 평가') && !job.closed;
+  const canCreateLinks = manages(job) && !job?.closed && exam?.state === 'open';
   const canMove =
-    canSend ||
-    (manages(job) &&
-      !job?.closed &&
-      job?.stages[0] === '서류' &&
-      job.stages[1] === 'AI 평가');
-  const tracked = pool.filter((p) => sent.has(p.id) && p.stage !== '불합격');
+    manages(job) &&
+    !job?.closed &&
+    job?.stages[0] === '서류' &&
+    job.stages[1] === 'AI 평가';
+  const tracked = pool.filter(
+    (p) => sent.has(p.id) && ['AI 평가', '면접'].includes(p.stage),
+  );
   const graded = tracked.filter((p) => sent.get(p.id)?.state === '채점 완료');
   const recipients = new Set(flow?.mode === 'send' ? flow.ids : []);
   function launch(ids: string[]) {
@@ -329,41 +266,76 @@ export function Hiring({
         : { mode: 'send', ids },
     );
   }
-  function send(start: string, end: string, examName: string, examId: string) {
-    if (flow?.mode !== 'send') return;
-    const next = new Map(sent);
-    for (const id of recipients)
-      next.set(id, { start, end, examName, examId, state: '미응시' });
-    saveEntries(next);
+
+  type Batch = Extract<HiringAction, { type: 'batch' }>;
+  function targets(list: Person[]) {
+    return list.map(({ id, revision }) => ({ id, revision }));
+  }
+  async function batch(
+    list: Person[],
+    operation: Batch['operation'],
+    note = '',
+    previous?: string,
+  ) {
+    if (!list.length) return false;
+    return !!(await save({
+      type: 'batch',
+      jobId: list[0].jobId,
+      targets: targets(list),
+      operation,
+      note,
+      previous,
+    }));
+  }
+  async function send(start: string, end: string, roundId: string) {
+    if (!job || flow?.mode !== 'send') return false;
+    const ok = await save({
+      type: 'assign',
+      jobId: job.id,
+      targets: targets(pool.filter((p) => recipients.has(p.id))),
+      roundId,
+      start: new Date(start).toISOString(),
+      end: new Date(end).toISOString(),
+    });
+    if (!ok) return false;
     setFlow(undefined);
     anchor.current = null;
     check(new Set());
     filterBy('');
-    notify({
-      tone: 'success',
-      text:
-        recipients.size.toLocaleString('ko-KR') + '명에게 평가 링크 발송 완료',
-    });
+    notify({ tone: 'success', text: recipients.size + '명 평가 배정 완료' });
+    return true;
   }
   function remind(ids: string[]) {
-    const next = new Map(sent);
-    for (const id of ids) {
-      const entry = next.get(id);
-      if (entry?.state === '미응시') next.set(id, { ...entry, reminded: true });
-    }
-    saveEntries(next);
+    const selected = new Set(ids);
+    return batch(
+      tracked.filter((p) => selected.has(p.id)),
+      'remind',
+    );
   }
-  function confirmInterview(ids: string[]) {
+  async function confirmInterview(ids: string[]) {
     const chosen = new Set(ids);
-    const next = new Map(sent);
-    for (const p of graded) {
-      const entry = next.get(p.id);
-      if (entry) next.set(p.id, { ...entry, interview: chosen.has(p.id) });
+    if (!job) return false;
+    const changed = graded.filter(
+      (p) => chosen.has(p.id) !== (p.stage === '면접'),
+    );
+    if (!changed.length) return true;
+    const ok = !!(await save({
+      type: 'batch',
+      operation: 'interview',
+      note: '',
+      jobId: job.id,
+      targets: targets(changed),
+      interviews: changed.filter((p) => chosen.has(p.id)).map((p) => p.id),
+    }));
+    if (ok) {
+      check(new Set());
+      filterBy('');
+      notify({
+        tone: 'success',
+        text: chosen.size + '명 면접 대상자 선정 완료',
+      });
     }
-    saveEntries(next);
-    check(new Set());
-    filterBy('');
-    notify({ tone: 'success', text: chosen.size + '명 면접 대상자 선정 완료' });
+    return ok;
   }
   const valid = /^\d{1,3}$/.test(threshold) && Number(threshold) <= 100;
   const [checks, check] = useState(new Set<string>());
@@ -444,6 +416,7 @@ export function Hiring({
   const displayed = pool;
   function status(p: Person) {
     const round = sent.get(p.id);
+    if (p.stage === '처우협의') return '처우협의 중';
     if (round) return p.stage === '면접' ? '면접 대상' : round.state;
     if (moved.has(p.id)) return '초대 전';
     if (p.stage === '서류' && scores.has(p.id))
@@ -458,13 +431,17 @@ export function Hiring({
     if (p.stage === '서류') return '서류 검토';
     if (p.stage === 'AI 평가' && ['응시 완료', '채점 완료'].includes(status(p)))
       return '결과 검토';
+    if (p.stage === '처우협의') return '처우협의';
     if (p.stage.includes('면접')) return '면접 진행';
     return '';
   }
-  const boardStages = stages.filter((name) => name !== '불합격');
+  // 합격과 불합격은 최종 결과로 보존하고 진행 중인 단계만 보드에 표시한다.
+  const boardStages = stages.filter(
+    (name) => name !== '불합격' && name !== '합격',
+  );
   const visible = displayed.filter(
     (p) =>
-      (view !== 'board' || p.stage !== '불합격') &&
+      (view !== 'board' || boardStages.includes(p.stage)) &&
       (!canMove ||
         view !== 'board' ||
         p.stage !== '서류' ||
@@ -486,32 +463,32 @@ export function Hiring({
     const entry = sent.get(p.id);
     if (
       entry?.state === '채점 완료' &&
-      (p.stage === 'AI 평가' || p.stage === '면접')
+      ['AI 평가', '면접', '처우협의'].includes(p.stage)
     )
-      return developerResult(entry.reportIndex).total;
+      return entry.report?.total;
   }
   function groupFor(t: string) {
     return visible
       .filter((p) => p.stage === t)
       .sort((a, b) =>
-        ['서류', 'AI 평가', '면접'].includes(t)
+        ['서류', 'AI 평가', '면접', '처우협의'].includes(t)
           ? (cardScore(b) ?? -1) - (cardScore(a) ?? -1)
           : Number(moved.has(b.id)) - Number(moved.has(a.id)),
       );
   }
-  const profile = candidate && profiles.get(candidate.id);
+  const profile = candidate?.hasProfile;
+  const peerMap =
+    candidate && reviewIds ? new Map(pool.map((p) => [p.id, p])) : undefined;
   const peers = candidate
-    ? (view === 'board' ? groupFor(candidate.stage) : visible).filter(
-        (p) =>
-          p.stage === candidate.stage &&
-          (reviewIds || profiles.has(p.id)) &&
-          (!reviewIds || reviewIds.has(p.id)),
-      )
+    ? reviewIds && peerMap
+      ? Array.from(reviewIds).flatMap((id) => peerMap.get(id) ?? [])
+      : (view === 'board' ? groupFor(candidate.stage) : visible).filter(
+          (p) => p.stage === candidate.stage && p.hasProfile,
+        )
     : [];
   const position = peers.findIndex((p) => p.id === candidate?.id);
   const round = candidate && sent.get(candidate.id);
-  const reportIndex =
-    round?.state === '채점 완료' ? round.reportIndex : undefined;
+  const report = round?.report ?? undefined;
   const picked = visible.filter((p) => checks.has(p.id));
   const screened = picked.filter(
     (p) => p.stage === '서류' && scores.has(p.id) && !p.inviteId,
@@ -530,25 +507,67 @@ export function Hiring({
       : chosen.length
         ? chosen
         : column;
-  const reviewable = canSend
-    ? target
-    : target.filter((p) => profiles.has(p.id));
-  function saveAction(note: string) {
+  const reviewable = target;
+  const candidateInvite = byInvite.get(candidate?.inviteId ?? '');
+
+  async function confirmStage() {
+    if (!stagePreview || !job || !manages(job) || job.closed || busy || pending)
+      return;
+    const { people: rows, to } = stagePreview;
+    if (
+      !rows.length ||
+      !job.stages.includes(to) ||
+      rows.some((p) => p.jobId !== job.id)
+    )
+      return;
+    if (
+      rows.some(
+        (p) =>
+          !pool.some(
+            (current) =>
+              current.id === p.id &&
+              current.stage === p.stage &&
+              current.revision === p.revision,
+          ),
+      )
+    ) {
+      setStagePreview(undefined);
+      notify({
+        tone: 'info',
+        text: '지원자 정보가 변경되었습니다. 다시 확인해 주세요.',
+      });
+      return;
+    }
+    setStagePreview(undefined);
+    if (to !== '합격') return changeStage(rows, to);
+    const person = rows[0];
+    if (
+      rows.length === 1 &&
+      (await save({
+        type: 'update',
+        personId: person.id,
+        revision: person.revision,
+        stage: to,
+        inviteId: person.inviteId,
+        note: '',
+      }))
+    ) {
+      check(new Set());
+      anchor.current = null;
+      filterBy('');
+      notify({ tone: 'success', text: person.name + '님 최종 합격 처리 완료' });
+    }
+  }
+  async function saveAction(note: string) {
     if (!action) return;
-    const isRejection = action.title === '불합격 처리';
-    if (isRejection) {
-      reject(new Set([...rejected, ...action.people.map((p) => p.id)]));
-      setUndo(action.people);
+    const reject = action.title === '불합격 처리';
+    if (!(await batch(action.people, reject ? 'reject' : 'append', note)))
+      return;
+    if (reject) {
+      setUndo(action.people.map((p) => ({ ...p, revision: p.revision + 1 })));
       check(new Set());
       anchor.current = null;
     }
-    if (!isRejection || note.trim() !== '[불합격 사유]')
-      setNotes((prev) => {
-        const next = new Map(prev);
-        for (const p of action.people)
-          next.set(p.id, [next.get(p.id), note].filter(Boolean).join('\n'));
-        return next;
-      });
     setAction(undefined);
   }
   const linkable = canCreateLinks
@@ -559,47 +578,130 @@ export function Hiring({
     .filter((p) => moved.has(p.id) && !sent.has(p.id))
     .map((p) => p.id);
   const hasSent = target.some((p) => sent.has(p.id));
+  const [drag, setDrag] = useState<{
+    people: Person[];
+    destinations: string[];
+    over?: string;
+  }>();
+  function destinations(list: Person[]) {
+    if (!job || job.closed || !manages(job) || busy || pending || !list.length)
+      return [];
+    const from = list[0].stage;
+    const index = boardStages.indexOf(from);
+    if (index < 0 || list.some((p) => p.jobId !== job.id || p.stage !== from))
+      return [];
+    return boardStages.filter((to, i) => {
+      if (i === index || i > index + 1) return false;
+      if (from === '서류' && to === 'AI 평가' && canMove)
+        return list.every((p) => scores.has(p.id) && !p.inviteId);
+      if (
+        i > index &&
+        from === 'AI 평가' &&
+        list.some(
+          (p) =>
+            sent.get(p.id)?.state !== '채점 완료' &&
+            byInvite.get(p.inviteId ?? '')?.state !== 'completed',
+        )
+      )
+        return false;
+      if (list.length === 1) return true;
+      if (from === 'AI 평가' && to === '서류')
+        return list.every((p) => moved.has(p.id));
+      return (
+        ((from === '면접' && to === 'AI 평가') ||
+          (from === 'AI 평가' && to === '면접')) &&
+        list.every((p) => sent.get(p.id)?.state === '채점 완료')
+      );
+    });
+  }
+  function backwards(list: Person[]) {
+    if (!list.length) return [];
+    const from = boardStages.indexOf(list[0].stage);
+    return destinations(list)
+      .filter((to) => boardStages.indexOf(to) < from)
+      .reverse();
+  }
+  async function changeStage(list: Person[], to: string) {
+    if (!job || !destinations(list).includes(to)) return;
+    const first = list[0];
+    if (first.stage === '서류' && to === 'AI 평가' && canMove)
+      return move(list);
+    const interviewPair =
+      (first.stage === '면접' && to === 'AI 평가') ||
+      (first.stage === 'AI 평가' && to === '면접');
+    // Clearing the interview selection preserves the completed assessment.
+    const ok =
+      interviewPair && list.every((p) => sent.get(p.id)?.state === '채점 완료')
+        ? await save({
+            type: 'batch',
+            operation: 'interview',
+            jobId: job.id,
+            targets: targets(list),
+            interviews: to === '면접' ? list.map((p) => p.id) : [],
+            note: '',
+          })
+        : first.stage === 'AI 평가' &&
+            to === '서류' &&
+            list.every((p) => moved.has(p.id))
+          ? await batch(list, 'return')
+          : await save({
+              type: 'update',
+              personId: first.id,
+              revision: first.revision,
+              stage: to,
+              inviteId: first.inviteId,
+              note: '',
+            });
+    if (ok) {
+      check(new Set());
+      anchor.current = null;
+      filterBy('');
+      hide();
+      notify({
+        tone: 'success',
+        text: list.length.toLocaleString('ko-KR') + '명 ' + to + ' 단계로 이동',
+      });
+    }
+  }
   async function move(group: Person[]) {
     if (!canMove || !group.length || busy || pending) return;
-    if (!canSend) {
-      setBusy(true);
-      try {
-        const response = await fetch(applicantsUrl, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Sphinx-Request': 'hiring',
-          },
-          body: JSON.stringify({
-            from: '서류',
-            to: 'AI 평가',
-            personIds: group.map((p) => p.id),
-          }),
-        });
-        if (!response.ok) {
-          notify({
-            tone: 'info',
-            text:
-              response.status === 409
-                ? '전형이 변경되었습니다. 새로고침 후 다시 선택하세요.'
-                : response.status === 400
-                  ? '한 번에 최대 5,000명까지 선택하세요.'
-                  : '공고 담당자 권한과 로그인 상태를 확인하세요.',
-          });
-          return;
-        }
+    setBusy(true);
+    try {
+      const response = await fetch(applicantsUrl, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sphinx-Request': 'hiring',
+        },
+        body: JSON.stringify({
+          from: '서류',
+          to: 'AI 평가',
+          personIds: group.map((p) => p.id),
+        }),
+      });
+      if (!response.ok) {
         notify({
-          tone: 'success',
-          text: group.length.toLocaleString('ko-KR') + '명 AI 평가로 이동',
+          tone: 'info',
+          text:
+            response.status === 409
+              ? '전형이 변경되었습니다. 새로고침 후 다시 선택하세요.'
+              : response.status === 400
+                ? '한 번에 최대 5,000명까지 선택하세요.'
+                : '공고 담당자 권한과 로그인 상태를 확인하세요.',
         });
-        start(() => router.refresh());
-      } catch {
-        notify({ tone: 'info', text: '새로고침 후 이동 여부를 확인하세요.' });
         return;
-      } finally {
-        setBusy(false);
       }
-    } else setMoved(new Set([...moved, ...group.map((p) => p.id)]));
+      notify({
+        tone: 'success',
+        text: group.length.toLocaleString('ko-KR') + '명 AI 평가로 이동',
+      });
+      start(() => router.refresh());
+    } catch {
+      notify({ tone: 'info', text: '새로고침 후 이동 여부를 확인하세요.' });
+      return;
+    } finally {
+      setBusy(false);
+    }
     anchor.current = null;
     check(new Set());
     setThreshold('');
@@ -619,21 +721,20 @@ export function Hiring({
     if (filter) next.set('stage', filter);
     router.push('/company/hiring?' + next);
   }
-  function show(m: Modal, p?: Person, id = '') {
-    if (p && (profiles.has(p.id) || (canSend && notes.has(p.id)))) {
-      reviewOnly(profiles.has(p.id) ? undefined : new Set([p.id]));
+  function show(m: Modal, p?: Person, id = '', target?: Opening) {
+    setTargetId(target?.id ?? '');
+    const editing = target ?? job;
+    if (p && p.hasProfile) {
+      reviewOnly(undefined);
       setCandidate(p);
-      return;
-    }
-    if (p && (moved.has(p.id) || sent.has(p.id))) {
-      if (job?.id !== p.jobId) go('board', p.jobId);
-      else launch([p.id]);
       return;
     }
     setError('');
     if (m === 'open' || m === 'edit')
       setPipeline(
-        (m === 'edit' && job ? job.stages : hiringStages).slice(0, -2),
+        m === 'edit' && editing
+          ? editing.stages.slice(0, -2)
+          : [...hiringStages.slice(0, -2), '처우협의'],
       );
     setMode('direct');
     setModal(m);
@@ -656,15 +757,16 @@ export function Hiring({
         body: JSON.stringify(action),
       });
       if (!response.ok) {
-        setError(
+        const failure =
           response.status === 409 && action.type === 'invite'
             ? '이미 링크를 만든 지원자가 있거나, 응시 기간이 끝났거나, 초대가 1,000명을 넘습니다. 새로고침 후 다시 선택해 주세요.'
             : response.status === 409
               ? '중복된 항목이 있거나 다른 담당자가 수정했습니다. 새로고침 후 확인해 주세요.'
               : response.status === 400
                 ? '입력 내용을 확인해 주세요.'
-                : '저장할 수 없습니다. 로그인과 기업 권한을 확인해 주세요.',
-        );
+                : '저장할 수 없습니다. 로그인과 기업 권한을 확인해 주세요.';
+        setError(failure);
+        notify({ tone: 'info', text: failure });
         return;
       }
       const { id } = await response.json();
@@ -682,7 +784,9 @@ export function Hiring({
         }
         router.refresh();
       });
+      return String(id);
     } catch {
+      notify({ tone: 'info', text: '연결이 끊겼습니다.' });
       setError('연결이 끊겼습니다. 새로고침 후 저장 여부를 확인해 주세요.');
     } finally {
       setBusy(false);
@@ -694,6 +798,10 @@ export function Hiring({
     const f = new FormData(e.currentTarget);
     const value = (k: string) => String(f.get(k) ?? '').trim();
     const settings = {
+      intake: intakeStates.find((t) => t === value('intake')) ?? null,
+      department: value('department'),
+      experience: value('experience'),
+      employment: value('employment'),
       idealCandidate: value('idealCandidate'),
       ownerId: value('ownerId') || null,
       reviewerId: value('reviewerId') || null,
@@ -702,14 +810,19 @@ export function Hiring({
     if (modal === 'open' || modal === 'edit') {
       if (!pipelineSchema.safeParse(settings.stages).success)
         return setError('전형 이름은 빈칸이나 중복 없이 입력해 주세요.');
-      if (modal === 'edit' && job) {
-        const used = pool.find((p) => !settings.stages.includes(p.stage));
+      if (modal === 'edit' && formJob) {
+        const used = people.find(
+          (p) => p.jobId === formJob.id && !settings.stages.includes(p.stage),
+        );
         if (used)
           return setError(
             used.stage +
               ' 단계에 지원자가 있습니다. 지원자를 먼저 이동해 주세요.',
           );
-        if ((job.planId || job.examId) && !settings.stages.includes('AI 평가'))
+        if (
+          (formJob.planId || formJob.examId) &&
+          !settings.stages.includes('AI 평가')
+        )
           return setError('연결된 평가가 있어 AI 평가 단계를 유지해야 합니다.');
       }
     }
@@ -721,16 +834,16 @@ export function Hiring({
         description: value('description'),
         examId: examId || null,
       });
-    if (modal === 'edit' && job)
+    if (modal === 'edit' && formJob)
       return save({
         type: 'edit',
         ...settings,
-        revision: job.revision,
-        jobId: job.id,
+        revision: formJob.revision,
+        jobId: formJob.id,
         title: value('title'),
         description: value('description'),
-        previousTitle: job.title,
-        previousDescription: job.description,
+        previousTitle: formJob.title,
+        previousDescription: formJob.description,
       });
     if (
       modal === 'person' &&
@@ -751,13 +864,14 @@ export function Hiring({
         note: value('note'),
         inviteId: value('invite') || person.inviteId,
       });
-    if (!job) return;
-    const jobId = job.id;
+    if (!formJob) return;
+    const jobId = formJob.id;
     if (modal === 'add')
       return save({
         type: 'add',
         jobId,
         name: value('name'),
+        applicationText: value('applicationText'),
         email: value('email'),
       });
     if (modal === 'connect') return save({ type: 'connect', jobId, examId });
@@ -769,13 +883,13 @@ export function Hiring({
         personIds: invitees.map((p) => p.id),
       });
     if (modal === 'close')
-      return save({ type: 'close', jobId, closed: !job.closed });
+      return save({ type: 'close', jobId, closed: !formJob.closed });
   }
   const personJob = byJob.get(person?.jobId ?? '');
   const options = invites.filter(
     (i) => i.examId === personJob?.examId && !taken.has(i.id),
   );
-  const selectedJobs = jobs.filter((j) => j.closed === closed);
+
   return (
     <main className={'container ' + s.page} aria-busy={pending}>
       <Toast message={message} onHide={() => notify(null)} />
@@ -808,7 +922,7 @@ export function Hiring({
         <div className={s.tools}>
           {job ? (
             <>
-              {!isDemo && exam && exam.applicants.length > 0 && (
+              {exam && exam.applicants.length > 0 && (
                 <button className={s.btn} onClick={() => show('status')}>
                   응시 현황
                 </button>
@@ -841,7 +955,7 @@ export function Hiring({
                   )}
                 </>
               )}
-              {!designJob && manages(job) && (
+              {manages(job) && (
                 <>
                   {!job.closed && (
                     <button className={s.btn} onClick={() => show('edit')}>
@@ -862,14 +976,13 @@ export function Hiring({
               {canSend && flow && (
                 <AssessmentFlow
                   opening={job}
-                  storageKey={sessionKey + ':plans:' + job.id}
                   key={job.id}
-                  exam={
-                    designJob
-                      ? '프로덕트 디자인 실무 평가 · 모바일 주문서 개선'
-                      : (exams.find((e) => e.id === job.examId)?.name ??
-                        'AI 활용평가')
+                  rounds={data.rounds.filter((r) => r.jobId === job.id)}
+                  savePlan={(definition) =>
+                    save({ type: 'round', jobId: job.id, definition })
                   }
+                  busy={busy || pending}
+                  error={error}
                   people={
                     flow.mode === 'send'
                       ? pool.filter((p) => recipients.has(p.id))
@@ -900,92 +1013,14 @@ export function Hiring({
         </div>
       </div>
       {view === 'home' ? (
-        <>
-          <div className={s.tabs}>
-            {[false, true].map((c) => (
-              <button
-                key={String(c)}
-                aria-pressed={closed === c}
-                onClick={() => setClosed(c)}
-              >
-                {c ? '마감' : '진행 중'}{' '}
-                {jobs.filter((j) => j.closed === c).length}
-              </button>
-            ))}
-          </div>
-          {selectedJobs.length ? (
-            <div className={s.scroll}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>공고명</th>
-                    <th>지원자</th>
-                    <th>진행 전형</th>
-                    <th>담당자</th>
-                    <th>평가자</th>
-                    <th>최종 합격</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selectedJobs.map((j) => {
-                    const group = people.filter((p) => p.jobId === j.id);
-                    return (
-                      <tr key={j.id}>
-                        <td>
-                          <button
-                            className={s.title}
-                            onClick={() => go('board', j.id)}
-                          >
-                            {j.title}
-                            <IconChevronRight size={16} />
-                          </button>
-                        </td>
-                        <td>{group.length.toLocaleString('ko-KR')}</td>
-                        <td>
-                          <div className={s.steps}>
-                            {j.stages.slice(0, -2).map((t, index) => (
-                              <Fragment key={t}>
-                                {index > 0 && (
-                                  <IconArrowRight
-                                    size={16}
-                                    stroke={1.75}
-                                    aria-hidden="true"
-                                  />
-                                )}
-                                <button onClick={() => go('list', j.id, t)}>
-                                  {t}{' '}
-                                  <b>
-                                    {group
-                                      .filter((p) => p.stage === t)
-                                      .length.toLocaleString('ko-KR')}
-                                    명
-                                  </b>
-                                </button>
-                              </Fragment>
-                            ))}
-                          </div>
-                        </td>
-                        <td>{member(j.ownerId)}</td>
-                        <td>{member(j.reviewerId)}</td>
-                        <td>
-                          <button onClick={() => go('list', j.id, '합격')}>
-                            {group.filter((p) => p.stage === '합격').length}명
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className={s.empty}>
-              {closed
-                ? '마감한 공고가 없습니다.'
-                : '진행 중인 공고가 없습니다.'}
-            </div>
-          )}
-        </>
+        <OpeningList
+          jobs={jobs}
+          closed={closed}
+          onTab={setClosed}
+          onOpen={(id) => go('board', id)}
+          canManage={(j) => manages(j)}
+          onManage={(j, m) => show(m, undefined, '', j)}
+        />
       ) : (
         <>
           {job && (
@@ -999,8 +1034,7 @@ export function Hiring({
                 </span>
               </div>
 
-              {!designJob &&
-                manages(job) &&
+              {manages(job) &&
                 !job.closed &&
                 stages.includes('AI 평가') &&
                 (!job.examId || remaining.length > 0) && (
@@ -1039,7 +1073,7 @@ export function Hiring({
                 )}
             </section>
           )}
-          <div className={s.workspace}>
+          <div className={job ? s.agentWorkspace : s.workspace}>
             <div
               className={s.candidates}
               style={{
@@ -1063,37 +1097,29 @@ export function Hiring({
                     }}
                   />
                 </label>
-                {canMove && view === 'board' && (
-                  <>
-                    <label className={s.scoreFilter}>
-                      <input
-                        aria-label="서류 통과 기준 점수"
-                        type="number"
-                        min={0}
-                        max={100}
-                        placeholder="서류"
-                        value={threshold}
-                        onChange={(e) => {
-                          setThreshold(e.target.value);
-                          anchor.current = null;
-                          check(new Set());
-                        }}
-                      />
-                      점 이상
-                    </label>
-                    {filter && (
-                      <button
-                        className={s.btn}
-                        onClick={() => {
-                          filterBy('');
-                          anchor.current = null;
-                          check(new Set());
-                        }}
-                      >
-                        {filter} ×
-                      </button>
-                    )}
-                  </>
+                {view === 'board' && threshold && (
+                  <button
+                    className={s.btn}
+                    onClick={() => {
+                      setThreshold('');
+                      check(new Set());
+                      anchor.current = null;
+                    }}
+                  >
+                    서류 {threshold}점 이상 ×
+                  </button>
+                )}
+                {filter && (
+                  <button
+                    className={s.btn}
+                    onClick={() => {
+                      filterBy('');
+                      anchor.current = null;
+                      check(new Set());
+                    }}
+                  >
+                    {filter} ×
+                  </button>
                 )}
                 {view === 'list' && (
                   <select
@@ -1109,7 +1135,9 @@ export function Hiring({
                     )}
                   </select>
                 )}
-                <span>{visible.length.toLocaleString('ko-KR')}명</span>
+                {view === 'list' && (
+                  <span>{visible.length.toLocaleString('ko-KR')}명</span>
+                )}
                 <div className={s.toggle}>
                   <button
                     aria-label="보드 보기"
@@ -1146,11 +1174,9 @@ export function Hiring({
                   <b>{undo.length}명 불합격 처리</b>
                   <button
                     className={s.btn}
-                    onClick={() => {
-                      const next = new Set(rejected);
-                      for (const p of undo) next.delete(p.id);
-                      reject(next);
-                      setUndo([]);
+                    onClick={async () => {
+                      if (await batch(undo, 'restore', '', undo[0].stage))
+                        setUndo([]);
                     }}
                   >
                     실행 취소
@@ -1161,11 +1187,23 @@ export function Hiring({
                 </div>
               )}
               {view === 'board' &&
-                (canMove || canCreateLinks) &&
+                manages(job) &&
+                !job?.closed &&
                 picked.length > 0 && (
                   <div className={s.selection}>
                     <b>{picked.length.toLocaleString('ko-KR')}명 선택</b>
-                    {screened.length > 0 && (
+                    {backwards(picked).map((to) => (
+                      <button
+                        type="button"
+                        className={s.btn}
+                        key={to}
+                        onClick={() => void changeStage(picked, to)}
+                      >
+                        <IconArrowBackUp size={16} />
+                        {to}로 되돌리기
+                      </button>
+                    ))}
+                    {canMove && screened.length > 0 && (
                       <button
                         className={s.primary}
                         onClick={() => move(screened)}
@@ -1189,7 +1227,7 @@ export function Hiring({
                         className={s.primary}
                         onClick={() => launch(waiting.map((p) => p.id))}
                       >
-                        평가 링크 발송 ({waiting.length.toLocaleString('ko-KR')}
+                        평가 배정 ({waiting.length.toLocaleString('ko-KR')}
                         명)
                       </button>
                     )}
@@ -1217,7 +1255,38 @@ export function Hiring({
                   {boardStages.map((t) => {
                     const group = groupFor(t);
                     return (
-                      <section key={t}>
+                      <section
+                        key={t}
+                        data-drop={
+                          drag?.destinations.includes(t)
+                            ? drag.over === t
+                              ? 'over'
+                              : 'ready'
+                            : undefined
+                        }
+                        onDragOver={(e) => {
+                          if (!drag || !drag.destinations.includes(t)) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (drag.over !== t) setDrag({ ...drag, over: t });
+                        }}
+                        onDragLeave={(e) => {
+                          if (
+                            drag?.destinations.includes(t) &&
+                            drag.over === t &&
+                            !e.currentTarget.contains(
+                              e.relatedTarget as Node | null,
+                            )
+                          )
+                            setDrag({ ...drag, over: undefined });
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setDrag(undefined);
+                          if (drag?.destinations.includes(t))
+                            void changeStage(drag.people, t);
+                        }}
+                      >
                         <h2 onContextMenu={(e) => context(e, t)}>
                           <input
                             type="checkbox"
@@ -1241,7 +1310,13 @@ export function Hiring({
                             }
                           />
                           {t}
-                          <span>{group.length.toLocaleString('ko-KR')}</span>
+                          <span>
+                            {drag?.destinations.includes(t)
+                              ? '+' +
+                                drag.people.length.toLocaleString('ko-KR') +
+                                '명'
+                              : group.length.toLocaleString('ko-KR')}
+                          </span>
                           <button
                             className={s.dots}
                             aria-label={t + ' 메뉴'}
@@ -1259,6 +1334,31 @@ export function Hiring({
                               key={p.id}
                               ref={endRef}
                               className={s.card}
+                              draggable={destinations([p]).length > 0}
+                              onDragStart={(e) => {
+                                const list = checks.has(p.id)
+                                  ? group.filter((item) => checks.has(item.id))
+                                  : [p];
+                                const allowed = destinations(list);
+                                if (!allowed.length) {
+                                  e.preventDefault();
+                                  notify({
+                                    tone: 'info',
+                                    text: '선택한 지원자를 함께 이동할 수 없습니다. 한 명씩 이동해 주세요.',
+                                  });
+                                  return;
+                                }
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData(
+                                  'application/x-sphinx-stage',
+                                  'move',
+                                );
+                                setDrag({
+                                  people: list,
+                                  destinations: allowed,
+                                });
+                              }}
+                              onDragEnd={() => setDrag(undefined)}
                               data-picked={checks.has(p.id)}
                               onContextMenu={(e) => context(e, t, p)}
                             >
@@ -1276,11 +1376,7 @@ export function Hiring({
                                 }
                               />
                               <button
-                                className={
-                                  job && cardScore(p) !== undefined
-                                    ? s.scoreCard
-                                    : undefined
-                                }
+                                className={s.scoreCard}
                                 onClick={(e) => {
                                   if (e.shiftKey || e.metaKey || e.ctrlKey) {
                                     selectRange(
@@ -1295,17 +1391,21 @@ export function Hiring({
                                   show('person', p);
                                 }}
                               >
-                                <b>{p.name}</b>
-                                {job && cardScore(p) !== undefined ? (
+                                <b title={p.name}>{p.name}</b>
+                                {job && cardScore(p) !== undefined && (
                                   <span>{cardScore(p)}점</span>
-                                ) : (
-                                  <>
-                                    {job && p.email && <small>{p.email}</small>}
-                                    {!job && (
-                                      <small>{byJob.get(p.jobId)?.title}</small>
-                                    )}
-                                  </>
                                 )}
+                                <small>
+                                  {job ? p.position : byJob.get(p.jobId)?.title}
+                                </small>
+                              </button>
+                              <button
+                                type="button"
+                                className={s.cardMenu}
+                                aria-label={p.name + ' 지원자 메뉴'}
+                                onClick={(e) => context(e, t, p)}
+                              >
+                                <IconDots size={16} aria-hidden />
                               </button>
                             </div>
                           )}
@@ -1361,26 +1461,101 @@ export function Hiring({
               )}
             </div>
             {job && (
-              <aside className={s.brief} aria-label="공고 정보">
-                <h2>직무 설명</h2>
-                {(job.description || '-').split('\n\n').map((block, i) => {
-                  const [heading, ...body] = block.split('\n');
-                  return (
-                    <div key={i} className={s.jdBlock}>
-                      {body.length ? (
-                        <>
-                          <h3>{heading}</h3>
-                          <p>{body.join('\n')}</p>
-                        </>
-                      ) : (
-                        <p>{heading}</p>
-                      )}
-                    </div>
-                  );
-                })}
-                <h2>인재상</h2>
-                <p>{job.idealCandidate || '-'}</p>
-              </aside>
+              <HiringAgent
+                key={job.id}
+                org={org}
+                job={job}
+                people={pool}
+                organization={{ jobs, people, events }}
+                entries={sent}
+                state={status}
+                selected={checks}
+                manage={manages(job) && !job.closed}
+                reviewDraft={(draft) => {
+                  if (!canSend)
+                    return notify({
+                      tone: 'info',
+                      text: '공고 담당자만 평가를 연결할 수 있어요.',
+                    });
+                  setFlow({ mode: 'send', ids: [], draft });
+                }}
+                review={(p, ids) => {
+                  reviewOnly(new Set(ids));
+                  setCandidate(p);
+                }}
+                execute={(operation, rows, text, destination) => {
+                  const warn = (text: string) => notify({ tone: 'info', text });
+                  if (operation === 'csv')
+                    return downloadSelection(rows, scores);
+                  if (operation === 'select') {
+                    const shown = new Set(visible.map((p) => p.id));
+                    if (rows.some((p) => !shown.has(p.id)))
+                      return warn(
+                        '현재 보드에서 보이는 지원자만 선택할 수 있어요. 필터와 전형을 확인해 주세요.',
+                      );
+                    check(new Set(rows.map((p) => p.id)));
+                    anchor.current = null;
+                    return;
+                  }
+                  if (!manages(job) || job.closed || busy || pending) return;
+                  if (operation === 'accept') {
+                    if (
+                      rows.length !== 1 ||
+                      rows[0].stage === '합격' ||
+                      !job.stages.includes('합격')
+                    )
+                      return warn(
+                        '최종 합격 처리할 지원자 한 명을 확인해 주세요.',
+                      );
+                    setStagePreview({ people: rows, to: '합격' });
+                    return;
+                  }
+                  if (operation === 'interview' || operation === 'move') {
+                    const to =
+                      destination ??
+                      (operation === 'interview' ? '면접' : 'AI 평가');
+                    if (!destinations(rows).includes(to))
+                      return warn(
+                        '현재 전형과 평가 상태를 확인해 주세요. 선택한 지원자를 ' +
+                          to +
+                          ' 단계로 이동할 수 없습니다.',
+                      );
+                    setStagePreview({ people: rows, to });
+                    return;
+                  }
+                  if (operation === 'invite') {
+                    if (rows.some((p) => !moved.has(p.id)))
+                      return warn(
+                        'AI 평가 전형에서 초대 전인 지원자만 배정할 수 있어요.',
+                      );
+                    launch(rows.map((p) => p.id));
+                  }
+                  if (operation === 'note')
+                    setAction({
+                      title: '평가 메모 추가',
+                      people: rows,
+                      initial: text,
+                    });
+                  if (operation === 'reject') {
+                    if (rows.some((p) => p.stage === '불합격'))
+                      return warn(
+                        '이미 불합격 처리된 지원자가 포함되어 있어요.',
+                      );
+                    setAction({ title: '불합격 처리', people: rows });
+                  }
+                }}
+                applyScore={
+                  view === 'board' && canMove
+                    ? (score) => {
+                        setThreshold(String(score));
+                        setQ('');
+                        filterBy('');
+                        check(new Set());
+                        anchor.current = null;
+                      }
+                    : undefined
+                }
+              />
             )}
           </div>
         </>
@@ -1394,6 +1569,7 @@ export function Hiring({
           if ((e.target as HTMLElement).closest('button')) hide();
         }}
         onKeyDown={(e) => {
+          if (e.target instanceof HTMLInputElement) return;
           if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
           e.preventDefault();
           const items = Array.from(e.currentTarget.querySelectorAll('button'));
@@ -1423,6 +1599,34 @@ export function Hiring({
               </strong>
               <span>{menu.stage}</span>
             </header>
+            {canMove && menu.stage === '서류' && !menu.person && (
+              <label className={s.scoreFilter}>
+                서류
+                <input
+                  aria-label="서류 통과 기준 점수"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={threshold}
+                  onChange={(e) => {
+                    setThreshold(e.target.value);
+                    anchor.current = null;
+                    check(new Set());
+                  }}
+                />
+                점 이상
+              </label>
+            )}
+            {canMove && menu.stage === '서류' && !menu.person && valid && (
+              <small className={s.cutoff} aria-live="polite">
+                이동 가능 {eligible.length.toLocaleString('ko-KR')}명 중{' '}
+                {Number(threshold)}점{' '}
+                {eligible
+                  .filter((p) => scores.get(p.id) === Number(threshold))
+                  .length.toLocaleString('ko-KR')}
+                명
+              </small>
+            )}
             {reviewable.length > 1 && (
               <button
                 onClick={() => {
@@ -1455,27 +1659,52 @@ export function Hiring({
                 <em>{eligible.length.toLocaleString('ko-KR')}명</em>
               </button>
             )}
+            {(menu.person || chosen.length > 0) &&
+              [
+                ...backwards(target),
+                ...destinations(target).filter(
+                  (to) =>
+                    boardStages.indexOf(to) > boardStages.indexOf(menu.stage),
+                ),
+              ].map((to) => {
+                if (menu.stage === '서류' && to === 'AI 평가' && canMove)
+                  return null;
+                const back =
+                  boardStages.indexOf(to) < boardStages.indexOf(menu.stage);
+                return (
+                  <button
+                    key={to}
+                    className={s.action}
+                    onClick={() => void changeStage(target, to)}
+                  >
+                    {back ? <IconArrowBackUp /> : <IconArrowRight />}
+                    {to}
+                    {back ? '로 되돌리기' : ' 단계로 이동'}
+                    <em>{target.length.toLocaleString('ko-KR')}명</em>
+                  </button>
+                );
+              })}
             {canSend && menu.stage === 'AI 평가' && pendingIds.length > 0 && (
               <>
                 <button className={s.action} onClick={() => launch(pendingIds)}>
                   <IconMailForward />
-                  평가 링크 발송
+                  평가 배정
                   <em>{pendingIds.length.toLocaleString('ko-KR')}명</em>
                 </button>
-                <button
-                  onClick={() => {
-                    const rest = new Set(moved);
-                    for (const id of pendingIds) rest.delete(id);
-                    setMoved(rest);
-                    anchor.current = null;
-                    check(new Set());
-                    filterBy('');
-                  }}
-                >
-                  <IconArrowBackUp />
-                  서류로 되돌리기
-                  <em>{pendingIds.length.toLocaleString('ko-KR')}명</em>
-                </button>
+                {!menu.person && !chosen.length && (
+                  <button
+                    onClick={() =>
+                      void changeStage(
+                        target.filter((p) => moved.has(p.id)),
+                        '서류',
+                      )
+                    }
+                  >
+                    <IconArrowBackUp />
+                    서류로 되돌리기
+                    <em>{pendingIds.length.toLocaleString('ko-KR')}명</em>
+                  </button>
+                )}
               </>
             )}
             {canSend && hasSent && (
@@ -1598,6 +1827,60 @@ export function Hiring({
           </>
         )}
       </div>
+      {stagePreview && (
+        <Dialog
+          title={
+            stagePreview.to === '합격'
+              ? '최종 합격 처리'
+              : stagePreview.to + '로 이동'
+          }
+          close={() => setStagePreview(undefined)}
+        >
+          <div className={s.basicReview}>
+            <p>
+              {stagePreview.to === '합격'
+                ? stagePreview.people[0].name +
+                  '님의 상태를 ' +
+                  stagePreview.people[0].stage +
+                  '에서 최종 합격으로 변경합니다.'
+                : stagePreview.people[0].stage +
+                  ' 전형 지원자 ' +
+                  stagePreview.people.length +
+                  '명을 ' +
+                  stagePreview.to +
+                  '로 이동합니다.'}
+            </p>
+            <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+              {stagePreview.people.map((p) => (
+                <p key={p.id}>
+                  {p.name} · {p.position}{' '}
+                  {p.screeningScore != null &&
+                    '서류 ' + p.screeningScore + '점'}
+                  {sent.get(p.id)?.report &&
+                    ' · AI ' + sent.get(p.id)?.report?.total + '점'}
+                </p>
+              ))}
+            </div>
+            <div className={s.row}>
+              <button
+                className={s.btn}
+                onClick={() => setStagePreview(undefined)}
+              >
+                취소
+              </button>
+              <button
+                className={s.primary}
+                disabled={busy || pending}
+                onClick={() => void confirmStage()}
+              >
+                {stagePreview.to === '합격'
+                  ? '최종 합격 확정'
+                  : stagePreview.people.length + '명 이동'}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
       {action && (
         <Dialog title={action.title} close={() => setAction(undefined)}>
           <ActionForm action={action} save={saveAction} />
@@ -1605,6 +1888,15 @@ export function Hiring({
       )}
       {candidate && !profile && position >= 0 && (
         <Dialog title={candidate.name} close={() => setCandidate(undefined)}>
+          <RecordPaper
+            key={candidate.id}
+            org={org}
+            person={candidate}
+            invite={candidateInvite}
+            assessmentStatus={status(candidate)}
+            report={report}
+            examName={exams.find((e) => e.id === candidateInvite?.examId)?.name}
+          />
           <div className={s.basicReview}>
             <small>
               {candidate.stage} · {position + 1} / {peers.length}
@@ -1613,7 +1905,7 @@ export function Hiring({
             {scores.has(candidate.id) && (
               <b>서류 {scores.get(candidate.id)}점</b>
             )}
-            <p>상세 지원서 없음</p>
+
             {notes.get(candidate.id) && (
               <p style={{ whiteSpace: 'pre-wrap' }}>
                 {notes.get(candidate.id)}
@@ -1642,19 +1934,31 @@ export function Hiring({
         <CandidateReview
           key={candidate.id}
           name={candidate.name}
-          id={candidate.id}
           stage={candidate.stage}
+          assessmentStatus={
+            round?.state ??
+            (candidate.stage === 'AI 평가' ? '초대 전' : undefined)
+          }
           title={byJob.get(candidate.jobId)?.title ?? ''}
-          profile={profile}
+          url={
+            '/api/company/recruiting/' +
+            org +
+            '/jobs/' +
+            candidate.jobId +
+            '/applicants/' +
+            candidate.id
+          }
+          score={candidate.screeningScore}
+          previewRubric={
+            'previewRubric' in candidate && candidate.previewRubric === true
+          }
           index={position}
           count={peers.length}
           navigate={(delta) => setCandidate(peers[position + delta])}
           close={() => setCandidate(undefined)}
           note={notes.get(candidate.id) ?? ''}
-          saveNote={(text) =>
-            setNotes((old) => new Map(old).set(candidate.id, text))
-          }
-          reportIndex={reportIndex}
+          saveNote={(text) => batch([candidate], 'memo', text)}
+          report={report}
           actionLabel={
             candidate.stage === '서류'
               ? 'AI 평가로 이동'
@@ -1662,10 +1966,13 @@ export function Hiring({
                 ? '평가 결과 비교'
                 : round?.start
                   ? '응시 현황'
-                  : '평가 링크 발송'
+                  : '평가 배정'
           }
           action={
-            canSend && candidate.stage !== '불합격'
+            canSend &&
+            (candidate.stage === '서류'
+              ? canMove
+              : !!round || moved.has(candidate.id))
               ? () => {
                   setCandidate(undefined);
                   if (candidate.stage === '서류') move([candidate]);
@@ -1687,6 +1994,17 @@ export function Hiring({
             if (!busy) setModal(null);
           }}
         >
+          {modal === 'person' && person && (
+            <RecordPaper
+              key={person.id + ':' + person.inviteId}
+              org={org}
+              person={person}
+              invite={invite}
+              assessmentStatus={status(person)}
+              report={personRound?.report ?? undefined}
+              examName={exams.find((e) => e.id === invite?.examId)?.name}
+            />
+          )}
           <form onSubmit={submit}>
             {(modal === 'open' || modal === 'edit') && (
               <>
@@ -1698,15 +2016,16 @@ export function Hiring({
                     maxLength={120}
                     defaultValue={
                       modal === 'edit'
-                        ? job?.title
+                        ? formJob?.title
                         : available.find((e) => e.id === examId)?.name
                     }
                   />
                 </label>
+                <OpeningFields job={modal === 'edit' ? formJob : undefined} />
                 <label>
                   직무 설명
                   <textarea
-                    defaultValue={modal === 'edit' ? job?.description : ''}
+                    defaultValue={modal === 'edit' ? formJob?.description : ''}
                     name="description"
                     rows={4}
                     maxLength={5000}
@@ -1718,7 +2037,9 @@ export function Hiring({
                     name="idealCandidate"
                     rows={3}
                     maxLength={2000}
-                    defaultValue={modal === 'edit' ? job?.idealCandidate : ''}
+                    defaultValue={
+                      modal === 'edit' ? formJob?.idealCandidate : ''
+                    }
                   />
                 </label>
                 <div className={s.assign}>
@@ -1729,7 +2050,7 @@ export function Hiring({
                         name={key}
                         defaultValue={
                           (modal === 'edit'
-                            ? job?.[key]
+                            ? formJob?.[key]
                             : data.members.length === 1
                               ? data.members[0].id
                               : null) ?? ''
@@ -1899,11 +2220,17 @@ export function Hiring({
                   이메일 (선택)
                   <input type="email" name="email" maxLength={254} />
                 </label>
+                <label>
+                  지원서 내용 (선택)
+                  <textarea rows={7} name="applicationText" maxLength={12000} />
+                </label>
               </>
             )}
             {modal === 'close' && (
               <p>
-                {job?.closed
+                <strong>{formJob?.title}</strong>
+                <br />
+                {formJob?.closed
                   ? '공고를 다시 열까요?'
                   : '마감하면 지원자 추가와 전형 변경이 중지됩니다. 연결된 평가는 그대로 진행됩니다.'}
               </p>
@@ -1945,17 +2272,33 @@ export function Hiring({
             )}
             {modal === 'person' && person && (
               <>
-                {person.position && (
-                  <p>
-                    {person.position} · 서류 {person.screeningScore}점
-                  </p>
-                )}
                 <div>
                   <h2>{person.name}</h2>
-                  <small>
-                    {personJob?.title} · {person.email || '이메일 없음'}
-                  </small>
+                  <small>{personJob?.title}</small>
                 </div>
+                {notes.get(person.id) && (
+                  <p style={{ whiteSpace: 'pre-wrap' }}>
+                    {notes.get(person.id)}
+                  </p>
+                )}
+                {!invite && (moved.has(person.id) || sent.has(person.id)) && (
+                  <button
+                    type="button"
+                    className={s.btn}
+                    onClick={() => {
+                      setModal(null);
+                      if (job?.id !== person.jobId) go('board', person.jobId);
+                      else launch([person.id]);
+                    }}
+                  >
+                    AI 평가 관리
+                  </button>
+                )}
+                {person.screeningScore != null && (
+                  <div className={s.row}>
+                    서류 점수 <strong>{person.screeningScore}점</strong>
+                  </div>
+                )}
                 {invite ? (
                   <div className={s.row}>
                     {status(person)}
@@ -2056,7 +2399,7 @@ export function Hiring({
                     : modal === 'person'
                       ? '저장'
                       : modal === 'close'
-                        ? job?.closed
+                        ? formJob?.closed
                           ? '재개'
                           : '마감'
                         : titles[modal]}
