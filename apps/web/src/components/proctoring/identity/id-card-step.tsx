@@ -16,7 +16,7 @@ import {
   ID_CARD_LAYOUTS,
   type IdCardKind,
 } from './id-card-layout';
-import { takeMaskedPhoto } from './id-card-photo';
+import { type MaskedCard, takeMaskedPhoto } from './id-card-photo';
 import { IdCardReader } from './id-card-reader';
 import { IdCardReview } from './id-card-review';
 import { uploadPhoto } from './photo-api';
@@ -31,12 +31,6 @@ const KINDS: readonly IdCardKind[] = ['resident', 'driver'];
  * - manual: 자동으로 찍지 못할 때, 종류를 고르고 틀에 맞춰 직접 찍는다
  */
 type Mode = 'intro' | 'auto' | 'manual';
-
-interface TakenCard {
-  /** 가린 사진 */
-  readonly photo: HTMLCanvasElement;
-  readonly kind: IdCardKind;
-}
 
 interface IdCardStepProps {
   readonly sessionId: string;
@@ -74,7 +68,7 @@ export function IdCardStep({
   const [mode, setMode] = useState<Mode>('intro');
   /** 직접 찍을 때 고른 종류 */
   const [chosen, setChosen] = useState<IdCardKind | null>(null);
-  const [taken, setTaken] = useState<TakenCard | null>(null);
+  const [taken, setTaken] = useState<MaskedCard | null>(null);
   const photo = taken?.photo ?? null;
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -109,15 +103,15 @@ export function IdCardStep({
       document.removeEventListener('visibilitychange', discardWhenHidden);
   }, [photo, isUploading]);
 
-  function show(masked: HTMLCanvasElement, kind: IdCardKind): void {
+  function show(card: MaskedCard): void {
     // 연습에서는 컴퓨터에서 찍은 얼굴 사진이 이 휴대폰으로 오지 않는다.
     const comparing = isPractice
       ? Promise.resolve(null)
-      : compareWithFacePhoto(sessionId, masked);
+      : compareWithFacePhoto(sessionId, card.photo);
     comparingRef.current = comparing;
     setMessage(null);
     setMatch(undefined);
-    setTaken({ photo: masked, kind });
+    setTaken(card);
     comparing
       .then((result) => {
         // 그사이에 다시 찍었으면 앞의 결과를 보여 주지 않는다.
@@ -171,7 +165,7 @@ export function IdCardStep({
     return (
       <IdCardReview
         photo={taken.photo}
-        kind={taken.kind}
+        masking={taken.masking}
         isPractice={isPractice}
         isUploading={isUploading}
         matchMessage={
@@ -236,7 +230,8 @@ export function IdCardStep({
             <h1 className="title-page">틀에 맞춰 찍어 주세요</h1>
             <p className="mt-2 leading-[1.7]">
               {ID_CARD_LAYOUTS[chosen].name} 앞면을 밝은 곳에서 찍어 주세요.
-              어두운 자리는 찍는 순간 검게 칠합니다.
+              어두운 자리는 찍는 순간 검게 칠하고, 글자를 찾지 못하면 더 넓게
+              칠합니다.
             </p>
             <p role="alert" className="text-chat mt-2 text-red empty:hidden">
               {message ??
@@ -255,7 +250,7 @@ export function IdCardStep({
           onClick={() => {
             const video = videoRef.current;
             if (video && video.videoWidth > 0) {
-              show(takeMaskedPhoto(video, chosen), chosen);
+              show(takeMaskedPhoto(video, chosen));
             }
           }}
         >

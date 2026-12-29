@@ -1,6 +1,6 @@
 import {
   findMaskedPixels,
-  type IdCardKind,
+  type Masking,
   type Size,
 } from '../identity/id-card-layout';
 import type { CardOutline } from './card-outline';
@@ -44,8 +44,8 @@ export function straightenCard(
 }
 
 /** 가릴 자리를 검게 칠한다. 원래 값이 남지 않도록 받은 픽셀을 바로 바꾼다. */
-export function maskPixels(card: PixelImage, kind: IdCardKind): void {
-  for (const { x, y, width, height } of findMaskedPixels(kind, card)) {
+export function maskPixels(card: PixelImage, masking: Masking): void {
+  for (const { x, y, width, height } of findMaskedPixels(masking, card)) {
     for (let row = y; row < y + height; row++) {
       for (let column = x; column < x + width; column++) {
         const pixel = (row * card.width + column) * 4;

@@ -5,9 +5,8 @@ import type {
   FoundObject,
 } from '@project-c/contracts';
 import { findFacePhoto } from '../identity/photo-api';
-import type { CardOutline } from './card-outline';
 import { findDeskObjects } from './desk-objects';
-import type { CardReading } from './id-card-reader';
+import type { CardReading, ReadingHints } from './id-card-reader';
 import type { Detection } from './object-detector';
 import { findPlacementParts } from './placement-parts';
 import {
@@ -86,10 +85,10 @@ export async function findObjects(
 /** 카메라 장면에서 신분증을 찾아 가린다. area는 Worker로 옮기므로 다시 쓸 수 없다. */
 export async function readCard(
   area: ImageBitmap,
-  previous: CardOutline | null,
+  hints: ReadingHints,
 ): Promise<CardReading | null> {
   return await tryWithin(async (current) => {
-    const result = await current.run({ type: 'read-card', area, previous }, [
+    const result = await current.run({ type: 'read-card', area, hints }, [
       area,
     ]);
     if (result.type !== 'read-card') {

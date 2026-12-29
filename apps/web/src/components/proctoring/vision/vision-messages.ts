@@ -1,6 +1,5 @@
 import type { BrowserModel } from '@project-c/contracts';
-import type { CardOutline } from './card-outline';
-import type { CardReading } from './id-card-reader';
+import type { CardReading, ReadingHints } from './id-card-reader';
 import type { Detection } from './object-detector';
 
 export interface CompareJob {
@@ -17,7 +16,7 @@ export type VisionJob =
       readonly type: 'read-card';
       /** 카메라 화면에서 카드의 틀과 그 둘레 */
       readonly area: ImageBitmap;
-      readonly previous: CardOutline | null;
+      readonly hints: ReadingHints;
     }
   | CompareJob;
 
