@@ -93,38 +93,6 @@
 .overview .skills {
   gap: 8px;
 }
-.radar {
-  display: block;
-  width: 100%;
-  max-width: 335px;
-  margin: auto;
-  overflow: visible;
-}
-.legend,
-.legend span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-}
-.legend {
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-}
-.legend span:before {
-  content: '';
-  width: 18px;
-  border-top: 2px solid #087963;
-}
-.legend span + span:before {
-  border-top: 2px dotted #627491;
-}
-
-.legend span:last-child:before {
-  border-top: 2px dashed #ce652a;
-}
 @media (max-width: 1000px) {
   .overview {
     grid-template-columns: 1fr;
@@ -146,9 +114,6 @@
   }
   .heading h2 {
     font-size: 19px;
-  }
-  .radar {
-    max-width: 300px;
   }
   .overview .skills {
     gap: 14px;

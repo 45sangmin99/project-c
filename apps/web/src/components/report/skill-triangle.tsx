@@ -24,9 +24,11 @@ function polygon(values: number | TriangleScores) {
 function Radar({
   scores,
   users,
+  showScores = true,
 }: {
   scores?: TriangleScores;
   users?: TriangleScores;
+  showScores?: boolean;
 }) {
   return (
     <svg
@@ -96,7 +98,7 @@ function Radar({
             fontWeight="600"
             fill="#39423f"
           >
-            {skill} {scores?.[skill]}
+            {showScores && scores ? skill + ' ' + scores[skill] : skill}
           </text>
         );
       })}
@@ -107,13 +109,15 @@ function Radar({
 export function SkillTriangle({
   scores,
   users,
+  showScores = true,
 }: {
   scores: TriangleScores;
   users?: TriangleScores;
+  showScores?: boolean;
 }) {
   return (
     <>
-      <Radar scores={scores} users={users} />
+      <Radar scores={scores} users={users} showScores={showScores} />
       <div className={styles.legend}>
         <span>내 점수</span>
         {users && <span>사용자 평균</span>}
