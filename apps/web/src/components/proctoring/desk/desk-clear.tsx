@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button } from '../../ui/button';
 import { confirmDeskCleared } from '../identity/photo-api';
 import { PHONE_LABELS } from '../phone/phone-labels';
+import { StepHeading } from '../phone/step-heading';
 import { CLEAR_LABELS } from './desk-labels';
 
 interface DeskClearProps {
@@ -42,21 +43,20 @@ export function DeskClear({
 
   return (
     <>
-      <h1 className="title-page">책상을 치워 주세요</h1>
-      <p className="mt-2 leading-[1.7]">
-        아래 물건을 책상 위와 손이 닿는 곳에서 모두 치우고, 방에 혼자 있는지
-        확인해 주세요.
+      <StepHeading step="desk">책상을 치워 주세요</StepHeading>
+      <p className="mt-1 leading-[1.7]">
+        손이 닿지 않는 곳에 모두 치우고, 방에는 혼자 있어야 합니다.
       </p>
-      <ul className="mt-5 divide-y divide-line-row border-y border-line font-semibold text-ink landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:divide-y-0">
+      <ul className="mt-4 grid grid-cols-2 gap-x-4 border-y border-line py-1.5 font-semibold text-ink">
         {(isIdCardOut ? ['방금 찍은 신분증', ...labels] : labels).map(
           (label) => (
-            <li key={label} className="py-2.5">
+            <li key={label} className="py-1.5">
               {label}
             </li>
           ),
         )}
       </ul>
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+      <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
         {message}
       </p>
       <Button

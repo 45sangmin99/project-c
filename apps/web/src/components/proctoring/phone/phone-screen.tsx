@@ -1,12 +1,13 @@
 'use client';
 
 import { IconCameraRotate, IconCircleCheck } from '@tabler/icons-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
 import { BrandWordmark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { DeskStep } from '../desk/desk-step';
+import { StepCamera } from '../desk/step-camera';
 import { PlacementStep } from '../desk/placement-step';
 import {
   hasFinishedDesk,
@@ -17,6 +18,7 @@ import { SurroundingsStep } from '../desk/surroundings-step';
 import { IdCardStep } from '../identity/id-card-step';
 import { prepareVision } from '../vision/phone-vision';
 import { CaptureLayout } from './capture-layout';
+import { closeSound, prepareSound } from './cue-sound';
 import { PHONE_LABELS } from './phone-labels';
 import {
   type PhonePhase,
@@ -24,7 +26,6 @@ import {
   getVisionTask,
   hasSentAll,
 } from './phone-phase';
-import { PhonePreview } from './phone-preview';
 import {
   closeDesk,
   closeIdCard,
@@ -32,11 +33,8 @@ import {
   closeSurroundings,
   confirmIdCardPutAway,
   finishIdCard,
-  openDesk,
-  openIdCard,
+  matchCamera,
   openPhone,
-  openPlacement,
-  openSurroundings,
   type PhoneState,
   refreshPhotos,
   retryConnection,
@@ -46,6 +44,9 @@ import {
   turnOnCamera,
   usePhone,
 } from './phone-session';
+import { RetakeMenu } from './retake-menu';
+import { type PhoneStepName, StepHeading } from './step-heading';
+import { SwitchCameraButton } from './switch-camera-button';
 
 /** 카메라 화면이나 찍은 사진이 나오는 단계 */
 const CAMERA_PHASES: readonly PhonePhase[] = [
@@ -57,14 +58,23 @@ const CAMERA_PHASES: readonly PhonePhase[] = [
   'recording',
 ];
 
+/** 화면을 보지 않고 찍을 수 있어 소리로도 알리는 단계 */
+const AUDIBLE_PHASES: readonly PhonePhase[] = [
+  'desk',
+  'surroundings',
+  'placement',
+  'waiting',
+];
+
 /** QR 코드로 여는 화면. 시험이 끝날 때까지 켜 두고 옆모습을 찍는다. */
 export function PhoneScreen() {
   const state = usePhone();
   const phase = getPhonePhase(state);
   const title = getTitle(phase, state);
   const visionTask = getVisionTask(phase, state);
-  /** 휴대폰을 눕히면 카메라 화면을 크게 보여 준다. */
+  /** 위쪽의 로고를 빼고 카메라 화면을 크게 보여 준다. */
   const hasWideCamera = CAMERA_PHASES.includes(phase);
+  const isAudible = AUDIBLE_PHASES.includes(phase);
   const isPractice = state.session?.mode === 'practice';
   const isUnsafeToClose =
     (phase === 'recording' && !isPractice) ||
@@ -72,6 +82,21 @@ export function PhoneScreen() {
     (phase === 'replaced' && !hasSentAll(state));
 
   useEffect(openPhone, []);
+
+  useEffect(() => {
+    matchCamera(phase).catch(reportError);
+  }, [phase]);
+
+  useEffect(() => {
+    if (!isAudible) {
+      return;
+    }
+    addEventListener('click', prepareSound);
+    return () => {
+      removeEventListener('click', prepareSound);
+      closeSound();
+    };
+  }, [isAudible]);
 
   // 사진을 찍기 전에 확인할 모델을 받아 두고, 녹화하는 동안에는 메모리를 돌려준다.
   useEffect(() => prepareVision(visionTask), [visionTask]);
@@ -88,24 +113,23 @@ export function PhoneScreen() {
   }, [isUnsafeToClose]);
 
   return (
-    <>
-      <header
-        className={joinClassNames(
-          'border-b border-line bg-surface',
-          hasWideCamera && 'landscape-phone:hidden',
-        )}
-      >
-        <div className="container flex min-h-14 items-center">
-          <span className="label-brand inline-flex items-center gap-[9px] text-[1.25rem] whitespace-nowrap text-(--brand-ink)">
-            <BrandWordmark />
-          </span>
-        </div>
-      </header>
+    // 밝은 곳에서도 버튼의 글자가 잘 읽히게 이 화면에서만 더 진한 파란색을 쓴다.
+    <div className="[--primary-fill:var(--blue-hover)]">
+      {!hasWideCamera && (
+        <header className="border-b border-line bg-surface">
+          <div className="container flex min-h-14 items-center">
+            <span className="label-brand inline-flex items-center gap-[9px] text-[1.25rem] whitespace-nowrap text-(--brand-ink)">
+              <BrandWordmark />
+            </span>
+          </div>
+        </header>
+      )}
       <main
         className={joinClassNames(
-          'mx-auto w-full max-w-[560px] px-[18px] pt-6 pb-10',
-          hasWideCamera &&
-            'landscape-phone:max-w-none landscape-phone:pt-3 landscape-phone:pb-3',
+          'mx-auto w-full max-w-[560px] px-[18px]',
+          hasWideCamera
+            ? 'flex min-h-dvh flex-col pt-4 pb-2 landscape-phone:max-w-none landscape-phone:pt-3 landscape-phone:pb-3'
+            : 'pt-6 pb-10',
         )}
       >
         {/* 단계가 바뀌면 화면 읽기 프로그램이 새 제목을 읽는다. */}
@@ -113,13 +137,13 @@ export function PhoneScreen() {
           {title}
         </p>
         {isPractice && (
-          <p className="text-chat mb-4 rounded-control bg-soft px-4 py-2.5 text-ink">
-            연습입니다. 사진과 영상은 이 휴대폰에서만 확인하고 버립니다.
+          <p className="text-cell mb-3 rounded-control bg-soft px-3 py-1.5 text-ink">
+            연습입니다. 찍은 것은 보내지 않고 버립니다.
           </p>
         )}
         <PhaseContent phase={phase} title={title} state={state} />
       </main>
-    </>
+    </div>
   );
 }
 
@@ -148,7 +172,7 @@ function getTitle(phase: PhonePhase, state: PhoneState): string {
     case 'surroundings':
       return '주변을 찍어 주세요';
     case 'placement':
-      return '휴대폰을 옆에 세워 주세요';
+      return '옆모습이 나오게 세워 주세요';
     case 'waiting':
       return '시작을 기다리고 있습니다';
     case 'recording':
@@ -232,17 +256,17 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
       return (
         <Message title={title}>
           {isPractice
-            ? '시험처럼 신분증, 책상, 주변을 찍고 옆에 세워 둡니다.'
+            ? '신분증, 책상, 주변, 옆모습을 차례로 찍습니다. 신분증과 충전기를 준비해 주세요.'
             : state.session?.startedAt
-              ? '시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다. 시험이 진행 중이라 카메라를 켜면 바로 녹화합니다. 신분증처럼 개인정보가 보이는 물건을 먼저 치우고 눌러 주세요.'
-              : '시험을 보는 옆모습을 녹화합니다. 소리는 녹음하지 않습니다. 컴퓨터에서 시작하기를 누르기 전에는 녹화하지 않습니다.'}
+              ? '켜면 옆모습을 바로 녹화합니다. 신분증 같은 개인정보를 먼저 치워 주세요. 소리는 녹음하지 않습니다.'
+              : '신분증, 책상, 주변, 옆모습을 차례로 찍습니다. 신분증과 충전기를 준비해 주세요. 녹화는 시험을 시작할 때부터 하고, 소리는 녹음하지 않습니다.'}
           <Action
             isDisabled={state.isCameraOpening}
             onClick={() => turnOnCamera()}
           >
             {PHONE_LABELS.turnOnCamera}
           </Action>
-          <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+          <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
             {state.cameraError}
           </p>
         </Message>
@@ -255,7 +279,20 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
-            cameraControls={<CameraControls state={state} />}
+            cameraControls={
+              <>
+                <Button
+                  disabled={state.isCameraOpening}
+                  onClick={() => {
+                    switchCamera().catch(reportError);
+                  }}
+                >
+                  <Icon icon={IconCameraRotate} />
+                  앞뒤 카메라 바꾸기
+                </Button>
+                <RestartCamera state={state} />
+              </>
+            }
             leaveLabel={getIdCardLeaveLabel(state)}
             onTakeOut={takeOutIdCard}
             onLeave={closeIdCard}
@@ -265,13 +302,11 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
       );
     case 'id-card-out':
       return (
-        <Message title={title}>
-          {isPractice
-            ? '실제 시험에서는 시작하면 카메라에 보이는 것을 그대로 녹화합니다.'
-            : state.session?.startedAt
-              ? '시험이 시작되었지만, 신분증이 녹화되지 않도록 아직 녹화하지 않고 있습니다.'
-              : '시작하면 카메라에 보이는 것을 그대로 녹화합니다.'}{' '}
-          신분증을 카메라에 보이지 않는 곳에 치운 다음 눌러 주세요.
+        <Message title={title} step="id-card">
+          {!isPractice &&
+            state.session?.startedAt &&
+            '시험이 시작되었지만 아직 녹화하지 않고 있습니다. '}
+          카메라에 보이지 않는 곳에 치운 다음 눌러 주세요.
           <Button
             variant="primary"
             size="large"
@@ -291,7 +326,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             stream={state.stream}
             isCameraLive={state.isCameraLive}
             photos={state.photos}
-            cameraControls={<CameraControls state={state} />}
+            cameraControls={<RestartCamera state={state} />}
             leaveLabel={getLeaveLabel(
               state,
               hasFinishedDesk(state.photos),
@@ -313,7 +348,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isPractice={isPractice}
             stream={state.stream}
             isCameraLive={state.isCameraLive}
-            cameraControls={<CameraControls state={state} />}
+            cameraControls={<RestartCamera state={state} />}
             leaveLabel={getLeaveLabel(
               state,
               hasFinishedSurroundings(state.photos),
@@ -335,7 +370,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
             isCameraLive={state.isCameraLive}
             shotId={state.pendingShotId}
             onShotTaken={takePendingShot}
-            cameraControls={<CameraControls state={state} />}
+            cameraControls={<RestartCamera state={state} />}
             leaveLabel={getLeaveLabel(
               state,
               hasFinishedPlacement(state.photos),
@@ -350,8 +385,7 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
     case 'waiting':
       return (
         <Filming state={state} title={title}>
-          모니터, 상반신, 손이 계속 보이게 이 자리에 그대로 두세요. 컴퓨터에서
-          시작하기를 누르면 {isPractice ? '연습을' : '녹화를'} 시작합니다.
+          휴대폰은 이대로 두고, 컴퓨터에서 시작하기를 눌러 주세요.
         </Filming>
       );
     case 'recording':
@@ -361,10 +395,8 @@ function PhaseContent({ phase, title, state }: PhaseContentProps) {
           title={title}
           isRecording={isFilming(state) && !isPractice}
         >
-          제출 후 질문이 끝날 때까지 그대로 두세요.{' '}
-          {isPractice
-            ? '실제 시험에서는 이때 옆모습을 녹화합니다.'
-            : '다른 앱으로 넘어가거나 화면을 끄면 녹화가 끊깁니다.'}
+          제출 후 질문이 끝날 때까지 이대로 두세요.{' '}
+          {!isPractice && '다른 앱을 열거나 화면을 끄면 녹화가 끊깁니다.'}
         </Filming>
       );
     case 'sending':
@@ -436,15 +468,21 @@ function PendingCount({
 
 interface MessageProps {
   readonly title: string;
+  /** 할 일 가운데 하나면 몇 번째인지도 보여 준다. */
+  readonly step?: PhoneStepName;
   readonly icon?: ReactNode;
   readonly children: ReactNode;
 }
 
-function Message({ title, icon, children }: MessageProps) {
+function Message({ title, step, icon, children }: MessageProps) {
   return (
     <div className="pt-6">
       {icon}
-      <h1 className="title-page">{title}</h1>
+      {step ? (
+        <StepHeading step={step}>{title}</StepHeading>
+      ) : (
+        <h1 className="title-page">{title}</h1>
+      )}
       <div className="mt-2 leading-[1.7]">{children}</div>
     </div>
   );
@@ -486,17 +524,17 @@ function Filming({
   isRecording = false,
   children,
 }: FilmingProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const {
     session,
-    stream,
     isCameraLive,
+    isCameraOpening,
     hasRecorderFailed,
     isOnline,
     isScreenKeptOn,
-    idCard,
-    photos,
     upload,
   } = state;
+  const isPreparing = session?.startedAt === null;
   return (
     <CaptureLayout
       guide={
@@ -507,10 +545,23 @@ function Filming({
           {title}
         </h1>
       }
-      media={stream && <PhonePreview stream={stream} />}
+      media={
+        <StepCamera videoRef={videoRef}>
+          {!isPreparing && <SwitchCameraButton />}
+        </StepCamera>
+      }
+      action={
+        <div className="grid gap-2.5">
+          <RestartCamera state={state} />
+          {isPreparing && <RetakeMenu />}
+        </div>
+      }
     >
-      <div role="alert" className="text-chat mt-3 grid gap-1.5 text-red">
-        {!isCameraLive && (
+      <div
+        role="alert"
+        className="text-chat grid gap-1.5 text-red-ink not-empty:mt-3"
+      >
+        {!isCameraLive && !isCameraOpening && (
           <p>카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.</p>
         )}
         {hasRecorderFailed && (
@@ -530,65 +581,36 @@ function Filming({
       <p className="mt-3 leading-[1.7]">{children}</p>
       {!isScreenKeptOn && (
         <p className="mt-2 leading-[1.7]">
-          이 휴대폰은 화면이 저절로 꺼질 수 있습니다. 설정에서 자동 잠금을 꺼
-          주세요.
+          화면이 저절로 꺼지지 않게 설정에서 자동 잠금을 꺼 주세요.
         </p>
       )}
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <CameraControls state={state} />
-        {session?.startedAt === null && (
-          <>
-            <Button onClick={openIdCard}>
-              {idCard === 'uploaded' ? '신분증 다시 찍기' : '신분증 찍기'}
-            </Button>
-            <Button onClick={openDesk}>
-              {hasFinishedDesk(photos) ? '책상 다시 찍기' : '책상 찍기'}
-            </Button>
-            <Button onClick={openSurroundings}>
-              {hasFinishedSurroundings(photos) ? '주변 다시 찍기' : '주변 찍기'}
-            </Button>
-            <Button onClick={openPlacement}>
-              {hasFinishedPlacement(photos) ? '배치 다시 찍기' : '배치 맞추기'}
-            </Button>
-          </>
-        )}
-        {upload.pendingCount > 0 && (
-          <span className="text-caption text-muted tabular-nums">
-            보낼 영상 {upload.pendingCount}개
-          </span>
-        )}
-      </div>
+      {upload.pendingCount > 0 && (
+        <p className="text-caption mt-2 text-muted tabular-nums">
+          보낼 영상 {upload.pendingCount}개
+        </p>
+      )}
     </CaptureLayout>
   );
 }
 
-interface CameraControlsProps {
+interface RestartCameraProps {
   readonly state: PhoneState;
 }
 
-function CameraControls({ state }: CameraControlsProps) {
+/** 카메라가 멈췄거나 영상을 만들지 못할 때만 나온다. */
+function RestartCamera({ state }: RestartCameraProps) {
   return (
-    <>
+    !isFilming(state) &&
+    !state.isCameraOpening && (
       <Button
-        disabled={state.isCameraOpening}
+        variant="primary"
+        size="large"
         onClick={() => {
-          switchCamera().catch(reportError);
+          turnOnCamera().catch(reportError);
         }}
       >
-        <Icon icon={IconCameraRotate} />
-        앞뒤 카메라 바꾸기
+        카메라 다시 켜기
       </Button>
-      {!isFilming(state) && (
-        <Button
-          variant="primary"
-          disabled={state.isCameraOpening}
-          onClick={() => {
-            turnOnCamera().catch(reportError);
-          }}
-        >
-          카메라 다시 켜기
-        </Button>
-      )}
-    </>
+    )
   );
 }

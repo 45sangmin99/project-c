@@ -46,7 +46,11 @@ export function DeskStep({
   const controls = (
     <>
       {cameraControls}
-      {leaveLabel !== null && <Button onClick={onLeave}>{leaveLabel}</Button>}
+      {leaveLabel !== null && (
+        <Button size="large" onClick={onLeave}>
+          {leaveLabel}
+        </Button>
+      )}
     </>
   );
   if (isIdCardOut || !hasClearedDesk(photos)) {

@@ -35,7 +35,7 @@ interface PlacementStatusProps {
   readonly onSkipChange: (isSkipped: boolean) => void;
 }
 
-/** 휴대폰을 세우면 화면이 보이지 않으므로, 컴퓨터에서도 찍고 치울 것을 보여 준다. */
+/** 세워 둔 휴대폰은 손이 닿지 않으므로, 컴퓨터에서도 찍고 치울 것을 보여 준다. */
 export function PlacementStatus({
   sessionId,
   found,
@@ -127,7 +127,7 @@ export function PlacementStatus({
     <>
       <p role="status" className="mt-3 leading-[1.7] text-ink empty:hidden">
         {isWaitingShot &&
-          `휴대폰이 ${REMOTE_SHOT_SECONDS}초를 센 다음 찍습니다. 손을 키보드에 올리고 화면을 봐 주세요.`}
+          `휴대폰이 ${REMOTE_SHOT_SECONDS}초 뒤에 찍습니다. 손을 키보드에 올려 주세요.`}
       </p>
       <p role="alert" className="text-chat mt-2 text-red empty:hidden">
         {message}
@@ -212,8 +212,8 @@ export function PlacementStatus({
   return (
     <>
       <p className="mt-2 mb-6 leading-[1.7]">
-        모니터, 상반신, 손이 함께 나오게 세우고 충전기를 연결해 주세요. 자리에
-        앉아 버튼을 누르면 휴대폰이 사진을 찍습니다.
+        휴대폰 화면을 보며 모니터와 손도 함께 나오게 맞추고 충전기를 연결해
+        주세요. 자리에 앉아 누르면 휴대폰이 찍습니다.
       </p>
       {shootButton('배치 사진 찍기', true)}
       {notice}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { getPhonePhase, getVisionTask } from './phone-phase';
+import { getCameraUse, getPhonePhase, getVisionTask } from './phone-phase';
 
 const session = {
   id: '019b5a00-0000-7000-8000-000000000000',
@@ -140,4 +140,17 @@ test('사진을 찍는 단계에서만 그 단계의 모델을 켜 둔다', () =
   for (const phase of ['waiting', 'recording', 'sending'] as const) {
     expect(taskOf(phase)).toBeNull();
   }
+});
+
+test('신분증, 책상, 주변은 들고 비추고, 배치부터는 세워 두고 자기 모습을 찍는다', () => {
+  expect(
+    (['id-card', 'desk', 'surroundings'] as const).map(getCameraUse),
+  ).toEqual(['around', 'around', 'around']);
+  expect(
+    (['placement', 'waiting', 'recording'] as const).map(getCameraUse),
+  ).toEqual(['self', 'self', 'self']);
+  // 카메라를 쓰지 않는 단계에서는 바꾸지 않는다.
+  expect(
+    (['camera', 'id-card-out', 'done'] as const).map(getCameraUse),
+  ).toEqual([null, null, null]);
 });

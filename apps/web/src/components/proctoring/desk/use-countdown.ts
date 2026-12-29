@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { playCue } from '../phone/cue-sound';
+
+/** 찍기 전 이만큼부터 소리로도 센다. */
+const AUDIBLE_SECONDS = 3;
 
 interface Countdown {
   /** 세고 있지 않으면 null이다. */
@@ -8,7 +12,7 @@ interface Countdown {
   readonly cancel: () => void;
 }
 
-/** 다 세면 onDone을 한 번 부른다. */
+/** 다 세면 onDone을 한 번 부른다. 휴대폰에서 떨어져 있어도 알 수 있게 마지막은 소리로도 센다. */
 export function useCountdown(onDone: () => Promise<void>): Countdown {
   const [leftSeconds, setLeftSeconds] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval>>(undefined);
@@ -21,14 +25,21 @@ export function useCountdown(onDone: () => Promise<void>): Countdown {
     (seconds: number) => {
       clearInterval(timerRef.current);
       let left = seconds;
-      setLeftSeconds(left);
+      const show = () => {
+        setLeftSeconds(left);
+        if (left <= AUDIBLE_SECONDS) {
+          playCue('tick');
+        }
+      };
+      show();
       timerRef.current = setInterval(() => {
         left -= 1;
         if (left > 0) {
-          setLeftSeconds(left);
+          show();
           return;
         }
         cancel();
+        playCue('done');
         onDone().catch(reportError);
       }, 1000);
     },

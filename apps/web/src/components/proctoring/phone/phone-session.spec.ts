@@ -6,7 +6,7 @@ import type {
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { ChannelRecorder } from '../channel-recorder';
 import { findPhotos } from '../identity/photo-api';
-import { connectPhoneCamera } from '../media-connection';
+import { connectPhoneCamera, stopStream } from '../media-connection';
 import {
   connectPhone,
   RequestError,
@@ -570,4 +570,59 @@ test('시작하면 열어 둔 책상과 배치 화면을 닫고 녹화한다', a
     isPlacementOpen: false,
   });
   expect(ChannelRecorder).toHaveBeenCalledOnce();
+});
+
+const usedCameras = () =>
+  vi.mocked(connectPhoneCamera).mock.calls.map(([facing]) => facing);
+
+test('책상과 주변은 뒷면, 옆모습은 앞면 카메라로 찍고, 같은 단계에서는 다시 열지 않는다', async () => {
+  uploaded = [];
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  await phone.matchCamera('desk');
+  await phone.matchCamera('surroundings');
+  expect(usedCameras()).toEqual(['environment']);
+
+  await phone.matchCamera('placement');
+  await phone.matchCamera('waiting');
+  expect(usedCameras()).toEqual(['environment', 'user']);
+
+  // 기다리다가 책상을 다시 찍으면 뒷면으로 돌아온다.
+  await phone.matchCamera('desk');
+  expect(usedCameras()).toEqual(['environment', 'user', 'environment']);
+});
+
+test('옆모습을 뒷면으로 바꿨으면 시험 중에 새로고침해도 그 카메라로 녹화한다', async () => {
+  uploaded = [createPhoto('desk', true), createPhoto('surroundings', true)];
+  const phone = await openPage('#token');
+  await phone.turnOnCamera();
+  await phone.matchCamera('placement');
+  await phone.switchCamera();
+  expect(phone.usePhone().facing).toBe('environment');
+
+  session = { ...session, startedAt: session.serverTime };
+  vi.mocked(connectPhoneCamera).mockClear();
+  const reloaded = await openPage('');
+  await reloaded.matchCamera('recording');
+  expect(usedCameras()).toEqual(['environment']);
+
+  // 새 QR 코드로 연결하면 앞의 선택을 잊는다.
+  vi.mocked(connectPhoneCamera).mockClear();
+  const another = await openPage('#other');
+  await another.turnOnCamera();
+  expect(usedCameras()).toEqual(['user']);
+});
+
+test('카메라를 켜는 사이에 단계가 바뀌면 켠 다음에 맞는 카메라로 바꾼다', async () => {
+  const phone = await openPage('#token');
+  const opening = phone.turnOnCamera();
+  await phone.matchCamera('placement');
+  await opening;
+
+  expect(usedCameras()).toEqual(['environment', 'user']);
+  expect(stopStream).toHaveBeenCalledOnce();
+  expect(phone.usePhone()).toMatchObject({
+    facing: 'user',
+    isCameraLive: true,
+  });
 });

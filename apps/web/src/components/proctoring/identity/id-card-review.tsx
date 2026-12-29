@@ -8,7 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import { Button } from '../../ui/button';
+import { MoreDetails } from '../../ui/more-details';
 import { CaptureLayout } from '../phone/capture-layout';
+import { StepHeading } from '../phone/step-heading';
 import { ID_CARD_LAYOUTS, type Masking, MAX_WIDENING } from './id-card-layout';
 import { paintMask, type Point, widenMasks } from './id-card-photo';
 
@@ -43,22 +45,40 @@ export function IdCardReview({
     <CaptureLayout
       guide={
         <>
-          <h1 className="title-page">가려진 사진을 확인해 주세요</h1>
-          <p role="status" className="mt-2 leading-[1.7]">
-            {name}의 정보를 가렸습니다.{' '}
-            {isPractice
-              ? '실제 시험에서는 이 모습 그대로 올라갑니다.'
-              : '이 모습 그대로 올라갑니다.'}{' '}
+          <StepHeading step="id-card">잘 가려졌는지 봐 주세요</StepHeading>
+          <p role="status" className="mt-1 leading-[1.7]">
+            {name}에 맞춰 가렸습니다. 다른 신분증이면 다시 찍어 주세요.{' '}
+            {masking.shift === null &&
+              '주민등록번호 줄을 찾지 못해 생년월일까지 넓게 가렸습니다. '}
             <strong className="font-semibold text-ink">
-              {masking.shift === null &&
-                '주민등록번호 줄을 찾지 못해 생년월일까지 넓게 가렸습니다. '}
-              덜 가려진 곳은 손가락으로 문질러 칠하고, 신분증 종류가 다르거나
-              기울었으면 다시 찍어 주세요.
+              덜 가려진 곳은 손가락으로 문질러 주세요.
             </strong>
           </p>
         </>
       }
       media={<PaintablePhoto photo={photo} isDisabled={isUploading} />}
+      action={
+        <>
+          <div className="grid grid-cols-[1fr_2fr] gap-2.5">
+            <Button size="large" disabled={isUploading} onClick={onRetake}>
+              다시 찍기
+            </Button>
+            <Button
+              variant="primary"
+              size="large"
+              disabled={isUploading}
+              onClick={onConfirm}
+            >
+              {isUploading
+                ? '확인하는 중'
+                : isPractice
+                  ? '모두 가려졌습니다'
+                  : '모두 가려졌습니다. 올리기'}
+            </Button>
+          </div>
+          <div className="mt-2.5 grid gap-2.5 empty:hidden">{extraButtons}</div>
+        </>
+      }
     >
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button
@@ -76,42 +96,25 @@ export function IdCardReview({
             : `${widening}번 넓혔습니다. 되돌리려면 다시 찍어 주세요.`}
         </span>
       </div>
-      <p className="mt-4 font-semibold text-ink">가려져야 하는 정보</p>
-      <ul className="mt-1.5 grid gap-1 leading-[1.7]">
-        {hidden.map((item) => (
-          <li key={item} className="flex gap-2.5">
-            <span
-              aria-hidden="true"
-              className="mt-[7px] h-3 w-5 shrink-0 bg-ink"
-            />
-            {item}
-          </li>
-        ))}
-      </ul>
-      <p role="status" className="mt-4 leading-[1.7]">
+      <MoreDetails summary="가려져야 하는 정보 보기" className="mt-3">
+        <ul className="grid gap-1 leading-[1.7]">
+          {hidden.map((item) => (
+            <li key={item} className="flex gap-2.5">
+              <span
+                aria-hidden="true"
+                className="mt-[7px] h-3 w-5 shrink-0 bg-ink"
+              />
+              {item}
+            </li>
+          ))}
+        </ul>
+      </MoreDetails>
+      <p role="status" className="text-chat mt-2">
         {matchMessage}
       </p>
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+      <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
         {errorMessage}
       </p>
-      <div className="mt-4 grid grid-cols-[1fr_2fr] gap-2.5">
-        <Button size="large" disabled={isUploading} onClick={onRetake}>
-          다시 찍기
-        </Button>
-        <Button
-          variant="primary"
-          size="large"
-          disabled={isUploading}
-          onClick={onConfirm}
-        >
-          {isUploading
-            ? '확인하는 중'
-            : isPractice
-              ? '모두 가려졌습니다'
-              : '모두 가려졌습니다. 올리기'}
-        </Button>
-      </div>
-      <div className="mt-2.5 grid gap-2.5 empty:hidden">{extraButtons}</div>
     </CaptureLayout>
   );
 }

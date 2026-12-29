@@ -11,6 +11,9 @@ import {
 import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { CaptureLayout } from '../phone/capture-layout';
+import { CHECKING_NOTE } from '../phone/phone-labels';
+import { StepHeading } from '../phone/step-heading';
+import { SwitchCameraButton } from '../phone/switch-camera-button';
 import { findObjects } from '../vision/phone-vision';
 import { ClearAgain } from './clear-again';
 import { REMOTE_SHOT_SECONDS } from './placement-shot';
@@ -55,7 +58,7 @@ interface PlacementStepProps {
 }
 
 /**
- * 휴대폰을 세우면 화면이 보이지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신이 나오고
+ * 세워 둔 휴대폰은 손이 닿지 않으므로, 타이머나 컴퓨터의 버튼으로 찍고 바로 올린다. 모니터와 상반신이 나오고
  * 치울 것이 없으면 저절로 넘어간다. 아니면 이 화면과 컴퓨터에 모두 보여 주고, 어느 쪽에서든 다시 찍거나 그대로 제출할 수 있다. 손은
  * 자동으로 찾지 못한다.
  */
@@ -159,6 +162,7 @@ export function PlacementStep({
     return (
       <ClearAgain
         photos={[{ photo: taken.image, objects: listClutter(check) }]}
+        step="placement"
         missingParts={listMissingParts(check)}
         isPractice={isPractice}
         buttonLabel={`${TIMER_SECONDS}초 뒤에 다시 찍기`}
@@ -179,16 +183,18 @@ export function PlacementStep({
     <CaptureLayout
       guide={
         <>
-          <h1 className="title-page">휴대폰을 옆에 세워 주세요</h1>
-          <p className="mt-2 leading-[1.7]">
-            모니터, 상반신, 손이 함께 나오게 세우거나 눕히고 충전기를 연결해
-            주세요. 컴퓨터 화면의 버튼으로도 찍을 수
-            {isPractice ? ' 있습니다.' : ' 있고, 찍으면 바로 올라갑니다.'}
+          <StepHeading step="placement">
+            옆모습이 나오게 세워 주세요
+          </StepHeading>
+          <p className="mt-1 leading-[1.7]">
+            모니터와 손도 함께 보여야 합니다. 충전기를 연결해 주세요.
+            {!isPractice && ' 찍으면 바로 올라갑니다.'}
           </p>
         </>
       }
       media={
-        <StepCamera stream={stream} videoRef={videoRef}>
+        <StepCamera videoRef={videoRef}>
+          {!isCounting && !isBusy && <SwitchCameraButton />}
           {isCounting && (
             <p
               role="timer"
@@ -201,27 +207,38 @@ export function PlacementStep({
           )}
         </StepCamera>
       }
+      action={
+        <>
+          <Button
+            variant="primary"
+            size="large"
+            className="w-full"
+            disabled={!stream || !isCameraLive || isBusy}
+            onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
+          >
+            {isBusy
+              ? '사진을 확인하는 중'
+              : isCounting
+                ? '그만 찍기'
+                : `${TIMER_SECONDS}초 뒤에 찍기`}
+          </Button>
+          <div className="mt-2.5 grid gap-2.5 empty:hidden">
+            {cameraControls}
+            {leaveLabel !== null && (
+              <Button size="large" onClick={onLeave}>
+                {leaveLabel}
+              </Button>
+            )}
+          </div>
+        </>
+      }
     >
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+      <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
         {message}
       </p>
-      <Button
-        variant="primary"
-        size="large"
-        className="mt-4 w-full"
-        disabled={!stream || !isCameraLive || isBusy}
-        onClick={() => (isCounting ? cancel() : start(TIMER_SECONDS))}
-      >
-        {isBusy
-          ? '사진을 확인하는 중'
-          : isCounting
-            ? '그만 찍기'
-            : `${TIMER_SECONDS}초 뒤에 찍기`}
-      </Button>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        {cameraControls}
-        {leaveLabel !== null && <Button onClick={onLeave}>{leaveLabel}</Button>}
-      </div>
+      <p role="status" className="text-chat mt-3 empty:hidden">
+        {isBusy && CHECKING_NOTE}
+      </p>
     </CaptureLayout>
   );
 }

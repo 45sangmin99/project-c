@@ -5,6 +5,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { CaptureLayout } from '../phone/capture-layout';
+import { playCue } from '../phone/cue-sound';
+import { CHECKING_NOTE, UPLOAD_NOTE } from '../phone/phone-labels';
+import { StepHeading } from '../phone/step-heading';
+import { SwitchCameraButton } from '../phone/switch-camera-button';
 import { findObjects } from '../vision/phone-vision';
 import { dropOwnBody } from '../vision/suspicious-objects';
 import { ClearAgain } from './clear-again';
@@ -22,6 +26,8 @@ const ROOM_SECONDS = 10;
 /** 모델이 한 장을 보는 데 1초 넘게 걸릴 수 있어 조금 띄엄띄엄 본다. */
 const FRAME_INTERVAL_MS = 1250;
 const FRAME_SIZE = 1024;
+/** 응시자가 직접 그만 찍었다. 다시 찍으라고 알리지 않는다. */
+const CANCELLED = 'cancelled';
 
 interface Clip {
   readonly video: Blob;
@@ -100,6 +106,8 @@ export function SurroundingsStep({
         checking.push(checkFrame(videoRef.current, atMs));
       }
     }, FRAME_INTERVAL_MS);
+    // 방을 도는 동안에는 화면을 보기 어렵다. 비출 곳이 바뀔 때와 다 찍었을 때 소리로도 알린다.
+    const turn = setTimeout(() => playCue('tick'), ROOM_SECONDS * 1000);
     let video: Blob;
     try {
       video = await recordClip(
@@ -107,16 +115,22 @@ export function SurroundingsStep({
         SURROUNDINGS_SECONDS * 1000,
         filming.signal,
       );
+      playCue('done');
     } catch (error) {
       if (!filming.signal.aborted) {
         reportError(error);
       }
       setProgress({ type: 'ready' });
-      setMessage('영상을 끝까지 찍지 못했습니다. 다시 찍어 주세요.');
+      setMessage(
+        filming.signal.reason === CANCELLED
+          ? null
+          : '영상을 끝까지 찍지 못했습니다. 다시 찍어 주세요.',
+      );
       return;
     } finally {
       clearInterval(clock);
       clearInterval(sampler);
+      clearTimeout(turn);
       filmingRef.current = null;
     }
     setProgress({ type: 'checking' });
@@ -161,6 +175,7 @@ export function SurroundingsStep({
           photo,
           objects: foundObjects ?? [],
         }))}
+        step="surroundings"
         isPractice={isPractice}
         buttonLabel="치우고 다시 찍기"
         onRetake={() => setProgress({ type: 'ready' })}
@@ -171,25 +186,23 @@ export function SurroundingsStep({
     );
   }
   const isFilming = progress.type === 'filming';
-  const isBusy = isFilming || progress.type === 'checking';
+  const isChecking = progress.type === 'checking';
   return (
     <CaptureLayout
       guide={
         <>
-          <h1 className="title-page">{getTitle(progress)}</h1>
-          <p className="mt-2 leading-[1.7]">
-            천천히 돌며 {SURROUNDINGS_SECONDS}초 동안 찍습니다. 소리는 녹음하지
-            않습니다.{' '}
-            {!isPractice && (
-              <strong className="font-semibold text-ink">
-                찍으면 바로 올라가니 보이면 안 되는 개인정보는 먼저 치워 주세요.
-              </strong>
-            )}
-          </p>
+          <StepHeading step="surroundings">{getTitle(progress)}</StepHeading>
+          {!isFilming && (
+            <p className="mt-1 leading-[1.7]">
+              {SURROUNDINGS_SECONDS}초 동안 방을 한 바퀴 돌고, 책상 아래와
+              바닥도 비춰 주세요. {!isPractice && UPLOAD_NOTE}
+            </p>
+          )}
         </>
       }
       media={
-        <StepCamera stream={stream} videoRef={videoRef}>
+        <StepCamera videoRef={videoRef}>
+          {!isFilming && !isChecking && <SwitchCameraButton />}
           {isFilming && (
             <p
               role="timer"
@@ -204,36 +217,47 @@ export function SurroundingsStep({
           )}
         </StepCamera>
       }
+      action={
+        <>
+          <Button
+            variant="primary"
+            size="large"
+            className="w-full"
+            disabled={
+              isChecking ||
+              (progress.type === 'ready' && (stream === null || !isCameraLive))
+            }
+            onClick={() => {
+              if (isFilming) {
+                filmingRef.current?.abort(CANCELLED);
+              } else if (progress.type === 'unsent') {
+                send(progress.clip).catch(reportError);
+              } else if (stream) {
+                film(stream).catch(reportError);
+              }
+            }}
+          >
+            {getButtonLabel(progress)}
+          </Button>
+          {!isFilming && !isChecking && (
+            <div className="mt-2.5 grid gap-2.5 empty:hidden">
+              {cameraControls}
+              {leaveLabel !== null && (
+                <Button size="large" onClick={onLeave}>
+                  {leaveLabel}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      }
     >
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+      <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
         {message}
       </p>
-      <Button
-        variant="primary"
-        size="large"
-        className="mt-4 w-full"
-        disabled={
-          isBusy ||
-          (progress.type === 'ready' && (stream === null || !isCameraLive))
-        }
-        onClick={() => {
-          if (progress.type === 'unsent') {
-            send(progress.clip).catch(reportError);
-          } else if (stream) {
-            film(stream).catch(reportError);
-          }
-        }}
-      >
-        {getButtonLabel(progress)}
-      </Button>
-      {!isBusy && (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          {cameraControls}
-          {leaveLabel !== null && (
-            <Button onClick={onLeave}>{leaveLabel}</Button>
-          )}
-        </div>
-      )}
+      <p role="status" className="text-chat mt-3 empty:hidden">
+        {isChecking && CHECKING_NOTE}
+      </p>
     </CaptureLayout>
   );
 }
@@ -274,7 +298,7 @@ function getButtonLabel({
     case 'ready':
       return '주변 찍기';
     case 'filming':
-      return '찍는 중';
+      return '그만 찍기';
     case 'checking':
       return '영상을 확인하는 중';
     case 'unsent':

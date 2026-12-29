@@ -16,6 +16,7 @@ import {
   ID_CARD_LAYOUTS,
   type IdCardKind,
 } from './id-card-layout';
+import { StepHeading } from '../phone/step-heading';
 import { type MaskedCard, takeMaskedPhoto } from './id-card-photo';
 import { IdCardReader } from './id-card-reader';
 import { IdCardReview } from './id-card-review';
@@ -227,13 +228,15 @@ export function IdCardStep({
         layout={ID_CARD_LAYOUTS[chosen]}
         guide={
           <>
-            <h1 className="title-page">틀에 맞춰 찍어 주세요</h1>
-            <p className="mt-2 leading-[1.7]">
-              {ID_CARD_LAYOUTS[chosen].name} 앞면을 밝은 곳에서 찍어 주세요.
-              어두운 자리는 찍는 순간 검게 칠하고, 글자를 찾지 못하면 더 넓게
+            <StepHeading step="id-card">틀에 맞춰 찍어 주세요</StepHeading>
+            <p className="mt-1 leading-[1.7]">
+              {ID_CARD_LAYOUTS[chosen].name} 앞면을 찍으면 어두운 자리를 검게
               칠합니다.
             </p>
-            <p role="alert" className="text-chat mt-2 text-red empty:hidden">
+            <p
+              role="alert"
+              className="text-chat mt-2 text-red-ink empty:hidden"
+            >
               {message ??
                 (stream && !isCameraLive
                   ? '카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.'
@@ -274,7 +277,7 @@ export function IdCardStep({
   if (mode === 'manual') {
     return (
       <>
-        <h1 className="title-page">어떤 신분증인가요?</h1>
+        <StepHeading step="id-card">어떤 신분증인가요?</StepHeading>
         <p role="alert" className="mt-2 leading-[1.7] empty:hidden">
           {message}
         </p>
@@ -308,10 +311,10 @@ export function IdCardStep({
   }
   return (
     <>
-      <h1 className="title-page">신분증을 준비해 주세요</h1>
-      <p className="mt-2 leading-[1.7]">
-        주민등록증이나 운전면허증을 비추면 저절로 찍고, 주소 같은 정보를 검게
-        칠합니다. 가리기 전의 사진은 저장하지 않고, 어디로도 보내지 않습니다.
+      <StepHeading step="id-card">신분증을 준비해 주세요</StepHeading>
+      <p className="mt-1 leading-[1.7]">
+        주소 같은 정보는 휴대폰에서 검게 칠합니다. 가리기 전의 사진은 저장하거나
+        보내지 않습니다.
       </p>
       <MoreDetails summary="가리는 정보와 쓰는 곳 보기" className="mt-3">
         <ul className="grid list-disc gap-1.5 ps-5">
