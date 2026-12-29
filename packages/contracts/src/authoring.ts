@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const dateTimeSchema = z.iso.datetime();
 
-export const PROBLEM_TIME_LIMITS = [60, 90, 120] as const;
+export const PROBLEM_TIME_LIMITS = [60, 90, 120, 180] as const;
 export const MAX_CONDITIONS = 20;
 export const MAX_STARTER_FILES = 20;
 export const MAX_HIDDEN_FILES = 30;
@@ -23,8 +23,10 @@ const conditionSchema = z.object({
   answer: z.string().max(PROBLEM_TEXT_LIMITS.answer),
 });
 
-/** 파일을 올리는 기능은 아직 없다. 이름과 설명만 저장한다. */
+/** 이전 임시 원고의 이름과 설명도 계속 읽는다. 공개 신청 시 서버에서 파일을 대조한다. */
 const starterFileSchema = z.object({
+  uploadId: z.uuid().optional(),
+  size: z.int().positive().optional(),
   path: z.string().min(1).max(300),
   description: z.string().max(200),
 });

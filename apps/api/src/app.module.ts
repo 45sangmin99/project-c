@@ -11,6 +11,7 @@ import { PhotosModule } from './proctoring/photos/photos.module.js';
 import { ProctoringModule } from './proctoring/proctoring.module.js';
 import { VisionModule } from './vision/vision.module.js';
 import { WorkspaceModule } from './workspaces/workspace.module.js';
+import { CatalogModule } from './catalog/catalog.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { WorkspaceModule } from './workspaces/workspace.module.js';
     IdentityModule,
     ExamsModule,
     AuthoringModule,
+    ...(process.env.PROBLEM_CATALOG_ENABLED === 'true' ? [CatalogModule] : []),
     AdminModule,
     ProctoringModule,
     FlagsModule,

@@ -13,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { identityUsers } from './identity.js';
+import { problemVersions } from './problems.js';
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 const member = () =>
@@ -35,6 +36,10 @@ export const workspaces = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     userId: member(),
     problemId: text('problem_id').notNull(),
+    // 과거 응시는 시간과 자료가 일치할 때만 이관한다.
+    problemVersionId: uuid('problem_version_id').references(
+      () => problemVersions.id,
+    ),
     state: text('state', {
       enum: [
         'PREPARING',
@@ -95,6 +100,7 @@ export const workspaces = pgTable(
       .on(w.userId)
       .where(sql`${w.endedAt} is null`),
     index('workspaces_history').on(w.userId, w.problemId, w.createdAt),
+    index('workspaces_version').on(w.problemVersionId),
     index('workspaces_due')
       .on(w.wakeAt)
       .where(sql`${w.cleanedAt} is null`),
@@ -111,6 +117,20 @@ export const workspaces = pgTable(
       sql`${w.durationSeconds}>0 and ${w.submissionLimit} between 1 and 1073741824`,
     ),
   ],
+);
+
+// 리뷰를 작성한 날의 최신판이 아니라 실제 응시에 고정된 버전으로 집계한다.
+export const problemRatings = pgTable(
+  'problem_ratings',
+  {
+    attemptId: uuid('attempt_id')
+      .primaryKey()
+      .references(() => workspaces.id),
+    stars: integer().notNull(),
+    review: text().notNull(),
+    createdAt: instant('created_at').defaultNow().notNull(),
+  },
+  (t) => [check('problem_ratings_stars', sql`${t.stars} between 1 and 5`)],
 );
 
 const attempt = () =>

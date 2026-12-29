@@ -64,10 +64,13 @@ export function ProblemFiles<Item extends StarterFile>({
                 className="text-muted"
               />
               <span>
-                <strong className="block font-mono text-[0.875rem] font-semibold tracking-normal text-ink">
+                <strong className="block font-mono text-[0.875rem] font-semibold tracking-normal wrap-anywhere text-ink">
                   {file.path}
                 </strong>
-                <span className="text-caption">{file.description}</span>
+                <span className="text-caption">
+                  {file.description}
+                  {file.uploadId && ' · 검증 완료'}
+                </span>
               </span>
               {!isReadOnly && (
                 <IconButton

@@ -16,6 +16,10 @@ import {
 } from '@project-c/database';
 import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
 import { GatewayLink } from './gateway-link.js';
+import {
+  attemptStatus,
+  settingsForAttempt,
+} from '../catalog/attempt-version.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import {
   assertOwner,
@@ -113,8 +117,14 @@ export class WorkspaceService {
     userId: string,
     problemId: string,
     key: string | undefined,
+    problemVersionId?: string,
   ): Promise<Receipt> {
-    const request = signature(key, ['create', problemId]);
+    const request = signature(
+      key,
+      problemVersionId
+        ? ['create', problemId, problemVersionId]
+        : ['create', problemId],
+    );
     return this.store.db.transaction(async (tx) => {
       // 동의 행은 회원별로 하나다. 회원 테이블에 UPDATE 권한을 주지 않고 생성과 철회를 직렬화한다.
       const [choice] = await tx
@@ -126,14 +136,26 @@ export class WorkspaceService {
         fail('CONSENT', '기록 항목을 확인하고 동의해 주세요.', 403);
       const prior = await this.cached(tx, userId, request);
       if (prior) return prior;
-      const problem = this.config.problem(problemId);
+      this.config.ensureEnabled();
       const [active] = await tx
-        .select({ attemptId: w.id, state: w.state })
+        .select({ attemptId: w.id, state: w.state, problemId: w.problemId })
         .from(w)
         .where(and(eq(w.userId, userId), isNull(w.endedAt)))
         .limit(1);
-      let result = active;
+      // 진행 중인 같은 문제만 기존 판으로 바로 돌아간다. 다른 문제의 접근 권한은 여전히 확인한다.
+      if (active && active.problemId !== problemId) {
+        await settingsForAttempt(tx, this.config, problemId, problemVersionId);
+      }
+      let result: Receipt | undefined = active
+        ? { attemptId: active.attemptId, state: active.state }
+        : undefined;
       if (!result) {
+        const problem = await settingsForAttempt(
+          tx,
+          this.config,
+          problemId,
+          problemVersionId,
+        );
         if (this.config.maxActive !== undefined) {
           // 여러 API 인스턴스에서도 새 응시의 정원 확인과 생성을 한 번에 처리한다.
           // 자리를 비웠거나 태스크 회수가 끝나지 않은 응시도 포함한다.
@@ -184,10 +206,10 @@ export class WorkspaceService {
       .where(and(eq(w.userId, userId), eq(w.problemId, problemId)))
       .orderBy(desc(w.createdAt))
       .limit(1);
-    return a ? status(a) : null;
+    return a ? attemptStatus(this.store.db, a) : null;
   }
   async get(userId: string, id: string): Promise<WorkspaceStatus> {
-    return status(await this.store.owned(userId, id));
+    return attemptStatus(this.store.db, await this.store.owned(userId, id));
   }
 
   async ticket(userId: string, id: string) {

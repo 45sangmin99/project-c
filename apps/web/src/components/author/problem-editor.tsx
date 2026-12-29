@@ -4,6 +4,7 @@ import {
   createdSchema,
   MAX_HIDDEN_FILES,
   MAX_STARTER_FILES,
+  ATTACHMENT_LIMIT,
 } from '@project-c/contracts';
 import {
   IconEye,
@@ -40,6 +41,8 @@ import { getProgress, type EditorProgress } from './progress';
 import { ReviewNotes } from './review-notes';
 import { ShownFields } from './shown-fields';
 import { VerifyChecks } from './verify-checks';
+import { uploadFile } from './upload-file';
+import { PublicationPanel } from './publication-panel';
 
 /** 고치면 AI 고객의 답을 다시 확인해야 하는 내용 */
 const CLIENT_FIELDS = ['client', 'scene', 'request', 'conditions'] as const;
@@ -66,11 +69,16 @@ function mergeFiles<Item extends { readonly path: string }>(
 }
 
 interface ProblemEditorProps {
+  readonly catalog?: boolean;
   /** 새 문제를 만들 때는 null이다. */
   readonly problem: AuthoredProblem | null;
 }
 
-export function ProblemEditor({ problem }: ProblemEditorProps) {
+export function ProblemEditor({
+  problem,
+  catalog = false,
+}: ProblemEditorProps) {
+  const [uploading, setUploading] = useState('');
   const initialContent = problem?.content ?? EMPTY_CONTENT;
   const [content, setContent] = useState(initialContent);
   const [savedContent, setSavedContent] = useState(initialContent);
@@ -125,11 +133,85 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
     }
   }
 
+  async function registerFiles(
+    files: readonly File[],
+    folder: string,
+    kind?: HiddenFileKind,
+  ) {
+    if (isReadOnly || isSending || !files.length) return;
+    const scope = kind ? 'hidden' : 'starter';
+    const paths = new Set(files.map((file) => folder + file.name));
+    const existing = kind ? content.hiddenFiles : content.starterFiles;
+    const limit = kind ? MAX_HIDDEN_FILES : MAX_STARTER_FILES;
+    if (
+      paths.size + existing.filter((file) => !paths.has(file.path)).length >
+      limit
+    )
+      return notifyTooManyFiles(limit);
+    const total =
+      [...content.hiddenFiles, ...content.starterFiles]
+        .filter((file) => !paths.has(file.path))
+        .reduce((n, f) => n + (f.size ?? 0), 0) +
+      files.reduce((n, f) => n + f.size, 0);
+    if (total > ATTACHMENT_LIMIT || paths.size !== files.length) {
+      setToast({
+        text:
+          total > ATTACHMENT_LIMIT
+            ? '시작 파일과 채점 파일은 합쳐서 100MB까지입니다.'
+            : '같은 이름의 파일이 있습니다.',
+        tone: 'info',
+      });
+      return;
+    }
+    setIsSending(true);
+    try {
+      const added = [];
+      for (const file of files) {
+        setUploading(file.name + ' 확인 중');
+        added.push(
+          await uploadFile(file, folder + file.name, scope, (percent) =>
+            setUploading(
+              file.name +
+                (percent === 100 ? ' 검증 중' : ' · ' + percent + '%'),
+            ),
+          ),
+        );
+      }
+      if (kind)
+        changeContent({
+          hiddenFiles: mergeFiles(
+            content.hiddenFiles,
+            added.map((item) => ({ ...item, kind })),
+          ),
+        });
+      else
+        changeContent({
+          starterFiles: mergeFiles(content.starterFiles, added),
+        });
+      setToast({
+        text: files.length + '개 파일을 확인했어요. 원고를 저장해 주세요.',
+        tone: 'success',
+      });
+    } catch (error) {
+      setToast({
+        text:
+          error instanceof Error
+            ? error.message
+            : '파일 등록에 실패했습니다. 다시 선택해 주세요.',
+        tone: 'info',
+      });
+    } finally {
+      setUploading('');
+      setIsSending(false);
+    }
+  }
+
   function addHiddenFiles(
     kind: HiddenFileKind,
     folder: string,
     files: readonly File[],
   ): void {
+    if (catalog) return void registerFiles(files, folder, kind);
     const added = files.map((file) => ({
       kind,
       path: `${folder}${file.name}`,
@@ -145,6 +227,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
   }
 
   function addStarterFiles(files: readonly File[]): void {
+    if (catalog) return void registerFiles(files, 'data/');
     const added = files.map((file) => ({
       path: `data/${file.name}`,
       description: formatFileNote(file),
@@ -162,7 +245,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
     setToast({ text: `파일은 ${limit}개까지 넣을 수 있어요.`, tone: 'info' });
   }
 
-  // 파일을 올리는 API가 생기면 여기서 부르고, 올렸다고 알린다.
+  // 목록 전환 전 로컬 데모에서는 파일 내용을 전송하지 않는다.
   function notifyFilesAdded(): void {
     setToast({
       text: '목록에 이름만 넣었어요. 파일은 아직 올리지 않았어요.',
@@ -255,6 +338,19 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
   }
 
   async function requestPublish(): Promise<void> {
+    if (
+      catalog &&
+      [...content.starterFiles, ...content.hiddenFiles].some(
+        (file) => !file.uploadId,
+      )
+    ) {
+      setIsConfirming(false);
+      setToast({
+        text: '이름만 저장된 파일이 있어요. 같은 이름으로 파일을 다시 선택해 주세요.',
+        tone: 'info',
+      });
+      return;
+    }
     const savedId = await saveContent();
     setIsConfirming(false);
     if (savedId === null) {
@@ -308,6 +404,9 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
             </div>
           )}
         </div>
+        {catalog && problem?.state === 'approved' && (
+          <PublicationPanel id={problem.id} />
+        )}
         <EditorSummary
           progress={progress}
           missingFields={isReadOnly ? [] : missingFields}
@@ -326,7 +425,16 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
         )}
       </div>
 
-      <div className="container mt-6 grid items-start gap-6 min-[980px]:grid-cols-2">
+      {catalog && !isReadOnly && (
+        <p role="status" className="container text-cell mt-4 wrap-anywhere">
+          {uploading ||
+            '소스 코드, CSV, JSON, PDF, 이미지, ZIP 파일을 합쳐 100MB까지 올릴 수 있어요. 실행 파일은 ZIP 안에도 넣을 수 없어요.'}
+        </p>
+      )}
+      <div
+        inert={isSending}
+        className="container mt-6 grid items-start gap-6 min-[980px]:grid-cols-2"
+      >
         <EditorPane
           side="shown"
           icon={IconEye}
@@ -407,7 +515,7 @@ export function ProblemEditor({ problem }: ProblemEditorProps) {
         </EditorPane>
       </div>
 
-      <div className="container mt-12">
+      <div className="container mt-12" inert={isSending}>
         <VerifyChecks
           checks={checks}
           blockedReason={progress.blockedReason}

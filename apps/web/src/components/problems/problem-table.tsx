@@ -249,6 +249,10 @@ function ProblemRow({ problem }: ProblemRowProps) {
           {timeLimitMinutes !== null && (
             <p className="text-caption mt-1 text-muted">
               제한 시간 {timeLimitMinutes}분
+              {problem.publication?.workspace && ' · 개인 실습'}
+              {problem.publication?.ratingCount
+                ? ` · ${problem.publication.number}판 평점 ${problem.publication.averageRating} (${problem.publication.ratingCount}개)`
+                : null}
             </p>
           )}
         </div>

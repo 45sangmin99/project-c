@@ -1,6 +1,7 @@
 export interface PracticeReview {
   readonly audience: '공용' | '디자이너용' | '개발자용';
   readonly basis:
+    | '회원 출제'
     | '기업 공개 과제'
     | '참가 기록 복원'
     | 'Sphinx 자체 실습'

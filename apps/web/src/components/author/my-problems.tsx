@@ -178,7 +178,8 @@ function ApprovedList({ problems }: ApprovedListProps) {
         승인된 문제
       </h2>
       <p className="text-cell mt-1 mb-5 leading-[1.65]">
-        문제 목록에 공개하는 기능은 준비하고 있습니다.
+        자료 검증이 끝난 문제는 내용 보기에서 공개 상태를 확인하고 수정 초안을
+        만들 수 있어요.
       </p>
       <ul>
         {problems.map(({ id, content, approvedAt }) => (

@@ -8,7 +8,13 @@ import { Button, ButtonLink } from '../../ui/button';
 import { AppIcon } from '../desktop-art';
 import { api, describe, latestSchema } from './api';
 
-export function PracticeEntry({ problemId }: { readonly problemId: string }) {
+export function PracticeEntry({
+  problemId,
+  versionId,
+}: {
+  readonly problemId: string;
+  readonly versionId?: string;
+}) {
   const [latest, setLatest] = useState<WorkspaceStatus | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -29,9 +35,27 @@ export function PracticeEntry({ problemId }: { readonly problemId: string }) {
     latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
   return (
     <>
-      <ButtonLink href={url} variant="primary" size="large" prefetch={false}>
+      <ButtonLink
+        href={
+          active
+            ? url + '?attempt=' + latest.attemptId
+            : versionId
+              ? url + '?version=' + versionId
+              : url
+        }
+        variant="primary"
+        size="large"
+        prefetch={false}
+      >
         {active ? '이어 풀기' : submitted ? '다시 응시하기' : '응시하기'}
       </ButtonLink>
+      {active &&
+        latest.pinnedProblem &&
+        latest.problemVersionId !== versionId && (
+          <p className="text-caption">
+            진행 중인 {latest.pinnedProblem.number}판을 그대로 이어 풉니다.
+          </p>
+        )}
       {submitted && (
         <ButtonLink
           href={url + '?attempt=' + latest.attemptId}
@@ -80,8 +104,7 @@ export function TrainingPreference() {
     }
   }
   return (
-    <section id="my-information" className="mt-10 border-t border-divider pt-7">
-      <h2 className="title-dialog">내 정보</h2>
+    <div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <p className="text-reading">
           개인 연습 기록의 파인튜닝 활용에{' '}
@@ -96,6 +119,6 @@ export function TrainingPreference() {
       <p role="status" className="text-cell mt-2">
         {notice}
       </p>
-    </section>
+    </div>
   );
 }

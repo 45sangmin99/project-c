@@ -8,6 +8,7 @@ import {
 } from '@project-c/contracts';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
+import { AppIcon } from '../desktop-art';
 import { CodeWindow } from '../code-window';
 import { BrowserWindow, Repository } from '../project-apps';
 import { KakaoTalk } from '../kakao-talk';
@@ -33,10 +34,12 @@ function Dialog({
   heading,
   children,
   cancel,
+  login = false,
 }: {
   readonly heading: string;
   readonly children: ReactNode;
   readonly cancel?: () => void;
+  readonly login?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -48,16 +51,39 @@ function Dialog({
     <dialog
       ref={ref}
       aria-labelledby="work-prompt"
-      className="m-auto w-[min(92vw,29rem)] rounded-panel bg-(--paper) p-6 text-ink shadow-toast backdrop:bg-black/40"
+      className={
+        login
+          ? 'm-auto w-[min(92vw,25rem)] overflow-visible rounded-[20px] border-0 bg-transparent p-0 text-ink backdrop:bg-black/25'
+          : 'm-auto w-[min(92vw,29rem)] rounded-panel bg-(--paper) p-6 text-ink shadow-toast backdrop:bg-black/40'
+      }
       onCancel={(e) => {
         e.preventDefault();
         cancel?.();
       }}
     >
-      <h2 id="work-prompt" className="title-dialog">
-        {heading}
-      </h2>
-      <div className="text-reading mt-4 grid gap-4">{children}</div>
+      {login ? (
+        <div
+          className="yl-glass-window outline outline-1 outline-white/70"
+          style={{ containerType: 'inline-size' }}
+        >
+          <div className="yl-bar flex h-11 items-center justify-center gap-2 text-cell">
+            <AppIcon app="antigravity" size={21} /> Antigravity
+          </div>
+          <div className="grid max-h-[75dvh] gap-3 overflow-auto rounded-[14px] bg-(--soft) p-6 text-center shadow-[0_1px_3px_#1419371c] max-sm:p-4">
+            <h2 id="work-prompt" className="title-dialog">
+              {heading}
+            </h2>
+            {children}
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 id="work-prompt" className="title-dialog">
+            {heading}
+          </h2>
+          <div className="text-reading mt-4 grid gap-4">{children}</div>
+        </>
+      )}
     </dialog>
   );
 }
@@ -385,20 +411,35 @@ export function WorkDesktop({
         </aside>
       )}
       {choosing ? (
-        <Dialog heading="로그인 시간을 연장할까요?">
-          <p>
-            한 번만 5분 더 쓸 수 있어요. {formatTime(remaining + 30000)} 안에
-            선택하지 않으면 종료됩니다.
+        <Dialog login heading="로그인 시간을 연장할까요?">
+          <p className="text-cell text-muted">
+            한 번만 5분 더 쓸 수 있어요.
+            <br />
+            남은 시간 안에 선택하지 않으면 종료됩니다.
           </p>
-          <div className="flex flex-wrap gap-2">
+          <span
+            role="timer"
+            aria-label="선택 남은 시간"
+            className="text-[1.75rem] font-semibold tracking-tight text-ink tabular-nums"
+          >
+            {formatTime(remaining + 30000)}
+          </span>
+          {notice && (
+            <p role="alert" className="text-cell">
+              {notice}
+            </p>
+          )}
+          <div className="mt-2 grid grid-cols-2 gap-2">
             <Button
-              disabled={busy}
+              className="col-start-2 row-start-1"
+              disabled={busy || remaining <= -30000}
               variant="primary"
               onClick={() => void action('extend')}
             >
               5분 연장
             </Button>
             <Button
+              className="col-start-1 row-start-1"
               disabled={busy}
               onClick={() => void action('abandon', { confirm: true })}
             >

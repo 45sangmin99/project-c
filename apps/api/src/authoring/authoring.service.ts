@@ -16,6 +16,10 @@ import {
 import { authoredProblems, type Database } from '@project-c/database';
 import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import {
+  catalogEnabled,
+  checkedAttachments,
+} from '../catalog/freeze-problem.js';
 
 /** 한 사람이 만들 수 있는 문제. 저장 공간을 함부로 쓰지 못하게 막는다. */
 const MAX_PROBLEMS = 100;
@@ -63,6 +67,8 @@ export class AuthoringService {
     authorId: string,
     content: ProblemContentRecord,
   ): Promise<Created> {
+    if (catalogEnabled())
+      await checkedAttachments(this.db, authorId, content, false);
     const [{ total }] = await this.db
       .select({ total: count() })
       .from(authoredProblems)
@@ -84,6 +90,8 @@ export class AuthoringService {
     problemId: string,
     content: ProblemContentRecord,
   ): Promise<void> {
+    if (catalogEnabled())
+      await checkedAttachments(this.db, authorId, content, false);
     const saved = await this.db
       .update(authoredProblems)
       .set({ content, savedAt: new Date() })
@@ -104,6 +112,8 @@ export class AuthoringService {
         '빠진 항목이나 넓은 관련 주제가 있어 공개를 신청할 수 없습니다.',
       );
     }
+    if (catalogEnabled())
+      await checkedAttachments(this.db, authorId, content, true);
     const now = new Date();
     const requested = await this.db
       .update(authoredProblems)

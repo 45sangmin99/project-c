@@ -1,4 +1,5 @@
 import { gzip, gunzip } from 'node:zlib';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import {
   CopyObjectCommand,
@@ -40,7 +41,7 @@ function submitted(w: Attempt): string {
 export function sizeOf(manifest: WorkspaceManifest): number {
   return manifest.files.reduce((s, f) => s + f.size, 0);
 }
-function safeFile(f: Entry): boolean {
+export function safeFile(f: Entry): boolean {
   return (
     f.size <= 100 * 1024 * 1024 &&
     !/(^|\/)(\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))(\/|$)/i.test(
@@ -67,6 +68,7 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     this.bucket = config.bucket;
     this.s3 = new S3Client({
       region: config.region,
+      forcePathStyle: Boolean(process.env.AWS_ENDPOINT_URL_S3),
       requestChecksumCalculation: 'WHEN_REQUIRED',
       maxAttempts: 3,
       requestHandler: { connectionTimeout: 4000, requestTimeout: 30000 },
@@ -74,6 +76,22 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   }
   onApplicationShutdown(): void {
     this.s3.destroy();
+  }
+
+  async clearParts(id: string, count: number): Promise<void> {
+    if (!/^[a-f0-9-]{36}$/.test(id) || count < 1 || count > 200)
+      throw new Error('잘못된 업로드 경로');
+    await this.s3.send(
+      new DeleteObjectsCommand({
+        Bucket: this.bucket,
+        Delete: {
+          Quiet: true,
+          Objects: Array.from({ length: count }, (_, i) => ({
+            Key: 'problem-intake/' + id + '/parts/' + i,
+          })),
+        },
+      }),
+    );
   }
 
   async put(key: string, data: Buffer): Promise<void> {
@@ -88,6 +106,54 @@ export class WorkspaceStorage implements OnApplicationShutdown {
       }),
     );
     await this.verify(key, sha, data.length);
+  }
+  // 첨부 파일은 최대 100MB다. API에서 파일 전체나 여러 사본을 한 번에 만들지 않는다.
+  async putParts(
+    key: string,
+    parts: AsyncIterable<Buffer>,
+    size: number,
+    digest: string,
+  ): Promise<void> {
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ContentLength: size,
+        Body: Readable.from(parts, { objectMode: false }),
+        ChecksumSHA256: checksum(digest),
+        CacheControl: 'private, no-store',
+      }),
+    );
+    await this.verify(key, digest, size);
+  }
+  async objectStream(key: string): Promise<Readable> {
+    const response = await this.s3.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ChecksumMode: 'ENABLED',
+      }),
+    );
+    if (!(response.Body instanceof Readable))
+      fail('UNAVAILABLE', '파일을 읽지 못했습니다.', 503);
+    return response.Body;
+  }
+  async copyAttachment(
+    source: string,
+    target: string,
+    sha: string,
+    size: number,
+  ): Promise<void> {
+    await this.verify(source, sha, size);
+    await this.s3.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        Key: target,
+        CopySource: this.bucket + '/' + source,
+        ChecksumAlgorithm: 'SHA256',
+      }),
+    );
+    await this.verify(target, sha, size);
   }
   async get(key: string): Promise<Buffer> {
     const response = await this.s3.send(

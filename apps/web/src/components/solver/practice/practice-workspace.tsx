@@ -14,7 +14,8 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { Button, ButtonLink } from '../../ui/button';
-import { api, describe } from './api';
+import { api, describe, PracticeFailure } from './api';
+import { ChangeConfirmation } from './change-confirmation';
 import { WorkDesktop } from './work-desktop';
 import { Surface, useDesktopMotion } from '../mac-desktop/surface';
 import { AppIcon } from '../desktop-art';
@@ -26,6 +27,7 @@ export interface PracticeProps {
   readonly client: string;
   readonly request: string;
   readonly initialId?: string;
+  readonly versionId?: string;
 }
 function Page({
   title,
@@ -77,7 +79,8 @@ const labels = {
 };
 
 export function PracticeWorkspace(props: PracticeProps) {
-  const { problemId, initialId } = props;
+  const { problemId, initialId, versionId } = props;
+  const [changed, setChanged] = useState(false);
   const [attempt, setAttempt] = useState<WorkspaceStatus | null>(null);
   const [consent, setConsent] = useState(false);
   const [training, setTraining] = useState(false);
@@ -95,12 +98,17 @@ export function PracticeWorkspace(props: PracticeProps) {
     if (now < time.current) return;
     time.current = now;
     setOffset(now - Date.now());
-    setAttempt(result);
+    setAttempt((previous) =>
+      previous?.attemptId === result.attemptId && !result.pinnedProblem
+        ? { ...result, pinnedProblem: previous.pinnedProblem }
+        : result,
+    );
   }, []);
   const open = useCallback(
     async (signal?: AbortSignal) => {
       setNotice('');
-      const slot = 'practice.request.' + problemId;
+      const slot =
+        'practice.request.' + problemId + (versionId ? '.' + versionId : '');
       let id = current.current;
       if (!id) {
         const choice = await api(
@@ -121,10 +129,19 @@ export function PracticeWorkspace(props: PracticeProps) {
         const result = await api(
           '',
           workspaceCreated,
-          { problemId },
+          { problemId, problemVersionId: versionId },
           key,
           signal,
-        );
+        ).catch((error: unknown) => {
+          if (
+            error instanceof PracticeFailure &&
+            error.code === 'VERSION_CHANGED'
+          ) {
+            sessionStorage.removeItem(slot);
+            if (!signal?.aborted) setChanged(true);
+          }
+          throw error;
+        });
         id = result.attemptId;
       }
       const result = await api(
@@ -139,12 +156,13 @@ export function PracticeWorkspace(props: PracticeProps) {
       sessionStorage.removeItem(slot);
       if (result.problemId === problemId) {
         const url = new URL(location.href);
+        url.searchParams.delete('version');
         url.searchParams.set('attempt', id);
         window.history.replaceState(null, '', url);
       }
       adopt(result);
     },
-    [problemId, adopt],
+    [problemId, versionId, adopt],
   );
 
   useEffect(() => {
@@ -225,6 +243,12 @@ export function PracticeWorkspace(props: PracticeProps) {
     }
   }
 
+  if (changed)
+    return (
+      <Page title="문제가 업데이트됐어요">
+        <ChangeConfirmation problemId={problemId} previous={versionId} />
+      </Page>
+    );
   if (consent)
     return (
       <Page title="연습을 시작하기 전에">
@@ -328,7 +352,7 @@ export function PracticeWorkspace(props: PracticeProps) {
     return (
       <WorkDesktop
         key={attempt.generation}
-        problem={props}
+        problem={{ ...props, ...attempt.pinnedProblem }}
         attempt={attempt}
         adopt={adopt}
         offset={offset}
