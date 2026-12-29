@@ -133,6 +133,7 @@ const sectionKeys = {
 type SectionKey = keyof typeof sectionKeys;
 export type Focus = {
   brief?: boolean;
+  decisionReview?: boolean;
   sections: SectionKey[];
   assessment?: 'prompt' | 'decision' | 'proof' | 'limit' | 'report';
   interview: number;
@@ -299,6 +300,72 @@ function focusSections(focus: Focus, rows: Section[]): string[] {
   return focus.interview ? questions(focus, lines.join(' ')) : lines;
 }
 
+function decisionReview(
+  person: Context['people'][number],
+  ctx: Context,
+  lines: string[],
+) {
+  const entry = ctx.entries.get(person.id);
+  const report = entry?.state === '채점 완료' ? entry.report : undefined;
+  const score =
+    person.screeningScore == null ? '' : '서류 ' + person.screeningScore + '점';
+  const state =
+    entry?.state ?? (person.inviteId ? ctx.state(person) : undefined);
+  const status = [
+    score,
+    report
+      ? 'AI 평가 ' + report.total + '점'
+      : state
+        ? 'AI 평가 ' + state
+        : person.stage === 'AI 평가'
+          ? 'AI 평가 배정 전'
+          : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const lead =
+    person.name +
+    ' 님은 ' +
+    (status ? status + '입니다.' : person.stage + ' 단계에 있어요.');
+  const evidence = lines.filter(Boolean).join(' ');
+  const project =
+    evidence && !/^(지원서 내용을 불러오지|지원서에서 요청한)/.test(evidence)
+      ? '지원서에는 “' + evidence.slice(0, 320) + '”라고 적었어요.'
+      : evidence;
+  if (report) {
+    const { proof, limit, tests } = report.evidence;
+    const advice =
+      person.stage === 'AI 평가' &&
+      tests.length &&
+      tests.every(Boolean) &&
+      proof.trim()
+        ? '과제 테스트를 모두 통과해 면접에서 풀이 과정을 더 확인해 볼 만해요.'
+        : '합불을 정하기 전에 평가에서 확인된 결과와 남은 쟁점을 함께 검토하는 걸 권해요.';
+    return [
+      lead,
+      advice,
+      spoken(proof),
+      limit && '다만 ' + spoken(limit),
+      project,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
+  const advice =
+    person.stage === 'AI 평가'
+      ? state === '미응시'
+        ? '아직 응시하지 않았으니 합불은 평가 결과가 나온 뒤에 판단하는 게 좋아요.'
+        : '아직 채점 결과가 없어 합불 판단은 보류하는 걸 권해요.'
+      : '현재 기록만으로 합불을 정하기보다 공고의 선발 기준과 대조하는 걸 권해요.';
+  const check =
+    project &&
+    /디자인|디자이너/.test(person.position ?? '') &&
+    !/^(지원서 내용을 불러오지|지원서에서 요청한)/.test(project)
+      ? '화면을 바꾼 뒤 사용자가 겪던 문제가 실제로 줄었는지, 어떻게 확인했는지 물어보면 좋겠어요.'
+      : '';
+  return [lead, advice, project, check].filter(Boolean).join('\n\n');
+}
+
 // 상세 원문은 기존의 권한 검사가 있는 경로에서 표시할 사람만 조회하고, 모델에는 전송하지 않는다.
 export async function addEvidence(
   result: Finding,
@@ -383,6 +450,11 @@ export async function addEvidence(
   const shown = new Set<string>();
   for (const [i, row] of visible.entries()) {
     const items = evidence[i];
+    if (focus?.decisionReview) {
+      const person = ctx.people.find((p) => p.id === row.id);
+      if (person) row.evidence = decisionReview(person, ctx, items);
+      continue;
+    }
     if (records || focus) {
       row.evidence =
         items.join(focus?.assessment === 'report' ? '\n\n' : '\n') ||

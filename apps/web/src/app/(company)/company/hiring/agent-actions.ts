@@ -1,3 +1,4 @@
+import { audienceIds, audiencePlan } from './agent-audience';
 import { jobStep, type Step } from '../../../../lib/hiring-plan';
 import {
   runQuery,
@@ -16,7 +17,7 @@ const operations = {
 } as const;
 type Operation = keyof typeof operations;
 const command =
-  /^(.*?)(서류합격|서류|AI(?:활용|역량)?평가|면접(?:대상)?|처우협의|최종합격|불합격|합격|탈락|다음|이전|직전)(?:스테이지|전형|단계|칸|명단)?(?:으?로|에|를|을)?(?:처리|선정|변경|옮기기|옮겨|이동|넘겨|올려|보내기?|진행|전환|확정|추가|복귀|되돌려|돌려|돌리기)?(?:하자|할게|하기|해|시켜|시키기|해주|시켜주|해봐)?(?:줘|세요|주세요|자|봐)?[.!]*$/i;
+  /^(.*?)(서류합격|서류|AI(?:활용|역량)?평가|면접(?:대상)?|처우협의|최종합격|불합격|합격|탈락|다음|이전|직전)(?:스테이지|전형|단계|칸|명단)?(?:으?로|에|를|을)?(?:처리|선정|변경|옮기(?:기|자|죠|세요)|옮겨|이동|넘기자|넘겨|올리자|올려|보내기?|진행|전환|확정|추가|복귀|되돌려|돌려|돌리기)?(?:하자|할게|하기|해|시켜|시키기|해주|시켜주|해봐)?(?:줘|세요|주세요|자|봐)?[.!]*$/i;
 function operationFor(destination: string): Operation | undefined {
   if (/^ai|서류합격/i.test(destination)) return 'move';
   if (destination.startsWith('면접')) return 'interview';
@@ -85,6 +86,7 @@ function resolveSubject(
     if (!people.length) return '해당 직무로 남은 지원자가 없어요.';
     if (
       people.length > 1 &&
+      !(from === 'selected' && /^(?:그럼|이제|자)?$/.test(subject)) &&
       !/전체|모두|전부|전원|둘다|들|명단|선택|체크|다같이|다$/.test(subject) &&
       !positions.length
     )
@@ -137,6 +139,7 @@ export function memoRequest(
   const candidates = ctx.people.filter(
     (p) => p.name && subject.includes(p.name),
   );
+  if (!candidates.length && !subject && ctx.selected.size) from = 'selected';
   if (!candidates.length && from === 'all' && subject)
     return '메모를 확인할 지원자를 지정해 주세요.';
   const people = resolveSubject(ctx, candidates, subject, from, last);
@@ -181,6 +184,7 @@ export function actionRequest(
   named: Applicant[],
   from: Step['from'],
   last?: string[],
+  wasSelection = false,
 ): Finding | string | undefined {
   if (
     /하지마|하지말|하지않|보류|취소|여부|어때|어떰|가능|추천|기준|왜|어떻게|[?？]|메일|초안|안내/.test(
@@ -188,15 +192,18 @@ export function actionRequest(
     )
   )
     return;
-  const match = request.match(command);
+  const match = request
+    .replace(/^(?:자|그럼|이제)[,.!]*(?=AI평가|면접|서류|다음|이전)/i, '')
+    .match(command);
   if (
     !match ||
-    !/처리|선정|변경|옮기|옮겨|이동|넘겨|올려|보내|진행|전환|확정|추가|복귀|돌려|돌리기|시켜|시키기|합격해|합격하자/.test(
+    !/처리|선정|변경|옮기|옮겨|이동|넘기자|넘겨|올리자|올려|보내|진행|전환|확정|추가|복귀|돌려|돌리기|시켜|시키기|합격해|합격하자/.test(
       request,
     )
   )
     return;
   const [, subject, goal] = match;
+  if (!named.length) from = boardScope(subject, ctx, from, wasSelection);
   const targets = resolveSubject(ctx, named, subject, from, last);
   if (!targets || typeof targets === 'string') return targets;
   if (!targets.length)
@@ -281,8 +288,6 @@ export function actionRequest(
           p.stage +
           '입니다. 서류 단계에서만 AI 평가로 이동할 수 있습니다.'
         );
-      if (p.inviteId || ctx.entries.has(p.id))
-        return p.name + '님은 이미 평가가 연결되어 있습니다.';
     }
     if (
       operation === 'interview' &&
@@ -292,6 +297,7 @@ export function actionRequest(
   }
   const result = runQuery(
     jobStep.parse({
+      from: from === 'selected' && !named.length ? 'selected' : 'all',
       stage: operation === 'move' ? '서류' : undefined,
       action: operation === 'stage' ? 'move' : operation,
       who: targets.length === 1 ? first.name : undefined,
@@ -302,8 +308,207 @@ export function actionRequest(
     new Map(),
   );
   result.summary =
-    [...new Set(targets.map((p) => p.stage))].join(', ') + ' → ' + stage;
+    operation === 'move'
+      ? `서류 전형에서 AI 평가로 이동할 ${targets.length.toLocaleString('ko-KR')}명을 확인해 주세요. 확인창에서 ‘${targets.length}명 이동’을 눌러야 전형이 바뀌어요.`
+      : [...new Set(targets.map((p) => p.stage))].join(', ') + ' → ' + stage;
   if (operation === 'stage') result.destination = stage;
   result.previewAction = true;
   return result;
+}
+
+// 명시한 대상이 없으면 현재 보드에서 체크한 지원자를 먼저 사용한다.
+function boardScope(
+  subject: string,
+  ctx: Context,
+  from: Step['from'],
+  wasSelection: boolean,
+) {
+  const implicit = /^(?:그럼|이제|자)?(?:모두|전부|다|전원)?$/.test(subject);
+  const group = /^(?:이|그)(?:사람들|분들|지원자들|들)(?:을|를)?$/.test(
+    subject,
+  );
+  if ((implicit && ctx.selected.size) || (wasSelection && (implicit || group)))
+    return 'selected';
+  return from;
+}
+
+export function boardRequest(
+  request: string,
+  ctx: Context,
+  named: Applicant[],
+  source: Step['from'],
+  last?: Finding,
+): Finding | string | undefined {
+  if (
+    /^(?:전체|모두|전부)?(?:선택|체크)(?:을|를)?(?:다|전부|모두)?(?:해제|취소|풀어)(?:해|해줘|줘|해주세요)?[.!]*$/.test(
+      request,
+    )
+  ) {
+    return {
+      step: jobStep.parse({ show: 'summary' }),
+      ids: [],
+      details: [],
+      boardSelection: true,
+      summary: '보드 선택을 해제했어요.',
+    };
+  }
+  const match = request.match(
+    /^(.*?)(?:(?:CSV|엑셀)(?:로|파일로)?(?:저장|다운로드|다운|내보내|내려받기|내려줘)|(?:AI(?:활용|역량)?평가|평가|시험)(?:를|에)?(?:배정|초대)|(?:평가)?메모(?:를)?(?:작성|추가|남기기|남겨)|선택|체크)(?:해|해줘|줘|하자|해봐|해주세요|자|하기)?[.!]*$/i,
+  );
+  if (
+    !match ||
+    /하지마|하지말|말고|취소|제외|빼고|방법|어떻게|["“”']/.test(request)
+  )
+    return;
+  const subject = match[1].replace(/(?:에게|한테|께)$/, '');
+  const verb = request.slice(match[1].length);
+  const action = /csv|엑셀/i.test(verb)
+    ? 'csv'
+    : /배정|초대/.test(verb)
+      ? 'invite'
+      : /메모/.test(verb)
+        ? 'note'
+        : 'select';
+  const all = subject.match(
+    /^(서류|AI평가|면접|처우협의)?(?:전형|단계)?(?:지원자)?(?:전체|전원|모두|전부)$/i,
+  );
+  let from = boardScope(subject, ctx, source, !!last?.boardSelection);
+  if (!subject && action === 'select') return;
+  if (all && (action === 'select' || action === 'csv')) {
+    const stage = all[1]?.replace(/^ai평가$/i, 'AI 평가');
+    const ids = ctx.people
+      .filter((p) =>
+        stage ? p.stage === stage : !['합격', '불합격'].includes(p.stage),
+      )
+      .map((p) => p.id);
+    if (!ids.length) return '해당 전형에 지원자가 없어요.';
+    return boardResult(action, ids);
+  }
+  const plan =
+    !named.length && subject ? audiencePlan(subject, ctx) : undefined;
+  if (plan) {
+    const ids = audienceIds(plan, ctx);
+    if (!ids.length) return '조건에 맞는 지원자가 없어요.';
+    if (action === 'invite') {
+      const wanted = new Set(ids);
+      if (
+        ctx.people.some(
+          (p) =>
+            wanted.has(p.id) &&
+            (p.stage !== 'AI 평가' || p.inviteId || ctx.entries.has(p.id)),
+        )
+      )
+        return 'AI 평가 전형에서 아직 배정받지 않은 지원자만 선택해 주세요.';
+    }
+    return boardResult(action, ids);
+  }
+  if (!named.length && from === 'all' && subject) return;
+  if (!subject && from === 'all' && last?.ids.length) from = 'last';
+  const targets = resolveSubject(
+    ctx,
+    named,
+    subject || (from === 'last' ? '앞선명단' : ''),
+    from,
+    last?.ids,
+  );
+  if (typeof targets === 'string') return targets;
+  if (!targets?.length) return '대상 지원자를 먼저 선택해 주세요.';
+  if (
+    named.length &&
+    new Set(targets.map((p) => p.name)).size !== targets.length
+  )
+    return '동명이인이 있어요. 보드에서 대상을 선택해 주세요.';
+  if (
+    action === 'invite' &&
+    targets.some(
+      (p) => p.stage !== 'AI 평가' || p.inviteId || ctx.entries.has(p.id),
+    )
+  )
+    return 'AI 평가 전형에서 아직 배정받지 않은 지원자만 선택해 주세요.';
+  return boardResult(
+    action,
+    targets.map((p) => p.id),
+  );
+}
+
+function boardResult(
+  action: 'select' | 'csv' | 'invite' | 'note',
+  ids: string[],
+): Finding {
+  const count = ids.length.toLocaleString('ko-KR') + '명';
+  const summary = {
+    select: count + '을 선택했어요.',
+    csv: count + '의 명단을 CSV로 내보냅니다.',
+    invite: count + '에게 배정할 평가와 응시 기간을 확인해 주세요.',
+    note: count + '에게 남길 메모를 작성해 주세요.',
+  }[action];
+  return {
+    step: jobStep.parse({ action, show: 'summary' }),
+    summary,
+    ids,
+    details: [],
+    boardSelection: action === 'select',
+    previewAction: action !== 'select',
+  };
+}
+
+// 모델은 조건을 추출하고, 실행 여부는 사용자가 요청한 작업과 실제 조회 범위로 판단한다.
+export function requestedBoardAction(request: string, result: Finding) {
+  const { step, ids } = result;
+  if (
+    !ids.length ||
+    step.action === 'none' ||
+    /하지마|하지말|말고|취소|제외|왜|어떻게|가능|추천|여부|방법|[?？]/.test(
+      request,
+    )
+  )
+    return;
+  const scoped =
+    step.from !== 'all' ||
+    step.who ||
+    step.role ||
+    step.roles?.length ||
+    step.stage ||
+    step.state ||
+    step.records ||
+    step.conditions.length ||
+    step.min != null ||
+    step.max != null ||
+    step.take;
+  if (!scoped) return;
+  if (
+    step.action === 'select' &&
+    /(?:선택|선정|체크|골라|뽑아)(?:해|해주|하기|하자|해봐)?(?:줘요?|주세요|세요)?[.!]*$/.test(
+      request,
+    )
+  ) {
+    if (ids.length > 5000 || ['합격', '불합격'].includes(step.stage ?? ''))
+      return;
+    return boardResult('select', ids);
+  }
+  if (
+    step.action === 'csv' &&
+    /(?:csv|엑셀).*(?:다운|저장|내보내|내려)/i.test(request)
+  )
+    return boardResult('csv', ids);
+  const intent = {
+    invite: /배정|초대/,
+    note: /메모.*(?:작성|남겨|추가|기록|저장)/,
+    move: /AI(?:활용|역량)?평가.*(?:옮|이동|넘|보내|진행)/i,
+    interview: /면접.*(?:옮|이동|넘|보내|진행|선정)/,
+    reject: /(?:불합격|탈락)(?:으로)?(?:처리|시켜|시키기|확정)/,
+    accept: /(?<!불)합격(?:으로)?(?:처리|시켜|시키기|확정)/,
+  };
+  if (
+    step.action in intent &&
+    intent[step.action as keyof typeof intent].test(request)
+  ) {
+    return {
+      ...result,
+      previewAction: true,
+      reply: undefined,
+      summary:
+        ids.length.toLocaleString('ko-KR') + '명의 처리 대상을 확인해 주세요.',
+    };
+  }
 }

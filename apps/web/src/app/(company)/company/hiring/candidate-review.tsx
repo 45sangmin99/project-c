@@ -79,6 +79,7 @@ function Report({
 }
 
 export function CandidateReview({
+  initialApplication,
   name,
   stage,
   assessmentStatus,
@@ -96,6 +97,7 @@ export function CandidateReview({
   note,
   saveNote,
 }: {
+  initialApplication?: boolean;
   name: string;
   stage: string;
   assessmentStatus?: string;
@@ -114,7 +116,7 @@ export function CandidateReview({
   saveNote: (note: string) => Promise<boolean>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [ai, setAI] = useState(stage === 'AI 평가');
+  const [ai, setAI] = useState(!initialApplication && stage === 'AI 평가');
   const [memo, setMemo] = useState(false);
   const [highlight, select] = useState(-1);
 

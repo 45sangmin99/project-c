@@ -16,7 +16,9 @@ export type Context = {
   state: (p: Applicant) => string;
   stages?: readonly string[];
 };
+export type BatchMemo = { personIds: string[]; text: string };
 export type Finding = {
+  batchMemo?: BatchMemo;
   assessmentSubject?: string;
   reply?: string;
   step: Step;
@@ -26,6 +28,10 @@ export type Finding = {
   ids: string[];
   details: { id: string; label: string; evidence?: string }[];
   text?: string;
+  boardSelection?: boolean;
+  mail?: boolean;
+  mailDraft?: { subject: string; body: string };
+  openApplication?: boolean;
   previewAction?: boolean;
   destination?: string;
   draft?: Assessment;

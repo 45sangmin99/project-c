@@ -134,12 +134,8 @@ export async function saveRound(
   } else {
     switch (a.operation) {
       case 'return':
-        if (
-          rows.some(
-            (p) => p.stage !== 'AI 평가' || p.state || p.invite || p.trial,
-          )
-        )
-          return conflict();
+        // 전형만 되돌린다. 기존 배정, 응시 링크와 결과는 그대로 유지한다.
+        if (rows.some((p) => p.stage !== 'AI 평가')) return conflict();
         stage = '서류';
         message = '서류로 이동';
         break;
@@ -173,15 +169,13 @@ export async function saveRound(
           ? sql`case when ${inArray(people.id, [...selected])} then '면접' else 'AI 평가' end`
           : sql`'AI 평가'`;
         message = '면접 대상자 선정';
-        await tx
-          .insert(events)
-          .values(
-            rows.map((p) => ({
-              personId: p.id,
-              authorId,
-              message: selected.has(p.id) ? message : '면접 대상 해제',
-            })),
-          );
+        await tx.insert(events).values(
+          rows.map((p) => ({
+            personId: p.id,
+            authorId,
+            message: selected.has(p.id) ? message : '면접 대상 해제',
+          })),
+        );
         break;
       case 'remind': {
         if (rows.some((p) => p.stage !== 'AI 평가')) return conflict();

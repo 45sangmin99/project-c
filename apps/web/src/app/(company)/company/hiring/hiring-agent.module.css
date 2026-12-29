@@ -230,3 +230,36 @@
 .basis p {
   margin-top: 6px;
 }
+
+.mailEditor label {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--body);
+}
+.mailEditor input,
+.agent .mailEditor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: transparent;
+  padding: 9px;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+}
+.agent .mailEditor textarea {
+  resize: vertical;
+}
+.mailEditor input:focus,
+.agent .mailEditor textarea:focus {
+  outline: 2px solid var(--blue-hover);
+}
+.mailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}

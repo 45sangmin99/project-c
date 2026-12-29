@@ -55,15 +55,34 @@ import { readRows } from './applicant-input.js';
 
 const path = { schema: z.strictObject({ org: z.uuid(), jobId: z.uuid() }) };
 type Scope = z.infer<typeof path.schema>;
-const move = z.strictObject({
-  from: z.literal('서류'),
-  to: z.literal('AI 평가'),
-  personIds: z
-    .array(z.uuid())
-    .min(1)
-    .max(5000)
-    .refine((ids) => new Set(ids).size === ids.length),
-});
+const personIds = z
+  .array(z.uuid().toLowerCase())
+  .min(1)
+  .max(5000)
+  .refine((ids) => new Set(ids).size === ids.length);
+const move = z
+  .strictObject({
+    from: z.literal('서류'),
+    to: z.literal('AI 평가'),
+    personIds,
+    memo: z
+      .strictObject({
+        personIds,
+        text: z.string().trim().min(1).max(1000),
+      })
+      .optional(),
+  })
+  .refine(
+    ({ personIds: ids, memo }) => {
+      if (!memo) return true;
+      const selected = new Set(ids);
+      return memo.personIds.every((id) => selected.has(id));
+    },
+    {
+      path: ['memo', 'personIds'],
+      message: '메모 대상은 이동 명단에 포함되어야 합니다.',
+    },
+  );
 const confirmation = z
   .strictObject({
     count: z.int().positive(),
@@ -74,7 +93,7 @@ const removal = z.discriminatedUnion('scope', [
   z.strictObject({ scope: z.literal('all'), confirmation }),
   z.strictObject({
     scope: z.literal('selected'),
-    personIds: move.shape.personIds,
+    personIds,
     confirmation,
   }),
 ]);
@@ -443,7 +462,7 @@ export class ApplicantsController {
   @ApiOperation({
     summary: '기업 구성원 · 선택한 서류 지원자를 AI 평가로 이동',
     description:
-      '초대 메일은 발송하지 않음. 한 명이라도 이동할 수 없으면 전체 취소.',
+      '초대 메일은 발송하지 않음. 이동 명단 중 지정한 지원자의 기존 메모에 내용을 추가하며 이동과 메모를 함께 저장하거나 취소합니다.',
   })
   @ApiBody({
     schema: {
@@ -459,6 +478,22 @@ export class ApplicantsController {
           maxItems: 5000,
           uniqueItems: true,
           items: { type: 'string', format: 'uuid' },
+        },
+        memo: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['personIds', 'text'],
+          properties: {
+            personIds: {
+              type: 'array',
+              description: '이동할 지원자 ID 중 메모를 추가할 대상',
+              minItems: 1,
+              maxItems: 5000,
+              uniqueItems: true,
+              items: { type: 'string', format: 'uuid' },
+            },
+            text: { type: 'string', minLength: 1, maxLength: 1000 },
+          },
         },
       },
     },
@@ -484,14 +519,22 @@ export class ApplicantsController {
       const job = await access(tx, scope, user.id, true);
       if (job.stages[0] !== input.from || job.stages[1] !== input.to)
         throw new ConflictException();
+      const memo = input.memo;
       const changed = await tx
         .update(people)
-        .set({ stage: input.to, revision: sql`${people.revision}+1` })
+        .set({
+          stage: input.to,
+          revision: sql`${people.revision}+1`,
+          memo: memo
+            ? sql`case when ${inArray(people.id, memo.personIds)}
+                then concat_ws(chr(10), nullif(${people.memo}, ''), ${memo.text}::text)
+                else ${people.memo} end`
+            : undefined,
+        })
         .where(
           and(
             eq(people.jobId, scope.jobId),
             eq(people.stage, input.from),
-            isNull(people.inviteId),
             inArray(people.id, input.personIds),
           ),
         )
@@ -505,6 +548,15 @@ export class ApplicantsController {
           message: '서류 → AI 평가',
         })),
       );
+      if (memo) {
+        await tx.insert(events).values(
+          memo.personIds.map((personId) => ({
+            personId,
+            authorId: user.id,
+            message: '메모 추가',
+          })),
+        );
+      }
       return { moved: changed.length };
     });
   }

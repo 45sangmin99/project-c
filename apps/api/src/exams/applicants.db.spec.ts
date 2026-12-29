@@ -1,5 +1,5 @@
 import { applicantMatchesSchema, hiringDataSchema } from '@project-c/contracts';
-import { hiringRounds } from '@project-c/database';
+import { hiringEntries, hiringRounds } from '@project-c/database';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -12,7 +12,7 @@ import {
   examInvites,
   hiringEvents,
 } from '@project-c/database';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
@@ -582,4 +582,165 @@ test('지원서 검색이 페이지 경계의 일치·미확인 건을 빠짐없
   expect([...first.missing, ...second.missing]).toEqual(
     records.filter((p) => p.applicationText == null).map((p) => p.id),
   );
+});
+
+test('초대 전 500명과 이미 배정된 88명은 평가를 보존하며 한 번에 왕복 이동한다', async () => {
+  const id = (
+    await (
+      await send(root, {
+        type: 'open',
+        title: '일괄 이동',
+        description: '',
+        examId: null,
+      })
+    ).json()
+  ).id as string;
+  const group = await db
+    .insert(applications)
+    .values(
+      Array.from({ length: 588 }, (_, i) => ({
+        jobId: id,
+        name: '지원자' + i,
+        stage: 'AI 평가',
+      })),
+    )
+    .returning({ id: applications.id, revision: applications.revision });
+  const [round] = await db
+    .insert(hiringRounds)
+    .values({ jobId: id, title: '기존 평가' })
+    .returning();
+  const entries = await db
+    .insert(hiringEntries)
+    .values(
+      group.slice(500).map((p) => ({
+        personId: p.id,
+        roundId: round.id,
+        startsAt: new Date(),
+        endsAt: new Date(Date.now() + 60000),
+      })),
+    )
+    .returning();
+  const back = {
+    type: 'batch',
+    operation: 'return',
+    jobId: id,
+    targets: group,
+    note: '',
+  };
+  expect((await send(root, back)).status).toBe(201);
+  expect((await send(root, back)).status).toBe(409);
+  const read = () =>
+    db
+      .select({ stage: applications.stage })
+      .from(applications)
+      .where(eq(applications.jobId, id));
+  expect((await read()).filter((p) => p.stage === '서류')).toHaveLength(588);
+  const response = await send(
+    url.replace(jobId, id),
+    { from: '서류', to: 'AI 평가', personIds: group.map((p) => p.id) },
+    owner,
+    'PATCH',
+  );
+  expect(await response.json()).toEqual({ moved: 588 });
+  expect((await read()).filter((p) => p.stage === 'AI 평가')).toHaveLength(588);
+  const after = await db
+    .select()
+    .from(hiringEntries)
+    .where(eq(hiringEntries.roundId, round.id));
+  expect(new Set(after)).toEqual(new Set(entries));
+});
+
+test('서류 500명 이동과 100명 메모 추가는 같은 명단에서 한 번만 반영된다', async () => {
+  const id = (
+    await (
+      await send(root, {
+        type: 'open',
+        title: '서류와 메모',
+        description: '',
+        examId: null,
+      })
+    ).json()
+  ).id as string;
+  const group = await db
+    .insert(applications)
+    .values(
+      Array.from({ length: 501 }, (_, i) => ({
+        jobId: id,
+        name: '지원자' + i,
+        stage: '서류',
+        memo: i % 2 === 0 ? '기존 기록' : '',
+      })),
+    )
+    .returning({ id: applications.id, memo: applications.memo });
+  const people = group.slice(0, 500).map((p) => p.id);
+  const chosen = people.slice(0, 100);
+  const patch = (ids: string[], text = '서류전형 우수자', personIds = people) =>
+    send(
+      url.replace(jobId, id),
+      {
+        from: '서류',
+        to: 'AI 평가',
+        personIds,
+        memo: { personIds: ids, text },
+      },
+      owner,
+      'PATCH',
+    );
+  const read = () =>
+    db
+      .select({
+        id: applications.id,
+        stage: applications.stage,
+        revision: applications.revision,
+        memo: applications.memo,
+      })
+      .from(applications)
+      .where(eq(applications.jobId, id));
+  const history = () =>
+    db
+      .select({ id: hiringEvents.personId, message: hiringEvents.message })
+      .from(hiringEvents)
+      .where(
+        inArray(
+          hiringEvents.personId,
+          group.map((p) => p.id),
+        ),
+      );
+  expect((await patch([...chosen, group[500].id])).status).toBe(400);
+  expect((await patch([...chosen, chosen[0]])).status).toBe(400);
+  expect((await patch([])).status).toBe(400);
+  expect((await patch(chosen, '  ')).status).toBe(400);
+  expect((await patch(chosen, '가'.repeat(1001))).status).toBe(400);
+  expect(
+    (await patch(chosen, '후보', [...people, crypto.randomUUID()])).status,
+  ).toBe(409);
+  expect(
+    (await read()).every((p) => p.stage === '서류' && p.revision === 0),
+  ).toBe(true);
+  expect(await history()).toEqual([]);
+
+  expect(await (await patch(chosen)).json()).toEqual({ moved: 500 });
+  expect((await patch(chosen)).status).toBe(409);
+  const recipients = new Set(chosen);
+  const moved = new Set(people);
+  const actual = new Map((await read()).map((p) => [p.id, p]));
+  for (const p of group) {
+    expect(actual.get(p.id)).toMatchObject({
+      stage: moved.has(p.id) ? 'AI 평가' : '서류',
+      revision: moved.has(p.id) ? 1 : 0,
+      memo: recipients.has(p.id)
+        ? [p.memo, '서류전형 우수자'].filter(Boolean).join('\n')
+        : p.memo,
+    });
+  }
+  const events = await history();
+  expect(events).toHaveLength(600);
+  expect(
+    new Set(events.filter((e) => e.message === '메모 추가').map((e) => e.id)),
+  ).toEqual(recipients);
+  expect(
+    new Set(
+      events.filter((e) => e.message === '서류 → AI 평가').map((e) => e.id),
+    ),
+  ).toEqual(moved);
 });

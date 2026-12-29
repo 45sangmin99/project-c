@@ -155,7 +155,7 @@ test('이름으로 이동을 요청하면 AI 평가를 목적지로만 사용하
       action: 'move',
       who: '강건빈',
     });
-    expect(result.summary).toBe('서류 → AI 평가');
+    expect(result.summary).toContain('서류 전형에서 AI 평가로 이동할 1명');
   }
   const q = '강건빈 AI 평가 스테이지로 옮기기';
   for (const people of [

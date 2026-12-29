@@ -842,3 +842,664 @@ it('개인 AI 평가와 주어 없는 재질문, 정정 요청을 같은 채점�
     '아직 채점 결과가 없어서',
   );
 });
+
+it('서류 상위 500명은 점수순으로 보드에 선택하고 후속 이동은 현재 체크한 사람만 확인한다', async () => {
+  const ctx = context([
+    ...Array.from({ length: 4165 }, (_, i): TestRow => [
+      '동명이인',
+      '서류',
+      i % 101,
+    ]),
+    ['미채점', '서류', null],
+    ['면접자', '면접', 100],
+  ]);
+  const ask = conversation(ctx);
+  const result = await ask('서류 상위 500명을 선택해줘');
+  const top = ctx.people
+    .slice(0, 4165)
+    .sort((a, b) => b.screeningScore! - a.screeningScore!)
+    .slice(0, 500);
+  expect(result.boardSelection).toBe(true);
+  expect(result.ids).toEqual(top.map((p) => p.id));
+  expect(result.summary).toContain(top[499].screeningScore + '점');
+  ctx.selected = new Set(result.ids);
+  ctx.selected.delete(result.ids[0]);
+  const action = await ask('이 사람들 AI 평가로 넘겨줘');
+  expect(action.summary).toBeTruthy();
+  expect(action.previewAction).toBe(true);
+  expect(action.step.action).toBe('move');
+  expect(action.ids).toEqual(result.ids.slice(1));
+});
+it('선택을 해제하면 앞선 명단으로 이동하지 않는다', async () => {
+  const ask = conversation(context(rows));
+  await ask('서류 상위 2명 선택해줘');
+  const result = await ask('AI 평가로 넘겨줘');
+  expect(result.previewAction).toBeFalsy();
+  expect(result.ids).toEqual([]);
+});
+it('정량적으로 부족해도 다시 볼 사람은 선발선 아래에서 원문을 확인하고 기존 선택을 유지한다', async () => {
+  const ctx = context([
+    ['가나다', '서류', 90],
+    ['김하늘', '서류', 70],
+    ['이바다', '서류', 40],
+    ['박산들', '서류', 30],
+  ]);
+  for (const p of ctx.people) p.id = crypto.randomUUID();
+  const [first, second, third, fourth] = ctx.people;
+  const evidence = '결제 중복 오류를 수정해 재발을 막았습니다.';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.endsWith('/search'))
+        return Response.json({
+          matches: [first.id, third.id],
+          missing: [fourth.id],
+          next: null,
+        });
+      expect(url.endsWith(third.id)).toBe(true);
+      return Response.json({ applicationText: evidence });
+    }),
+  );
+  const ask = conversation(ctx);
+  ctx.selected = new Set((await ask('서류 상위 2명 선택해줘')).ids);
+  const result = await ask(
+    '그리고 정량적으로는 부족한데 검토할만한 사람이 있어?',
+  );
+  expect(result.summary).toContain('70점');
+  expect(result.ids).toEqual([third.id]);
+  expect(result.details[0].evidence).toContain(evidence);
+  expect(result.reply).toBeUndefined();
+  expect([...ctx.selected]).toEqual([first.id, second.id]);
+});
+
+it('이전 선택이 없으면 서류 평균 아래만 검사하고 본문 누락과 해당 사례 없음을 구분한다', async () => {
+  const ctx = context([
+    ['가나다', '서류', 90],
+    ['김하늘', '서류', 40],
+    ['이바다', '서류', null],
+  ]);
+  for (const p of ctx.people) p.id = crypto.randomUUID();
+  const ask = conversation(ctx);
+  const search = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({ matches: [], missing: [ctx.people[1].id], next: null }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ matches: [], missing: [], next: null }),
+    );
+  vi.stubGlobal('fetch', search);
+  const question = '정량적으로는 부족한데 검토할만한 사람이 있어?';
+  const missing = await ask(question);
+  expect(missing.summary).toContain('65.0점');
+  expect(missing.summary).toContain('본문이 비어');
+  expect((await ask(question)).summary).toContain('사례를 찾지 못했어요');
+});
+
+it('개선하겠다는 포부는 직접 개선한 경험으로 추천하지 않는다', async () => {
+  const ctx = context([
+    ['김지수', '서류', 80],
+    ['이민수', '서류', 40],
+  ]);
+  for (const p of ctx.people) p.id = crypto.randomUUID();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.endsWith('/search')
+          ? { matches: [ctx.people[1].id], missing: [], next: null }
+          : {
+              applicationText:
+                '사용자 피드백을 바탕으로 개선해 나가고 싶습니다.',
+            },
+      ),
+    ),
+  );
+  const result = await conversation(ctx)(
+    '점수는 낮은데 다시 볼 만한 지원자 있어?',
+  );
+  expect(result.ids).toEqual([]);
+  expect(result.summary).toContain('실제로');
+});
+
+it.each([
+  '서류 500등까지 선택해',
+  '서류 500위까지 선택해줘',
+  '서류 1등부터 500등까지 체크해',
+  '서류 상위 500명까지 선택해',
+])('%s — 현재 서류 전형만 점수순으로 선택한다', async (question) => {
+  const ctx = context(
+    Array.from({ length: 1280 }, (_, i): TestRow => [
+      '지원자' + i,
+      i < 88 ? 'AI 평가' : '서류',
+      i < 88 ? 100 : i % 99,
+      undefined,
+      '프로덕트 디자인',
+    ]),
+  );
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const result = await conversation(ctx)(question);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(result.boardSelection).toBe(true);
+  expect(result.ids).toEqual(
+    ctx.people
+      .filter((p) => p.stage === '서류')
+      .sort((a, b) => b.screeningScore! - a.screeningScore!)
+      .slice(0, 500)
+      .map((p) => p.id),
+  );
+  expect(result.draft).toBeUndefined();
+});
+
+it('명단 선택을 모델이 출제로 잘못 분류해도 문제를 생성하지 않는다', async () => {
+  const fetch = vi.fn(async () =>
+    Response.json({ steps: [{ proposal: 'create' }] }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  const result = await conversation(context(rows))(
+    '서류 지원자를 적당히 선택해',
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(result.draft).toBeUndefined();
+  expect(result.ids).toEqual([]);
+});
+
+it.each([
+  ['서류 72점까지 선택해줘', ['0', '1', '2']],
+  ['서류 점수가 72점 이상인 지원자를 선택해줘', ['0', '1', '2']],
+  ['서류 72점 이하 선택해', ['1', '2', '3']],
+  ['서류 72점 초과 선택', ['0']],
+  ['서류 72점 미만 체크해', ['3']],
+  ['서류 72점만 선택해', ['1', '2']],
+  ['서류 80점부터 72점까지 선택', ['1', '2']],
+] as const)(
+  '%s — 점수 경계와 동점자를 정확히 반영한다',
+  async (question, ids) => {
+    const ctx = context([
+      ['가', '서류', 90],
+      ['나', '서류', 72],
+      ['다', '서류', 72],
+      ['라', '서류', 60],
+      ['마', 'AI 평가', 82],
+      ['바', '서류', null],
+    ]);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const result = await conversation(ctx)(question);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.boardSelection).toBe(true);
+    expect(result.ids).toEqual(ids);
+  },
+);
+
+it('서류 500등까지 선택한 뒤 AI 평가 이동 확인에 현재 선택한 500명만 보낸다', async () => {
+  const ctx = context(
+    Array.from({ length: 510 }, (_, i): TestRow => [
+      '지원자' + i,
+      '서류',
+      i < 499 ? 75 : 68,
+      undefined,
+      '프로덕트 디자인',
+    ]),
+  );
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ask = conversation(ctx);
+  const selected = await ask('서류 500등까지 선택해');
+  expect(selected.ids).toHaveLength(500);
+  expect(selected.summary).toContain('68점');
+  ctx.selected = new Set(selected.ids);
+  const move = await ask('AI 평가로 옮겨줘');
+  expect(move.step).toMatchObject({ action: 'move', stage: '서류' });
+  expect(move.previewAction).toBe(true);
+  expect(move.ids).toEqual(selected.ids);
+  expect(move.summary).toContain('AI 평가로 이동할 500명');
+  expect(move.summary).toContain('‘500명 이동’을 눌러야');
+  expect(move.step.from).toBe('selected');
+  expect(ctx.people.every((person) => person.stage === '서류')).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('서류 500등까지 선택 후 옮기자는 조회 없이 체크한 500명의 이동 확인을 요청한다', async () => {
+  const ctx = context(
+    Array.from({ length: 1280 }, (_, i): TestRow => [
+      '동명이인',
+      '서류',
+      i < 499 ? 75 : 69,
+    ]),
+  );
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ask = conversation(ctx);
+  const selected = await ask('서류 500등까지 선택');
+  expect(selected.ids).toHaveLength(500);
+  ctx.selected = new Set(selected.ids);
+  for (const send of [ask, conversation(ctx)]) {
+    const move = await send('AI평가 스테이지로 옮기자.');
+    expect(move.step.action).toBe('move');
+    expect(move.previewAction).toBe(true);
+    expect(move.ids).toEqual(selected.ids);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('전형 이동 후 선택이 해제돼도 직전 500명을 메일 대상으로 유지한다', async () => {
+  const ctx = context(
+    Array.from({ length: 510 }, (_, i): TestRow => [
+      '지원자' + i,
+      '서류',
+      i % 101,
+    ]),
+  );
+  const ask = conversation(ctx);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const selection = await ask('서류 500등까지 선택');
+  ctx.selected = new Set(selection.ids);
+  const move = await ask('AI평가 스테이지로 옮기자.');
+  expect(move.previewAction).toBe(true);
+  for (const p of ctx.people) if (ctx.selected.has(p.id)) p.stage = 'AI 평가';
+  ctx.selected.clear();
+  const result = await ask('이 사람들한테 메일 보내자');
+  expect(result.mail).toBe(true);
+  expect(result.ids).toEqual(selection.ids);
+  expect(result.summary).toContain('500명');
+  expect(result.summary).toContain('이메일 주소');
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('메일 대상은 현재 체크한 지원자로 한정하고 중복 주소와 누락을 구분한다', async () => {
+  const ctx = context(rows);
+  ctx.selected = new Set(['0', '1', '2']);
+  ctx.people[0].email = 'hr@example.com';
+  ctx.people[1].email = 'HR@example.com';
+  ctx.people[3].email = 'other@example.com';
+  const result = await conversation(ctx)('이 사람들한테 메일 보내자');
+  expect(result.ids).toEqual(['0', '1', '2']);
+  expect(result.summary).toContain('1개');
+  expect(result.summary).toContain('1명');
+  expect(result.summary).not.toContain('@');
+});
+
+it.each([
+  '서류 하위 500명 선정하기',
+  '서류 하위 500명 체크해줘',
+  '서류 점수 낮은 순으로 500명 선택',
+])(
+  '%s — 하위 명단을 보드에 선택하고 다음 이동 확인에 사용한다',
+  async (question) => {
+    const ctx = context(
+      Array.from({ length: 1280 }, (_, i): TestRow => [
+        '동명이인',
+        i === 0 ? 'AI 평가' : '서류',
+        i === 1 ? null : i < 780 ? 90 : i === 780 ? 69 : 40,
+      ]),
+    );
+    ctx.selected = new Set(['2']);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const ask = conversation(ctx);
+    const result = await ask(question);
+    expect(result.boardSelection).toBe(true);
+    expect(result.ids).toEqual([
+      ...Array.from({ length: 499 }, (_, i) => String(i + 781)),
+      '780',
+    ]);
+    expect(result.summary).toContain('하위 500명');
+    expect(result.summary).toContain('69점');
+    ctx.selected = new Set(result.ids);
+    const move = await ask('AI평가 스테이지로 옮기자.');
+    expect(move.previewAction).toBe(true);
+    expect(move.ids).toEqual(result.ids);
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it('이름으로 합불 추천을 요청하면 보드 선택과 무관하게 해당 지원자의 지원서와 응시 상태를 읽는다', async () => {
+  const ctx = context([
+    ['강건혁', 'AI 평가', 82, undefined, '프로덕트 디자인'],
+    ['김서연', '서류', 91],
+  ]);
+  ctx.people[0].hasProfile = true;
+  ctx.state = () => '미응시';
+  ctx.people[0].inviteId = 'invite';
+  const fetch = vi.fn(async () =>
+    Response.json({
+      profile: {
+        rows: [
+          {
+            title: '포트폴리오',
+            body: '배송비 안내 위치를 바꿨습니다.',
+            points: 20,
+            reason: '',
+          },
+        ],
+      },
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  for (const selected of [new Set<string>(), new Set(['1'])]) {
+    ctx.selected = selected;
+    const result = await conversation(ctx)('강건혁씨 합불 추천좀');
+    expect(result.ids).toEqual(['0']);
+    expect(result.step.action).toBe('none');
+    expect(result.previewAction).toBeFalsy();
+    expect(result.details[0].evidence).toContain('82점');
+    expect(result.details[0].evidence).toContain('미응시');
+    expect(result.details[0].evidence).toContain('배송비');
+  }
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+it('합불 추천에서 동명이인은 구분하고 없는 이름은 다른 지원자로 대체하지 않는다', async () => {
+  const ask = conversation(
+    context([
+      ['김수현', '서류', 80],
+      ['김수현', 'AI 평가', 90],
+    ]),
+  );
+  expect((await ask('김수현씨 합불 추천좀')).summary).toContain('동명이인');
+  expect((await ask('김서준씨 합불 추천좀')).summary).toContain('찾지 못');
+});
+
+it('이력 열기는 AI 평가 단계에서도 모델 호출 없이 해당 지원서를 연다', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ask = conversation(
+    context([['강건혁', 'AI 평가', 82, undefined, '프로덕트 디자인']]),
+  );
+  for (const question of [
+    '강건혁씨 이력 띄워봐',
+    '이 사람 이력서 열어줘',
+    '강건혁 님의 지원서 원문 보여줘',
+  ]) {
+    const result = await ask(question);
+    expect(result).toMatchObject({
+      openApplication: true,
+      ids: ['0'],
+      summary: '',
+    });
+    expect(result.text).toBeUndefined();
+    expect(result.reply).toBeUndefined();
+  }
+  expect((await ask('김없는씨 이력 띄워봐')).ids).toEqual([]);
+  expect(await ask('익명으로 강건혁씨 이력 띄워봐')).toMatchObject({
+    openApplication: false,
+    ids: [],
+    details: [],
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('동명이인의 지원서는 한 명을 고르기 전까지 자동으로 열지 않는다', async () => {
+  const ask = conversation(
+    context([
+      ['강건혁', '서류', 81],
+      ['강건혁', 'AI 평가', 82],
+    ]),
+  );
+  const result = await ask('강건혁씨 이력 띄워봐');
+  expect(result.ids).toEqual(['0', '1']);
+  expect(result.summary).toContain('동명이인');
+  expect((await ask('두 번째 지원서 열어줘')).ids).toEqual(['1']);
+});
+
+it('서류 순위 표현이 달라도 같은 상위 729명을 바로 체크한다', async () => {
+  const ctx = context([
+    ...Array.from({ length: 1280 }, (_, i): TestRow => [
+      '동명이인',
+      '서류',
+      i % 100,
+    ]),
+    ['다른전형', 'AI 평가', 100],
+    ['미채점', '서류', null],
+  ]);
+  const ask = conversation(ctx);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ranked = ctx.people
+    .slice(0, 1280)
+    .sort((a, b) => b.screeningScore! - a.screeningScore!)
+    .map((p) => p.id);
+  for (const q of [
+    '자 서류 상위 729등 뽑아줘',
+    '서류 상위 729등 선택해',
+    '서류 729등 선택',
+    '자, 서류 729위까지 선택해줘',
+    '서류 상위 729명 선택',
+  ]) {
+    const r = await ask(q);
+    expect(r.boardSelection, q).toBe(true);
+    expect(r.ids, q).toEqual(ranked.slice(0, 729));
+    expect(r.summary).toContain('상위 729명');
+    ctx.selected = new Set(r.ids);
+  }
+  expect((await ask('AI평가 스테이지로 옮기자.')).ids).toEqual(
+    ranked.slice(0, 729),
+  );
+  for (const q of [
+    '서류 729등 한 명만 선택',
+    '서류 729등만 선택',
+    '서류 729위 한명 선택',
+  ]) {
+    const r = await ask(q);
+    expect(r.ids, q).toEqual([ranked[728]]);
+  }
+  expect((await ask('서류 2000등 한 명만 선택')).ids).toEqual([]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('다른 명단을 조회한 뒤에도 대상이 생략된 이동은 현재 체크한 사람만 확인한다', async () => {
+  const ctx = context([
+    ['김민준', '서류', 99],
+    ['김민준', '서류', 87],
+    ['이수민', '서류', 84],
+    ['최하나', '서류', 65],
+  ]);
+  const ask = conversation(ctx);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const result = await ask('서류 상위 3명 보여줘');
+  expect(result.ids.length).toBeGreaterThan(1);
+  ctx.selected = new Set(['0', '1', '3']);
+  const next = await ask('Ai 평가로 넘겨');
+  expect(next.ids).toEqual(['0', '1', '3']);
+  expect(next.step.action).toBe('move');
+  expect(next.previewAction).toBe(true);
+  ctx.selected.delete('1');
+  const retry = await ask('AI 평가로 넘겨줘');
+  expect(retry.ids).toEqual(['0', '3']);
+  expect((await ask('이수민 AI 평가로 넘겨')).ids).toEqual(['2']);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('선택한 명단에 대한 보드 작업은 조회로 대체하지 않고 실행 대상을 전달한다', async () => {
+  const ctx = context([
+    ['강진수', '서류', 70],
+    ['임하나', '서류', 90],
+    ['권하나', 'AI 평가', 90],
+  ]);
+  const ask = conversation(ctx);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const selection = await ask('서류 전체 선택');
+  expect(selection.boardSelection).toBe(true);
+  expect(selection.ids).toEqual(['0', '1']);
+  ctx.selected = new Set(selection.ids);
+  for (const [q, action] of [
+    ['CSV로 내보내줘', 'csv'],
+    ['메모 추가해줘', 'note'],
+    ['불합격 처리해줘', 'reject'],
+    ['AI 평가로 넘겨', 'move'],
+    ['다음 전형으로 이동해줘', 'move'],
+  ]) {
+    const r = await ask(q);
+    expect(r.step.action, q).toBe(action);
+    expect(r.previewAction, q).toBe(true);
+    expect(r.ids, q).toEqual(['0', '1']);
+  }
+  expect(await ask('선택 해제해줘')).toMatchObject({
+    boardSelection: true,
+    ids: [],
+  });
+  ctx.selected = new Set(['2']);
+  expect(await ask('AI 평가 배정해줘')).toMatchObject({
+    ids: ['2'],
+    previewAction: true,
+    step: { action: 'invite' },
+  });
+  expect(await ask('서류로 돌려줘')).toMatchObject({
+    ids: ['2'],
+    previewAction: true,
+    destination: '서류',
+  });
+  expect(await ask('최종 합격 처리해줘')).toMatchObject({
+    ids: ['2'],
+    previewAction: true,
+    step: { action: 'accept' },
+  });
+  expect(fetch).not.toHaveBeenCalled();
+});
+it('메일은 현재 선택한 사람의 단계에 맞춰 초안을 미리 채운다', async () => {
+  const ctx = context([
+    ['지원자김', '서류', 80],
+    ['지원자박', 'AI 평가', 90],
+  ]);
+  ctx.people[1].email = 'park@example.com';
+  ctx.selected = new Set(['1']);
+  const ask = conversation(ctx);
+  await ask('서류 상위 1명 보여줘');
+  const mail = await ask('메일 보내자');
+  expect(mail.ids).toEqual(['1']);
+  expect(mail.mailDraft?.subject).toContain('AI 평가');
+  expect(mail.mailDraft?.body).toContain('응시 일정');
+  expect(mail.mailDraft?.body).not.toContain('합격');
+  const { composeLink } = await import('./agent-mail');
+  const link = new URL(
+    composeLink(['park@example.com'], '바꾼 제목', '첫 줄\n둘째 줄')!,
+  );
+  expect(link.searchParams.get('bcc')).toBe('park@example.com');
+  expect(link.searchParams.get('subject')).toBe('바꾼 제목');
+  expect(link.searchParams.get('body')).toBe('첫 줄\r\n둘째 줄');
+  expect(
+    composeLink(Array(729).fill('park@example.com'), '제목', '본문'),
+  ).toBeUndefined();
+  expect(composeLink([], '제목', '본문')).toBeUndefined();
+});
+
+it('모델이 직무를 추출한 작업도 보드 선택으로 연결하고 단순 질문에는 실행하지 않는다', async () => {
+  const ctx = context(rows);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      Response.json({
+        steps: [{ stage: '서류', role: '백엔드', action: 'select' }],
+      }),
+    ),
+  );
+  const ask = conversation(ctx);
+  const r = await ask('백엔드 직무의 서류 지원자를 선택해줘');
+  expect(r.boardSelection).toBe(true);
+  expect(r.ids).toEqual(
+    ctx.people
+      .filter((p) => p.stage === '서류' && p.position === '백엔드')
+      .map((p) => p.id),
+  );
+  expect(
+    (await ask('백엔드 직무의 서류 지원자를 어떻게 선택해?')).boardSelection,
+  ).toBeFalsy();
+});
+
+it.each([
+  'AI 평가 스테이지인 사람에게 면접 일정 조율 메일 보내기',
+  'AI평가 단계에 있는 지원자들한테 면접 일정 조율 메일 보내줘',
+  'ai 평가 전형 전체에게 면접 일정 안내 이메일 작성해줘',
+])(
+  '%s — 현재 전형으로 수신자를 정하고 메일 목적은 따로 적용한다',
+  async (question) => {
+    const ctx = context([
+      ...Array.from({ length: 429 }, (_, i): TestRow => [
+        '지원자' + i,
+        'AI 평가',
+        80,
+      ]),
+      ['김수연', '서류', 75],
+      ['이수민', '면접', 85],
+    ]);
+    ctx.selected.add('429');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const ask = conversation(ctx);
+    await ask('서류 상위 1명 선택');
+    const mail = await ask(question);
+    expect(mail.ids).toEqual(ctx.people.slice(0, 429).map((p) => p.id));
+    expect(mail.summary).toContain('AI 평가');
+    expect(mail.summary).toContain('429명');
+    expect(mail.mailDraft?.subject).toContain('면접 일정');
+    expect(mail.mailDraft?.body).toContain('날짜와 시간대');
+    expect(mail.mailDraft?.body).not.toMatch(/통과|합격|포트폴리오|쿠폰|응시/);
+    expect(mail.details).toEqual([]);
+    expect(mail.previewAction).toBeFalsy();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it('작업에 명시한 순서로 전형, 직무, 점수, 상위 인원을 적용하고 같은 명단을 재사용한다', async () => {
+  const ctx = context([
+    ['김하나', 'AI 평가', 93, 91, '모바일'],
+    ['신유리', 'AI 평가', 87, 81],
+    ['전은석', 'AI 평가', 86, 79],
+    ['최하늘', '면접', 97, 99],
+    ['한재영', 'AI 평가', 70, 77],
+  ]);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const ask = conversation(ctx);
+  const scope =
+    'AI 평가 단계에서 백엔드 직무 중 서류 점수 80점 이상인 지원자 중 상위 2명';
+  const mail = await ask(scope + '에게 면접 일정 조율 메일 보내줘');
+  expect(mail.ids).toEqual(['1', '2']);
+  expect(mail.mailDraft?.body).toContain('회신');
+  expect((await ask(scope + ' CSV로 내보내줘')).ids).toEqual(mail.ids);
+  const narrow = await ask(
+    'AI 평가 단계에서 서류 상위 2명 중 백엔드 지원자에게 면접 일정 메일 보내기',
+  );
+  expect(narrow.ids).toEqual(['1']);
+  const selected = await ask(
+    'AI 평가 단계에서 채점 완료인 지원자 중 AI 점수 80점 이상 선택해줘',
+  );
+  expect(selected.boardSelection).toBe(true);
+  expect(selected.ids).toEqual(['0', '1']);
+  const none = await ask(
+    'AI 평가 단계에서 서류 100점 이상인 사람에게 면접 일정 메일 보내기',
+  );
+  expect(none.ids).toEqual([]);
+  expect(none.mailDraft).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('선택과 안내 메일을 한 번에 요청해도 같은 ID를 쓰고 작성 모델에는 수신자 정보를 전송하지 않는다', async () => {
+  const ctx = context([
+    ['강지수', 'AI 평가', 90],
+    ['조윤호', 'AI 평가', 70],
+    ['김하연', '면접', 95],
+  ]);
+  ctx.people[0].email = 'candidate@example.com';
+  const fetch = vi.fn(async (_url: string, _opts: RequestInit) =>
+    Response.json({
+      answer:
+        '제목: 자료 제출 요청\n\n안녕하세요.\n포트폴리오를 회신해 주세요.\n감사합니다.',
+    }),
+  );
+  vi.stubGlobal('fetch', fetch);
+  const mail = await conversation(ctx)(
+    'AI 평가 단계에서 서류 80점 이상 선택하고 이 사람들에게 포트폴리오 제출 요청 메일 보내기',
+  );
+  expect(mail.ids).toEqual(['0']);
+  expect(mail.boardSelection).toBe(true);
+  expect(mail.mailDraft?.subject).toBe('자료 제출 요청');
+  expect(mail.mailDraft?.body).toContain('포트폴리오');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(String(fetch.mock.calls[0][1].body)).not.toMatch(
+    /강지수|candidate@example.com/,
+  );
+});

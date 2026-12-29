@@ -1,5 +1,6 @@
 'use client';
 
+import type { BatchMemo } from './agent-tools';
 import { HiringAgent } from './hiring-agent';
 import { ApplicantImport } from './applicant-import';
 import { OpeningList, OpeningFields, type Opening } from './opening-list';
@@ -173,6 +174,7 @@ export function Hiring({
   const [stagePreview, setStagePreview] = useState<{
     people: Person[];
     to: string;
+    memo?: BatchMemo;
   }>();
   const [reviewIds, reviewOnly] = useState<Set<string>>();
   const [undo, setUndo] = useState<Person[]>([]);
@@ -231,7 +233,9 @@ export function Hiring({
   const pool = people.filter((p) =>
     job ? p.jobId === job.id : view !== 'home' || !byJob.get(p.jobId)?.closed,
   );
-  const [selection, setCandidate] = useState<Person>();
+  const [selection, setCandidate] = useState<
+    Person & { openApplication?: boolean }
+  >();
   const candidate = selection && people.find((p) => p.id === selection.id);
   const [flow, setFlow] = useState<Flow>();
   const [mode, setMode] = useState<'direct' | 'csv' | 'api'>('direct');
@@ -335,6 +339,7 @@ export function Hiring({
   const valid = /^\d{1,3}$/.test(threshold) && Number(threshold) <= 100;
   const [checks, check] = useState(new Set<string>());
   const [filter, filterBy] = useState('');
+  const boardRef = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
   const [menu, openMenu] = useState<{
     stage: string;
@@ -485,9 +490,7 @@ export function Hiring({
   const round = candidate && sent.get(candidate.id);
   const report = round?.report ?? undefined;
   const picked = visible.filter((p) => checks.has(p.id));
-  const screened = picked.filter(
-    (p) => p.stage === '서류' && scores.has(p.id) && !p.inviteId,
-  );
+  const screened = picked.filter((p) => p.stage === '서류');
   const invitable = canCreateLinks
     ? picked.filter((p) => canInvite(p, stages))
     : [];
@@ -534,6 +537,15 @@ export function Hiring({
       return;
     }
     setStagePreview(undefined);
+    if (stagePreview.memo) {
+      if (to === 'AI 평가' && destinations(rows).includes(to))
+        return move(rows, stagePreview.memo);
+      notify({
+        tone: 'info',
+        text: '전형이 변경되었습니다. 명단을 다시 확인해 주세요.',
+      });
+      return;
+    }
     if (to !== '합격') return changeStage(rows, to);
     const person = rows[0];
     if (
@@ -568,7 +580,7 @@ export function Hiring({
   const linkable = canCreateLinks
     ? target.filter((p) => canInvite(p, stages))
     : [];
-  const eligible = target.filter((p) => !p.inviteId && scores.has(p.id));
+  const eligible = target.filter((p) => p.stage === '서류');
   const pendingIds = target
     .filter((p) => moved.has(p.id) && !sent.has(p.id))
     .map((p) => p.id);
@@ -587,8 +599,7 @@ export function Hiring({
       return [];
     return boardStages.filter((to, i) => {
       if (i === index || i > index + 1) return false;
-      if (from === '서류' && to === 'AI 평가' && canMove)
-        return list.every((p) => scores.has(p.id) && !p.inviteId);
+      if (from === '서류' && to === 'AI 평가' && canMove) return true;
       if (
         i > index &&
         from === 'AI 평가' &&
@@ -600,8 +611,7 @@ export function Hiring({
       )
         return false;
       if (list.length === 1) return true;
-      if (from === 'AI 평가' && to === '서류')
-        return list.every((p) => moved.has(p.id));
+      if (from === 'AI 평가' && to === '서류') return true;
       return (
         ((from === '면접' && to === 'AI 평가') ||
           (from === 'AI 평가' && to === '면접')) &&
@@ -635,9 +645,7 @@ export function Hiring({
             interviews: to === '면접' ? list.map((p) => p.id) : [],
             note: '',
           })
-        : first.stage === 'AI 평가' &&
-            to === '서류' &&
-            list.every((p) => moved.has(p.id))
+        : first.stage === 'AI 평가' && to === '서류'
           ? await batch(list, 'return')
           : await save({
               type: 'update',
@@ -658,7 +666,7 @@ export function Hiring({
       });
     }
   }
-  async function move(group: Person[]) {
+  async function move(group: Person[], memo?: BatchMemo) {
     if (!canMove || !group.length || busy || pending) return;
     setBusy(true);
     try {
@@ -672,6 +680,7 @@ export function Hiring({
           from: '서류',
           to: 'AI 평가',
           personIds: group.map((p) => p.id),
+          memo,
         }),
       });
       if (!response.ok) {
@@ -688,7 +697,10 @@ export function Hiring({
       }
       notify({
         tone: 'success',
-        text: group.length.toLocaleString('ko-KR') + '명 AI 평가로 이동',
+        text:
+          group.length.toLocaleString('ko-KR') +
+          '명 AI 평가로 이동' +
+          (memo ? ' · ' + memo.personIds.length + '명 메모 추가' : ''),
       });
       start(() => router.refresh());
     } catch {
@@ -1186,7 +1198,7 @@ export function Hiring({
                 !job?.closed &&
                 picked.length > 0 && (
                   <div className={s.selection}>
-                    <b>{picked.length.toLocaleString('ko-KR')}명 선택</b>
+                    <b>{picked.length.toLocaleString('ko-KR')}명 선택됨</b>
                     {backwards(picked).map((to) => (
                       <button
                         type="button"
@@ -1239,6 +1251,7 @@ export function Hiring({
                 )}
               {view === 'board' ? (
                 <div
+                  ref={boardRef}
                   className={s.board}
                   style={{
                     gridTemplateColumns:
@@ -1339,7 +1352,7 @@ export function Hiring({
                                   e.preventDefault();
                                   notify({
                                     tone: 'info',
-                                    text: '선택한 지원자를 함께 이동할 수 없습니다. 한 명씩 이동해 주세요.',
+                                    text: '선택한 지원자가 함께 이동할 수 있는 전형이 없습니다.',
                                   });
                                   return;
                                 }
@@ -1464,7 +1477,26 @@ export function Hiring({
                 organization={{ jobs, people, events }}
                 entries={sent}
                 state={status}
-                selected={checks}
+                selected={new Set(picked.map((p) => p.id))}
+                selectRanked={(ids) => {
+                  if (view === 'list')
+                    window.history.replaceState(
+                      null,
+                      '',
+                      '?' +
+                        new URLSearchParams({
+                          org,
+                          view: 'board',
+                          job: job.id,
+                        }),
+                    );
+                  setQ('');
+                  setThreshold('');
+                  filterBy('');
+                  anchor.current = null;
+                  check(new Set(ids));
+                  requestAnimationFrame(() => boardRef.current?.scrollTo(0, 0));
+                }}
                 manage={manages(job) && !job.closed}
                 reviewDraft={(draft) => {
                   if (!canSend)
@@ -1474,11 +1506,11 @@ export function Hiring({
                     });
                   setFlow({ mode: 'send', ids: [], draft });
                 }}
-                review={(p, ids) => {
+                review={(p, ids, openApplication) => {
                   reviewOnly(new Set(ids));
-                  setCandidate(p);
+                  setCandidate({ ...p, openApplication });
                 }}
-                execute={(operation, rows, text, destination) => {
+                execute={(operation, rows, text, destination, memo) => {
                   const warn = (text: string) => notify({ tone: 'info', text });
                   if (operation === 'csv')
                     return downloadSelection(rows, scores);
@@ -1515,7 +1547,7 @@ export function Hiring({
                           to +
                           ' 단계로 이동할 수 없습니다.',
                       );
-                    setStagePreview({ people: rows, to });
+                    setStagePreview({ people: rows, to, memo });
                     return;
                   }
                   if (operation === 'invite') {
@@ -1679,6 +1711,20 @@ export function Hiring({
                   </button>
                 );
               })}
+            {canSend &&
+              menu.stage === 'AI 평가' &&
+              !menu.person &&
+              !chosen.length &&
+              backwards(target).includes('서류') && (
+                <button
+                  className={s.action}
+                  onClick={() => void changeStage(target, '서류')}
+                >
+                  <IconArrowBackUp />
+                  서류로 되돌리기
+                  <em>{target.length.toLocaleString('ko-KR')}명</em>
+                </button>
+              )}
             {canSend && menu.stage === 'AI 평가' && pendingIds.length > 0 && (
               <>
                 <button className={s.action} onClick={() => launch(pendingIds)}>
@@ -1686,20 +1732,6 @@ export function Hiring({
                   평가 배정
                   <em>{pendingIds.length.toLocaleString('ko-KR')}명</em>
                 </button>
-                {!menu.person && !chosen.length && (
-                  <button
-                    onClick={() =>
-                      void changeStage(
-                        target.filter((p) => moved.has(p.id)),
-                        '서류',
-                      )
-                    }
-                  >
-                    <IconArrowBackUp />
-                    서류로 되돌리기
-                    <em>{pendingIds.length.toLocaleString('ko-KR')}명</em>
-                  </button>
-                )}
               </>
             )}
             {canSend && hasSent && (
@@ -1845,9 +1877,18 @@ export function Hiring({
                   stagePreview.to +
                   '로 이동합니다.'}
             </p>
+            {stagePreview.memo && (
+              <p>
+                이 중 <strong>{stagePreview.memo.personIds.length}명</strong>의
+                기존 메모에 “{stagePreview.memo.text}”를 추가합니다.
+              </p>
+            )}
             <div style={{ maxHeight: 220, overflowY: 'auto' }}>
               {stagePreview.people.map((p) => (
                 <p key={p.id}>
+                  {stagePreview.memo?.personIds.includes(p.id) && (
+                    <strong>메모 추가 · </strong>
+                  )}
                   {p.name} · {p.position}{' '}
                   {p.screeningScore != null &&
                     '서류 ' + p.screeningScore + '점'}
@@ -1870,7 +1911,9 @@ export function Hiring({
               >
                 {stagePreview.to === '합격'
                   ? '최종 합격 확정'
-                  : stagePreview.people.length + '명 이동'}
+                  : stagePreview.people.length +
+                    '명 이동' +
+                    (stagePreview.memo ? ' 및 메모 추가' : '')}
               </button>
             </div>
           </div>
@@ -1884,6 +1927,7 @@ export function Hiring({
       {candidate && !profile && position >= 0 && (
         <Dialog title={candidate.name} close={() => setCandidate(undefined)}>
           <RecordPaper
+            initialApplication={selection?.openApplication}
             key={candidate.id}
             org={org}
             person={candidate}
@@ -1927,6 +1971,7 @@ export function Hiring({
       )}
       {candidate && profile && position >= 0 && (
         <CandidateReview
+          initialApplication={selection?.openApplication}
           key={candidate.id}
           name={candidate.name}
           stage={candidate.stage}

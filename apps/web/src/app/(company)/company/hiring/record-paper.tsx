@@ -12,6 +12,7 @@ type Person = HiringData['people'][number];
 type Invite = HiringData['invites'][number];
 
 export function RecordPaper({
+  initialApplication,
   org,
   person,
   invite,
@@ -19,6 +20,7 @@ export function RecordPaper({
   assessmentStatus,
   report,
 }: {
+  initialApplication?: boolean;
   org: string;
   person: Person;
   invite?: Invite;
@@ -28,7 +30,7 @@ export function RecordPaper({
 }) {
   const [text, setText] = useState<string | null>();
   const [error, fail] = useState(false);
-  const [ai, setAI] = useState(person.stage === 'AI 평가');
+  const [ai, setAI] = useState(!initialApplication && person.stage === 'AI 평가');
   const [score, setScore] = useState<CandidateScore | null>();
   const [resultError, setResultError] = useState(false);
   const completed = invite?.state === 'completed';

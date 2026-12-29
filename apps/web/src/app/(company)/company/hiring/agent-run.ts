@@ -1,3 +1,6 @@
+import { planBatch } from './agent-batch';
+import { prepareGroupMail } from './agent-mail';
+import { selectRanked, wantsSecondLook, secondLook } from './agent-screening';
 import { openingAssessment } from './assessment-session';
 import {
   requestProposal,
@@ -9,7 +12,12 @@ import {
   requestsPrivacy,
   withoutPrivacyRequest,
 } from './agent-privacy';
-import { actionRequest, memoRequest } from './agent-actions';
+import {
+  actionRequest,
+  boardRequest,
+  memoRequest,
+  requestedBoardAction,
+} from './agent-actions';
 import { addEvidence, profileFocus } from './agent-evidence';
 import {
   screeningReview,
@@ -151,6 +159,71 @@ async function respond(
       },
     ];
   }
+  // 지원서 열기는 모델에 명단이나 원문을 보내지 않고 보드에서 처리한다.
+  const document = request.match(
+    /(?:이력서?|지원서)(?:원문|원본)?(?:을|를)?(?:좀)?(?:띄워|열어|보여)(?:봐|줘|주세요|줘요|봐요|줄래)?[.!?？]*$/,
+  );
+  if (document) {
+    const prefix = request.slice(0, document.index).replace(/의$/, '');
+    const reference =
+      /^(?:(?:그|이|해당|선택한|선택된|방금본|(?:첫|두|세|네|다섯|\d+)번째)(?:사람|분|지원자)?)?$/.test(
+        prefix,
+      );
+    const target = (role ? prefix.replace(role.replace(/\s/g, ''), '') : prefix)
+      .replace(/^지원자/, '')
+      .replace(/(?:지원자|님|씨)$/, '');
+    const matches = ctx.people.filter(
+      (p) =>
+        p.name.replace(/\s/g, '') === target && (!role || p.position === role),
+    );
+    if (
+      reference ||
+      matches.length ||
+      (/^[가-힣]{2,5}$/.test(target) &&
+        !/평가|발송|변경|전형|면접|전체|메일|접속|이동|제출|수정/.test(target))
+    ) {
+      if (!matches.length && !reference)
+        return explain('이 공고에서 해당 이름의 지원자를 찾지 못했습니다.');
+      if (!matches.length) {
+        const ids = source === 'selected' ? [...ctx.selected] : last;
+        const id = offset == null ? ids?.length === 1 && ids[0] : ids?.[offset];
+        const person = id && ctx.people.find((p) => p.id === id);
+        if (!person)
+          return explain('지원서를 열 지원자의 이름이나 순서를 알려 주세요.');
+        matches.push(person);
+      }
+      return [
+        {
+          step: jobStep.parse({ show: 'list' }),
+          openApplication: true,
+          summary:
+            matches.length === 1
+              ? ''
+              : '동명이인이 있습니다. 지원자를 선택해 주세요.',
+          ids: matches.map((p) => p.id),
+          details: matches.map((p) => ({
+            id: p.id,
+            label: [p.position, p.stage, '#' + p.id.slice(0, 8)]
+              .filter(Boolean)
+              .join(' · '),
+          })),
+        },
+      ];
+    }
+  }
+  const batch = planBatch(question, ctx);
+  if (batch) {
+    if (typeof batch === 'string') return explain(batch);
+    if (job.closed || job.stages[0] !== '서류' || job.stages[1] !== 'AI 평가')
+      return explain('현재 공고에서는 서류에서 AI 평가로 이동할 수 없어요.');
+    return [batch];
+  }
+  const ranked = selectRanked(request, ctx, role);
+  if (ranked) return typeof ranked === 'string' ? explain(ranked) : [ranked];
+  if (!named.length && wantsSecondLook(request)) {
+    progress('지원서에서 문제를 해결한 경험을 확인하고 있어요.');
+    return [await secondLook(ctx, url, signal, source, lastResult, role)];
+  }
   const aliases = new Map<string, string>();
   const names = Array.from(
     new Set(ctx.people.map((p) => p.name).filter(Boolean)),
@@ -171,6 +244,44 @@ async function respond(
     return clean;
   }
   const prompt = mask(question).slice(0, 2000);
+  const mail = prepareGroupMail(request, ctx, source, lastResult, job.title);
+  if (typeof mail === 'string') return explain(mail);
+  if (mail) {
+    if (mail.mailDraft && mail.step.brief) {
+      progress('수신자 조건을 확인하고 메일 초안을 작성하고 있어요.');
+      try {
+        const { answer } = await call(
+          'specialist',
+          { 공고: job.title },
+          'draft',
+          '지원자에게 보낼 이메일을 작성하세요. 첫 줄은 제목만, 다음 줄부터는 인사로 시작하는 본문만 적으세요. 작성 과정 설명, 전형 결과, 미확정 링크나 일정을 넣지 마세요. 목적은 ' +
+            mask(mail.step.brief),
+        );
+        const [first, ...rest] = String(answer ?? '')
+          .trim()
+          .split(/\r?\n/);
+        const subject = first
+          .replace(/^제목\s*[:：]\s*/, '')
+          .trim()
+          .slice(0, 140);
+        const body = rest.join('\n').trim();
+        if (
+          !subject ||
+          !body ||
+          !body.startsWith('안녕') ||
+          /통과|합격|탈락|https?:\/\//.test(body)
+        )
+          throw Error('draft');
+        mail.mailDraft = { subject, body };
+      } catch (e) {
+        if (signal.aborted) throw e;
+        mail.summary +=
+          ' 요청한 문구를 자동으로 작성하지 못했어요. 본문을 직접 입력해 주세요.';
+        mail.mailDraft = { subject: job.title + ' · 채용 안내', body: '' };
+      }
+    }
+    return [mail];
+  }
   const proposalSubject = /문제|실무과제|평가과제|시험과제|과제|출제/.test(
     request,
   );
@@ -179,11 +290,16 @@ async function respond(
     (proposalSubject
       ? boardHistory.flatMap((t) => t.results).findLast((r) => r.draft)?.draft
       : undefined);
+  const selectingPeople =
+    /선택|체크|골라|뽑아/.test(request) &&
+    /서류|지원자|명단|\d+(?:명|등|위)/.test(request);
   const editProblem =
+    !selectingPeople &&
     !!lastDraft &&
     /수정|바꿔|바꾸|고쳐|줄여|늘려|변경|다시만들|조정|추가해/.test(request) &&
     !/메일|안내|전형|메모|명단|배정|초대|채용공고/.test(request);
   const createProblem =
+    !selectingPeople &&
     (proposalSubject ||
       /(?:실무|역량|직무|신입|코딩|ai)평가(?:를|좀|하나|만들|생성|설계)/i.test(
         request,
@@ -302,6 +418,8 @@ async function respond(
     offset == null ? last : last?.slice(offset, offset + 1),
   );
   if (memo) return typeof memo === 'string' ? explain(memo) : [memo];
+  const board = boardRequest(request, ctx, named, source, lastResult);
+  if (board) return typeof board === 'string' ? explain(board) : [board];
   const action = actionRequest(
     request,
     ctx,
@@ -309,6 +427,7 @@ async function respond(
     named,
     source,
     offset == null ? last : last?.slice(offset, offset + 1),
+    !!lastResult?.boardSelection,
   );
   if (action) return typeof action === 'string' ? explain(action) : [action];
   if (/지원자.{0,4}(어떻게찾|찾는법|검색하는법|검색방법)/.test(request))
@@ -343,10 +462,14 @@ async function respond(
     !/전체|명단|찾아|몇명/.test(request)
   )
     return explain('누구의 평가를 다시 볼까요? 지원자 이름을 알려 주세요.');
+  const decisionReview =
+    /합불|합격여부|합격시킬까|통과시킬까|뽑을까|(?:불?합격|탈락|통과)(?:을|으로)?추천/.test(
+      request,
+    ) && !/메일|문구|안내|초안|메모|명단|목록/.test(request);
   const individual = question
     .trim()
     .match(
-      /^(?:지원자\s*)?([가-힣]{2,5}?)(?:\s*(?:님|씨|지원자))?(?:을|를|에\s*대해)?\s*(?:판단|검토|평가|분석|찾아|보여|어떰|어때|어떤가|어떤지)/,
+      /^(?:지원자\s*)?([가-힣]{2,5}?)(?:\s*(?:님|씨|지원자))?(?:을|를|에\s*대해)?\s*(?:판단|검토|평가|분석|찾아|보여|어떰|어때|어떤가|어떤지|합불|합격여부|합격추천|불합격추천)/,
     );
   const reviewRequest =
     /판단|검토|분석|평가해|평가하기|어떤사람|어때|어떰|어떤가|어떻|어떤지|어땠|괜찮|장단점|강점|약점|총평|한줄평|지원서|점수확인|무슨일|어떤일|뭘했|뭐했|맡은일|무슨경험|프로젝트|경력|보유기술|한일|검증했/.test(
@@ -365,7 +488,9 @@ async function respond(
   ) {
     return explain('이 공고에서 해당 이름의 지원자를 찾지 못했습니다.');
   }
-  const focus = profileFocus(subject ? 'AI 평가 ' + question : question);
+  const focus: ReturnType<typeof profileFocus> = decisionReview
+    ? { decisionReview: true, sections: ['project'], interview: 0 }
+    : profileFocus(subject ? 'AI 평가 ' + question : question);
   if (subject && correction && focus?.assessment === 'report')
     focus.brief = true;
   const refersToPeople =
@@ -421,6 +546,7 @@ async function respond(
     if (
       duplicate ||
       !!subject ||
+      decisionReview ||
       (focus &&
         (!/점수|점이상|점미만|점이하|점초과|높은순|낮은순|평균|합격해|넘겨|보내/.test(
           request,
@@ -566,8 +692,16 @@ async function respond(
     AI평가진행: reachedAssessment(ctx),
     편집할문제: lastDraft?.problems[0]?.title,
     이전대화: source === 'all' ? [] : history,
-    선택: ctx.selected.size,
-    앞선명단: source === 'last' ? last?.length : undefined,
+    현재선택: { from: 'selected', 인원: ctx.selected.size },
+    직전결과: lastResult && {
+      from: 'last',
+      작업: lastResult.boardSelection
+        ? '보드 선택'
+        : lastResult.previewAction
+          ? '변경 전 확인'
+          : '조회',
+      인원: lastResult.ids.length,
+    },
   };
   async function call(
     mode: 'delegate' | 'specialist',
@@ -712,6 +846,14 @@ async function respond(
   const results: Finding[] = [];
   for (const step of steps) {
     if (step.proposal) {
+      // 모델이 명단 작업을 출제로 오인해도 문제 생성 API를 호출하지 않는다.
+      if (
+        selectingPeople ||
+        (!proposalSubject && !/시험|테스트|평가문항|평가설계/.test(request))
+      )
+        return explain(
+          '요청에서 처리할 대상을 확인하지 못했어요. 전형과 조건을 알려 주세요.',
+        );
       if (named.length)
         return explain('개인 정보 없이 공고와 직무를 기준으로 요청해 주세요.');
       if (step.proposal === 'revise' && !lastDraft)
@@ -799,6 +941,10 @@ async function respond(
       }
     }
     const result = runQuery(step, queryContext, target, previous, aliases);
+    if (steps.length === 1) {
+      const explicit = requestedBoardAction(request, result);
+      if (explicit) return [explicit];
+    }
     if (step.records && step.show !== 'summary' && step.show !== 'text') {
       await addEvidence(result, ctx, url, signal, false);
     }
@@ -916,6 +1062,33 @@ async function respond(
     }),
   );
   if (signal.aborted) throw Error('cancelled');
+  if (results.length > 1 && /메일/.test(request)) {
+    for (const item of results) {
+      if (
+        item.step.writer !== 'draft' ||
+        item.step.from !== 'previous' ||
+        !item.ids.length ||
+        !item.text ||
+        item.text.startsWith('글을 작성하지 못')
+      )
+        continue;
+      const prepared = prepareGroupMail(
+        '이사람들에게메일작성',
+        ctx,
+        'last',
+        item,
+        job.title,
+      );
+      if (prepared && typeof prepared !== 'string' && prepared.mailDraft) {
+        item.mail = true;
+        item.summary = prepared.summary;
+        item.mailDraft = {
+          subject: job.title + ' · 채용 안내',
+          body: item.text,
+        };
+      }
+    }
+  }
   const shortlist = results.find(
     (r) =>
       !r.step.records &&

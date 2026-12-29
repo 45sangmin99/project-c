@@ -47,6 +47,16 @@ export function anonymizeResults(results: Finding[], ctx: Context): Finding[] {
     return text;
   }
   return results.map((result) => {
+    if (result.openApplication) {
+      return {
+        ...result,
+        openApplication: false,
+        anonymous: true,
+        ids: [],
+        details: [],
+        summary: '익명 조회에서는 지원서 원문을 열 수 없습니다.',
+      };
+    }
     const summary = scrub(result.summary);
     const show = result.step.show === 'list' || result.step.show === 'compare';
     const rows = show
@@ -73,6 +83,9 @@ export function anonymizeResults(results: Finding[], ctx: Context): Finding[] {
       anonymous: true,
       details: [],
       previewAction: false,
+      batchMemo: undefined,
+      mailDraft: undefined,
+      boardSelection: false,
       destination: undefined,
       draft: undefined,
     };

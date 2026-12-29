@@ -9,6 +9,7 @@ import {
 import { useState, useEffect, useRef } from 'react';
 import s from './hiring-agent.module.css';
 
+import { composeLink, mailRecipients } from './agent-mail';
 import { runAgent, type Turn } from './agent-run';
 import { type Applicant, type Context, type Finding } from './agent-tools';
 import type { Step } from '@/lib/hiring-plan';
@@ -16,19 +17,21 @@ type Props = Context & {
   org: string;
   job: HiringData['jobs'][number];
   manage: boolean;
+  selectRanked: (ids: string[]) => void;
   reviewDraft: (draft: Assessment) => void;
-  review: (p: Applicant, ids: string[]) => void;
+  review: (p: Applicant, ids: string[], application?: boolean) => void;
   execute: (
     action: Step['action'],
     people: Applicant[],
     text?: string,
     destination?: string,
+    memo?: Finding['batchMemo'],
   ) => void;
   applyScore?: (score: number) => void;
 };
 const actions = {
   select: '보드에서 선택',
-  move: 'AI 평가로 이동 검토',
+  move: 'AI 평가 이동 확인창 열기',
   interview: '면접 이동 검토',
   accept: '합격 처리 검토',
   invite: '평가 배정 열기',
@@ -37,8 +40,14 @@ const actions = {
   note: '메모 작성',
   none: '',
 };
-function CopyAnswer({ text }: { text: string }) {
-  const [label, setLabel] = useState('복사');
+function CopyAnswer({
+  text,
+  title = '복사',
+}: {
+  text: string;
+  title?: string;
+}) {
+  const [label, setLabel] = useState(title);
   return (
     <button
       className={s.apply}
@@ -50,12 +59,57 @@ function CopyAnswer({ text }: { text: string }) {
           setLabel('직접 선택해 복사해 주세요');
         }
       }}
-      onBlur={() => setLabel('복사')}
+      onBlur={() => setLabel(title)}
     >
       {label}
     </button>
   );
 }
+function MailEditor({
+  initial,
+  summary,
+  addresses,
+}: {
+  initial: { subject: string; body: string };
+  summary: string;
+  addresses: string[];
+}) {
+  const [subject, setSubject] = useState(initial.subject);
+  const [body, setBody] = useState(initial.body);
+  const href = composeLink(addresses, subject, body);
+  return (
+    <section className={s.result}>
+      <p>{summary}</p>
+      <div className={s.mailEditor}>
+        <label>
+          제목
+          <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+        </label>
+        <label>
+          본문
+          <textarea
+            rows={7}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+      </div>
+      <div className={s.mailActions}>
+        {href && (
+          <a href={href} className={s.apply}>
+            메일 앱에서 작성
+          </a>
+        )}
+        {!!addresses.length && (
+          <CopyAnswer text={addresses.join(', ')} title="숨은참조 주소 복사" />
+        )}
+        <CopyAnswer text={subject} title="제목 복사" />
+        <CopyAnswer text={body} title="본문 복사" />
+      </div>
+    </section>
+  );
+}
+
 export function HiringAgent(props: Props) {
   const { org, job, people, applyScore, review, execute, manage } = props;
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -121,13 +175,34 @@ export function HiringAgent(props: Props) {
         setProgress,
       );
       if (!controller.signal.aborted) {
+        if (results.length === 1 && results[0].boardSelection) {
+          if (manage) {
+            if (results[0].ids.length) props.selectRanked(results[0].ids);
+            else execute('select', []);
+          } else
+            results[0].summary = '현재 공고에서는 지원자를 선택할 수 없어요.';
+        }
         setTurns((old) => [...old, { question, results }]);
         // 명시적인 이동 요청은 기존 확인창까지만 연다. 실제 변경은 HR이 확정한다.
         const move = results.length === 1 ? results[0] : undefined;
-        if (manage && move?.previewAction) {
+        if (move?.openApplication && !move.anonymous && move.ids.length === 1) {
+          const person = byId.get(move.ids[0]);
+          if (person) review(person, move.ids, true);
+        }
+        if (
+          move?.previewAction &&
+          !move.anonymous &&
+          (manage || move.step.action === 'csv')
+        ) {
           const targets = move.ids.flatMap((id) => byId.get(id) ?? []);
           if (targets.length && targets.length === move.ids.length)
-            execute(move.step.action, targets, move.text, move.destination);
+            execute(
+              move.step.action,
+              targets,
+              move.text,
+              move.destination,
+              move.batchMemo,
+            );
         }
       }
     } catch {
@@ -149,7 +224,43 @@ export function HiringAgent(props: Props) {
   }
   function resultView(result: Finding, index: number) {
     const { step, summary, ids, details, text, table, listLimit = 5 } = result;
+    if (
+      (result.boardSelection && !result.mailDraft) ||
+      (result.previewAction && result.step.action === 'csv')
+    )
+      return (
+        <section className={s.result} key={index}>
+          <p>{summary}</p>
+        </section>
+      );
     const rows = ids.flatMap((id) => byId.get(id) ?? []);
+    if (result.openApplication && !result.anonymous && ids.length === 1)
+      return (
+        <section className={s.result} key={index}>
+          {rows.length ? (
+            <button
+              className={s.apply}
+              onClick={() => review(rows[0], ids, true)}
+            >
+              {rows[0].name} 지원서 보기
+            </button>
+          ) : (
+            '지원자를 찾지 못했습니다.'
+          )}
+        </section>
+      );
+    if (result.mailDraft && !result.anonymous) {
+      if (rows.length !== ids.length)
+        return <p key={index}>수신자 명단이 바뀌었어요. 다시 선택해 주세요.</p>;
+      return (
+        <MailEditor
+          key={index}
+          initial={result.mailDraft}
+          summary={summary}
+          addresses={manage ? mailRecipients(rows).addresses : []}
+        />
+      );
+    }
     const individual =
       !result.anonymous &&
       rows.length === 1 &&
@@ -180,7 +291,10 @@ export function HiringAgent(props: Props) {
         ? result.reply
         : undefined;
     const show =
-      step.show === 'list' || step.show === 'compare' || step.action !== 'none';
+      !result.previewAction &&
+      (step.show === 'list' ||
+        step.show === 'compare' ||
+        step.action !== 'none');
     const allowed = step.action === 'csv' || step.action === 'select' || manage;
     const canAct = rows.length > 0 && rows.length === ids.length;
     return (
@@ -239,7 +353,7 @@ export function HiringAgent(props: Props) {
                 <button
                   className={s.person}
                   key={id}
-                  onClick={() => review(p, ids)}
+                  onClick={() => review(p, ids, result.openApplication)}
                 >
                   <b>{p.name}</b>
                   <span>{label}</span>
@@ -250,7 +364,7 @@ export function HiringAgent(props: Props) {
           })}
         {show && rows.length > listLimit && (
           <button className={s.apply} onClick={() => review(rows[0], ids)}>
-            {rows.length.toLocaleString('ko-KR')}명 이어서 검토
+            {rows.length.toLocaleString('ko-KR')}명 지원서 보기
           </button>
         )}
         {text && <p>{text}</p>}
@@ -271,13 +385,19 @@ export function HiringAgent(props: Props) {
             <button
               className={s.apply}
               onClick={() =>
-                execute(step.action, rows, text, result.destination)
+                execute(
+                  step.action,
+                  rows,
+                  text,
+                  result.destination,
+                  result.batchMemo,
+                )
               }
             >
               {result.destination
-                ? result.destination + ' 이동 검토'
+                ? result.destination + ' 이동 대상 확인'
                 : actions[step.action]}{' '}
-              · {rows.length}명
+              · {rows.length.toLocaleString('ko-KR')}명
             </button>
           ) : (
             <p>기업 구성원만 진행 중인 공고를 변경할 수 있어요.</p>
