@@ -7,7 +7,9 @@ import {
   describeSince,
   describeTime,
   keepOrder,
+  listSuspicious,
   matchesFilter,
+  shortenScenes,
 } from './board-rows';
 
 const NOW = Date.parse('2026-12-28T10:00:00.000Z');
@@ -164,4 +166,26 @@ test('문제가 이어진 시간을 적고, 언제부터인지 모르면 적지 
   // 서버보다 이 컴퓨터가 조금 빠를 수 있다.
   expect(describe(minutesAgo(-1))).toBe('1초째');
   expect(describe(null)).toBeNull();
+});
+
+test('카드에는 먼저 볼 두 종류만 남기고 나머지는 몇 종류인지 센다', () => {
+  const shorten = (...types: UnjudgedScenes['type'][]) => {
+    const { shown, hiddenCount } = shortenScenes(
+      listSuspicious(
+        createAttempt('a', {
+          unjudgedScenes: types.map((type) => createScenes(type)),
+        }),
+      ),
+    );
+    return [...shown.map(({ type }) => type), hiddenCount];
+  };
+
+  expect(
+    shorten('head-turned', 'no-face', 'monitor-added', 'different-face'),
+  ).toEqual(['different-face', 'monitor-added', 2]);
+  expect(shorten('head-turned', 'no-face')).toEqual([
+    'no-face',
+    'head-turned',
+    0,
+  ]);
 });

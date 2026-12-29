@@ -9,6 +9,7 @@ import {
   describeLastFlag,
   describeTime,
   listSuspicious,
+  shortenScenes,
 } from './board-rows';
 import { SceneStills } from './scene-stills';
 import { describeScenes, getPriority } from './scene-priority';
@@ -37,6 +38,7 @@ export const AttemptCard = memo(function AttemptCard({
   if (!main) {
     return null;
   }
+  const { shown, hiddenCount } = shortenScenes(scenes);
   const time = describeTime(attempt, nowMs, timeLimitMinutes);
   return (
     <li className="relative overflow-hidden rounded-panel border border-line bg-surface hover:border-control-border-hover">
@@ -51,8 +53,8 @@ export const AttemptCard = memo(function AttemptCard({
           </Link>
           <AttemptState applicant={applicant} attempt={attempt} />
         </div>
-        <span className="flex flex-wrap gap-1.5">
-          {scenes.map((group) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          {shown.map((group) => (
             <Chip
               key={group.type}
               icon={SCENE_ICONS[group.type]}
@@ -61,6 +63,9 @@ export const AttemptCard = memo(function AttemptCard({
               {describeScenes(group)}
             </Chip>
           ))}
+          {hiddenCount > 0 && (
+            <span className="text-caption text-muted">외 {hiddenCount}종</span>
+          )}
         </span>
         {attempt.issues.length > 0 && (
           <span className="text-caption flex flex-wrap items-center gap-1.5 text-muted">

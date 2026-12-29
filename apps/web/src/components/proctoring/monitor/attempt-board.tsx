@@ -193,7 +193,7 @@ export function AttemptBoard({
         onBlur={() => setIsHeld(false)}
       >
         {filter === 'suspicious' ? (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))] gap-4">
             {shown.map(
               ({ applicant, attempt }) =>
                 attempt && (
