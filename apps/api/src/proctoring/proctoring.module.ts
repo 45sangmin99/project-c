@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ExamsModule } from '../exams/exams.module.js';
 import { ExpiredSessionCleaner } from './expired-session-cleaner.js';
 import { FileRetentionService } from './file-retention.service.js';
+import { LiveController } from './live/live.controller.js';
+import { LiveRequests } from './live/live-requests.service.js';
 import { PhoneController } from './phone.controller.js';
 import { PhoneService } from './phone.service.js';
 import { ProctoringController } from './proctoring.controller.js';
@@ -13,7 +15,7 @@ import { StatusService } from './status/status.service.js';
 
 @Module({
   imports: [ExamsModule],
-  controllers: [ProctoringController, PhoneController],
+  controllers: [ProctoringController, PhoneController, LiveController],
   providers: [
     ProctoringService,
     PhoneService,
@@ -23,6 +25,7 @@ import { StatusService } from './status/status.service.js';
     AccessLog,
     ExpiredSessionCleaner,
     StatusService,
+    LiveRequests,
   ],
   exports: [
     ProctoringService,

@@ -36,6 +36,7 @@ import {
 } from '@project-c/contracts';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { LiveRequests } from './live/live-requests.service.js';
 import { PhoneService } from './phone.service.js';
 import { ProctoringService } from './proctoring.service.js';
 import {
@@ -58,6 +59,7 @@ export class PhoneController {
   constructor(
     private readonly phone: PhoneService,
     private readonly proctoring: ProctoringService,
+    private readonly live: LiveRequests,
   ) {}
 
   @Post('sessions/:sessionId/phone/pairing')
@@ -117,6 +119,7 @@ export class PhoneController {
     return {
       ...toSessionResponse(session),
       placementShotId: session.placementShotId,
+      live: this.live.find(sessionId, 'phone'),
     };
   }
 

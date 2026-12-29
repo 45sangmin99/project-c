@@ -340,7 +340,7 @@ export const proctoringAccessLogs = pgTable(
     }).notNull(),
     /** 본 감독. 감독이 먼저 지워지므로 외래 키를 걸지 않는다. 초대로 찾아본 것이면 null이다. */
     sessionId: uuid('session_id'),
-    /** 재생하거나 정지 화면으로 본 영상 조각, 또는 사진 */
+    /** 재생하거나 정지 화면으로 본 영상 조각, 또는 사진. video-played인데 null이면 응시 중에 실시간으로 본 것이다. */
     fileId: uuid('file_id'),
     /** 접속한 곳. 알 수 없으면 null이다. */
     ipAddress: text('ip_address'),
