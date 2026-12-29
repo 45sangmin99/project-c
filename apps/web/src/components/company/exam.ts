@@ -7,6 +7,8 @@ export interface ExamApplicant {
   /** 응시 링크에 들어가는 값. 이 브라우저에서만 만들어 본 시험이면 null이다. */
   readonly inviteToken: string | null;
   readonly state: AttemptState;
+  /** 동의를 철회해 기록을 지웠는지 */
+  readonly hasWithdrawn?: boolean;
   /** 마친 날. YYYY-MM-DD. 마치지 않았으면 null이다. */
   readonly finishedOn: string | null;
   readonly usedMinutes: number | null;

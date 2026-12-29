@@ -19,7 +19,7 @@ export type CandidateScore = Pick<
 };
 
 export interface Candidate {
-  readonly stage: Attempt['status'] | 'invited';
+  readonly stage: Attempt['status'] | 'invited' | 'withdrawn';
   readonly finishedOn?: string;
   readonly inviteToken?: string;
   readonly person: Assessment['applicants'][number];
@@ -32,6 +32,8 @@ export interface Candidate {
 export function getCandidates(
   workspace: Workspace,
   exam: Assessment,
+  /** 동의를 철회해 기록을 지운 지원자의 ID */
+  withdrawn: readonly string[] = [],
 ): Candidate[] {
   return exam.applicants.map((person) => {
     const attempts = getAttempts(workspace, exam, person.id);
@@ -39,7 +41,9 @@ export function getCandidates(
     return {
       person,
       latest: attempts.at(0),
-      stage: attempts[0]?.status ?? 'invited',
+      stage: withdrawn.includes(person.id)
+        ? 'withdrawn'
+        : (attempts[0]?.status ?? 'invited'),
       submitted,
       score: submitted ? scoreAssessment(exam, submitted.results) : null,
     };
@@ -56,10 +60,14 @@ export function standardCandidates(
 ): Candidate[] {
   const byId = new Map(results.map((row) => [row.id, row]));
   return exam.applicants.map((applicant) => {
-    const original = byId.get(applicant.id);
-    const { id, name, finishedOn, inviteToken, state } = applicant;
-    const stage =
-      state === 'not-started'
+    const original = applicant.hasWithdrawn
+      ? undefined
+      : byId.get(applicant.id);
+    const { id, name, finishedOn, inviteToken, state, hasWithdrawn } =
+      applicant;
+    const stage = hasWithdrawn
+      ? 'withdrawn'
+      : state === 'not-started'
         ? 'invited'
         : state === 'completed'
           ? original
@@ -79,8 +87,7 @@ export function standardCandidates(
       person: { id, name },
       stage,
       finishedOn: finishedOn ?? undefined,
-      inviteToken:
-        state === 'not-started' ? (inviteToken ?? undefined) : undefined,
+      inviteToken: stage === 'invited' ? (inviteToken ?? undefined) : undefined,
       score: scores
         ? {
             pending: false,

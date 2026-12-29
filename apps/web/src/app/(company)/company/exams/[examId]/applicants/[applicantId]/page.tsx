@@ -32,6 +32,9 @@ import { isGeneratedExam } from '@project-c/contracts';
 import { findCompanyExam, findAssessments } from '@/lib/server/exams';
 import { requireLogin } from '@/lib/server/require-login';
 
+const WITHDRAWN =
+  '지원자가 동의를 철회해 응시 기록과 영상을 지웠습니다. 다시 볼 수 없습니다.';
+
 type ApplicantPageProps =
   PageProps<'/company/exams/[examId]/applicants/[applicantId]'>;
 
@@ -72,7 +75,10 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   const { exam, applicant } = entry;
   const { inviteToken } = applicant;
   const records =
-    exam.isProctored && inviteToken !== null && isProctoringEnabled() ? (
+    !applicant.hasWithdrawn &&
+    exam.isProctored &&
+    inviteToken !== null &&
+    isProctoringEnabled() ? (
       <ReviewerGate>
         <p className="mt-13 rounded-control bg-soft px-5 py-4 leading-[1.7] text-ink">
           아래의 자동 확인은 지원자의 기기에서 한 것이고 자주 틀립니다. 사진과
@@ -96,6 +102,9 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
   if (isGeneratedExam(exam.problemId)) {
     return (
       <>
+        {applicant.hasWithdrawn && (
+          <p className="container mt-8 text-caution-ink">{WITHDRAWN}</p>
+        )}
         <AttemptEntry
           mode="report"
           {...ids}
@@ -109,7 +118,9 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
       </>
     );
   }
-  const result = findSampleResult(exam, applicant);
+  const result = applicant.hasWithdrawn
+    ? undefined
+    : findSampleResult(exam, applicant);
   return (
     <main className="container pt-8 pb-18">
       <div className="mx-auto max-w-result">
@@ -123,7 +134,13 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
           {result ? (
             <span>채점 기준 버전 {result.rubricVersion}</span>
           ) : (
-            <AttemptStatus state={applicant.state} />
+            <span>
+              {applicant.hasWithdrawn ? (
+                '동의 철회'
+              ) : (
+                <AttemptStatus state={applicant.state} />
+              )}
+            </span>
           )}
         </MetaLine>
         {result ? (
@@ -131,7 +148,11 @@ export default async function ApplicantPage({ params }: ApplicantPageProps) {
         ) : (
           <div className="mt-8 border-t border-line">
             <EmptyState
-              title="아직 볼 수 있는 결과가 없어요"
+              title={
+                applicant.hasWithdrawn
+                  ? '볼 수 있는 결과가 없습니다'
+                  : '아직 볼 수 있는 결과가 없어요'
+              }
               description={describeMissingResult(exam, applicant)}
               action={<ButtonLink href="/company/exams">평가 관리</ButtonLink>}
             />
@@ -147,6 +168,9 @@ function describeMissingResult(
   exam: CompanyExam,
   applicant: ExamApplicant,
 ): string {
+  if (applicant.hasWithdrawn) {
+    return WITHDRAWN;
+  }
   if (applicant.state !== 'not-started') {
     return '시험을 마치고 채점이 끝나면 역량별 점수와 근거를 볼 수 있습니다.';
   }

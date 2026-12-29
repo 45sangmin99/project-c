@@ -186,8 +186,10 @@ function ClosedExamRow({ life, axis }: ClosedExamRowProps) {
 }
 
 function describeApplicants(applicants: readonly ExamApplicant[]): string {
-  const completed = applicants.filter(({ state }) => state === 'completed');
-  const others = applicants.filter(({ state }) => state !== 'completed');
+  const isCompleted = ({ state, hasWithdrawn }: ExamApplicant) =>
+    state === 'completed' && !hasWithdrawn;
+  const completed = applicants.filter(isCompleted);
+  const others = applicants.filter((applicant) => !isCompleted(applicant));
   if (applicants.length > MAX_LISTED_NAMES) {
     return `지원자 ${applicants.length}명 중 ${completed.length}명 완료`;
   }

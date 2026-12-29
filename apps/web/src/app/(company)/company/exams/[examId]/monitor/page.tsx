@@ -43,8 +43,10 @@ export default async function MonitorPage({
           examId={exam.id}
           timeLimitMinutes={exam.timeLimitMinutes}
           applicants={exam.applicants.flatMap(
-            ({ id, name, state, inviteToken }) =>
-              inviteToken === null ? [] : { id, name, state, inviteToken },
+            ({ id, name, state, inviteToken, hasWithdrawn }) =>
+              inviteToken === null || hasWithdrawn
+                ? []
+                : { id, name, state, inviteToken },
           )}
         />
       </ReviewerGate>

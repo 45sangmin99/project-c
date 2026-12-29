@@ -4,7 +4,7 @@ const dateTimeSchema = z.iso.datetime();
 
 /** 영상과 사진을 보관하는 날. 시작한 때부터 센다. 담당자가 검토를 마치면 더 일찍 폐기한다. */
 export const FILE_RETENTION_DAYS = 14;
-/** 영상과 사진을 뺀 기록을 보관하는 날. 시험 테이블이 생기면 기업이 정한 기간을 쓴다. */
+/** 영상과 사진을 뺀 기록을 보관하는 날의 기본값. 시험마다 다르게 정할 수 있다. */
 export const RECORD_RETENTION_DAYS = 90;
 
 /**

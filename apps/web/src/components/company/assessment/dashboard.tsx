@@ -26,6 +26,7 @@ const STAGES = [
   { id: 'grading', label: '채점 중', color: 'bg-(--head-ink)' },
   { id: 'in-progress', label: '응시 중', color: 'bg-blue' },
   { id: 'invited', label: '초대됨', color: 'bg-divider' },
+  { id: 'withdrawn', label: '동의 철회', color: 'bg-red' },
 ] as const;
 const SECTIONS = [
   { id: 'open', label: '진행 중' },
@@ -145,7 +146,9 @@ function Applicants({
             const status = STAGES.find((item) => item.id === state);
             const resume = state === 'in-progress';
             const token = invites?.[person.id] ?? inviteToken;
-            const scored = submitted || finishedOn;
+            const withdrawn = state === 'withdrawn';
+            const recorded = state !== 'invited' && !withdrawn;
+            const scored = !withdrawn && (submitted || finishedOn);
             const href = createApplicantHref(exam.id, person.id) + '?' + back;
             return (
               <div
@@ -177,7 +180,7 @@ function Applicants({
                   {token && state === 'invited' && exam.status === 'open' && (
                     <CopyInvitation name={person.name} token={token} />
                   )}
-                  {canProctor && exam.isProctored && state !== 'invited' && (
+                  {canProctor && exam.isProctored && recorded && (
                     <TextLink href={href + '#' + RECORDING_ANCHOR}>
                       감독 기록 확인
                     </TextLink>
@@ -236,11 +239,14 @@ export function AssessmentDashboard({
   const assessments = useMemo(
     () => [
       ...(workspace?.assessments.map((exam) =>
-        assessmentRow(workspace, exam, today),
+        assessmentRow(workspace, exam, {
+          today,
+          withdrawn: server?.withdrawn,
+        }),
       ) ?? []),
       ...standardExams,
     ],
-    [workspace, today, standardExams],
+    [workspace, today, standardExams, server?.withdrawn],
   );
   const filtered = assessments.filter(
     (exam) =>

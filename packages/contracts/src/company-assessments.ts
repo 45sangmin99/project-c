@@ -23,6 +23,8 @@ export const assessmentDataSchema = assessmentWorkspaceSchema.extend({
   invites: z.record(z.uuid(), z.string()),
   revisions: z.record(z.uuid(), z.int().nonnegative()),
   owners: z.record(z.uuid(), z.uuid()),
+  /** 동의를 철회해 기록을 지운 지원자 */
+  withdrawn: z.array(z.uuid()),
 });
 export type AssessmentData = z.infer<typeof assessmentDataSchema>;
 

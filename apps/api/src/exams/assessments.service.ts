@@ -179,6 +179,7 @@ export class AssessmentsService {
       invites: {},
       owners: {},
       revisions: {},
+      withdrawn: [],
     };
     const rows = await this.db
       .select({
@@ -240,6 +241,7 @@ export class AssessmentsService {
         token: examInvites.token,
         startedAt: examInvites.startedAt,
         finishedAt: examInvites.finishedAt,
+        withdrawnAt: examInvites.withdrawnAt,
         revision: runs.revision,
         results: runs.results,
         // 비교 화면에는 제출한 지원자의 풀이 방식에 필요한 발화만 전달한다.
@@ -260,6 +262,10 @@ export class AssessmentsService {
       )
       .orderBy(examInvites.id);
     for (const row of participants) {
+      if (row.withdrawnAt) {
+        result.withdrawn.push(row.id);
+        continue;
+      }
       if (!inviteId && !row.startedAt) {
         result.invites[row.id] = row.token;
       }

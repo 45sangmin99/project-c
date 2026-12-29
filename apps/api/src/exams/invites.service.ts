@@ -17,13 +17,16 @@ import {
   type Database,
   assessmentPlans,
   examConsents,
+  assessmentRuns,
   examInvites,
   exams,
   organizations,
+  proctoringSessions,
 } from '@project-c/database';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { isOpenToday, today } from './korean-date.js';
+import { deleteStaleDrafts } from './stale-drafts.js';
 
 @Injectable()
 export class InvitesService {
@@ -48,6 +51,7 @@ export class InvitesService {
         retentionDays: exams.retentionDays,
         state: examInvites.state,
         finishedAt: examInvites.finishedAt,
+        withdrawnAt: examInvites.withdrawnAt,
         userId: examInvites.userId,
         today,
       })
@@ -78,6 +82,7 @@ export class InvitesService {
       owner: invite.userId === null ? 'none' : isMine ? 'mine' : 'other',
       hasConsented:
         isMine && (await this.hasConsented(invite.id, invite.isProctored)),
+      hasWithdrawn: isMine && invite.withdrawnAt !== null,
       today: invite.today,
     };
   }
@@ -112,6 +117,7 @@ export class InvitesService {
         .returning({
           id: examInvites.id,
           state: examInvites.state,
+          withdrawnAt: examInvites.withdrawnAt,
           isProctored: exams.isProctored,
           isOpen: isOpenToday,
         });
@@ -119,7 +125,11 @@ export class InvitesService {
       if (!invite) {
         throw new ForbiddenException('다른 계정으로 시작한 초대입니다.');
       }
-      if (!invite.isOpen || invite.state === 'completed') {
+      if (
+        !invite.isOpen ||
+        invite.state === 'completed' ||
+        invite.withdrawnAt !== null
+      ) {
         throw new ConflictException('지금은 응시할 수 없는 초대입니다.');
       }
       const required = getRequiredConsents(invite.isProctored);
@@ -140,6 +150,45 @@ export class InvitesService {
     });
   }
 
+  /**
+   * 동의를 철회하고 기록을 지운다. 언제든 할 수 있고 되돌릴 수 없다. 여러 번 불러도 된다.
+   * 영상과 사진은 만료시킨다. 이때부터 볼 수도 올릴 수도 없고, 한 시간마다 도는 정리 작업이 파일을 지운다.
+   * 동의했다가 철회한 사실은 증명할 수 있게 남긴다.
+   */
+  async withdrawConsent(token: string, userId: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [invite] = await tx
+        .update(examInvites)
+        .set({
+          withdrawnAt: sql`coalesce(${examInvites.withdrawnAt}, now())`,
+        })
+        .where(
+          and(eq(examInvites.token, token), eq(examInvites.userId, userId)),
+        )
+        .returning({ id: examInvites.id });
+      if (!invite) {
+        throw new NotFoundException();
+      }
+      await tx
+        .update(proctoringSessions)
+        .set({
+          expiresAt: sql`now() - interval '1 minute'`,
+          filesExpireAt: sql`now() - interval '1 minute'`,
+        })
+        .where(
+          and(
+            eq(proctoringSessions.inviteToken, token),
+            gt(proctoringSessions.expiresAt, sql`now()`),
+          ),
+        );
+      // 담당자의 검토 이력도 외래 키의 cascade로 함께 지운다.
+      await tx
+        .delete(assessmentRuns)
+        .where(eq(assessmentRuns.inviteId, invite.id));
+      await deleteStaleDrafts(tx, userId);
+    });
+  }
+
   /** 이 계정이 이 문제의 시험을 지금 시작할 수 있는지. 아니면 이유에 맞는 응답으로 실패한다. */
   async assertCanStart(
     token: string,
@@ -151,6 +200,7 @@ export class InvitesService {
         id: examInvites.id,
         userId: examInvites.userId,
         state: examInvites.state,
+        withdrawnAt: examInvites.withdrawnAt,
         isProctored: exams.isProctored,
         isOpen: isOpenToday,
       })
@@ -169,6 +219,7 @@ export class InvitesService {
       (invite.state === 'not-started' && invite.isOpen);
     if (
       !canStart ||
+      invite.withdrawnAt !== null ||
       !(await this.hasConsented(invite.id, invite.isProctored))
     ) {
       throw new ConflictException('지금은 응시할 수 없는 초대입니다.');

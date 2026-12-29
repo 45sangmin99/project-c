@@ -23,6 +23,7 @@ import {
 import {
   type Database,
   examInvites,
+  exams,
   proctoringEvents,
   proctoringPhones,
   proctoringPhotos,
@@ -82,6 +83,7 @@ import {
 } from './session-files.js';
 import {
   isNotExpired,
+  type Transaction,
   type SessionState,
   sessionColumns,
 } from './session-state.js';
@@ -253,14 +255,15 @@ export class ProctoringService {
       if (session.startedAt !== null) {
         return session;
       }
+      const retentionDays = await findRetentionDays(tx, sessionId);
       const [started] = await tx
         .update(proctoringSessions)
         .set({
           startedAt: sql`now()`,
           ...(session.mode === 'exam'
             ? {
-                expiresAt: sql`now() + make_interval(days => ${RECORD_RETENTION_DAYS})`,
-                filesExpireAt: sql`now() + make_interval(days => ${FILE_RETENTION_DAYS})`,
+                expiresAt: sql`now() + make_interval(days => ${retentionDays})`,
+                filesExpireAt: sql`now() + make_interval(days => ${Math.min(FILE_RETENTION_DAYS, retentionDays)})`,
               }
             : { filesExpireAt: sql`${proctoringSessions.expiresAt}` }),
         })
@@ -968,4 +971,21 @@ function isWithinEnd(
     startMs < endedAt.getTime() &&
     startMs + durationMs <= endedAt.getTime() + MAX_OVERRUN_SECONDS * 1000
   );
+}
+
+/** 영상과 사진을 뺀 기록을 보관하는 날. 응시 전에 안내한 대로 기업이 정한 기간을 쓴다. */
+async function findRetentionDays(
+  tx: Transaction,
+  sessionId: string,
+): Promise<number> {
+  const [exam] = await tx
+    .select({ retentionDays: exams.retentionDays })
+    .from(proctoringSessions)
+    .innerJoin(
+      examInvites,
+      eq(examInvites.token, proctoringSessions.inviteToken),
+    )
+    .innerJoin(exams, eq(exams.id, examInvites.examId))
+    .where(eq(proctoringSessions.id, sessionId));
+  return exam?.retentionDays ?? RECORD_RETENTION_DAYS;
 }
