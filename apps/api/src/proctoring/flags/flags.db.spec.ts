@@ -271,7 +271,7 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
   const attempt = await createAttempt();
   const absent = Array<number>(10).fill(0);
   await addCamera(attempt.id, 0, {
-    faceCounts: [...Array(4).fill(1), ...absent.slice(4)],
+    faceCounts: [...Array(7).fill(1), ...absent.slice(7)],
   });
   await addCamera(attempt.id, 20, { faceCounts: absent });
   await addCamera(attempt.id, 30, { faceCounts: absent });
@@ -295,13 +295,13 @@ test('늦게 온 조각으로 장면이 바뀌어도 판단이 남고 오탐률�
   expect(await readNoFace()).toEqual([[20, 'suspicious']]);
 
   await addCamera(attempt.id, 10, { faceCounts: absent });
-  expect(await readNoFace()).toEqual([[4, 'suspicious']]);
+  expect(await readNoFace()).toEqual([[7, 'suspicious']]);
   expect(await countNoFace()).toEqual([judgedBefore + 1, okBefore]);
 
   // 바뀐 장면을 다시 판단하면 이어받은 판단 대신 새 판단이 남는다.
-  const key = `no-face:${at(4).toISOString()}`;
+  const key = `no-face:${at(7).toISOString()}`;
   expect((await judge(attempt.id, key, 'ok')).status).toBe(204);
-  expect(await readNoFace()).toEqual([[4, 'ok']]);
+  expect(await readNoFace()).toEqual([[7, 'ok']]);
   expect(await countNoFace()).toEqual([judgedBefore + 1, okBefore + 1]);
 });
 
@@ -439,4 +439,32 @@ test('영상을 폐기하면 얼굴을 비교한 장면과 그 판단만 빠지�
 
   expect((await judge(attempt.id, noFace, 'suspicious')).status).toBe(410);
   expect((await readForReviewer(attempt)).flags).toEqual(remaining);
+});
+
+test('3초가 안 되는 이탈도 세 번 되풀이하면 한 장면으로 판단하고, 더 되풀이해도 판단이 남는다', async () => {
+  const attempt = await createAttempt();
+  const leave = (start: number) =>
+    attempt.send('POST', '/events', createEvent(start, start + 2));
+  const readRepeated = async () =>
+    (await readForReviewer(attempt)).flags
+      .filter(({ type }) => type === 'window-left')
+      .map(({ repeats, verdict }) => [repeats?.length, verdict]);
+  await leave(10);
+  await leave(60);
+  expect(await readRepeated()).toEqual([]);
+  await leave(120);
+  expect(await readRepeated()).toEqual([[3, null]]);
+
+  const key = `window-left:repeated:${at(10).toISOString()}`;
+  expect((await judge(attempt.id, key, 'suspicious')).status).toBe(204);
+  await leave(200);
+  expect(await readRepeated()).toEqual([[4, 'suspicious']]);
+  // 5분이 지난 뒤에 다시 되풀이하면 새로 판단해야 한다.
+  await leave(400);
+  await leave(420);
+  await leave(440);
+  expect(await readRepeated()).toEqual([
+    [4, 'suspicious'],
+    [3, null],
+  ]);
 });

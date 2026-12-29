@@ -7,7 +7,7 @@ import {
 } from '@tabler/icons-react';
 import { useEffect, useRef, useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
-import { Button } from '../../ui/button';
+import { Button, TextButton } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { MoreDetails } from '../../ui/more-details';
 import { formatPosition, type Playback, type PlaybackScene } from '../playback';
@@ -17,7 +17,7 @@ import { SCENE_ICONS } from './scene-icons';
 import {
   describeScene,
   describeUncheckedFaces,
-  SCENE_NAMES,
+  getSceneName,
 } from './scene-text';
 
 interface SceneListProps {
@@ -108,11 +108,28 @@ export function SceneList({
             >
               <SceneRow
                 icon={SCENE_ICONS[scene.type]}
-                name={SCENE_NAMES[scene.type]}
+                name={getSceneName(scene)}
                 description={describeScene(scene)}
                 scene={scene}
                 onPlay={onPlay && (() => onPlay(scene.startMs, scene.key))}
               />
+              {onPlay && scene.repeats && scene.key === currentKey && (
+                <div
+                  role="group"
+                  aria-label="하나씩 보기"
+                  className="flex w-full flex-wrap gap-x-3 gap-y-1 ps-[34px] pb-1"
+                >
+                  {scene.repeats.map(({ startMs }) => (
+                    <TextButton
+                      key={startMs}
+                      className="tabular-nums"
+                      onClick={() => onPlay(startMs, scene.key)}
+                    >
+                      {formatPosition(startMs)}
+                    </TextButton>
+                  ))}
+                </div>
+              )}
               {/* 영상을 보고 판단하도록 지금 보는 장면에만 버튼을 둔다. */}
               {!(onPlay && scene.key === currentKey) && (
                 <VerdictLabel verdict={getVerdict(scene)} />
@@ -251,7 +268,7 @@ interface VerdictButtonsProps {
 
 function VerdictButtons({
   sessionId,
-  scene: { key, type, startMs },
+  scene,
   verdict,
   onChosen,
 }: VerdictButtonsProps) {
@@ -262,7 +279,7 @@ function VerdictButtons({
     setIsSaving(true);
     setMessage(null);
     try {
-      await setFlagVerdict(sessionId, key, next);
+      await setFlagVerdict(sessionId, scene.key, next);
       onChosen(next);
     } catch (error) {
       reportError(error);
@@ -276,7 +293,7 @@ function VerdictButtons({
     <div className="ps-[34px]">
       <div
         role="group"
-        aria-label={`${formatPosition(startMs)} ${SCENE_NAMES[type]} 판단`}
+        aria-label={`${formatPosition(scene.startMs)} ${getSceneName(scene)} 판단`}
         className="flex gap-1.5"
       >
         {VERDICTS.map(({ value, label }) => (

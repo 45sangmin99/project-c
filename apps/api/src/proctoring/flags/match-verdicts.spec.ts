@@ -18,7 +18,14 @@ function createFlag(
   channel: RecordingChannel | null = null,
 ): UnjudgedFlag {
   const key = [type, channel, at(start)].filter(Boolean).join(':');
-  return { key, type, channel, startedAt: at(start), endedAt: at(end) };
+  return {
+    key,
+    type,
+    channel,
+    startedAt: at(start),
+    endedAt: at(end),
+    repeats: null,
+  };
 }
 
 const judge = (flag: UnjudgedFlag, verdict: FlagVerdict): StoredVerdict => ({
@@ -129,4 +136,41 @@ test('나뉜 장면 하나를 다시 판단해도 다른 장면의 판단은 남
     'suspicious',
     null,
   ]);
+});
+
+test('하나에 한 판단과 되풀이한 장면의 판단이 서로 이어지지 않는다', () => {
+  const time = (seconds: number) =>
+    new Date(
+      Date.parse('2026-12-26T09:00:00.000Z') + seconds * 1000,
+    ).toISOString();
+  const single: UnjudgedFlag = {
+    key: `window-left:${time(0)}`,
+    type: 'window-left',
+    channel: null,
+    startedAt: time(0),
+    endedAt: time(10),
+    repeats: null,
+  };
+  const repeated: UnjudgedFlag = {
+    ...single,
+    key: `window-left:repeated:${time(0)}`,
+    endedAt: time(200),
+    repeats: [{ startedAt: time(0), endedAt: time(2) }],
+  };
+  const verdictsAfter = (judged: UnjudgedFlag) =>
+    addVerdicts(
+      [single, repeated],
+      [{ flagKey: createVerdictKey(judged), verdict: 'ok' }],
+    ).map(({ verdict }) => verdict);
+  expect(verdictsAfter(single)).toEqual(['ok', null]);
+  expect(verdictsAfter(repeated)).toEqual([null, 'ok']);
+
+  // 판단한 뒤에 한 번 더 되풀이해 길어져도 판단이 이어진다.
+  const longer = { ...repeated, endedAt: time(280) };
+  expect(
+    addVerdicts(
+      [longer],
+      [{ flagKey: createVerdictKey(repeated), verdict: 'suspicious' }],
+    )[0].verdict,
+  ).toBe('suspicious');
 });

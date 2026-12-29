@@ -7,6 +7,7 @@ const scenes = ['a', 'b', 'c', 'd'].map((key): PlaybackScene => ({
   type: 'window-left',
   channel: null,
   verdict: null,
+  repeats: null,
   startMs: 0,
   endMs: 1000,
 }));

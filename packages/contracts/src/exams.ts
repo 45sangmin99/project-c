@@ -44,7 +44,7 @@ export const examInviteSchema = z.object({
 export type ExamInvite = z.infer<typeof examInviteSchema>;
 
 /** 응시 기록 안내의 문구를 바꾸면 이 값도 바꾼다. 바꾸면 다시 동의를 받는다. */
-export const CONSENT_NOTICE_VERSION = '2026-12-29';
+export const CONSENT_NOTICE_VERSION = '2026-12-29-2';
 
 export const consentKindSchema = z.enum([
   'records',

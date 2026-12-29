@@ -26,6 +26,7 @@ const createFlag = (
   channel: null,
   startedAt: at(start),
   endedAt: at(start + 5),
+  repeats: null,
   verdict,
 });
 

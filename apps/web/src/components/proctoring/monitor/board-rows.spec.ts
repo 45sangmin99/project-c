@@ -189,3 +189,24 @@ test('카드에는 먼저 볼 두 종류만 남기고 나머지는 몇 종류인
     0,
   ]);
 });
+
+test('되풀이한 것을 묶은 장면은 판단할 장면 하나로 센다', () => {
+  const repeated: MonitoredAttempt['unjudgedScenes'][number] = {
+    type: 'window-left',
+    count: 4,
+    sceneCount: 1,
+    totalMs: 10_000,
+    longest: {
+      key: 'window-left:repeated:a',
+      startedAt: minutesAgo(20),
+      endedAt: minutesAgo(19),
+    },
+  };
+  expect(
+    describeBoard(
+      createBoardRows(createApplicants('a'), [
+        createAttempt('a', { unjudgedScenes: [repeated] }),
+      ]),
+    ),
+  ).toBe('확인할 지원자 1명, 장면 1개');
+});

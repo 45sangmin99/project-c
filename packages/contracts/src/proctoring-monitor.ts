@@ -76,10 +76,13 @@ export type LastFlag = z.infer<typeof lastFlagSchema>;
 /** 담당자가 아직 판단하지 않은 의심 장면을 종류마다 하나로 묶은 것 */
 export const unjudgedScenesSchema = z.object({
   type: proctoringFlagTypeSchema,
+  /** 되풀이한 것을 묶은 장면은 하나씩 센다. */
   count: z.int().positive(),
-  /** 장면의 길이를 모두 더한 것 */
+  /** 판단할 장면의 수. 묶은 장면은 하나로 센다. 전에 계산해 둔 것에는 없고, 그때는 count와 같다. */
+  sceneCount: z.int().positive().optional(),
+  /** 길이를 모두 더한 것. 되풀이한 사이의 시간은 넣지 않는다. */
   totalMs: z.int().nonnegative(),
-  /** 가장 긴 장면. 카드에 이 장면을 보여 준다. */
+  /** 가장 긴 것. 카드에 이때의 모습을 보여 준다. 되풀이한 것이면 시각은 그 가운데 가장 긴 하나의 것이다. */
   longest: proctoringFlagSchema.pick({
     key: true,
     startedAt: true,

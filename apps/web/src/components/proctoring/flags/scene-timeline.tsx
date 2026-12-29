@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
 import { formatPosition, type Playback, type PlaybackRange } from '../playback';
-import { SCENE_NAMES } from './scene-text';
+import { getSceneName } from './scene-text';
 
 interface TimelineControl {
   readonly positionMs: number;
@@ -159,13 +159,16 @@ function listMarks({ gaps, scenes, uncheckedFaces }: Playback): Mark[] {
     })),
     ...scenes
       .filter(({ type }) => type !== 'recording-gap')
-      .map(({ key, type, startMs, endMs }) => ({
-        startMs,
-        endMs,
-        id: key,
-        name: SCENE_NAMES[type],
-        className: 'bg-retry-ink',
-        sceneKey: key,
-      })),
+      .flatMap((scene) =>
+        // 되풀이한 장면은 사이를 비우고 하나씩 표시한다.
+        (scene.repeats ?? [scene]).map(({ startMs, endMs }) => ({
+          startMs,
+          endMs,
+          id: `${scene.key}:${startMs}`,
+          name: getSceneName(scene),
+          className: 'bg-retry-ink',
+          sceneKey: scene.key,
+        })),
+      ),
   ];
 }

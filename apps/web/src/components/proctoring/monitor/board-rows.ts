@@ -160,7 +160,10 @@ function getRank(attempt: MonitoredAttempt | null): number {
 export function describeBoard(rows: readonly BoardRow[]): string {
   const counts = rows
     .map(({ attempt }) =>
-      listSuspicious(attempt).reduce((total, { count }) => total + count, 0),
+      listSuspicious(attempt).reduce(
+        (total, { count, sceneCount = count }) => total + sceneCount,
+        0,
+      ),
     )
     .filter((count) => count > 0);
   return counts.length === 0
