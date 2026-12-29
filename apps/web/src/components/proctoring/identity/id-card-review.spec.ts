@@ -12,7 +12,7 @@ test('무엇이 가려져야 하는지 보여 주고, 확인했다고 눌러야 
   const page = renderToStaticMarkup(
     createElement(IdCardReview, {
       photo: {} as HTMLCanvasElement,
-      kind: 'driver',
+      masking: { kind: 'driver', shift: null },
       isPractice: false,
       isUploading: false,
       matchMessage: '비교한 결과',
@@ -31,4 +31,6 @@ test('무엇이 가려져야 하는지 보여 주고, 확인했다고 눌러야 
   expect(page).toContain('<button>가린 자리 넓히기</button>');
   expect(page).toContain('종류가 다르거나');
   expect(page).toContain('암호일련번호');
+  // 줄을 찾지 못했을 때만 생년월일까지 가린 까닭을 알린다.
+  expect(page).toContain('생년월일까지 넓게 가렸습니다');
 });

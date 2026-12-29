@@ -10,6 +10,12 @@ export interface Rect extends Size {
 
 export type IdCardKind = 'resident' | 'driver';
 
+/** 견본의 자리에서 벗어난 만큼. 카드의 가로와 세로에 대한 비율이다. */
+export interface Shift {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface Mask {
   /** 이 자리에 있는 정보. 찍을 때 화면에 적는다. */
   readonly label: string;
@@ -21,6 +27,9 @@ export interface IdCardLayout {
   readonly name: string;
   /** 가려야 하는 정보. 응시자가 하나씩 확인한다. */
   readonly hidden: readonly string[];
+  /** 주민등록번호 줄을 찾았을 때 가릴 자리. 찾은 줄에 맞춰 옮기므로 생년월일과 이름은 남긴다. */
+  readonly exactMasks: readonly Mask[];
+  /** 줄을 찾지 못했을 때 가릴 자리. 카드가 어긋나도 가려지게 넓다. */
   readonly masks: readonly Mask[];
   /** 사진의 자리. 찍을 때 맞추기 쉽게 보여 준다. */
   readonly portrait: Rect;
@@ -44,13 +53,25 @@ const FRAME_SCALE = 0.92;
  * 가릴 자리는 공개된 견본에서 쟀다.
  * - 주민등록증: 행정안전부가 공개한 2019년까지의 견본과 2020년부터의 견본
  * - 운전면허증: 경찰청이 공개한 영문 운전면허증 견본, 도로교통법 시행규칙 별지 제55호의2서식
- * 카드가 틀에서 상하좌우로 5%씩 벗어나도 가려지게 글자보다 넓게 잡는다. 이름과 얼굴은 남긴다.
- * 운전면허증은 줄 사이가 좁아 이름의 위쪽 일부와 생년월일의 아래쪽이 함께 가려진다.
+ * masks는 카드가 틀에서 상하좌우로 5%씩 벗어나도 가려지게 글자보다 넓게 잡는다. 그래서 생년월일의 끝이 함께
+ * 가려지고, 운전면허증은 줄 사이가 좁아 이름의 위쪽 일부도 가려진다.
+ * exactMasks는 생년월일과 이름에 닿는 쪽만 글자에 바짝 붙이고, 남길 것이 없는 쪽은 넓게 둔다.
  */
 export const ID_CARD_LAYOUTS: Readonly<Record<IdCardKind, IdCardLayout>> = {
   resident: {
     name: '주민등록증',
     hidden: HIDDEN_ON_ALL,
+    exactMasks: [
+      {
+        label: '주민등록번호 뒷부분',
+        area: { x: 0.27, y: 0.375, width: 0.25, height: 0.105 },
+      },
+      { label: '주소', area: { x: 0, y: 0.48, width: 0.615, height: 0.26 } },
+      {
+        label: '발급일, 발급기관',
+        area: { x: 0, y: 0.68, width: 1, height: 0.32 },
+      },
+    ],
     masks: [
       {
         label: '주민등록번호 뒷부분',
@@ -67,6 +88,24 @@ export const ID_CARD_LAYOUTS: Readonly<Record<IdCardKind, IdCardLayout>> = {
   driver: {
     name: '운전면허증',
     hidden: [...HIDDEN_ON_ALL, ...HIDDEN_ON_DRIVER],
+    exactMasks: [
+      {
+        label: '면허번호',
+        area: { x: 0.335, y: 0.12, width: 0.665, height: 0.138 },
+      },
+      {
+        label: '주민등록번호 뒷부분',
+        area: { x: 0.533, y: 0.334, width: 0.467, height: 0.1 },
+      },
+      {
+        label: '주소, 암호일련번호',
+        area: { x: 0.372, y: 0.407, width: 0.628, height: 0.493 },
+      },
+      {
+        label: '발급일, 발급기관',
+        area: { x: 0, y: 0.88, width: 1, height: 0.12 },
+      },
+    ],
     masks: [
       {
         label: '면허번호',
@@ -140,21 +179,29 @@ const WIDEN_STEP = 0.03;
 /** 더 넓히면 얼굴까지 가려 비교할 수 없다. */
 export const MAX_WIDENING = 3;
 
+/** 어디를 가릴지 정하는 값 */
+export interface Masking {
+  readonly kind: IdCardKind;
+  /** 주민등록번호 줄이 견본에서 벗어난 만큼. 찾지 못했으면 null이고, 넓게 가린다. */
+  readonly shift: Shift | null;
+}
+
 /**
  * 가릴 자리를 이미지의 픽셀로 바꾼다. 가장자리의 픽셀까지 칠하도록 바깥쪽으로 맞춘다.
  * widening은 응시자가 자리를 넓힌 횟수다.
  */
 export function findMaskedPixels(
-  kind: IdCardKind,
+  { kind, shift }: Masking,
   image: Size,
   widening = 0,
 ): Rect[] {
   const extra = widening * WIDEN_STEP;
-  return ID_CARD_LAYOUTS[kind].masks.map(({ area }) => {
-    const right = Math.min(1, area.x + area.width + extra);
-    const bottom = Math.min(1, area.y + area.height + extra);
-    const x = Math.floor(Math.max(0, area.x - extra) * image.width);
-    const y = Math.floor(Math.max(0, area.y - extra) * image.height);
+  const { exactMasks, masks } = ID_CARD_LAYOUTS[kind];
+  return (shift ? exactMasks : masks).map(({ area }) => {
+    const [left, right] = moveSpan(area.x, area.width, shift?.x ?? 0, extra);
+    const [top, bottom] = moveSpan(area.y, area.height, shift?.y ?? 0, extra);
+    const x = Math.floor(left * image.width);
+    const y = Math.floor(top * image.height);
     return {
       x,
       y,
@@ -162,4 +209,18 @@ export function findMaskedPixels(
       height: Math.ceil(bottom * image.height) - y,
     };
   });
+}
+
+/** 카드의 끝까지 가리던 쪽은 옮겨도 끝까지 가린다. */
+function moveSpan(
+  start: number,
+  length: number,
+  shift: number,
+  extra: number,
+): readonly [number, number] {
+  const end = start + length;
+  return [
+    start <= 0 ? 0 : Math.max(0, start + shift - extra),
+    end >= 1 ? 1 : Math.min(1, end + shift + extra),
+  ];
 }

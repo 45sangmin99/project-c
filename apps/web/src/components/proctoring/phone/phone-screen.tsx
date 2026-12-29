@@ -3,7 +3,7 @@
 import { IconCameraRotate, IconCircleCheck } from '@tabler/icons-react';
 import { useEffect, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
-import { BrandMark } from '../../ui/brand-mark';
+import { BrandWordmark } from '../../ui/brand-mark';
 import { Button } from '../../ui/button';
 import { Icon } from '../../ui/icon';
 import { DeskStep } from '../desk/desk-step';
@@ -97,8 +97,7 @@ export function PhoneScreen() {
       >
         <div className="container flex min-h-14 items-center">
           <span className="label-brand inline-flex items-center gap-[9px] text-[1.25rem] whitespace-nowrap text-(--brand-ink)">
-            <BrandMark />
-            AI 백준
+            <BrandWordmark />
           </span>
         </div>
       </header>

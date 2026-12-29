@@ -1,4 +1,8 @@
-import { CARD_RATIO, type IdCardKind } from '../identity/id-card-layout';
+import {
+  CARD_RATIO,
+  type IdCardKind,
+  type Masking,
+} from '../identity/id-card-layout';
 import {
   type CardOutline,
   findCardOutline,
@@ -9,6 +13,7 @@ import { maskPixels, straightenCard } from './card-pixels';
 import { findLargestFace } from './face-detector';
 import { findCardKind } from './id-card-kind';
 import { createPen, readPixels, runFaceDetector } from './model-runtime';
+import { findNumberShift } from './number-line';
 
 // Worker에서 카메라 장면 하나를 읽는다. 가리지 않은 카드는 이 파일 밖으로 나가지 않는다.
 
@@ -16,14 +21,18 @@ import { createPen, readPixels, runFaceDetector } from './model-runtime';
  * - searching: 카드의 네 변을 찾지 못했다
  * - moving: 찾았지만 앞의 장면에서 많이 움직였다
  * - unknown: 신분증의 사진 자리에서 얼굴을 찾지 못했다
+ * - unclear: 주민등록번호 줄을 찾지 못해 생년월일을 남기고 가릴 수 없다
  * - read: 종류를 알아내 가렸다. image에는 가린 카드만 있다
  */
 export type CardReading =
   | { readonly status: 'searching' }
-  | { readonly status: 'moving' | 'unknown'; readonly outline: CardOutline }
+  | {
+      readonly status: 'moving' | 'unknown' | 'unclear';
+      readonly outline: CardOutline;
+    }
   | {
       readonly status: 'read';
-      readonly kind: IdCardKind;
+      readonly masking: Masking;
       readonly image: ImageBitmap;
     };
 
@@ -32,10 +41,16 @@ const MAX_WIDTH = 1600;
 /** 이어진 두 장면에서 꼭짓점이 이보다 많이 움직이면 흔들렸거나 잘못 찾은 것으로 본다. */
 const MAX_MOVEMENT = 0.03;
 
-/** previous는 바로 앞의 장면에서 찾은 윤곽이다. 없으면 null이다. */
+export interface ReadingHints {
+  /** 바로 앞의 장면에서 찾은 윤곽. 없으면 null이다. */
+  readonly previous: CardOutline | null;
+  /** 주민등록번호 줄을 찾지 못하면 넓게 가려서라도 찍을지 */
+  readonly canMaskWidely: boolean;
+}
+
 export async function readIdCard(
   area: ImageBitmap,
-  previous: CardOutline | null,
+  { previous, canMaskWidely }: ReadingHints,
 ): Promise<CardReading> {
   const smallPen = createPen(
     OUTLINE_IMAGE_WIDTH,
@@ -61,9 +76,14 @@ export async function readIdCard(
   if (kind === null) {
     return { status: 'unknown', outline };
   }
-  maskPixels(card, kind);
+  const shift = findNumberShift(card, kind);
+  if (!shift && !canMaskWidely) {
+    return { status: 'unclear', outline };
+  }
+  const masking = { kind, shift };
+  maskPixels(card, masking);
   pen.putImageData(card, 0, 0);
-  return { status: 'read', kind, image: pen.canvas.transferToImageBitmap() };
+  return { status: 'read', masking, image: pen.canvas.transferToImageBitmap() };
 }
 
 interface ExaminedCard {

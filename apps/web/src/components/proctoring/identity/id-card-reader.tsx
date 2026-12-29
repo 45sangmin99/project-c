@@ -11,13 +11,18 @@ import type { CardOutline } from '../vision/card-outline';
 import type { CardReading } from '../vision/id-card-reader';
 import { readCard } from '../vision/phone-vision';
 import { IdCardCamera } from './id-card-camera';
-import type { IdCardKind } from './id-card-layout';
-import { takeReadingArea, toPhotoCanvas } from './id-card-photo';
+import {
+  type MaskedCard,
+  takeReadingArea,
+  toPhotoCanvas,
+} from './id-card-photo';
 
 /** 한 장면을 읽은 다음 쉬는 시간. 손이 흔들리는지 알 수 있을 만큼 벌린다. */
 const PAUSE_MS = 120;
 /** 이만큼 찾지 못하면 다른 방법을 알려 준다. */
 const SLOW_MS = 6000;
+/** 주민등록번호 줄을 이만큼 찾지 못하면 넓게 가려서 찍는다. */
+const MAX_UNCLEAR_COUNT = 8;
 
 type ReaderStatus = 'preparing' | Exclude<CardReading['status'], 'read'>;
 
@@ -28,7 +33,7 @@ interface IdCardReaderProps {
   readonly message: string | null;
   readonly controls: ReactNode;
   /** 가린 사진만 넘긴다. */
-  readonly onRead: (photo: HTMLCanvasElement, kind: IdCardKind) => void;
+  readonly onRead: (card: MaskedCard) => void;
   /** 이 휴대폰에서 인식하지 못할 때 부른다. */
   readonly onFailed: () => void;
 }
@@ -64,11 +69,15 @@ export function IdCardReader({
     let isClosed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let previous: CardOutline | null = null;
+    let unclearCount = 0;
 
     async function read(): Promise<void> {
       const video = videoRef.current;
       if (video && video.videoWidth > 0) {
-        const reading = await readCard(await takeReadingArea(video), previous);
+        const reading = await readCard(await takeReadingArea(video), {
+          previous,
+          canMaskWidely: unclearCount >= MAX_UNCLEAR_COUNT,
+        });
         if (isClosed) {
           if (reading?.status === 'read') {
             reading.image.close();
@@ -80,8 +89,14 @@ export function IdCardReader({
           return;
         }
         if (reading.status === 'read') {
-          notifyRead(toPhotoCanvas(reading.image), reading.kind);
+          notifyRead({
+            photo: toPhotoCanvas(reading.image),
+            masking: reading.masking,
+          });
           return;
+        }
+        if (reading.status === 'unclear') {
+          unclearCount++;
         }
         previous = reading.status === 'searching' ? null : reading.outline;
         setStatus(reading.status);
@@ -152,6 +167,8 @@ function describeStatus(status: ReaderStatus): string {
       return '찾았습니다. 그대로 잠시만 계세요.';
     case 'unknown':
       return '신분증의 얼굴 사진이 보이지 않습니다. 앞면인지, 손가락이나 빛이 가리지 않는지 봐 주세요.';
+    case 'unclear':
+      return '글자가 흐립니다. 빛이 비치지 않게 기울이고 가만히 들어 주세요.';
     default:
       throw new Error(`처리하지 않은 상태: ${status satisfies never}`);
   }

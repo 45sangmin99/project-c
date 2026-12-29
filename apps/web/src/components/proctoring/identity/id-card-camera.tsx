@@ -114,10 +114,10 @@ function MaskGuide({ layout }: { readonly layout: IdCardLayout }) {
         className="absolute border border-dashed border-on-fill"
         style={toPercent(layout.portrait, card)}
       />
-      {layout.masks.map(({ label, area }) => (
+      {layout.exactMasks.map(({ label, area }) => (
         <span
           key={label}
-          className="text-micro absolute grid place-items-center overflow-hidden bg-ink/65 text-center text-on-fill"
+          className="text-micro absolute grid place-items-center whitespace-nowrap bg-ink/65 text-center text-on-fill"
           style={toPercent(area, card)}
         >
           {label}

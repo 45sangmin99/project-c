@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { drawNumberCard } from '../vision/number-line.fixture';
 import {
   findCardFrame,
   findMaskedPixels,
@@ -50,6 +51,8 @@ class FakeCanvas {
     const end = { x: 0, y: 0 };
     return {
       lineWidth: 0,
+      // 기본은 글자가 보이지 않는 카드다. 줄을 찾지 못해 넓게 가린다.
+      getImageData: () => readCard(this),
       drawImage: (_: unknown, ...area: number[]) => this.drawCamera(area),
       fillRect: (x: number, y: number, width: number, height: number) =>
         this.fill(
@@ -115,6 +118,8 @@ const video = {
   videoWidth: CAMERA.width,
   videoHeight: CAMERA.height,
 } as HTMLVideoElement;
+/** 주민등록번호 줄을 찾을 때 읽는 그림 */
+let readCard: (size: { width: number; height: number }) => unknown;
 /** 이 기기에서 나간 요청 */
 let requests: Request[];
 /** 사진을 찍고 올리는 동안 만든 캔버스 */
@@ -123,6 +128,7 @@ let canvases: FakeCanvas[];
 beforeEach(() => {
   requests = [];
   canvases = [];
+  readCard = (size) => drawNumberCard(size, { kind: 'resident', shiftY: 2 });
   vi.stubGlobal('document', {
     createElement: (name: string) => {
       expect(name).toBe('canvas');
@@ -166,7 +172,7 @@ async function readPixels(request: Request): Promise<Uint32Array> {
 test.each<IdCardKind>(['resident', 'driver'])(
   '%s: 요청을 모두 모아도 가릴 자리의 픽셀은 나가지 않는다',
   async (kind) => {
-    const photo = takeMaskedPhoto(video, kind);
+    const { photo, masking } = takeMaskedPhoto(video, kind);
     const { width, height } = photo;
 
     await uploadIdCard(photo);
@@ -175,7 +181,7 @@ test.each<IdCardKind>(['resident', 'driver'])(
     expect(images).toHaveLength(1);
     const pixels = await readPixels(images[0]);
     expect(pixels).toHaveLength(width * height);
-    const masks = findMaskedPixels(kind, { width, height });
+    const masks = findMaskedPixels(masking, { width, height });
     const frame = findCardFrame(CAMERA);
     let visibleCount = 0;
     pixels.forEach((pixel, index) => {
@@ -225,19 +231,41 @@ test('찍는 함수가 끝났을 때 칠하지 않은 픽셀은 어디에도 없
   const encode = vi.spyOn(FakeCanvas.prototype, 'toBlob');
 
   // 기다리는 곳이 없으므로 칠하기 전의 캔버스를 다른 코드가 볼 수 없다.
-  const photo = takeMaskedPhoto(video, 'resident');
+  const { photo, masking } = takeMaskedPhoto(video, 'resident');
 
   expect(canvases).toEqual([photo]);
   expect(encode).not.toHaveBeenCalled();
   expect(copyPixels).not.toHaveBeenCalled();
   const [canvas] = canvases;
-  for (const { x, y, width, height } of findMaskedPixels('resident', photo)) {
+  for (const { x, y, width, height } of findMaskedPixels(masking, photo)) {
     expect(canvas.countVisible(x, y, width, height)).toBe(0);
   }
 });
 
+test('틀에서 벗어나도 주민등록번호 줄을 찾으면 생년월일은 보이고 뒷자리는 가려진다', () => {
+  readCard = (size) =>
+    drawNumberCard(size, { kind: 'resident', shiftX: 0.03, shiftY: 0.02 });
+
+  const { photo, masking } = takeMaskedPhoto(video, 'resident');
+
+  expect(masking.shift).not.toBeNull();
+  const { width, height } = photo;
+  const y = Math.round(0.42 * height);
+  const count = (from: number, to: number) =>
+    canvases[0].countVisible(
+      Math.round(from * width),
+      y,
+      Math.round((to - from) * width),
+      Math.round(0.04 * height),
+    );
+  expect(count(0.133, 0.291)).toBe(
+    Math.round(0.158 * width) * Math.round(0.04 * height),
+  );
+  expect(count(0.332, 0.522)).toBe(0);
+});
+
 test('손가락으로 칠한 자리도 올라간 사진에서 가려진다', async () => {
-  const photo = takeMaskedPhoto(video, 'resident');
+  const { photo } = takeMaskedPhoto(video, 'resident');
   const { width } = photo;
 
   // 이름이 있는 줄을 가로로 문지른다.
@@ -252,8 +280,8 @@ test('손가락으로 칠한 자리도 올라간 사진에서 가려진다', asy
 });
 
 test('자리를 넓히면 둘레가 더 가려진 사진이 올라간다', async () => {
-  const photo = takeMaskedPhoto(video, 'driver');
-  const [before] = findMaskedPixels('driver', photo);
+  const { photo, masking } = takeMaskedPhoto(video, 'driver');
+  const [before] = findMaskedPixels(masking, photo);
   const above = {
     x: before.x,
     y: before.y - 2,
@@ -264,7 +292,7 @@ test('자리를 넓히면 둘레가 더 가려진 사진이 올라간다', async
     canvases[0].countVisible(above.x, above.y, above.width, above.height);
   expect(count()).toBe(above.width * above.height);
 
-  widenMasks(photo, 'driver', 1);
+  widenMasks(photo, masking, 1);
 
   expect(count()).toBe(0);
   await uploadIdCard(photo);
@@ -274,7 +302,7 @@ test('자리를 넓히면 둘레가 더 가려진 사진이 올라간다', async
 });
 
 test('버리면 메모리에 픽셀이 남지 않는다', async () => {
-  const photo = takeMaskedPhoto(video, 'driver');
+  const { photo } = takeMaskedPhoto(video, 'driver');
 
   discardCanvas(photo);
 

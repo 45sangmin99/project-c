@@ -5,6 +5,7 @@ import {
   ID_CARD_LAYOUTS,
   type IdCardKind,
   type Rect,
+  type Shift,
 } from './id-card-layout';
 
 /** 카드의 가로와 세로를 1로 본 [왼쪽, 위, 오른쪽, 아래] */
@@ -14,7 +15,7 @@ interface Specimen {
   readonly name: string;
   readonly kind: IdCardKind;
   readonly hidden: Readonly<Record<string, Box>>;
-  readonly visible: Readonly<Record<'이름' | '얼굴', Box>>;
+  readonly visible: Readonly<Record<'이름' | '생년월일' | '얼굴', Box>>;
   /** 줄 사이가 좁아 이름이 함께 가려지는 비율. 나머지는 보인다. */
   readonly hiddenNameRatio: number;
 }
@@ -34,6 +35,7 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.13, 0.26, 0.46, 0.335],
+      생년월일: [0.102, 0.398, 0.261, 0.448],
       얼굴: [0.66, 0.1, 0.92, 0.6],
     },
   },
@@ -50,6 +52,7 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.115, 0.274, 0.47, 0.348],
+      생년월일: [0.105, 0.403, 0.259, 0.452],
       얼굴: [0.66, 0.1, 0.92, 0.6],
     },
   },
@@ -68,6 +71,7 @@ const SPECIMENS: readonly Specimen[] = [
     },
     visible: {
       이름: [0.388, 0.273, 0.504, 0.33],
+      생년월일: [0.386, 0.341, 0.529, 0.4],
       얼굴: [0.08, 0.3, 0.33, 0.8],
     },
   },
@@ -89,8 +93,9 @@ function isMasked(masks: readonly Rect[], x: number, y: number): boolean {
 function measureCoverage(
   kind: IdCardKind,
   [left, top, right, bottom]: Box,
+  shift: Shift | null = null,
 ): number {
-  const masks = findMaskedPixels(kind, IMAGE);
+  const masks = findMaskedPixels({ kind, shift }, IMAGE);
   let maskedCount = 0;
   let count = 0;
   const endX = right * IMAGE.width;
@@ -147,10 +152,44 @@ test.each(SPECIMENS)(
   },
 );
 
+test.each(SPECIMENS)(
+  '$name: 주민등록번호 줄을 찾으면 생년월일과 이름은 남기고 나머지를 모두 가린다',
+  ({ kind, hidden, visible }) => {
+    const shifts = [-0.05, 0, 0.05];
+    for (const x of shifts) {
+      for (const y of shifts) {
+        const measure = ([left, top, right, bottom]: Box) =>
+          measureCoverage(
+            kind,
+            [
+              left + x,
+              Math.max(0, top + y),
+              Math.min(1, right + x),
+              Math.min(1, bottom + y),
+            ],
+            { x, y },
+          );
+        for (const [name, box] of Object.entries(hidden)) {
+          expect({ name, x, y, coverage: measure(box) }).toEqual({
+            name,
+            x,
+            y,
+            coverage: 1,
+          });
+        }
+        expect(measure(visible.이름)).toBe(0);
+        expect(measure(visible.생년월일)).toBe(0);
+      }
+    }
+  },
+);
+
 test('가려야 할 정보마다 가리는 자리가 있다', () => {
-  for (const { hidden, masks } of Object.values(ID_CARD_LAYOUTS)) {
-    const labels = masks.flatMap(({ label }) => label.split(', '));
-    expect([...labels].sort()).toEqual([...hidden].sort());
+  for (const { hidden, masks, exactMasks } of Object.values(ID_CARD_LAYOUTS)) {
+    for (const areas of [masks, exactMasks]) {
+      const labels = areas.flatMap(({ label }) => label.split(', '));
+      expect([...labels].sort()).toEqual([...hidden].sort());
+    }
   }
 });
 

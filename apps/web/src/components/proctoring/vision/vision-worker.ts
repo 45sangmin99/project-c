@@ -68,7 +68,7 @@ async function run(job: VisionJob): Promise<VisionResult> {
       try {
         return {
           type: 'read-card',
-          reading: await readIdCard(job.area, job.previous),
+          reading: await readIdCard(job.area, job.hints),
         };
       } finally {
         job.area.close();

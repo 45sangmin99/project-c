@@ -5,7 +5,7 @@ import { PhoneScreen } from '@/components/proctoring/phone/phone-screen';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 
 export const metadata: Metadata = {
-  title: '휴대폰 연결 · AI 백준',
+  title: '휴대폰 연결',
   robots: { index: false },
 };
 

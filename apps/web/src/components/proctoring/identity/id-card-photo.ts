@@ -1,8 +1,10 @@
+import { findNumberShift } from '../vision/number-line';
 import {
   findCardFrame,
   findMaskedPixels,
   findReadingArea,
   type IdCardKind,
+  type Masking,
 } from './id-card-layout';
 import { createPhotoCanvas, discardCanvas, getPen } from './photo-canvas';
 
@@ -16,6 +18,12 @@ export interface Point {
   readonly y: number;
 }
 
+/** 가린 사진과, 어디를 가렸는지 */
+export interface MaskedCard {
+  readonly photo: HTMLCanvasElement;
+  readonly masking: Masking;
+}
+
 /**
  * 틀 안의 카드를 그리고 곧바로 정해진 자리를 칠한다. 칠한 픽셀은 원래 값이 남지 않는다.
  * 가리지 않은 이미지를 돌려주거나 따로 두지 않으므로, 원본은 이 함수 밖으로 나가지 않는다.
@@ -23,7 +31,7 @@ export interface Point {
 export function takeMaskedPhoto(
   video: HTMLVideoElement,
   kind: IdCardKind,
-): HTMLCanvasElement {
+): MaskedCard {
   const frame = findCardFrame({
     width: video.videoWidth,
     height: video.videoHeight,
@@ -45,8 +53,10 @@ export function takeMaskedPhoto(
     canvas.width,
     canvas.height,
   );
-  widenMasks(canvas, kind, 0);
-  return canvas;
+  const card = pen.getImageData(0, 0, canvas.width, canvas.height);
+  const masking = { kind, shift: findNumberShift(card, kind) };
+  widenMasks(canvas, masking, 0);
+  return { photo: canvas, masking };
 }
 
 /** 자동으로 읽을 장면을 카메라 화면에서 자른다. 카드를 찾는 Worker에만 넘기고 화면에는 남기지 않는다. */
@@ -90,12 +100,12 @@ export function toPhotoCanvas(image: ImageBitmap): HTMLCanvasElement {
 /** 정해진 자리를 widening만큼 넓혀 칠한다. 손가락으로 칠하기 어려울 때도 쓴다. */
 export function widenMasks(
   canvas: HTMLCanvasElement,
-  kind: IdCardKind,
+  masking: Masking,
   widening: number,
 ): void {
   const pen = getPen(canvas);
   pen.fillStyle = MASK_COLOR;
-  for (const mask of findMaskedPixels(kind, canvas, widening)) {
+  for (const mask of findMaskedPixels(masking, canvas, widening)) {
     pen.fillRect(mask.x, mask.y, mask.width, mask.height);
   }
 }
