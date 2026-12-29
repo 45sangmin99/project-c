@@ -65,7 +65,8 @@ export function ConsentWithdrawal({
           <strong className="font-[670] text-ink">되돌릴 수 없습니다.</strong>{' '}
           {isInProgress && '지금 치르는 시험은 바로 끝납니다. '}풀이와 AI와 나눈
           대화, 평가 결과, 영상과 사진을 모두 지우고 이 링크로 다시 응시할 수
-          없습니다. {company}에는 동의를 철회했다고 표시합니다.
+          없습니다. {company}에는 동의를 철회했다고 표시합니다. 기업이 채용
+          관리에 따로 적은 이름과 이메일, 메모는 남습니다.
         </p>
         <p role="alert" className="text-chat mt-3 text-red empty:hidden">
           {message}
