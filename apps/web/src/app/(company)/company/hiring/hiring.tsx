@@ -50,6 +50,11 @@ import s from './hiring.module.css';
 
 import { developerResult } from './developer-results';
 import { AssessmentFlow } from './assessment-flow';
+import { CopyInvitation } from '@/components/company/copy-invitation';
+import type { CompanyExam } from '@/components/company/exam';
+import { createRecordHref } from '@/components/proctoring/recording-anchor';
+import { canInvite, getInviteState } from './invite-state';
+import { InviteStatus } from './invite-status';
 import { Toast, type ToastMessage } from '@/components/ui/toast';
 import {
   designJobId,
@@ -70,18 +75,23 @@ import {
 type Person = HiringData['people'][number];
 type View = 'home' | 'board' | 'list';
 type Modal =
-  'edit' | 'open' | 'add' | 'person' | 'connect' | 'import' | 'close';
-const statuses = {
-  'not-started': '응시 전',
-  'in-progress': '응시 중',
-  completed: '응시 완료',
-};
+  | 'edit'
+  | 'open'
+  | 'add'
+  | 'person'
+  | 'connect'
+  | 'import'
+  | 'invite'
+  | 'status'
+  | 'close';
 const titles = {
   edit: '공고 수정',
   open: '새 공고',
   add: '지원자 등록',
   connect: '평가 연결',
   import: '응시자 가져오기',
+  invite: '응시 링크 만들기',
+  status: '응시 현황',
   person: '지원자 상세',
   close: '공고 상태 변경',
 };
@@ -127,11 +137,16 @@ export function Hiring({
   organizations,
   userId,
   data,
+  linkedExams,
+  canProctor,
 }: {
   org: string;
   organizations: readonly { id: string; name: string }[];
   userId?: string;
   data: HiringData;
+  /** 공고에 연결한 평가. 응시 상태와 링크는 여기에만 있다. */
+  linkedExams: readonly CompanyExam[];
+  canProctor: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -268,6 +283,12 @@ export function Hiring({
   const byInvite = new Map(invites.map((i) => [i.id, i]));
   const byJob = new Map(jobs.map((j) => [j.id, j]));
   const invite = person?.inviteId ? byInvite.get(person.inviteId) : undefined;
+  const applicants = new Map(
+    linkedExams.flatMap((e) => e.applicants.map((a) => [a.id, a])),
+  );
+  const applicant = applicants.get(person?.inviteId ?? '');
+  const exam = linkedExams.find((e) => e.id === job?.examId);
+  const personExam = linkedExams.find((e) => e.id === invite?.examId);
   const pool = people.filter((p) =>
     job ? p.jobId === job.id : view !== 'home' || !byJob.get(p.jobId)?.closed,
   );
@@ -285,8 +306,11 @@ export function Hiring({
         data.members[0].id === userId));
   const applicantsUrl =
     '/api/company/recruiting/' + org + '/jobs/' + job?.id + '/applicants';
-  const canSend =
-    job && manages(job) && (job === opening || designJob) && !job.closed;
+  // 시연 공고의 지원자는 브라우저에서만 만든 가상의 인물이라 실제로 초대하지 않는다.
+  const isDemo = job && (job === opening || designJob);
+  const canSend = isDemo && manages(job) && !job.closed;
+  const canCreateLinks =
+    !isDemo && manages(job) && !job?.closed && exam?.state === 'open';
   const canMove =
     canSend ||
     (manages(job) &&
@@ -424,8 +448,10 @@ export function Hiring({
     if (moved.has(p.id)) return '초대 전';
     if (p.stage === '서류' && scores.has(p.id))
       return '서류 점수 ' + scores.get(p.id) + '점';
-    const i = byInvite.get(p.inviteId ?? '');
-    return i ? statuses[i.state] : '';
+    // 시험 API는 지원자가 아주 많으면 일부만 준다. 그때는 채용 API의 상태를 쓴다.
+    const a =
+      applicants.get(p.inviteId ?? '') ?? byInvite.get(p.inviteId ?? '');
+    return a ? getInviteState(a) : '';
   }
   function task(p: Person) {
     if (byJob.get(p.jobId)?.closed) return '';
@@ -490,6 +516,9 @@ export function Hiring({
   const screened = picked.filter(
     (p) => p.stage === '서류' && scores.has(p.id) && !p.inviteId,
   );
+  const invitable = canCreateLinks
+    ? picked.filter((p) => canInvite(p, stages))
+    : [];
   const waiting = picked.filter(
     (p) => p.stage === 'AI 평가' && moved.has(p.id) && !sent.has(p.id),
   );
@@ -522,6 +551,9 @@ export function Hiring({
       });
     setAction(undefined);
   }
+  const linkable = canCreateLinks
+    ? target.filter((p) => canInvite(p, stages))
+    : [];
   const eligible = target.filter((p) => !p.inviteId && scores.has(p.id));
   const pendingIds = target
     .filter((p) => moved.has(p.id) && !sent.has(p.id))
@@ -608,6 +640,11 @@ export function Hiring({
     setPerson(p);
     setExamId(id);
   }
+  const [invitees, setInvitees] = useState<Person[]>([]);
+  function askInvite(group: Person[]) {
+    setInvitees(group);
+    show('invite');
+  }
   async function save(action: HiringAction) {
     if (busy || pending) return;
     setBusy(true);
@@ -620,16 +657,23 @@ export function Hiring({
       });
       if (!response.ok) {
         setError(
-          response.status === 409
-            ? '중복된 항목이 있거나 다른 담당자가 수정했습니다. 새로고침 후 확인해 주세요.'
-            : response.status === 400
-              ? '입력 내용을 확인해 주세요.'
-              : '저장할 수 없습니다. 로그인과 기업 권한을 확인해 주세요.',
+          response.status === 409 && action.type === 'invite'
+            ? '이미 링크를 만든 지원자가 있거나, 응시 기간이 끝났거나, 초대가 1,000명을 넘습니다. 새로고침 후 다시 선택해 주세요.'
+            : response.status === 409
+              ? '중복된 항목이 있거나 다른 담당자가 수정했습니다. 새로고침 후 확인해 주세요.'
+              : response.status === 400
+                ? '입력 내용을 확인해 주세요.'
+                : '저장할 수 없습니다. 로그인과 기업 권한을 확인해 주세요.',
         );
         return;
       }
       const { id } = await response.json();
-      setModal(null);
+      if (action.type === 'invite') {
+        // 만든 링크를 바로 복사할 수 있게 현황을 연다.
+        setModal('status');
+        check(new Set());
+        anchor.current = null;
+      } else setModal(null);
       start(() => {
         if (action.type === 'open') go('board', id);
         if (action.type === 'add' || action.type === 'import') {
@@ -718,6 +762,12 @@ export function Hiring({
       });
     if (modal === 'connect') return save({ type: 'connect', jobId, examId });
     if (modal === 'import') return save({ type: 'import', jobId });
+    if (modal === 'invite')
+      return save({
+        type: 'invite',
+        jobId,
+        personIds: invitees.map((p) => p.id),
+      });
     if (modal === 'close')
       return save({ type: 'close', jobId, closed: !job.closed });
   }
@@ -758,6 +808,21 @@ export function Hiring({
         <div className={s.tools}>
           {job ? (
             <>
+              {!isDemo && exam && exam.applicants.length > 0 && (
+                <button className={s.btn} onClick={() => show('status')}>
+                  응시 현황
+                </button>
+              )}
+              {canProctor &&
+                exam?.isProctored &&
+                exam.applicants.length > 0 && (
+                  <Link
+                    className={s.btn}
+                    href={'/company/exams/' + exam.id + '/monitor'}
+                  >
+                    감독 현황판
+                  </Link>
+                )}
               {canSend && tracked.length > 0 && (
                 <>
                   <button
@@ -1095,38 +1160,50 @@ export function Hiring({
                   </button>
                 </div>
               )}
-              {view === 'board' && canMove && picked.length > 0 && (
-                <div className={s.selection}>
-                  <b>{picked.length.toLocaleString('ko-KR')}명 선택</b>
-                  {screened.length > 0 && (
+              {view === 'board' &&
+                (canMove || canCreateLinks) &&
+                picked.length > 0 && (
+                  <div className={s.selection}>
+                    <b>{picked.length.toLocaleString('ko-KR')}명 선택</b>
+                    {screened.length > 0 && (
+                      <button
+                        className={s.primary}
+                        onClick={() => move(screened)}
+                      >
+                        AI 평가로 이동 (
+                        {screened.length.toLocaleString('ko-KR')}
+                        명)
+                      </button>
+                    )}
+                    {invitable.length > 0 && (
+                      <button
+                        className={s.primary}
+                        onClick={() => askInvite(invitable)}
+                      >
+                        응시 링크 만들기 (
+                        {invitable.length.toLocaleString('ko-KR')}명)
+                      </button>
+                    )}
+                    {waiting.length > 0 && (
+                      <button
+                        className={s.primary}
+                        onClick={() => launch(waiting.map((p) => p.id))}
+                      >
+                        평가 링크 발송 ({waiting.length.toLocaleString('ko-KR')}
+                        명)
+                      </button>
+                    )}
                     <button
-                      className={s.primary}
-                      onClick={() => move(screened)}
+                      className={s.btn}
+                      onClick={() => {
+                        check(new Set());
+                        anchor.current = null;
+                      }}
                     >
-                      AI 평가로 이동 ({screened.length.toLocaleString('ko-KR')}
-                      명)
+                      선택 해제
                     </button>
-                  )}
-                  {waiting.length > 0 && (
-                    <button
-                      className={s.primary}
-                      onClick={() => launch(waiting.map((p) => p.id))}
-                    >
-                      평가 링크 발송 ({waiting.length.toLocaleString('ko-KR')}
-                      명)
-                    </button>
-                  )}
-                  <button
-                    className={s.btn}
-                    onClick={() => {
-                      check(new Set());
-                      anchor.current = null;
-                    }}
-                  >
-                    선택 해제
-                  </button>
-                </div>
-              )}
+                  </div>
+                )}
               {view === 'board' ? (
                 <div
                   className={s.board}
@@ -1364,6 +1441,13 @@ export function Hiring({
                 지원자 보기
               </button>
             )}
+            {linkable.length > 0 && (
+              <button className={s.action} onClick={() => askInvite(linkable)}>
+                <IconMailForward />
+                응시 링크 만들기
+                <em>{linkable.length.toLocaleString('ko-KR')}명</em>
+              </button>
+            )}
             {canMove && menu.stage === '서류' && !!eligible.length && (
               <button className={s.action} onClick={() => move(eligible)}>
                 <IconArrowRight />
@@ -1591,7 +1675,12 @@ export function Hiring({
           }
         />
       )}
-      {modal && (
+      {modal === 'status' && exam && (
+        <Dialog title={titles.status} close={() => setModal(null)}>
+          <InviteStatus exam={exam} canProctor={canProctor} />
+        </Dialog>
+      )}
+      {modal && modal !== 'status' && (
         <Dialog
           title={titles[modal]}
           close={() => {
@@ -1835,6 +1924,25 @@ export function Hiring({
                 </small>
               </>
             )}
+            {modal === 'invite' && (
+              <>
+                <p>
+                  {invitees
+                    .slice(0, 5)
+                    .map((p) => p.name)
+                    .join(', ')}
+                  {invitees.length > 5 && ' 외 ' + (invitees.length - 5) + '명'}
+                  에게 줄 응시 링크를 만들고 AI 평가 단계로 옮깁니다. 만든
+                  뒤에는 취소할 수 없습니다.
+                </p>
+                <small>
+                  {exam?.name} · {exam?.endsOn}까지 ·{' '}
+                  {exam?.isProctored ? '감독 녹화' : '감독 없음'}
+                  <br />
+                  이메일은 발송되지 않습니다. 링크를 복사해 직접 전달해 주세요.
+                </small>
+              </>
+            )}
             {modal === 'person' && person && (
               <>
                 {person.position && (
@@ -1851,18 +1959,39 @@ export function Hiring({
                 {invite ? (
                   <div className={s.row}>
                     {status(person)}
-                    {invite.state === 'completed' && (
-                      <Link
-                        href={
-                          '/company/exams/' +
-                          invite.examId +
-                          '/applicants/' +
-                          invite.id
-                        }
-                      >
-                        평가 결과 보기 ↗
-                      </Link>
-                    )}
+                    {applicant?.state === 'not-started' &&
+                      !applicant.hasWithdrawn &&
+                      applicant.inviteToken &&
+                      personExam?.state === 'open' && (
+                        <CopyInvitation
+                          name={person.name}
+                          token={applicant.inviteToken}
+                        />
+                      )}
+                    {canProctor &&
+                      personExam?.isProctored &&
+                      applicant &&
+                      applicant.state !== 'not-started' &&
+                      !applicant.hasWithdrawn && (
+                        <Link
+                          href={createRecordHref(personExam.id, applicant.id)}
+                        >
+                          감독 기록 보기 ↗
+                        </Link>
+                      )}
+                    {invite.state === 'completed' &&
+                      !applicant?.hasWithdrawn && (
+                        <Link
+                          href={
+                            '/company/exams/' +
+                            invite.examId +
+                            '/applicants/' +
+                            invite.id
+                          }
+                        >
+                          평가 결과 보기 ↗
+                        </Link>
+                      )}
                   </div>
                 ) : (
                   options.length > 0 &&
