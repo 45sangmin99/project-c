@@ -49,11 +49,10 @@ type CodeWindowProps = FileActions & {
   readonly tabs: string[];
   readonly selected: string;
   readonly active: boolean;
-  readonly hasError: boolean;
   readonly onCloseTab: (name: string) => void;
   readonly onEdit: (file: WorkFile) => void;
   readonly onGit: () => void;
-  readonly workspace?: {
+  readonly workspace: {
     readonly statement?: string;
     readonly canSave: boolean;
     readonly onSave: () => void;
@@ -118,7 +117,6 @@ export function CodeWindow({
   tabs,
   selected,
   active,
-  hasError,
   onOpen,
   onEdit,
   onCreate,
@@ -133,7 +131,7 @@ export function CodeWindow({
   const [folded, setFolded] = useState<string[]>(['개요']);
   const [query, setQuery] = useState('');
   const [preview, setPreview] = useState(false);
-  const [shell, setShell] = useState(workspace?.shellOpen ?? false);
+  const [shell, setShell] = useState(workspace.shellOpen);
   const [light, setLight] = useState(false);
   const [large, setLarge] = useState(false);
   const [position, setPosition] = useState({ row: 1, col: 1 });
@@ -151,15 +149,14 @@ export function CodeWindow({
   );
   const file = files.find((entry) => entry.name === selected);
   const canEdit = !!file && editable.includes(file);
-  const savedHtml = workspace && /\.html?$/i.test(selected);
-  const statement = workspace?.statement;
+  const savedHtml = /\.html?$/i.test(selected);
+  const statement = workspace.statement;
   const markdown = selected.toLowerCase().endsWith('.md');
   const csv = selected.endsWith('.csv');
   const rows = file?.text.split('\n') ?? [];
   // 실행기 파일은 최대 2MB다. 긴 문서는 줄별 DOM을 복제하지 않고 원문으로 편집한다.
-  const plain =
-    !!workspace && (rows.length > 3000 || (file?.text.length ?? 0) > 200000);
-  const remote = !!workspace;
+  const plain = rows.length > 3000 || (file?.text.length ?? 0) > 200000;
+
   const directories = [
     ...new Set(
       files
@@ -226,7 +223,7 @@ export function CodeWindow({
   useLayoutEffect(syncScroll, [file?.text, preview, large]);
   useEffect(() => {
     const main = mainRef.current;
-    if (!remote || !main) return;
+    if (!main) return;
     let narrow = false;
     const observer = new ResizeObserver(([entry]) => {
       const next = entry.contentRect.width < 470;
@@ -235,7 +232,7 @@ export function CodeWindow({
     });
     observer.observe(main);
     return () => observer.disconnect();
-  }, [remote]);
+  }, []);
   useEffect(() => {
     if (!active) return;
     function keydown(e: KeyboardEvent) {
@@ -258,10 +255,10 @@ export function CodeWindow({
         }
         if (key === 's') {
           e.preventDefault();
-          if (workspace && e.shiftKey && selected) setChangingPath(true);
-          else if (workspace?.canSave) workspace.onSave();
+          if (e.shiftKey && selected) setChangingPath(true);
+          else if (workspace.canSave) workspace.onSave();
         }
-        if (key === '`' && workspace) {
+        if (key === '`') {
           e.preventDefault();
           setShell((open) => !open);
         }
@@ -315,24 +312,18 @@ export function CodeWindow({
             open={!folded.includes('프로젝트')}
             onToggle={() => toggleFolder('프로젝트')}
           >
-            {(workspace ? directories : ['문제 자료', ...directories]).map(
-              (label) => (
-                <FolderRow
-                  key={label}
-                  label={label}
-                  open={!folded.includes(label)}
-                  onToggle={() => toggleFolder(label)}
-                >
-                  {files
-                    .filter((f) =>
-                      !workspace && label === '문제 자료'
-                        ? !editable.includes(f) && !f.name.includes('/')
-                        : f.name.startsWith(label + '/'),
-                    )
-                    .map((f) => fileRow(f, true))}
-                </FolderRow>
-              ),
-            )}
+            {directories.map((label) => (
+              <FolderRow
+                key={label}
+                label={label}
+                open={!folded.includes(label)}
+                onToggle={() => toggleFolder(label)}
+              >
+                {files
+                  .filter((f) => f.name.startsWith(label + '/'))
+                  .map((f) => fileRow(f, true))}
+              </FolderRow>
+            ))}
             {adding && (
               <NewFileRow
                 files={files}
@@ -637,7 +628,7 @@ export function CodeWindow({
                   </>
                 )}
                 <FileSymbol name={selected} />
-                {workspace && changingPath ? (
+                {changingPath ? (
                   <NewFileRow
                     variant="vsc"
                     files={files}
@@ -645,7 +636,7 @@ export function CodeWindow({
                     onCreate={workspace.onPath}
                     onCancel={() => setChangingPath(false)}
                   />
-                ) : workspace ? (
+                ) : (
                   <button
                     title="다른 이름으로 저장할 경로 선택"
                     aria-label="파일 경로"
@@ -654,8 +645,6 @@ export function CodeWindow({
                   >
                     {selected}
                   </button>
-                ) : (
-                  <span className="truncate">{fileLabel(selected)}</span>
                 )}
                 {!canEdit && <Lock size={12} />}
               </div>
@@ -729,7 +718,7 @@ export function CodeWindow({
                     readOnly={!canEdit}
                     spellCheck={false}
                     autoCapitalize="off"
-                    maxLength={workspace ? 2 * 1024 * 1024 : 200000}
+                    maxLength={2 * 1024 * 1024}
                     wrap="off"
                     className={
                       codeStyle +
@@ -779,15 +768,7 @@ export function CodeWindow({
         </span>
         <span className="ml-auto">
           {file &&
-            (workspace
-              ? file.modified
-                ? '미저장'
-                : '저장됨'
-              : canEdit
-                ? hasError
-                  ? '임시 저장'
-                  : '자동 저장됨'
-                : '읽기 전용')}
+            (canEdit ? (file.modified ? '미저장' : '저장됨') : '읽기 전용')}
         </span>
         {file && !preview && (
           <span>

@@ -1,15 +1,11 @@
 'use client';
 
-import { canPracticeInBrowser } from '@/lib/browser-practice';
-import { IconArrowRight } from '@tabler/icons-react';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
-import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
-import { Icon } from '../ui/icon';
 import { getSubmissionFields } from '../solver/submission-fields';
 import { ExamResources } from './exam-resources';
 import { ExamDetail } from './exam-detail';
@@ -35,7 +31,7 @@ export function PracticeDetail({
   const [state, setState] = useState<AttemptState | null>(null);
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
-    if (workspace && !canPracticeInBrowser(practice.publication)) return;
+    if (workspace) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -43,10 +39,9 @@ export function PracticeDetail({
     return () => {
       active = false;
     };
-  }, [id, workspace, practice.publication]);
+  }, [id, workspace]);
   const href = '/problems/' + id;
   const exam = practiceExams.get(id);
-  const canResume = state === 'paused' || state === 'in-progress';
   const submitted = state === 'submitted';
   const completed = state === 'completed';
   const pendingAnswers = submitted && hasFollowUp;
@@ -195,34 +190,16 @@ export function PracticeDetail({
           <div className="grid gap-2">
             {workspace ? (
               <PracticeEntry
-                browserPractice={canPracticeInBrowser(practice.publication)}
                 problemId={id}
                 versionId={practice.publication?.versionId}
                 canProctor={canProctor}
               />
-            ) : practice.publication?.source === '회원 출제' ? (
-              <p role="status">지금은 개인 실습을 열 수 없습니다.</p>
+            ) : pendingAnswers ? (
+              <ButtonLink href={href + '/questions'}>
+                제출 후 질문에 답하기
+              </ButtonLink>
             ) : (
-              <>
-                <ButtonLink
-                  href={pendingAnswers ? href + '/questions' : href + '/solve'}
-                  prefetch={false}
-                  variant="primary"
-                  size="large"
-                >
-                  {pendingAnswers
-                    ? '제출 후 질문에 답하기'
-                    : canResume
-                      ? '이어 풀기'
-                      : completed || submitted
-                        ? '다시 풀기'
-                        : '풀이 시작하기'}
-                  <Icon icon={IconArrowRight} size={17} />
-                </ButtonLink>
-                {canProctor && !pendingAnswers && (
-                  <ProctoredPracticeLink problemId={id} />
-                )}
-              </>
+              <p role="status">지금은 온라인 응시 환경을 열 수 없습니다.</p>
             )}
             {(completed || submitted) && (
               <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>

@@ -9,12 +9,10 @@ import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, latestSchema } from './api';
 
 export function PracticeEntry({
-  browserPractice = false,
   problemId,
   versionId,
   canProctor,
 }: {
-  readonly browserPractice?: boolean;
   readonly problemId: string;
   readonly versionId?: string;
   readonly canProctor: boolean;
@@ -36,16 +34,14 @@ export function PracticeEntry({
   const url = '/problems/' + problemId + '/solve';
   const submitted = latest?.state === 'SUBMITTED';
   const active =
-    (!browserPractice || latest?.state === 'RUNNING') &&
-    latest &&
-    !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
+    latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
   return (
     <>
       <ButtonLink
         href={
           active
             ? url + '?attempt=' + latest.attemptId
-            : versionId && !browserPractice
+            : versionId
               ? url + '?version=' + versionId
               : url
         }
@@ -61,7 +57,7 @@ export function PracticeEntry({
           query={
             active
               ? { attempt: latest.attemptId }
-              : versionId && !browserPractice
+              : versionId
                 ? { version: versionId }
                 : undefined
           }

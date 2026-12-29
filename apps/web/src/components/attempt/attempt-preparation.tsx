@@ -53,15 +53,13 @@ import {
 import { RecordNotes } from './record-notes';
 import { StepList, type StepListItem } from './step-list';
 
-const SAMPLE_WORKSPACE_DELAY_MS = 1200;
-
 const START_TITLE = '응시 시작';
 /** 화면 공유는 누른 직후에만 물을 수 있어 먼저 연결한다. */
 const CHANNELS: readonly ComputerChannel[] = ['screen', 'camera'];
 
 interface AttemptPreparationProps {
   readonly problem: Pick<ProblemDetails, 'id' | 'title' | 'timeLimitMinutes'>;
-  readonly solveHref?: string;
+  readonly solveHref: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
   /** 시연하느라 모니터가 두 대 이상이어도 막지 않는지 */
@@ -121,7 +119,7 @@ export function AttemptPreparation({
   const [isDeskSkipped, setIsDeskSkipped] = useState(false);
   const [isPlacementSkipped, setIsPlacementSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
-  const [isWorkspaceReady, setIsWorkspaceReady] = useState(hasWorkspace);
+  const isWorkspaceReady = hasWorkspace || !!solveHref;
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   /** 마친 단계 가운데 바꾸려고 다시 연 것 */
@@ -216,18 +214,6 @@ export function AttemptPreparation({
     return () => abort.abort();
   }, [hasWorkspace]);
 
-  // 예시 문제의 작업 공간은 준비하는 시늉만 한다. 가상 환경은 useEarlyWorkspace가 만든다.
-  useEffect(() => {
-    if (!hasConsented) {
-      return;
-    }
-    const timer = setTimeout(
-      () => setIsWorkspaceReady(true),
-      SAMPLE_WORKSPACE_DELAY_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [hasConsented]);
-
   async function start(): Promise<void> {
     // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
     if (
@@ -265,10 +251,7 @@ export function AttemptPreparation({
       }
     }
     earlyWorkspace.keep();
-    router.push(
-      solveHref ??
-        `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
-    );
+    router.push(solveHref);
   }
 
   async function uploadFace(id: string, image: Blob): Promise<void> {

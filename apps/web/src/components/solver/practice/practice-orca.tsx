@@ -57,7 +57,7 @@ export function PracticeOrca({ windows, work, children, onAttach }: Props) {
           <SidePanel
             key={panel}
             panel={panel}
-            hasSampleAnswer={false}
+
             studio={{ ...createStudio(), files: shared.files }}
             files={shared.files}
             contacts={[]}
@@ -77,7 +77,7 @@ export function PracticeOrca({ windows, work, children, onAttach }: Props) {
         file ? (
           <Editor
             key={file.name}
-            hasSampleAnswer={false}
+
             canEdit
             file={file}
             fileButton={fileButton}

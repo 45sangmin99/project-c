@@ -36,7 +36,7 @@ const textPart = z.object({ text: z.string(), requestId: z.string() });
 const message = z.object({ text: z.string() });
 const issues: Record<string, string> = {
   LOGIN_REQUIRED: '라온을 준비하고 있습니다.',
-  MODEL: '선택한 도구을 사용할 수 없습니다.',
+  MODEL: '선택한 도구를 사용할 수 없습니다.',
   DUPLICATE:
     '다른 창에서 동시에 접속해 두 연결을 종료했습니다. 한 창에서만 다시 연결해 주세요.',
   CLI: 'AI 세션을 열지 못했습니다. 다시 시도해 주세요.',
@@ -138,12 +138,15 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
         case 'auth.ok':
           socket.current = ws ?? null;
           backoff = 500;
-          setConnected(true);
+
           setNotice('');
           break;
         case 'session.state': {
           const next = session.parse(packet);
           setCurrent(next);
+          setConnected(
+            socket.current?.readyState === WebSocket.OPEN && navigator.onLine,
+          );
           if (next.state === 'RUNNING') send({ type: 'file.list' });
           break;
         }
@@ -340,10 +343,16 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
     const onShow = (event: PageTransitionEvent) => {
       if (event.persisted) setVersion((v) => v + 1);
     };
+    const offline = () => {
+      setConnected(false);
+      ws?.close();
+    };
+    window.addEventListener('offline', offline);
     window.addEventListener('pagehide', onHide);
     window.addEventListener('pageshow', onShow);
     void connect();
     return () => {
+      window.removeEventListener('offline', offline);
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('pageshow', onShow);
       onHide();

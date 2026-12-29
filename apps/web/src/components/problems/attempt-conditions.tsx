@@ -44,19 +44,21 @@ export function AttemptConditions({
         ))}
       </dl>
       <div className="mt-3 grid gap-[9px]">
-        <ButtonLink
-          href={`/problems/${problem.id}/${workspace ? 'solve' : 'prepare'}`}
-          variant="primary"
-          size="large"
-        >
-          {workspace
-            ? '응시하기'
-            : problem.state === 'paused'
-              ? '이어 풀기'
-              : '응시 준비하기'}
-          <Icon icon={IconArrowRight} size={17} />
-        </ButtonLink>
-        {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
+        {workspace ? (
+          <>
+            <ButtonLink
+              href={`/problems/${problem.id}/solve`}
+              variant="primary"
+              size="large"
+            >
+              응시하기
+              <Icon icon={IconArrowRight} size={17} />
+            </ButtonLink>
+            {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
+          </>
+        ) : (
+          <p role="status">지금은 온라인 응시 환경을 열 수 없습니다.</p>
+        )}
         <BookmarkToggle />
       </div>
       <p className="text-caption mt-3.5">

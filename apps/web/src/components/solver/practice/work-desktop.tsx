@@ -296,108 +296,122 @@ export function WorkDesktop({
       onDragOver={(e) => e.preventDefault()}
       onDropCapture={(e) => e.preventDefault()}
     >
-      {ready ? (
-        <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-10">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="min-w-0 truncate font-semibold">{problem.title}</h1>
-            <Button
-              size="small"
-              variant="subtle"
-              onClick={() => setModal('exit')}
-            >
-              나가기
-            </Button>
-          </div>
-          <section className="rounded-panel border border-divider bg-surface shadow-dialog">
-            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-6 py-4 text-cell">
-              <div className="flex items-center gap-2">
-                <AppIcon app="orca" size={26} /> 라온
-              </div>
-              <span className="tabular-nums">
-                준비 시간 {formatTime(remaining)}
-              </span>
-            </header>
-            <div className="p-6 sm:p-9">{agent}</div>
-          </section>
-        </main>
-      ) : (
-        <Desktop
-          windows={windows}
-          title={problem.title}
-          hasError={false}
-          onExit={() => setModal('exit')}
-          onSubmit={askSubmit}
-          onProblem={problemWindow}
-          practice={{
-            disabled: blocked,
-            notice: !connected
-              ? '연결 중…'
-              : dirty
-                ? '저장하지 않은 변경 사항'
-                : undefined,
-          }}
-          clock={formatTime(remaining)}
-          contents={{
-            orca: agent,
-            slack: (sidebar) => (
-              <StaffWindow
-                {...sidebar}
-                link={link}
-                staff={problem}
-                statement={statement}
-                openFile={shared.onOpen}
-              />
-            ),
-            files: (sidebar) => (
-              <FilesWindow
-                {...sidebar}
-                {...shared}
-                link={link}
-                limit={attempt.submissionLimit}
-                onEditor={() => windows.open('vsc')}
-              />
-            ),
-            vsc: (
-              <CodeWindow
-                {...shared}
-                active={windows.active === 'vsc'}
-                hasError={false}
-                selected={draft.path}
-                tabs={work.tabs}
-                onEdit={(file) => work.edit(file.text)}
-                onCloseTab={work.closeTab}
-                onGit={() => windows.open('github')}
-                workspace={{
-                  statement,
-                  canSave: dirty && !blocked,
-                  onSave: work.save,
-                  onPath: work.changePath,
-                  onPreview: work.previewHtml,
-                  shellOpen: current.terminals.includes('bash'),
-                  terminal: (visible) => (
-                    <PracticeTerminal link={link} live={visible && !blocked} />
-                  ),
-                }}
-              />
-            ),
-            browser: (
-              <BrowserWindow
-                {...shared}
-                problem={project}
-                workspace={{
-                  statement,
-                  html: work.preview,
-                  onPreview: work.previewHtml,
-                  preview: <Preview file={work.preview} />,
-                }}
-              />
-            ),
-            github: <Repository {...shared} problem={project} workspace />,
-            kakao: <KakaoTalk problem={project} />,
-            codex: agent,
-            claude: agent,
-          }}
-        />
+      <div className="contents" inert={!connected || link.blocked}>
+        {ready ? (
+          <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-10">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="min-w-0 truncate font-semibold">
+                {problem.title}
+              </h1>
+              <Button
+                size="small"
+                variant="subtle"
+                onClick={() => setModal('exit')}
+              >
+                나가기
+              </Button>
+            </div>
+            <section className="rounded-panel border border-divider bg-surface shadow-dialog">
+              <header className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-6 py-4 text-cell">
+                <div className="flex items-center gap-2">
+                  <AppIcon app="orca" size={26} /> 라온
+                </div>
+                <span className="tabular-nums">
+                  준비 시간 {formatTime(remaining)}
+                </span>
+              </header>
+              <div className="p-6 sm:p-9">{agent}</div>
+            </section>
+          </main>
+        ) : (
+          <Desktop
+            windows={windows}
+            title={problem.title}
+            hasError={false}
+            onExit={() => setModal('exit')}
+            onSubmit={askSubmit}
+            onProblem={problemWindow}
+            practice={{
+              disabled: blocked,
+              notice: !connected
+                ? '연결 중…'
+                : dirty
+                  ? '저장하지 않은 변경 사항'
+                  : undefined,
+            }}
+            clock={formatTime(remaining)}
+            contents={{
+              orca: agent,
+              slack: (sidebar) => (
+                <StaffWindow
+                  {...sidebar}
+                  link={link}
+                  staff={problem}
+                  statement={statement}
+                  openFile={shared.onOpen}
+                />
+              ),
+              files: (sidebar) => (
+                <FilesWindow
+                  {...sidebar}
+                  {...shared}
+                  link={link}
+                  limit={attempt.submissionLimit}
+                  onEditor={() => windows.open('vsc')}
+                />
+              ),
+              vsc: (
+                <CodeWindow
+                  {...shared}
+                  active={windows.active === 'vsc'}
+                  selected={draft.path}
+                  tabs={work.tabs}
+                  onEdit={(file) => work.edit(file.text)}
+                  onCloseTab={work.closeTab}
+                  onGit={() => windows.open('github')}
+                  workspace={{
+                    statement,
+                    canSave: dirty && !blocked,
+                    onSave: work.save,
+                    onPath: work.changePath,
+                    onPreview: work.previewHtml,
+                    shellOpen: current.terminals.includes('bash'),
+                    terminal: (visible) => (
+                      <PracticeTerminal
+                        link={link}
+                        live={visible && !blocked}
+                      />
+                    ),
+                  }}
+                />
+              ),
+              browser: (
+                <BrowserWindow
+                  {...shared}
+                  problem={project}
+                  workspace={{
+                    statement,
+                    html: work.preview,
+                    onPreview: work.previewHtml,
+                    preview: <Preview file={work.preview} />,
+                  }}
+                />
+              ),
+              github: <Repository {...shared} problem={project} />,
+              kakao: <KakaoTalk problem={project} />,
+              codex: agent,
+              claude: agent,
+            }}
+          />
+        )}
+      </div>
+      {!connected && !link.blocked && (
+        <div
+          role="status"
+          className="fixed inset-0 z-50 grid place-items-center bg-soft text-ink"
+        >
+          온라인 응시 환경에 연결하고 있습니다.
+        </div>
       )}
       {feedback && !link.blocked && (
         <aside

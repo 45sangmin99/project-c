@@ -18,16 +18,13 @@ import {
   Eye,
   Pencil,
   Paperclip,
-  Play,
   Save,
   X,
 } from 'lucide-react';
 import { OriginalStatement } from '../problems/original-statement';
 import { PracticeItem } from '../problems/practice-item';
 import {
-  ANSWER,
   STATEMENT,
-  getFeedback,
   getTitle,
   type Contact,
   type Studio,
@@ -55,7 +52,6 @@ function FileIcon({
   );
 }
 type SidePanelProps = {
-  readonly hasSampleAnswer: boolean;
   readonly panel: Panel;
   readonly studio: Studio;
   readonly files: WorkFile[];
@@ -72,7 +68,6 @@ type SidePanelProps = {
   readonly fileButton: FileButton;
 };
 export function SidePanel({
-  hasSampleAnswer,
   panel,
   studio,
   files,
@@ -139,7 +134,6 @@ export function SidePanel({
         <FileIcon name={name} canEdit={studio.files.includes(file)} />
         <span>{name.split('/').at(-1)}</span>
         {!studio.files.includes(file) && <Lock size={11} />}
-        {hasSampleAnswer && name === ANSWER && <b>제출</b>}
       </button>
     );
   }
@@ -350,7 +344,6 @@ export function DocumentPreview({ file }: { file: WorkFile }) {
 }
 
 type EditorProps = {
-  readonly hasSampleAnswer: boolean;
   readonly canEdit: boolean;
   fileButton?: FileButton;
   onFlip?: () => void;
@@ -363,7 +356,6 @@ type EditorProps = {
   readonly onSave?: () => void;
 };
 export function Editor({
-  hasSampleAnswer,
   canEdit,
   fileButton,
   onFlip,
@@ -376,10 +368,8 @@ export function Editor({
   onSave,
 }: EditorProps) {
   const [preview, setPreview] = useState(!canEdit);
-  const [isChecking, setIsChecking] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);
-  const isAnswer = hasSampleAnswer && file.name === ANSWER;
   useEffect(() => {
     editorRef.current?.focus({ preventScroll: true });
   }, [preview]);
@@ -410,18 +400,6 @@ export function Editor({
           </span>
         )}
         {!canEdit && <Lock size={13} />}
-        {isAnswer && (
-          <button
-            title={'제출 전 모의 점검'}
-            aria-label={'제출 전 모의 점검'}
-            disabled={!file.text.trim()}
-            onClick={() => setIsChecking(!isChecking)}
-            aria-pressed={isChecking}
-          >
-            <Play size={14} />
-            <span>{'제출 전 모의 점검'}</span>
-          </button>
-        )}
         <button
           className={styles.icon}
           title={onSave ? '파일 경로 첨부' : '선택 영역 또는 파일 첨부'}
@@ -503,13 +481,9 @@ export function Editor({
             ref={editorRef}
             value={file.text}
             spellCheck={false}
-            aria-label={isAnswer ? '답안' : file.name + ' 편집기'}
+            aria-label={file.name + ' 편집기'}
             maxLength={onSave ? 2 * 1024 * 1024 : 200000}
-            placeholder={
-              isAnswer
-                ? '답안을 작성하세요.'
-                : '풀이에 필요한 내용을 메모하세요.'
-            }
+            placeholder="풀이에 필요한 내용을 메모하세요."
             onScroll={(event) => {
               if (linesRef.current) {
                 linesRef.current.scrollTop = event.currentTarget.scrollTop;
@@ -517,7 +491,6 @@ export function Editor({
             }}
             onChange={(event) => {
               onEdit(event.target.value);
-              setIsChecking(false);
             }}
             onKeyDown={(event) => {
               if (
@@ -528,31 +501,8 @@ export function Editor({
                 event.preventDefault();
                 onSave();
               }
-              if (
-                isAnswer &&
-                (event.metaKey || event.ctrlKey) &&
-                event.key === 'Enter' &&
-                file.text.trim()
-              ) {
-                event.preventDefault();
-                setIsChecking(true);
-              }
             }}
           />
-        </div>
-      )}
-      {isChecking && (
-        <div role="status" className={styles.checks}>
-          <button
-            aria-label="점검 닫기"
-            className={styles.icon}
-            onClick={() => setIsChecking(false)}
-          >
-            <X size={15} />
-          </button>
-          <b>제출 전 모의 점검</b>
-          <p>{getFeedback(file.text)}</p>
-          <small>파일의 분량과 검증 관련 키워드만 확인합니다.</small>
         </div>
       )}
       <div className={styles.status}>
@@ -570,10 +520,7 @@ export function Editor({
                 : '자동 저장됨'}
           </>
         )}
-        <span>
-          {isAnswer ? '제출 파일 · ' : ''}
-          {file.text.length.toLocaleString('ko-KR')}자
-        </span>
+        <span>{file.text.length.toLocaleString('ko-KR')}자</span>
       </div>
     </section>
   );

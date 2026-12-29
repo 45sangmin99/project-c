@@ -1,17 +1,13 @@
-import { useContext } from 'react';
-import { IdeAssistant } from './ide-assistant';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   ArrowUpRight,
   ChartColumn,
   CircleDot,
   CodeXml,
   FileDiff,
   FileText,
-  Folder,
   GitBranch,
   Globe,
   Lock,
@@ -19,16 +15,7 @@ import {
 } from 'lucide-react';
 import { getSourceLabel } from '@/lib/practice-source';
 import { AppIcon } from './desktop-art';
-import { DocumentPreview } from './files';
-import {
-  getAnswerFile,
-  getTask,
-  STATEMENT,
-  createChat,
-  type Chat,
-  type Problem,
-  type WorkFile,
-} from './solver';
+import { getTask, STATEMENT, type Problem, type WorkFile } from './solver';
 
 interface ProjectProps {
   readonly editable: WorkFile[];
@@ -50,68 +37,13 @@ const TABS =
 const PROSE =
   'leading-[1.8] whitespace-pre-wrap [&_h2]:text-[17px] [&_h2]:text-inherit [&_h3]:mt-4 [&_h3]:text-[14px] [&_h3]:text-inherit';
 
-// 시안에 사용한 고객센터 예시 수치. 다른 문제의 자료에는 적용하지 않는다.
-const CALLS = [
-  [9, 76, 270],
-  [10, 114, 500],
-  [11, 102, 396],
-  [12, 63, 248],
-  [13, 81, 340],
-  [14, 89, 360],
-  [15, 78, 268],
-  [16, 72, 201],
-  [17, 60, 185],
-] as const;
-function Dashboard({ onDetails }: { readonly onDetails: () => void }) {
-  const peak = CALLS.reduce((prev, row) => (row[2] > prev[2] ? row : prev));
-  return (
-    <>
-      <div className="grid grid-cols-3 py-5 text-[11px] text-(--sub) [&_b]:block [&_b]:text-[clamp(16px,4cqw,30px)] [&_b]:text-(--text)">
-        <div>
-          최장 평균 대기 시간
-          <b>
-            {Math.floor(peak[2] / 60)}분 {peak[2] % 60}초
-          </b>
-        </div>
-        <div className="border-l border-(--edge) pl-[3cqw]">
-          상담 집중 시간<b>{peak[0]}시</b>
-        </div>
-        <div className="border-l border-(--edge) pl-[3cqw]">
-          전체 상담<b>{CALLS.reduce((n, row) => n + row[1], 0)}건</b>
-        </div>
-      </div>
-      <b className="text-[12px]">시간대별 평균 대기 시간 (분)</b>
-      <div className="flex h-[clamp(140px,26cqw,300px)] gap-[2.5%] px-2">
-        {CALLS.map(([hour, count, seconds]) => (
-          <button
-            key={hour}
-            className="flex flex-1 flex-col items-center justify-end gap-1 text-[10.5px] text-(--sub)"
-            title={hour + '시 · ' + seconds + '초 · ' + count + '건'}
-            onClick={onDetails}
-          >
-            {Number((seconds / 60).toFixed(1))}
-            <i
-              className={
-                'w-[78%] max-w-12 rounded-t-control bg-(--accent) ' +
-                (seconds === peak[2] ? '' : 'opacity-40')
-              }
-              style={{ height: (seconds / peak[2]) * 70 + '%' }}
-            />
-            {hour}시
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
 export function BrowserWindow({
   problem,
   files,
-  editable,
   onOpen,
   workspace,
 }: ProjectProps & {
-  readonly workspace?: {
+  readonly workspace: {
     readonly statement?: string;
     readonly html?: { readonly path: string } | null;
     readonly preview?: ReactNode;
@@ -122,21 +54,14 @@ export function BrowserWindow({
   const [index, setIndex] = useState(0);
   const page = history[index];
   const contentRef = useRef<HTMLDivElement>(null);
-  const calls = problem.id === '1007';
-  const labels = workspace
-    ? ['개요', '자료', '미리보기']
-    : calls
-      ? ['현황', '상담 기록', '개선안']
-      : ['개요', '자료', '답안'];
-  const answerName = getAnswerFile(problem, editable);
-  const html = workspace?.html;
+  const labels = ['개요', '자료', '미리보기'];
+  const html = workspace.html;
   useEffect(() => {
     if (html) {
       setHistory([0, 2]);
       setIndex(1);
     }
   }, [html]);
-  const answer = editable.find((f) => f.name === answerName);
   function go(next: number) {
     if (next !== page) {
       setHistory([...history.slice(0, index + 1), next]);
@@ -163,7 +88,7 @@ export function BrowserWindow({
         <button
           title="새로 고침"
           onClick={() => {
-            if (page === 2 && workspace?.html)
+            if (page === 2 && workspace.html)
               workspace.onPreview(workspace.html.path);
             else contentRef.current?.scrollTo(0, 0);
           }}
@@ -187,15 +112,12 @@ export function BrowserWindow({
         key={page}
         ref={contentRef}
         className={
-          'min-h-0 flex-1 overflow-auto px-[5cqw] py-3' +
-          (workspace ? ' flex flex-col' : '')
+          'min-h-0 flex-1 overflow-auto px-[5cqw] py-3' + ' flex flex-col'
         }
       >
         <div className="mb-2 flex items-center gap-1 border-b border-(--edge) pb-2">
           <ChartColumn size={17} className="text-(--accent)" />
-          <b className="mr-auto truncate">
-            {calls ? '고객센터' : problem.client}
-          </b>
+          <b className="mr-auto truncate">{problem.client}</b>
           {labels.map((text, i) => (
             <button
               key={text}
@@ -210,39 +132,20 @@ export function BrowserWindow({
             </button>
           ))}
         </div>
-        {page === 0 &&
-          (calls ? (
-            <Dashboard onDetails={() => go(1)} />
-          ) : (
-            <article className={PROSE}>
-              {problem.practice && files[0] ? (
-                <DocumentPreview file={files[0]} />
-              ) : (
-                <>
-                  <h2>{problem.title}</h2>
-                  <p>{problem.request}</p>
-                  {workspace ? (
-                    <button
-                      className={LINK}
-                      onClick={() =>
-                        workspace.statement
-                          ? onOpen(workspace.statement)
-                          : go(1)
-                      }
-                    >
-                      {workspace.statement ?? '자료 보기'}{' '}
-                      <ArrowUpRight size={14} />
-                    </button>
-                  ) : (
-                    <>
-                      <h3>수행 과제</h3>
-                      <p>{getTask(problem)}</p>
-                    </>
-                  )}
-                </>
-              )}
-            </article>
-          ))}
+        {page === 0 && (
+          <article className={PROSE}>
+            <h2>{problem.title}</h2>
+            <p>{problem.request}</p>
+            <button
+              className={LINK}
+              onClick={() =>
+                workspace.statement ? onOpen(workspace.statement) : go(1)
+              }
+            >
+              {workspace.statement ?? '자료 보기'} <ArrowUpRight size={14} />
+            </button>
+          </article>
+        )}
         {page === 1 && (
           <>
             {problem.practice && (
@@ -274,37 +177,9 @@ export function BrowserWindow({
                 <ArrowUpRight size={14} />
               </button>
             ))}
-            {calls ? (
-              <table className="mt-2 w-full border-collapse text-right text-[12px] tabular-nums [&_td]:p-2 [&_th]:p-2">
-                <thead className="bg-(--pale)">
-                  <tr>
-                    <th>시간대</th>
-                    <th>상담 건수</th>
-                    <th>평균 대기</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {CALLS.map(([hour, count, seconds]) => (
-                    <tr key={hour} className="border-b border-(--edge)">
-                      <td>{hour}시</td>
-                      <td>{count}건</td>
-                      <td>{seconds}초</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              !workspace &&
-              !problem.practice &&
-              problem.materials.map((f) => (
-                <p key={f.path} className="mt-3">
-                  {f.description}
-                </p>
-              ))
-            )}
           </>
         )}
-        {page === 2 && workspace && (
+        {page === 2 && (
           <>
             <div className="flex flex-wrap gap-3 pb-2">
               {files
@@ -323,50 +198,15 @@ export function BrowserWindow({
             {workspace.preview}
           </>
         )}
-        {page === 2 && !workspace && (
-          <>
-            <article className={PROSE}>
-              {answer?.text ? (
-                <DocumentPreview file={answer} />
-              ) : (
-                '작성된 답안이 없습니다.'
-              )}
-            </article>
-            {answer && (
-              <button
-                className={LINK + ' mt-4'}
-                onClick={() => onOpen(answer.name)}
-              >
-                VS Code에서 수정 <ArrowUpRight size={14} />
-              </button>
-            )}
-          </>
-        )}
       </div>
     </div>
   );
 }
 
-export function Repository({
-  files,
-  editable,
-  problem,
-  onOpen,
-  workspace,
-}: ProjectProps & { readonly workspace?: boolean }) {
+export function Repository({ files, editable, problem, onOpen }: ProjectProps) {
   const [tab, setTab] = useState(0);
   const changed = editable.filter((file) => file.modified ?? !!file.text);
-  const issues = workspace
-    ? ['요구사항 확인', '자료 확인']
-    : problem.practice?.sourceUrl
-      ? problem.practice.sections.map((section) => section.title)
-      : problem.id === '1007'
-        ? [
-            '평균 대기 시간이 가장 긴 시간대 확인',
-            '상담 기록이 없을 때 예외 처리',
-            '배치 변경 전후 대기 시간 비교',
-          ]
-        : ['요구사항 확인', '자료 확인', '테스트 확인'];
+  const issues = ['요구사항 확인', '자료 확인'];
   const captions = problem.practice?.sourceUrl
     ? problem.practice.sections.map((section) =>
         [section.intro, ...section.items].filter(Boolean).join('\n'),
@@ -470,158 +310,8 @@ export function Repository({
           ))}
       </div>
       <small className="border-t border-(--edge) p-2 text-center text-[11px] text-(--sub)">
-        로컬 프로젝트 미리보기 · GitHub에 전송되지 않습니다.
+        응시 환경 프로젝트 미리보기 · GitHub에 전송되지 않습니다.
       </small>
-    </div>
-  );
-}
-
-type AgentWindowProps = {
-  readonly agent: 'claude' | 'codex';
-  readonly answer?: string;
-  readonly problem: Problem;
-  readonly onOpen: (name: string) => void;
-  readonly onCopy: (chat: Chat) => void;
-};
-export function AgentWindow({
-  agent,
-  answer,
-  problem,
-  onOpen,
-  onCopy,
-}: AgentWindowProps) {
-  const [chat, setChat] = useState(createChat);
-  const feedRef = useRef<HTMLDivElement>(null);
-  const isCode = agent === 'codex',
-    name = isCode ? 'Codex' : 'Claude';
-  const ref = isCode
-    ? (problem.materials[0]?.path ?? STATEMENT)
-    : (answer ?? STATEMENT);
-  const options = problem.practice?.sourceUrl
-    ? ['문제 자료 확인하기', '요구사항 확인하기']
-    : isCode
-      ? [
-          problem.id === '1007' ? '상담 기록 분석하기' : '문제 자료 확인하기',
-          '예외 처리 테스트 작성하기',
-        ]
-      : ['개선안 검토하기', '담당자 질문 정리하기'];
-  const ai = useContext(IdeAssistant);
-  async function send(value: string) {
-    const turn = await ai?.ask({ ...chat, draft: value });
-    if (!turn) return;
-    setChat((current) => ({
-      ...current,
-      agent: name,
-      draft: current.draft === chat.draft ? '' : current.draft,
-      turns: [...current.turns, turn],
-    }));
-    requestAnimationFrame(() => {
-      if (feedRef.current)
-        feedRef.current.scrollTop = feedRef.current.scrollHeight;
-    });
-  }
-  return (
-    <div
-      className={
-        'flex min-h-0 flex-1 flex-col items-center py-4 ' +
-        (isCode ? '' : 'bg-[light-dark(#fcfaf5,#24231f)]')
-      }
-    >
-      <div
-        ref={feedRef}
-        className="w-[87%] max-w-[600px] flex-1 overflow-auto py-2"
-      >
-        {!chat.turns.length ? (
-          <div className="flex min-h-full flex-col items-center justify-center gap-3 text-center">
-            <AppIcon app={agent} size={44} />
-            <h2 className="text-[clamp(17px,4cqw,28px)] font-semibold text-inherit">
-              {isCode ? '무엇을 만들어 볼까요?' : '어떤 부분부터 살펴볼까요?'}
-            </h2>
-            <div className="flex flex-wrap justify-center gap-1">
-              {options.map((option) => (
-                <button
-                  key={option}
-                  className={TABS + ' border border-(--edge)'}
-                  onClick={() => send(option)}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <>
-            {chat.turns.map((turn, i) => (
-              <article key={i} className="my-3 whitespace-pre-wrap">
-                <p className="mb-4 ml-auto w-fit max-w-[90%] rounded-[14px] bg-(--hover) px-3 py-2">
-                  {turn.question}
-                </p>
-                <b className="mb-2 flex items-center gap-1.5">
-                  <AppIcon app={agent} />
-                  라온
-                </b>
-                <p>{turn.reply}</p>
-                <button
-                  className={TABS + ' mt-2 bg-(--hover)'}
-                  onClick={() => onOpen(turn.file ?? ref)}
-                >
-                  <FileText size={14} />
-                  {turn.file ?? ref}
-                </button>
-              </article>
-            ))}
-            <button className={LINK} onClick={() => onCopy(chat)}>
-              <AppIcon app="orca" size={15} />
-              Orca로 대화 복사
-            </button>
-          </>
-        )}
-      </div>
-      <form
-        className="mt-2 w-[87%] max-w-[600px] rounded-[15px] border border-(--edge) bg-(--paper) px-3 py-2.5 shadow-[0_2px_12px_#0001]"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(chat.draft);
-        }}
-      >
-        <textarea
-          className="block w-full resize-none border-0 bg-transparent p-0 font-[inherit] text-inherit outline-none focus:outline-none"
-          rows={2}
-          maxLength={4000}
-          value={chat.draft}
-          onChange={(e) => setChat({ ...chat, draft: e.target.value })}
-          placeholder={name + '에게 요청하기'}
-          aria-label={name + ' 메시지'}
-          onKeyDown={(e) => {
-            if (
-              !e.nativeEvent.isComposing &&
-              e.key === 'Enter' &&
-              !e.shiftKey
-            ) {
-              e.preventDefault();
-              send(chat.draft);
-            }
-          }}
-        />
-        <div className="flex items-center gap-1.5 text-[11.5px] text-(--sub)">
-          <Folder size={14} />
-          프로젝트
-          <small className="ml-auto">
-            {ai?.busy ? '라온 작업 중…' : '라온'}
-          </small>
-          <button
-            type="submit"
-            disabled={ai?.busy}
-            aria-label="보내기"
-            className={
-              'grid size-7 place-items-center rounded-full text-(--paper) ' +
-              (isCode ? 'bg-(--text)' : 'bg-[#c96744] text-white')
-            }
-          >
-            <ArrowUp size={17} />
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

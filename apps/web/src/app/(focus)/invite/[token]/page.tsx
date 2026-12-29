@@ -41,9 +41,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   const isTaken = user !== null && invite.owner === 'other';
   const loginHref = createLoginHref(`/invite/${invite.token}`);
   const generated = isGeneratedExam(invite.problemId);
-  const prepareHref = generated
-    ? `/invite/${encodeURIComponent(invite.token)}/assessment${invite.isProctored ? '/prepare' : ''}`
-    : `/problems/${invite.problemId}/prepare?invite=${invite.token}`;
+  const prepareHref = `/invite/${encodeURIComponent(invite.token)}/assessment${invite.isProctored ? '/prepare' : ''}`;
   const isProctored = invite.isProctored && isProctoringEnabled();
   return (
     <>
@@ -85,7 +83,13 @@ export default async function InvitePage({ params }: InvitePageProps) {
               시험 감독을 사용할 수 없습니다. 담당자에게 문의해 주세요.
             </p>
           )}
+        {phase === 'open' && !generated && (
+          <p role="status">
+            이 초대에는 온라인 응시 환경이 연결되지 않았습니다.
+          </p>
+        )}
         {phase === 'open' &&
+          generated &&
           !isTaken &&
           !(generated && invite.isProctored && !isProctored) && (
             <RecordingNotice
