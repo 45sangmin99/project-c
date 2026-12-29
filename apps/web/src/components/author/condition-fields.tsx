@@ -81,7 +81,8 @@ export function ConditionFields({
     <>
       <h3 className="title-part">숨긴 조건 {conditions.length}개</h3>
       <p className="text-cell mt-[3px] leading-[1.65]">
-        관련 주제를 물었을 때만 고객이 알려 줍니다.
+        응시자가 관련 주제를 물으면 AI 고객이 답해요. 숨긴 조건은 리포트에도
+        나와요.
       </p>
       {conditions.length > 0 && (
         <div
@@ -110,11 +111,21 @@ export function ConditionFields({
         ))}
       </ol>
       {conditions.length === 0 && (
-        <p className="mt-3.5 mb-4">아직 숨긴 조건이 없습니다.</p>
+        <div className="text-cell my-4 rounded-control bg-soft p-4">
+          <p className="font-semibold text-ink">예시 · 중복 주문 기준</p>
+          <p className="mt-1 text-body">
+            “주문 번호가 같으면 한 건으로 계산해 주세요.”
+          </p>
+        </div>
       )}
       {!isReadOnly && (
-        <div className="border-t border-divider pt-4">
+        <div
+          className={
+            conditions.length > 0 ? 'border-t border-divider pt-4' : undefined
+          }
+        >
           <Button
+            variant="subtle"
             id={FIELD_IDS.addCondition}
             size="small"
             onClick={addCondition}
