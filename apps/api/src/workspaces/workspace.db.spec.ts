@@ -313,7 +313,7 @@ test('접속권은 본인만 한 번 쓸 수 있고 시작 전의 자료와 내�
 test('시작 후 선택 모델을 고정하고 재제출 시 제출 번호와 마감 시각을 유지한다', async () => {
   const user = await agreed();
   const id = await ready(user);
-  const start = { provider: 'antigravity', model: 'test-model' };
+  const start = { provider: 'raon', model: 'test-model' };
   const route = '/' + id;
   expect(
     (await send(user, route + '/start', { ...start, model: 'unavailable' }))

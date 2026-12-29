@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { IdeAssistant } from './ide-assistant';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
@@ -503,34 +505,16 @@ export function AgentWindow({
           '예외 처리 테스트 작성하기',
         ]
       : ['개선안 검토하기', '담당자 질문 정리하기'];
-  function send(value: string) {
-    const question = value.trim();
-    if (!question) return;
-    let reply: string;
-    if (problem.practice) {
-      reply =
-        problem.practice.sourceUrl && /요구사항|조건|제출/.test(question)
-          ? getTask(problem)
-          : problem.request;
-    } else if (isCode) {
-      reply = /테스트|예외/.test(question)
-        ? '자료가 비어 있거나 값이 같은 경우도 테스트해 보세요.'
-        : problem.id === '1007'
-          ? '오전 10시의 평균 대기 시간이 500초로 가장 길어요. 이 시간대의 배치를 바꿔 비교해 보세요.'
-          : problem.request;
-    } else {
-      reply = /질문|조건/.test(question)
-        ? problem.client + '에게 제약 조건과 우선순위를 확인해 보세요.'
-        : '개선안에 효과를 검증할 기준을 추가해 보세요. 같은 자료로 변경 전후를 비교하면 좋아요.';
-    }
-    setChat({
-      ...createChat(),
+  const ai = useContext(IdeAssistant);
+  async function send(value: string) {
+    const turn = await ai?.ask({ ...chat, draft: value });
+    if (!turn) return;
+    setChat((current) => ({
+      ...current,
       agent: name,
-      turns: [
-        ...chat.turns,
-        { question, reply, time: Date.now(), source: null, file: ref },
-      ],
-    });
+      draft: current.draft === chat.draft ? '' : current.draft,
+      turns: [...current.turns, turn],
+    }));
     requestAnimationFrame(() => {
       if (feedRef.current)
         feedRef.current.scrollTop = feedRef.current.scrollHeight;
@@ -574,15 +558,15 @@ export function AgentWindow({
                 </p>
                 <b className="mb-2 flex items-center gap-1.5">
                   <AppIcon app={agent} />
-                  {name}
+                  라온
                 </b>
                 <p>{turn.reply}</p>
                 <button
                   className={TABS + ' mt-2 bg-(--hover)'}
-                  onClick={() => onOpen(ref)}
+                  onClick={() => onOpen(turn.file ?? ref)}
                 >
                   <FileText size={14} />
-                  {ref}
+                  {turn.file ?? ref}
                 </button>
               </article>
             ))}
@@ -603,6 +587,7 @@ export function AgentWindow({
         <textarea
           className="block w-full resize-none border-0 bg-transparent p-0 font-[inherit] text-inherit outline-none focus:outline-none"
           rows={2}
+          maxLength={4000}
           value={chat.draft}
           onChange={(e) => setChat({ ...chat, draft: e.target.value })}
           placeholder={name + '에게 요청하기'}
@@ -620,9 +605,13 @@ export function AgentWindow({
         />
         <div className="flex items-center gap-1.5 text-[11.5px] text-(--sub)">
           <Folder size={14} />
-          프로젝트<small className="ml-auto">모의 대화</small>
+          프로젝트
+          <small className="ml-auto">
+            {ai?.busy ? '라온 작업 중…' : '라온'}
+          </small>
           <button
             type="submit"
+            disabled={ai?.busy}
             aria-label="보내기"
             className={
               'grid size-7 place-items-center rounded-full text-(--paper) ' +

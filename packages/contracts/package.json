@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./raon": {
+      "types": "./dist/raon.d.ts",
+      "default": "./dist/raon.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"

@@ -6,14 +6,15 @@ import {
 } from '@project-c/contracts';
 import { ProctoredPracticeLink } from '../../attempt/proctored-practice-link';
 import { Button, ButtonLink } from '../../ui/button';
-import { AppIcon } from '../desktop-art';
 import { api, describe, latestSchema } from './api';
 
 export function PracticeEntry({
+  browserPractice = false,
   problemId,
   versionId,
   canProctor,
 }: {
+  readonly browserPractice?: boolean;
   readonly problemId: string;
   readonly versionId?: string;
   readonly canProctor: boolean;
@@ -35,14 +36,16 @@ export function PracticeEntry({
   const url = '/problems/' + problemId + '/solve';
   const submitted = latest?.state === 'SUBMITTED';
   const active =
-    latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
+    (!browserPractice || latest?.state === 'RUNNING') &&
+    latest &&
+    !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
   return (
     <>
       <ButtonLink
         href={
           active
             ? url + '?attempt=' + latest.attemptId
-            : versionId
+            : versionId && !browserPractice
               ? url + '?version=' + versionId
               : url
         }
@@ -58,7 +61,7 @@ export function PracticeEntry({
           query={
             active
               ? { attempt: latest.attemptId }
-              : versionId
+              : versionId && !browserPractice
                 ? { version: versionId }
                 : undefined
           }
@@ -79,15 +82,6 @@ export function PracticeEntry({
           제출 파일 보기
         </ButtonLink>
       )}
-      <div className="mt-2 flex items-start gap-2.5">
-        <span className="mt-0.5 shrink-0">
-          <AppIcon app="antigravity" size={28} />
-        </span>
-        <p className="text-caption">
-          <strong className="block text-ink">Antigravity CLI</strong>
-          개인 Google 계정으로 로그인한 뒤 문제 시작을 누르면 시간이 흐릅니다.
-        </p>
-      </div>
     </>
   );
 }

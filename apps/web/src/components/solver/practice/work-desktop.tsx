@@ -17,7 +17,7 @@ import { KakaoTalk } from '../kakao-talk';
 import { PracticeTerminal } from './practice-terminal';
 import { useWorkFiles } from './use-work-files';
 import { useWindows } from '../mac-desktop/use-windows';
-import { AgentWindow, StaffWindow, UnavailableAgent } from './conversation';
+import { AgentWindow, StaffWindow } from './conversation';
 import { FilesWindow, Preview } from './file-panes';
 import { api, describe, formatBytes, formatTime, PracticeFailure } from './api';
 import { usePracticeLink } from './use-practice-link';
@@ -53,11 +53,7 @@ function Dialog({
     <dialog
       ref={ref}
       aria-labelledby="work-prompt"
-      className={
-        login
-          ? 'm-auto w-[min(92vw,25rem)] overflow-visible rounded-[20px] border-0 bg-transparent p-0 text-ink backdrop:bg-black/25'
-          : 'm-auto w-[min(92vw,29rem)] rounded-panel bg-(--paper) p-6 text-ink shadow-toast backdrop:bg-black/40'
-      }
+      className="m-auto w-[min(92vw,29rem)] rounded-panel border border-divider bg-surface p-6 text-ink shadow-dialog backdrop:bg-(--backdrop)"
       onCancel={(e) => {
         e.preventDefault();
         cancel?.();
@@ -69,7 +65,7 @@ function Dialog({
           style={{ containerType: 'inline-size' }}
         >
           <div className="yl-bar flex h-11 items-center justify-center gap-2 text-cell">
-            <AppIcon app="antigravity" size={21} /> Antigravity
+            <AppIcon app="orca" size={21} /> 라온
           </div>
           <div className="grid max-h-[75dvh] gap-3 overflow-auto rounded-[14px] bg-(--soft) p-6 text-center shadow-[0_1px_3px_#1419371c] max-sm:p-4">
             <h2 id="work-prompt" className="title-dialog">
@@ -98,7 +94,7 @@ export function WorkDesktop({
   serverNotice,
 }: Props) {
   const ready = attempt.state === 'READY';
-  const windows = useWindows(ready ? 'orca' : 'vsc');
+  const windows = useWindows('vsc');
   const link = usePracticeLink(attempt);
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
@@ -143,8 +139,7 @@ export function WorkDesktop({
     if (!busy) setModal(null);
   };
   const problemWindow = () => {
-    if (ready) windows.open('orca');
-    else if (statement) shared.onOpen(statement);
+    if (statement) shared.onOpen(statement);
     else windows.open('slack');
   };
 
@@ -160,12 +155,10 @@ export function WorkDesktop({
   }, []);
   useEffect(() => {
     if (previous.current === 'READY' && !ready) {
-      windows.close('orca');
-      windows.open('vsc');
       send({ type: 'file.list' });
     }
     previous.current = attempt.state;
-  }, [attempt.state, ready, windows, send]);
+  }, [attempt.state, ready, send]);
   useEffect(() => {
     if (ready) return;
     const report = (
@@ -230,13 +223,9 @@ export function WorkDesktop({
         .requestFullscreen?.()
         .catch(() => setNotice('브라우저가 전체화면을 허용하지 않았습니다.'));
     }
-    void action('start', { provider: 'antigravity', model });
+    void action('start', { provider: 'raon', model });
   }
   function askSubmit() {
-    if (ready) {
-      start();
-      return;
-    }
     setFlags({ stopActiveRun: false, confirmWarnings: false });
     setWarning('');
     if (bytes > attempt.submissionLimit) {
@@ -288,113 +277,128 @@ export function WorkDesktop({
       계속 작업하기
     </Button>
   );
-  const title = ready ? 'Antigravity에 로그인하세요' : problem.title;
+  const agent = (
+    <AgentWindow
+      link={link}
+      attempt={attempt}
+      request={problem.request}
+      windows={windows}
+      work={work}
+      model={model}
+      onModel={setSelected}
+      onStart={start}
+      disabled={blocked}
+    />
+  );
   return (
     <div
-      className="h-dvh overflow-hidden"
+      className={ready ? 'min-h-dvh bg-soft text-ink' : 'h-dvh overflow-hidden'}
       onDragOver={(e) => e.preventDefault()}
       onDropCapture={(e) => e.preventDefault()}
     >
-      <Desktop
-        windows={windows}
-        title={title}
-        hasError={false}
-        onExit={() => setModal('exit')}
-        onSubmit={askSubmit}
-        onProblem={problemWindow}
-        practice={{
-          preparing: ready,
-          disabled: ready ? !canStart : blocked,
-          notice: !connected
-            ? '연결 중…'
-            : ready
-              ? '로그인 준비 시간'
+      {ready ? (
+        <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-10">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="min-w-0 truncate font-semibold">{problem.title}</h1>
+            <Button
+              size="small"
+              variant="subtle"
+              onClick={() => setModal('exit')}
+            >
+              나가기
+            </Button>
+          </div>
+          <section className="rounded-panel border border-divider bg-surface shadow-dialog">
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-6 py-4 text-cell">
+              <div className="flex items-center gap-2">
+                <AppIcon app="orca" size={26} /> 라온
+              </div>
+              <span className="tabular-nums">
+                준비 시간 {formatTime(remaining)}
+              </span>
+            </header>
+            <div className="p-6 sm:p-9">{agent}</div>
+          </section>
+        </main>
+      ) : (
+        <Desktop
+          windows={windows}
+          title={problem.title}
+          hasError={false}
+          onExit={() => setModal('exit')}
+          onSubmit={askSubmit}
+          onProblem={problemWindow}
+          practice={{
+            disabled: blocked,
+            notice: !connected
+              ? '연결 중…'
               : dirty
                 ? '저장하지 않은 변경 사항'
                 : undefined,
-        }}
-        clock={formatTime(remaining)}
-        contents={{
-          orca: (
-            <AgentWindow
-              link={link}
-              attempt={attempt}
-              request={problem.request}
-              model={model}
-              onModel={setSelected}
-              onStart={start}
-              disabled={blocked}
-              work={work}
-              windows={windows}
-            />
-          ),
-          slack: (sidebar) => (
-            <StaffWindow
-              {...sidebar}
-              link={link}
-              staff={problem}
-              statement={statement}
-              openFile={shared.onOpen}
-            />
-          ),
-          files: (sidebar) => (
-            <FilesWindow
-              {...sidebar}
-              {...shared}
-              link={link}
-              limit={attempt.submissionLimit}
-              onEditor={() => windows.open('vsc')}
-            />
-          ),
-          vsc: (
-            <CodeWindow
-              {...shared}
-              active={windows.active === 'vsc'}
-              hasError={false}
-              selected={draft.path}
-              tabs={work.tabs}
-              onEdit={(file) => work.edit(file.text)}
-              onCloseTab={work.closeTab}
-              onGit={() => windows.open('github')}
-              workspace={{
-                statement,
-                canSave: dirty && !blocked,
-                onSave: work.save,
-                onPath: work.changePath,
-                onPreview: work.previewHtml,
-                shellOpen: current.terminals.includes('bash'),
-                terminal: (visible) => (
-                  <PracticeTerminal
-                    kind="bash"
-                    link={link}
-                    live={visible && !blocked}
-                  />
-                ),
-              }}
-            />
-          ),
-          browser: (
-            <BrowserWindow
-              {...shared}
-              problem={project}
-              workspace={{
-                statement,
-                html: work.preview,
-                onPreview: work.previewHtml,
-                preview: <Preview file={work.preview} />,
-              }}
-            />
-          ),
-          github: <Repository {...shared} problem={project} workspace />,
-          kakao: <KakaoTalk problem={project} />,
-          codex: (
-            <UnavailableAgent app="codex" open={() => windows.open('orca')} />
-          ),
-          claude: (
-            <UnavailableAgent app="claude" open={() => windows.open('orca')} />
-          ),
-        }}
-      />
+          }}
+          clock={formatTime(remaining)}
+          contents={{
+            orca: agent,
+            slack: (sidebar) => (
+              <StaffWindow
+                {...sidebar}
+                link={link}
+                staff={problem}
+                statement={statement}
+                openFile={shared.onOpen}
+              />
+            ),
+            files: (sidebar) => (
+              <FilesWindow
+                {...sidebar}
+                {...shared}
+                link={link}
+                limit={attempt.submissionLimit}
+                onEditor={() => windows.open('vsc')}
+              />
+            ),
+            vsc: (
+              <CodeWindow
+                {...shared}
+                active={windows.active === 'vsc'}
+                hasError={false}
+                selected={draft.path}
+                tabs={work.tabs}
+                onEdit={(file) => work.edit(file.text)}
+                onCloseTab={work.closeTab}
+                onGit={() => windows.open('github')}
+                workspace={{
+                  statement,
+                  canSave: dirty && !blocked,
+                  onSave: work.save,
+                  onPath: work.changePath,
+                  onPreview: work.previewHtml,
+                  shellOpen: current.terminals.includes('bash'),
+                  terminal: (visible) => (
+                    <PracticeTerminal link={link} live={visible && !blocked} />
+                  ),
+                }}
+              />
+            ),
+            browser: (
+              <BrowserWindow
+                {...shared}
+                problem={project}
+                workspace={{
+                  statement,
+                  html: work.preview,
+                  onPreview: work.previewHtml,
+                  preview: <Preview file={work.preview} />,
+                }}
+              />
+            ),
+            github: <Repository {...shared} problem={project} workspace />,
+            kakao: <KakaoTalk problem={project} />,
+            codex: agent,
+            claude: agent,
+          }}
+        />
+      )}
       {feedback && !link.blocked && (
         <aside
           role="alert"
@@ -422,7 +426,7 @@ export function WorkDesktop({
         </aside>
       )}
       {choosing ? (
-        <Dialog login heading="로그인 시간을 연장할까요?">
+        <Dialog login heading="준비 시간을 연장할까요?">
           <p className="text-cell text-muted">
             한 번만 5분 더 쓸 수 있어요.
             <br />
@@ -492,7 +496,7 @@ export function WorkDesktop({
           <p>
             {ready && !attempt.model
               ? '준비를 종료하면 새로 응시할 수 있습니다.'
-              : '임시로 나가면 저장한 파일과 대화를 보관합니다. 풀이 시간은 계속 흐르고 다시 로그인해야 합니다.'}
+              : '임시로 나가면 저장한 파일과 대화를 보관합니다. 풀이 시간은 계속 흐릅니다.'}
           </p>
           {dirty && <p>저장하지 않은 편집 내용은 보관되지 않습니다.</p>}
           <div className="flex flex-wrap gap-2">

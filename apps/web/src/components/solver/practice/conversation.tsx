@@ -20,7 +20,7 @@ import type { Windows } from '../mac-desktop/use-windows';
 import { PracticeOrca, type WorkFiles } from './practice-orca';
 import desktop from '../desktop.module.css';
 import styles from '../studio.module.css';
-import { PracticeTerminal } from './practice-terminal';
+
 import type { PracticeLink } from './use-practice-link';
 
 interface AgentProps {
@@ -45,27 +45,10 @@ export function AgentWindow({
   onStart,
   disabled,
 }: AgentProps) {
-  const { current, send, connected } = link;
+  const { current, connected } = link;
   const [attachment, setAttachment] = useState('');
-  const login = !current.loginReady;
+
   const ready = attempt.state === 'READY';
-  if (login) {
-    return (
-      <>
-        <div className="border-b border-divider bg-(--paper) p-5">
-          <h2 className="title-dialog [color:var(--text)]">
-            개인 Google 계정으로 연결하세요
-          </h2>
-          <p className="text-cell mt-2">
-            로그인 시작을 누르고 Google에서 받은 코드를 아래 로그인 터미널에만
-            붙여 넣으세요. 로그인 터미널은 풀이 기록에 저장하지 않습니다. AI
-            사용량은 본인 계정에서 차감됩니다.
-          </p>
-        </div>
-        <PracticeTerminal kind="login" link={link} live={!disabled} />
-      </>
-    );
-  }
   if (!ready)
     return (
       <PracticeOrca
@@ -79,20 +62,18 @@ export function AgentWindow({
       </PracticeOrca>
     );
   return (
-    <section className="flex min-h-0 flex-1 flex-col justify-center overflow-auto bg-(--paper) px-6 py-5">
+    <section className="flex min-h-0 flex-1 flex-col justify-center overflow-auto bg-surface text-ink">
       <div className="mx-auto w-full max-w-md">
-        <h2 className="title-dialog [color:var(--text)]">
-          Antigravity에 연결됐어요
-        </h2>
+        <h2 className="title-dialog">AI 도구 선택</h2>
         <p className="text-reading mt-3">
           {attempt.model
-            ? '이전과 같은 모델로 작업을 이어갑니다.'
-            : '시작하면 문제 자료가 열리고 풀이 시간이 흐릅니다. 시작 후에는 모델을 바꿀 수 없어요.'}
+            ? '라온과 작업을 이어갑니다.'
+            : '어떤 도구를 선택해도 라온이 답변하고 코드를 작성합니다.'}
         </p>
         <label className="label-field mt-6 grid gap-2 [color:var(--text)]">
-          사용할 모델
+          사용할 도구
           <select
-            className="min-h-control rounded-control border border-(--edge) bg-(--paper) px-3 [color:var(--text)]"
+            className="min-h-control rounded-control border border-divider bg-surface px-3 text-ink"
             disabled={!!attempt.model || !connected}
             value={model}
             onChange={(event) => onModel(event.target.value)}
@@ -109,7 +90,7 @@ export function AgentWindow({
         </label>
         {(!current.models.length || !current.models.includes(model)) && (
           <p className="text-cell mt-2" role="status">
-            공식 CLI에서 모델을 확인할 수 없습니다. 계정 연결을 확인해 주세요.
+            모델을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.
           </p>
         )}
         <div className="mt-6 flex flex-wrap items-center gap-2">
@@ -119,12 +100,6 @@ export function AgentWindow({
             disabled={disabled || !connected || !current.models.includes(model)}
           >
             {attempt.model ? '풀이 재개' : '문제 시작'}
-          </Button>
-          <Button
-            variant="subtle"
-            onClick={() => send({ type: 'login.logout' })}
-          >
-            로그아웃
           </Button>
         </div>
       </div>
@@ -333,7 +308,7 @@ function Line({ line }: { readonly line: WorkspaceChatLine }) {
   ) : (
     <article>
       <div className={styles.speaker}>
-        <AppIcon app="antigravity" size={24} /> Antigravity
+        <AppIcon app="orca" size={24} /> 라온
       </div>
       <p>{line.text}</p>
     </article>
@@ -378,7 +353,7 @@ function AgentChat({
   ]);
 
   const text = (attachment ? '@' + attachment + '\n' : '') + draft.trim();
-  const disabled = !draft.trim() || text.length > 64000 || !connected;
+  const disabled = !draft.trim() || text.length > 16000 || !connected;
   function submit() {
     if (disabled || active) return;
     if (
@@ -404,23 +379,11 @@ function AgentChat({
       aria-label="풀이 대화"
     >
       <div className={styles.sessionBar + ' yl-heading'}>
-        <AppIcon app="antigravity" size={18} />
-        <h2>Antigravity</h2>
+        <AppIcon app="orca" size={18} />
+        <h2>라온</h2>
         <span aria-hidden="true" />
-        <button
-          className="text-caption shrink-0"
-          disabled={!connected || !!active}
-          onClick={() => send({ type: 'login.logout' })}
-        >
-          로그아웃
-        </button>
       </div>
-      <div
-        className={styles.log}
-        ref={area}
-        role="log"
-        aria-label="Antigravity 대화"
-      >
+      <div className={styles.log} ref={area} role="log" aria-label="라온 대화">
         {!previous.length && !lines.length && !active && (
           <article className={styles.welcome}>
             <span className={styles.brand + ' yl-art'}>
@@ -542,10 +505,10 @@ function AgentChat({
           </button>
         )}
         <textarea
-          aria-label="Antigravity에 요청"
+          aria-label="라온에게 요청"
           rows={1}
-          maxLength={64000}
-          placeholder="Antigravity에게 요청하기"
+          maxLength={16000}
+          placeholder="라온에게 요청하기"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -560,7 +523,7 @@ function AgentChat({
             }
           }}
         />
-        {text.length > 64000 && (
+        {text.length > 16000 && (
           <p role="alert">파일 경로를 포함해 64,000자까지 입력할 수 있어요.</p>
         )}
         <div className={styles.controls}>
@@ -602,36 +565,5 @@ function AgentChat({
         </div>
       </div>
     </section>
-  );
-}
-
-export function UnavailableAgent({
-  app,
-  open,
-}: {
-  readonly app: 'codex' | 'claude';
-  readonly open: () => void;
-}) {
-  return (
-    <div
-      className={
-        'flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-5 text-center ' +
-        (app === 'claude' ? 'bg-[light-dark(#fcfaf5,#24231f)]' : '')
-      }
-    >
-      <AppIcon app={app} size={44} />
-      <h2 className="text-[clamp(17px,4cqw,28px)] font-semibold text-inherit">
-        {app === 'claude' ? 'Claude' : 'Codex'}
-      </h2>
-      <p className="text-cell">
-        이 응시에서는 시작할 때 연결한 Antigravity만 사용할 수 있어요.
-      </p>
-      <button
-        className="flex items-center gap-2 rounded-panel border border-(--edge) px-3 py-2 text-cell hover:bg-(--hover)"
-        onClick={open}
-      >
-        <AppIcon app="antigravity" size={18} /> Antigravity 열기
-      </button>
-    </div>
   );
 }

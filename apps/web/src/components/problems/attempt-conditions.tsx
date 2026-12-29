@@ -6,8 +6,7 @@ import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
 const FACTS = [
-  { name: 'AI 도구', value: '본인 계정의 Claude Code 또는 Codex' },
-  { name: '도구 비용', value: '본인 계정에 청구됩니다' },
+  { name: 'AI 도구', value: '라온' },
   { name: '고객', value: 'AI가 고객 역할을 합니다' },
 ];
 
@@ -34,10 +33,7 @@ export function AttemptConditions({
         <span className="home-highlight">{problem.timeLimitMinutes}분</span>
       </p>
       <dl>
-        {(workspace
-          ? [{ name: 'AI 도구', value: '본인 계정의 Antigravity' }, FACTS[1]]
-          : FACTS
-        ).map(({ name, value }) => (
+        {(workspace ? FACTS.slice(0, 1) : FACTS).map(({ name, value }) => (
           <div
             key={name}
             className="text-cell grid grid-cols-[84px_minmax(0,1fr)] gap-3 border-t border-line-row py-[13px]"
@@ -64,7 +60,7 @@ export function AttemptConditions({
         <BookmarkToggle />
       </div>
       <p className="text-caption mt-3.5">
-        준비하고 로그인하는 동안에는 시간이 흐르지 않습니다.
+        준비하는 동안에는 시간이 흐르지 않습니다.
       </p>
     </section>
   );

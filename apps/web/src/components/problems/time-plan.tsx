@@ -12,7 +12,7 @@ export function TimePlan({ timeLimitMinutes }: TimePlanProps) {
     {
       time: '재지 않음',
       name: '응시 준비',
-      description: '기록 안내에 동의하고 AI 도구에 로그인합니다.',
+      description: '기록 안내에 동의하고 AI 도구를 선택합니다.',
       isTimed: false,
     },
     {

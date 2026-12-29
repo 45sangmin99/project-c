@@ -292,16 +292,20 @@ export class WorkspaceService {
     body: WorkspaceStart,
   ): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
-    if (a.model && (a.model !== body.model || a.provider !== body.provider))
+    if (
+      a.model &&
+      (a.model !== body.model ||
+        (a.provider !== body.provider && a.provider !== 'antigravity'))
+    )
       fail('FIXED', '처음 선택한 AI와 모델로만 재개할 수 있습니다.');
     if (a.state === 'RUNNING') return status(a);
     if (a.state !== 'READY' || expired(a.prepareUntil))
       fail('NOT_READY', '시작 가능 시간을 확인해 주세요.');
     const check = await this.gateway.check(a);
     if (!check.loginReady)
-      fail('LOGIN_REQUIRED', 'Antigravity 로그인이 필요합니다.');
+      fail('LOGIN_REQUIRED', '라온이 아직 준비되지 않았습니다.');
     if (!check.models.includes(body.model))
-      fail('MODEL', '계정에서 사용 가능한 모델을 선택해 주세요.');
+      fail('MODEL', '사용 가능한 도구를 선택해 주세요.');
     await this.gateway.command(a, 'select', { model: body.model }, 30000);
     const now = Date.now();
     if (expired(a.prepareUntil, now))

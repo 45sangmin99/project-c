@@ -24,7 +24,6 @@ type DesktopProps = {
   readonly windows: Windows;
   readonly contents: Partial<Record<AppId, AppFrameProps['children']>>;
   readonly practice?: {
-    readonly preparing: boolean;
     readonly disabled: boolean;
     readonly notice?: string;
   };
@@ -46,16 +45,8 @@ export function Desktop({
   hasError,
   practice,
 }: DesktopProps) {
-  const preparing = practice?.preparing;
-  const titles = preparing ? { ...APP_NAMES, orca: 'Antigravity' } : APP_NAMES;
-  const locked = (app: AppId) => !!preparing && app !== 'orca';
   function artwork(app: AppId, size = 18) {
-    return (
-      <AppIcon
-        app={preparing && app === 'orca' ? 'antigravity' : app}
-        size={size}
-      />
-    );
+    return <AppIcon app={app} size={size} />;
   }
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
@@ -113,7 +104,6 @@ export function Desktop({
   }
 
   function openFromDock(app: AppId) {
-    if (locked(app)) return;
     overflowRef.current?.hidePopover();
     open(app);
     requestAnimationFrame(() => {
@@ -124,7 +114,6 @@ export function Desktop({
   }
 
   function renderWindow(app: AppId) {
-    if (locked(app)) return null;
     const layer = stack.indexOf(app);
     if (
       !area.width ||
@@ -145,16 +134,16 @@ export function Desktop({
         key={app}
         area={areaRef}
         app={app}
-        title={titles[app]}
+        title={APP_NAMES[app]}
         caption={
           app !== 'vsc' && (
             <>
               <span className="yl-art size-icon-xl">{artwork(app, 24)}</span>
-              {titles[app]}
+              {APP_NAMES[app]}
             </>
           )
         }
-        hasCustomTools={app === 'vsc' || (app === 'orca' && !preparing)}
+        hasCustomTools={app === 'vsc' || app === 'orca'}
         compact={compact}
         tile={tiled ? 'grid' : undefined}
         sidebarInTiles
@@ -206,21 +195,11 @@ export function Desktop({
           <button
             type="button"
             className="flex min-h-icon-button max-w-full items-center gap-1.5 rounded-panel px-1"
-            title={
-              practice?.preparing
-                ? 'Antigravity 열기'
-                : title + ' · 문제 설명 열기'
-            }
+            title={title + ' · 문제 설명 열기'}
             onClick={onProblem}
           >
-            {practice?.preparing ? (
-              <AppIcon app="antigravity" size={20} />
-            ) : (
-              <FileText className="shrink-0" size={16} />
-            )}
-            <span className="truncate">
-              {compact && preparing ? 'Antigravity 로그인' : title}
-            </span>
+            <FileText className="shrink-0" size={16} />
+            <span className="truncate">{title}</span>
           </button>
         </h1>
         {!compact && practice?.notice && (
@@ -246,7 +225,7 @@ export function Desktop({
           disabled={practice?.disabled}
           onClick={onSubmit}
         >
-          {practice?.preparing ? '문제 시작' : '제출하기'}
+          제출하기
         </button>
       </header>
       <div
@@ -262,14 +241,13 @@ export function Desktop({
       </div>
       <Dock
         apps={compact ? MAIN_APPS : DOCK}
-        locked={locked}
-        titles={titles}
+        titles={APP_NAMES}
         shortLabels={compact ? { files: '파일' } : undefined}
-        unread={!preparing && windows.unread ? 'slack' : undefined}
+        unread={windows.unread ? 'slack' : undefined}
         artwork={(app) => (
           <>
             {artwork(app)}
-            {!preparing && app === 'slack' && windows.unread && (
+            {app === 'slack' && windows.unread && (
               <span
                 className="mac-badge absolute grid size-4.5 place-items-center rounded-round bg-red-hover text-on-fill"
                 aria-hidden="true"
@@ -292,7 +270,7 @@ export function Desktop({
           windows.showDesktop();
         }}
         onReview={compact ? undefined : onSubmit}
-        reviewDisabled={preparing || practice?.disabled}
+        reviewDisabled={practice?.disabled}
         onOpen={openFromDock}
         onMinimize={(app) => close(app, true)}
         extraTool={(props) =>
@@ -324,7 +302,6 @@ export function Desktop({
               key={app}
               className="label-button flex min-h-control w-full items-center gap-3 rounded-panel px-3 hover:bg-row-hover"
               aria-pressed={app === active}
-              disabled={locked(app)}
               onClick={() => {
                 if (app === active) {
                   overflowRef.current?.hidePopover();

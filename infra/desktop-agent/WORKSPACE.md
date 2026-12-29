@@ -9,7 +9,7 @@ Next.js /problems/<problem>/solve
   ├─ /api/v1/attempts                  NestJS → PostgreSQL → ECS
   └─ /ws/v1/attempts/<attempt>          중계 모듈 → Redis 또는 DB와 ECS
                                                ↓ 사설 IP의 8787
-                                      Gateway → /run/sphinx/pty.sock → Runner → agy acp
+                                      Gateway → /run/sphinx/pty.sock → Runner → Gateway → Sidecar → API → Raon
                                          ↓                           ↘ /workspace
                                     /run/collector/events.sock → Sidecar ↗
                                                              ├→ 비공개 S3
@@ -22,7 +22,7 @@ Next.js /problems/<problem>/solve
 
 | 위치 | 설정 |
 | --- | --- |
-| 웹과 API | 동일한 `WORKSPACES_ENABLED`, `WORKSPACE_PROBLEMS`와 기존 로그인 환경 |
+| 웹과 API | 동일한 `WORKSPACES_ENABLED`, `WORKSPACE_PROBLEMS`와 기존 로그인 환경, 서버 전용 `RAON_API_KEY` |
 | 웹 | 기존 `API_ORIGIN`을 사용한다. 공개 환경에서는 HTTPS와 WSS가 필요하다. |
 | API | `DATABASE_URL`, 웹의 정확한 `WEB_ORIGIN`, `AWS_REGION` (기본 ap-northeast-2), `WORKSPACE_REDIS_URL`, `WORKSPACE_PRIVATE_BUCKET` |
 | API의 실행 조건 | `WORKSPACE_CLUSTER`, 리비전까지 고정한 `WORKSPACE_DEFINITION`, `WORKSPACE_PUBLIC_SUBNET`, `WORKSPACE_TASK_SG` |
@@ -62,11 +62,11 @@ node package-materials.mjs /private/allowed-files.json /private/new-materials
 
 ### 전용 이미지와 실행 정의
 
-기존 `Dockerfile`과 파일럿 태스크는 그대로 유지한다. 개발 빌드는 공식 Linux x86-64 Antigravity CLI 실행 파일을 별도로 받아 해시를 확인한 뒤 사용한다. 로그인된 홈 디렉터리와 설정 파일은 사용하지 않는다. 공식 CLI를 수정하거나 공개 이미지에 재배포하지 않는다. 아래 명령은 Linux 빌더에서 실행하는 예시다.
+작업 공간은 라온 API를 사용한다. 웹과 API에만 키를 설정하고 작업 컨테이너에는 제공하지 않는다. 웹, API, 사설 중계기와 세 컨테이너 이미지를 함께 갱신한다.
 
 ```sh
-# AGY_DIR에는 공식 배포물의 체크섬을 확인한 Linux 실행 파일 agy 한 개만 둔다.
-docker build -f Dockerfile.workspace --platform linux/amd64 --target runner --build-context agy="$AGY_DIR" --build-arg AGY_SHA256="$AGY_SHA256" -t sphinx-runner .
+
+docker build -f Dockerfile.workspace --platform linux/amd64 --target runner -t sphinx-runner .
 docker build -f Dockerfile.workspace --platform linux/amd64 --target gateway -t sphinx-gateway .
 docker build -f Dockerfile.workspace --platform linux/amd64 --target sidecar -t sphinx-sidecar .
 node workspace-task.mjs > /private/sphinx-personal-practice.json
@@ -99,8 +99,8 @@ rm auth.json
 ## 외부에서 확인할 사항
 
 - 네트워크에서 사설 8787은 중계 계층만 접근하고 태스크 간 연결, DB·Redis·관리망 직접 접근을 차단해야 한다. 허용된 AI 공급사, 검색, npm, PyPI 외 목적지 차단 기술은 미정이다. 태스크 정의만 등록해도 이 통제가 적용되는 것은 아니다.
-- 로그인 홈은 작업 폴더와 다르다. 프로세스 관리자는 실행기와 수집기 컨테이너에서 별도로 동작하며 CLI와 Bash는 각각 일반 계정으로 실행한다. 임의 코드와 CLI 간 인증 격리, 공급사 호스팅 조건, 민감정보 탐지 한계를 검증하기 전까지 외부에 제공하지 않는다.
-- Runner에 설치한 Antigravity 전역 Hook은 도구의 실행 전후와 작업 종료만 받는다. 로컬 소켓은 CLI 계정만 연결할 수 있다. 인자, 명령 결과, 오류 문자열, 대화 ID, 인증 과정은 수집하지 않는다. 호출과 결과의 연결에는 임시 식별자를 사용하고 저장 시에는 순번만 남긴다. 대화 파일을 자동으로 열지 않는다. ACP가 제공한 모델을 확인할 수 없으면 시험을 시작하지 않는다.
+- Bash는 일반 계정으로 실행한다. 모델은 셸 명령을 실행할 수 없고 작업 폴더 내 텍스트 파일만 수정할 수 있다.
+- Runner는 대화와 작업 파일을 사설 수집 경로로 전달한다. API는 태스크 인증과 응시 상태를 확인하고 라온을 호출한다. 선택한 도구는 화면에만 사용한다.
 
 ## 수강신청 dev 설정
 
@@ -109,6 +109,6 @@ rm auth.json
 - 실행 권한은 사전에 등록한 정의 리비전과 클러스터로 제한한다. 실행 시 `SphinxPurpose=personal-practice` 태그를 지정하며 해당 태그가 붙은 태스크만 종료할 수 있다. 태스크에는 이미지 가져오기 전용 실행 역할만 부여한다.
 - 사설 수집기에는 `INTERNAL_API_ORIGIN`과 공개 인증서 `INTERNAL_API_CA`를 사용한다. 인증서를 갱신하면 새 태스크 정의 리비전과 실행 권한도 함께 교체한다. 사설 키, 공급사 인증값, 로그인 이력은 이미지와 태스크 정의에 넣지 않는다.
 - `dev-bridge.mjs`는 기존 dev 서버의 사설 주소에서만 사용한다. 태스크 보안 그룹만 접근하는 9443은 인증이 필요한 수집 경로만 API로 전달한다. 9444는 `WORKSPACE_OUTBOUND_PROXY`에 지정하는 HTTPS CONNECT 중계다. 허용 목록의 목적지로만 연결하고 TLS 내용과 접속 로그를 저장하지 않는다. 이미지와 S3 전송에는 별도 보안 그룹 규칙을 쓴다. 이 개발용 구성은 운영 환경의 격리 방식이나 공급사 정책을 확정하지 않는다.
-- 테스트는 저장소 루트에서 `node --test infra/desktop-agent/workspace-hooks.test.mjs infra/desktop-agent/dev-bridge.test.mjs`로 진행한다. 실제 로그인은 사용자가 전용 PTY에서 직접 한다. 승인 코드와 인증 URL은 테스트 결과에 넣지 않는다.
+- 테스트는 저장소 루트에서 `node --test infra/desktop-agent/raon.test.mjs infra/desktop-agent/dev-bridge.test.mjs`로 진행한다.
 - 사용자 과실이 별도로 확인돼 ECS에 `UserInitiated`와 `SPHINX_CONFIRMED_USER_RESOURCE_LIMIT`이 함께 기록된 경우만 복구 횟수를 차감한다. 일반 종료와 원인 미상은 시스템 장애로 본다. 자동 귀책 분류는 보류했다.
 - 이후 별도 승인 단계에서 개인 인증, 동일 파일명으로 두 명 동시 작업, 새로고침, 중복 연결, 파일 및 로그 실패, 태스크 교체, 마감·제출 재시도, 종료 후 제출 파일 열기, 임시 자원 삭제를 실제 환경에서 확인한다.

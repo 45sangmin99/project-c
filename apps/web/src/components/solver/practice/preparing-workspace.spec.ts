@@ -39,5 +39,5 @@ test('풀던 응시를 다시 열 때 시간이 흐르고 있으면 그렇게 �
   expect(render()).toContain('풀이 시간은 흐르지 않아요');
   const resumed = render({ isResuming: true, isTimeRunning: true });
   expect(resumed).toContain('풀이 시간은 계속 흐르고 있어요');
-  expect(resumed).toContain('다시 로그인해 주세요');
+  expect(resumed).toContain('풀이를 재개해 주세요');
 });

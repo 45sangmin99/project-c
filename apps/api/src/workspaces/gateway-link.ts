@@ -135,9 +135,9 @@ export class GatewayLink {
       const answer = response.parse(JSON.parse(raw));
       if (!answer.ok) {
         if (answer.code === 'LOGIN_REQUIRED')
-          fail('LOGIN_REQUIRED', '개인 계정 로그인을 다시 확인해 주세요.');
+          fail('LOGIN_REQUIRED', '라온 연결을 확인해 주세요.');
         if (answer.code === 'MODEL')
-          fail('MODEL', '선택한 모델을 이 계정에서 열 수 없습니다.');
+          fail('MODEL', '선택한 도구를 열 수 없습니다.');
         if (answer.code === 'BUSY')
           fail('BUSY', 'AI가 작업 중입니다. 중단하려면 확인해 주세요.');
         if (answer.code === 'OVERSIZE')

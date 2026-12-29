@@ -4,7 +4,7 @@ import { EXAM_DRAFT_KEY_PREFIX } from '@project-c/contracts';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import { type DesktopAccess, type DesktopProvider } from '@/lib/desktop';
+import { type DesktopAccess } from '@/lib/desktop';
 import { SubmitDialog } from '../attempt/submit-dialog';
 import { setDeadline } from '../proctoring/deadline';
 import { Button } from '../ui/button';
@@ -26,8 +26,7 @@ import { getSubmissionFields, submissionError } from './submission-fields';
 import { readPracticeRecord, savePracticeRecord } from './practice-record';
 import { PromptStudio } from './studio';
 import { useAttemptState } from './use-attempt-state';
-import { command, desktopAccess, readRemote, seed } from './desktop-client';
-import type { TerminalSession } from './cli-terminal';
+import { command, desktopAccess, readRemote } from './desktop-client';
 
 type Draft = z.infer<typeof draftSchema>;
 const nullableDraft = draftSchema.nullable();
@@ -85,7 +84,7 @@ function AttemptWorkspace({
 
   access,
 }: WorkspaceProps & { readonly access: DesktopAccess }) {
-  const { owner, providers } = access;
+  const { owner } = access;
   const router = useRouter();
   const {
     value: draft,
@@ -106,7 +105,7 @@ function AttemptWorkspace({
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const [session, setSession] = useState<TerminalSession | null>(null);
+
   const [isAttaching, setIsAttaching] = useState(false);
   const [fileError, setFileError] = useState(false);
   const href = `/problems/${problem.id}`;
@@ -173,20 +172,10 @@ function AttemptWorkspace({
     if (!(await save(next))) throw new Error('Save failed');
   }
 
-  function start(provider: DesktopProvider) {
-    void run(async (current) => {
-      if (!owner || session) return;
-      const remote =
-        current.remote ?? (await seed(owner, problem, current.studio));
-      if (!current.remote) await store({ ...current, remote });
-      setSession({ owner, mode: 'chat', problem: remote.id, provider });
-    });
-  }
-
   async function collect(current: Draft) {
     if (!current.remote) return current;
     if (!owner) throw new Error('Owner missing');
-    setSession(null);
+
     const snapshot = await readRemote(
       owner,
       current.remote,
@@ -199,20 +188,6 @@ function AttemptWorkspace({
   async function release(current: Draft) {
     if (!owner || !current.remote) return;
     await command({ action: 'finish', owner, problem: current.remote.id });
-  }
-
-  function sync() {
-    void run(async (current) => {
-      const withChanges = await collect(current);
-      await store({ ...withChanges, remote: undefined });
-      try {
-        await release(current);
-      } catch {
-        setMessage(
-          '편집기에 파일을 저장했어요. 원격 폴더 정리는 완료하지 못했습니다.',
-        );
-      }
-    });
   }
 
   function review() {
@@ -324,24 +299,11 @@ function AttemptWorkspace({
             if (!lock.current) change({ ...draft, studio });
           }}
           onSubmit={review}
-          remote={
-            owner && providers.length
-              ? {
-                  providers,
-                  session,
-                  resume: !!draft.remote,
-                  start,
-                  stop: () => setSession(null),
-                  sync,
-                }
-              : undefined
-          }
           onExit={
             isExam
               ? undefined
               : () => {
                   void run(async (current) => {
-                    setSession(null);
                     await store({ ...current, deadline: null, remaining });
                     router.replace(href);
                   });

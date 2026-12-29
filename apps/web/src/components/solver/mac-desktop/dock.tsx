@@ -24,7 +24,6 @@ export interface DockProps<T extends AppId> {
   readonly tiled: boolean;
   readonly onOpen: (app: T) => void;
   readonly onReview?: () => void;
-  readonly locked?: (app: T) => boolean;
   readonly reviewDisabled?: boolean;
   readonly apps: readonly T[];
   readonly titles: Record<T, string>;
@@ -48,7 +47,6 @@ export function Dock<T extends AppId>({
   tiled,
   onOpen,
   onReview,
-  locked,
   reviewDisabled,
   apps,
   titles,
@@ -107,14 +105,7 @@ export function Dock<T extends AppId>({
               label={titles[app]}
               shortLabel={shortLabels?.[app]}
               unread={app === unread}
-              disabled={locked?.(app)}
-              hint={
-                locked?.(app)
-                  ? '문제 시작 후 사용 가능'
-                  : state === 'closed'
-                    ? hints?.[app]
-                    : ACTIONS[state]
-              }
+              hint={state === 'closed' ? hints?.[app] : ACTIONS[state]}
               onClick={() =>
                 state === 'active' ? onMinimize(app) : onOpen(app)
               }

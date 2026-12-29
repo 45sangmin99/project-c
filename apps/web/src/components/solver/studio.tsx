@@ -16,7 +16,7 @@ import {
   Settings,
   Square,
 } from 'lucide-react';
-import { RemoteWindow, type RemoteControls } from './remote-window';
+import { IdeAssistant, useIdeAssistant } from './ide-assistant';
 import { Desktop } from './desktop';
 import { useWindows } from './mac-desktop/use-windows';
 import {
@@ -72,7 +72,6 @@ const LAYOUTS = [
 ] as const;
 
 type PromptStudioProps = {
-  readonly remote?: RemoteControls;
   readonly problem: Problem;
   readonly studio: Studio;
   readonly clock: string | null;
@@ -82,7 +81,6 @@ type PromptStudioProps = {
   readonly onExit?: () => void;
 };
 export function PromptStudio({
-  remote,
   problem,
   studio,
   clock,
@@ -92,15 +90,7 @@ export function PromptStudio({
   onExit,
 }: PromptStudioProps) {
   const windows = useWindows(problem.practice ? 'vsc' : undefined);
-  const remoteApp = remote?.session?.provider === 'claude' ? 'claude' : 'codex';
-  useEffect(() => {
-    if (
-      remote?.session &&
-      !windows.stack.includes(remoteApp) &&
-      !windows.minimized.includes(remoteApp)
-    )
-      remote.stop();
-  }, [remote, remoteApp, windows.stack, windows.minimized]);
+  const assistant = useIdeAssistant(problem, studio, onSave);
   const answer = getAnswerFile(problem, studio.files);
   const [contact, setContact] = useState<Source | null>(null);
   const [panel, setPanel] = useState<Panel | null>(() =>
@@ -157,110 +147,108 @@ export function PromptStudio({
     editable: studio.files,
   };
   return (
-    <Desktop
-      windows={windows}
-      clock={clock}
-      title={problem.title}
-      onExit={onExit}
-      onProblem={() => openCode(STATEMENT)}
-      onSubmit={onSubmit}
-      hasError={hasError}
-      contents={{
-        files: (sidebar) => (
-          <ProjectFiles
-            {...sidebar}
-            {...shared}
-            onEditor={() => openCode(selected || answer || STATEMENT)}
-          />
-        ),
-        vsc: (
-          <CodeWindow
-            {...shared}
-            active={windows.active === 'vsc'}
-            hasError={hasError}
-            tabs={tabs}
-            onEdit={editFile}
-            selected={selected}
-            onGit={() => windows.open('github')}
-            onCloseTab={(name) => {
-              const next = tabs.filter((tab) => tab !== name);
-              setTabs(next);
-              if (name === selected)
-                setSelected(
-                  next[Math.min(tabs.indexOf(name), next.length - 1)] ?? '',
-                );
-            }}
-          />
-        ),
-        orca: (
-          <Orca
-            {...{
-              problem,
-              studio,
-              hasError,
-              onSave,
-              files,
-              contacts,
-              panel,
-              setPanel,
-              openCode,
-              openContact,
-              editFile,
-            }}
-            active={windows.active === 'orca'}
-            onReset={windows.reset}
-          />
-        ),
-        slack: (sidebar) => (
-          <ContactDialog
-            {...sidebar}
-            key={person.person + '-' + contact?.index}
-            contact={person}
-            origin={contact?.index ?? -1}
-            studio={studio}
-            onChange={onSave}
-            onArchive={() => {
-              setPanel('담당자 대화');
-              windows.open('orca');
-            }}
-            onQuote={quote}
-            messenger={{
-              contacts,
-              task: problem.practice
-                ? '공개된 문제 설명과 점검 항목을 참고하세요.'
-                : TASK,
-              openFile: openCode,
-              onSelect: (name) => openContact(name, -1, target),
-            }}
-          />
-        ),
-        browser: <BrowserWindow problem={problem} {...shared} />,
-        github: <Repository problem={problem} {...shared} />,
-        kakao: <KakaoTalk problem={problem} />,
-        codex: remote ? (
-          <RemoteWindow app="codex" remote={remote} />
-        ) : (
-          <AgentWindow
-            agent="codex"
-            answer={answer}
-            problem={problem}
-            onOpen={openCode}
-            onCopy={copyChat}
-          />
-        ),
-        claude: remote ? (
-          <RemoteWindow app="claude" remote={remote} />
-        ) : (
-          <AgentWindow
-            agent="claude"
-            answer={answer}
-            problem={problem}
-            onOpen={openCode}
-            onCopy={copyChat}
-          />
-        ),
-      }}
-    />
+    <IdeAssistant.Provider value={assistant}>
+      <Desktop
+        windows={windows}
+        clock={clock}
+        title={problem.title}
+        onExit={onExit}
+        onProblem={() => openCode(STATEMENT)}
+        onSubmit={onSubmit}
+        hasError={hasError}
+        contents={{
+          files: (sidebar) => (
+            <ProjectFiles
+              {...sidebar}
+              {...shared}
+              onEditor={() => openCode(selected || answer || STATEMENT)}
+            />
+          ),
+          vsc: (
+            <CodeWindow
+              {...shared}
+              active={windows.active === 'vsc'}
+              hasError={hasError}
+              tabs={tabs}
+              onEdit={editFile}
+              selected={selected}
+              onGit={() => windows.open('github')}
+              onCloseTab={(name) => {
+                const next = tabs.filter((tab) => tab !== name);
+                setTabs(next);
+                if (name === selected)
+                  setSelected(
+                    next[Math.min(tabs.indexOf(name), next.length - 1)] ?? '',
+                  );
+              }}
+            />
+          ),
+          orca: (
+            <Orca
+              {...{
+                problem,
+                studio,
+                hasError,
+                onSave,
+                files,
+                contacts,
+                panel,
+                setPanel,
+                openCode,
+                openContact,
+                editFile,
+              }}
+              active={windows.active === 'orca'}
+              onReset={windows.reset}
+            />
+          ),
+          slack: (sidebar) => (
+            <ContactDialog
+              {...sidebar}
+              key={person.person + '-' + contact?.index}
+              contact={person}
+              origin={contact?.index ?? -1}
+              studio={studio}
+              onChange={onSave}
+              onArchive={() => {
+                setPanel('담당자 대화');
+                windows.open('orca');
+              }}
+              onQuote={quote}
+              messenger={{
+                contacts,
+                task: problem.practice
+                  ? '공개된 문제 설명과 점검 항목을 참고하세요.'
+                  : TASK,
+                openFile: openCode,
+                onSelect: (name) => openContact(name, -1, target),
+              }}
+            />
+          ),
+          browser: <BrowserWindow problem={problem} {...shared} />,
+          github: <Repository problem={problem} {...shared} />,
+          kakao: <KakaoTalk problem={problem} />,
+          codex: (
+            <AgentWindow
+              agent="codex"
+              answer={answer}
+              problem={problem}
+              onOpen={openCode}
+              onCopy={copyChat}
+            />
+          ),
+          claude: (
+            <AgentWindow
+              agent="claude"
+              answer={answer}
+              problem={problem}
+              onOpen={openCode}
+              onCopy={copyChat}
+            />
+          ),
+        }}
+      />
+    </IdeAssistant.Provider>
   );
 }
 

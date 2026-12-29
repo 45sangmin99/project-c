@@ -1,5 +1,6 @@
 'use client';
 
+import { canPracticeInBrowser } from '@/lib/browser-practice';
 import { IconArrowRight } from '@tabler/icons-react';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
@@ -34,7 +35,7 @@ export function PracticeDetail({
   const [state, setState] = useState<AttemptState | null>(null);
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
-    if (workspace) return;
+    if (workspace && !canPracticeInBrowser(practice.publication)) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -42,7 +43,7 @@ export function PracticeDetail({
     return () => {
       active = false;
     };
-  }, [id, workspace]);
+  }, [id, workspace, practice.publication]);
   const href = '/problems/' + id;
   const exam = practiceExams.get(id);
   const canResume = state === 'paused' || state === 'in-progress';
@@ -194,6 +195,7 @@ export function PracticeDetail({
           <div className="grid gap-2">
             {workspace ? (
               <PracticeEntry
+                browserPractice={canPracticeInBrowser(practice.publication)}
                 problemId={id}
                 versionId={practice.publication?.versionId}
                 canProctor={canProctor}

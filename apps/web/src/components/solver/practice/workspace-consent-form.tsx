@@ -45,20 +45,12 @@ export function WorkspaceConsentForm({
 
   return (
     <>
-      <p>
-        개인 Google 계정의 Antigravity를 사용합니다. AI 사용량은 본인 계정에서
-        차감됩니다.
-      </p>
+      <p>라온이 질문과 작업 파일을 참고해 답변하고 코드를 작성합니다.</p>
       <section className="grid gap-3 rounded-panel bg-(--sand) p-5">
         <h2 className="label-head">어떤 기록을 남기나요?</h2>
         <p>
           풀이 과정 확인을 위해 질문과 AI 답변, 도구 활동, 터미널 명령과 결과,
           파일 변경, 담당자 대화, 화면 이탈 기록을 저장합니다.
-        </p>
-        <p>
-          Antigravity Hook은 도구 이름과 실행 전후, 성공·실패, 작업 종료만
-          기록합니다. 로그인 전용 터미널의 입력과 출력은 저장하지 않습니다. 인증
-          코드는 로그인 전용 터미널에만 붙여넣어 주세요.
         </p>
         <p>
           포기하거나 장기 장애로 무효가 되면 작업 자료와 기록을 삭제합니다.

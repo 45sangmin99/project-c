@@ -20,3 +20,4 @@ export * from './workspaces.js';
 export * from './workspace-analysis.js';
 export * from './recruiting.js';
 export * from './catalog.js';
+export * from './ide.js';

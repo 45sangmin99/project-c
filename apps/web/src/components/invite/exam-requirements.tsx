@@ -11,16 +11,10 @@ export function ExamRequirements({ isProctored }: ExamRequirementsProps) {
       </h2>
       <div className="mt-4 grid grid-cols-[minmax(0,7fr)_minmax(0,4fr)] gap-x-18 gap-y-6 border-t border-ink pt-5 max-lg:grid-cols-1">
         <div>
-          <h3 className="title-dialog">
-            AI 도구는 본인 계정과 비용으로 사용합니다
-          </h3>
+          <h3 className="title-dialog">AI 도구</h3>
           <p className="mt-[7px] text-[1rem] leading-[1.7]">
-            Claude Code나 Codex에 로그인할 수 있는 계정이 필요합니다. 응시하는
-            동안 쓴 양은 본인 계정의 사용량에 들어갑니다. 모델은 모든 지원자에게
-            같게 정해져 있습니다. Claude Code는{' '}
-            <span className="whitespace-nowrap">Claude Sonnet 5.6</span>,
-            Codex는 <span className="whitespace-nowrap">[Codex 모델 이름]</span>
-            입니다.
+            Claude Code와 Codex 중 어느 쪽을 선택해도 라온이 답변하고 코드를
+            작성합니다.
           </p>
         </div>
         <div>

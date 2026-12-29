@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import { readLimitedText } from './limited-text';
 
-export const RAON_MODEL = 'raon-1-mini';
+export { RAON_MODEL, completeRaon } from '@project-c/contracts/raon';
 
 // 계정이 없는 체험용 호출은 로컬로 한정하고, 로컬 빌드는 명시적으로 켜야 한다.
 function isLocalRequest(headers: Headers, enableBuild: boolean) {
@@ -108,88 +108,4 @@ export async function serveLocalRaon<T>(
   } catch {
     return new Response(null, { status: timeout.aborted ? 504 : 502 });
   }
-}
-
-const eventSchema = z.object({
-  error: z.null().optional(),
-  choices: z.array(
-    z.object({
-      delta: z.object({ content: z.string().nullish() }).nullish(),
-      finish_reason: z.literal('stop').nullish(),
-    }),
-  ),
-});
-
-// 전송이 끊기거나 길이 제한에 걸린 응답은 사용자에게 확정본으로 넘기지 않는다.
-function parseReply(stream: string, maxLength: number): string {
-  let answer = '';
-  let completed = false;
-  for (const line of stream.split(/\r?\n/)) {
-    if (!line.startsWith('data:')) {
-      continue;
-    }
-    const payload = line.slice(5).trim();
-    if (payload === '[DONE]') {
-      completed = true;
-      break;
-    }
-    const entry = eventSchema.parse(JSON.parse(payload)).choices[0];
-    answer += entry?.delta?.content ?? '';
-    if (entry?.finish_reason === 'stop') {
-      completed = true;
-    }
-  }
-  if (!completed) {
-    throw new Error('응답이 중단되었습니다.');
-  }
-  return z.string().trim().min(1).max(maxLength).parse(answer);
-}
-
-interface ChatOptions {
-  readonly key: string;
-  readonly messages: readonly {
-    readonly role: string;
-    readonly content: string;
-  }[];
-  readonly maxTokens: number;
-  readonly maxLength: number;
-  readonly signal: AbortSignal;
-}
-export async function completeRaon({
-  key,
-  messages,
-  maxTokens,
-  maxLength,
-  signal,
-}: ChatOptions): Promise<string> {
-  const response = await fetch(
-    'https://raon-api.krafton.ai/v1/chat/completions',
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + key,
-      },
-      cache: 'no-store',
-      redirect: 'error',
-      signal,
-      body: JSON.stringify({
-        model: RAON_MODEL,
-        stream: true,
-        temperature: 0.25,
-        reasoning_effort: 'none',
-        max_completion_tokens: maxTokens,
-        messages,
-      }),
-    },
-  );
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error('모델을 호출하지 못했습니다.');
-  }
-  const stream = await readLimitedText(response.body, 512 * 1024);
-  if (!stream) {
-    throw new Error('응답 형식이 올바르지 않습니다.');
-  }
-  return parseReply(stream, maxLength);
 }

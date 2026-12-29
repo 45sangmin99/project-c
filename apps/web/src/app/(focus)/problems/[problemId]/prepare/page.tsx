@@ -1,3 +1,4 @@
+import { canPracticeInBrowser } from '@/lib/browser-practice';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
@@ -25,7 +26,9 @@ export default async function PreparePage({
   const canProctor = isProctoringEnabled();
   const publication = problem.practice?.publication;
   const hasWorkspace =
-    token === undefined && (await usesWorkspace(problem.id, publication));
+    token === undefined &&
+    (!!attempt || !canPracticeInBrowser(publication)) &&
+    (await usesWorkspace(problem.id, publication));
   // 공개 과제는 감독을 켤 때만 준비할 것이 있다. 회원이 낸 문제는 가상 환경에서만 풀 수 있다.
   if (
     problem.practice &&

@@ -48,7 +48,7 @@ interface PreparingWorkspaceProps {
   readonly offset: number;
 }
 
-/** 가상 환경이 켜지기를 기다리는 동안 실제 단계와, 열리면 바로 할 로그인을 보여 준다. */
+/** 가상 환경이 켜지기를 기다리는 동안 실제 단계와, 열리면 시작 안내을 보여 준다. */
 export function PreparingWorkspace({
   attempt,
   offset,
@@ -147,12 +147,8 @@ export function PreparingSteps({
       <section className="border-t border-divider pt-4">
         <h2 className="title-sub">
           열리면 {WORKSPACE_LOGIN_MS / 60_000}분 안에{' '}
-          {isResuming ? '다시 로그인해 주세요' : '로그인해 주세요'}
+          {isResuming ? '풀이를 재개해 주세요' : '도구를 선택해 주세요'}
         </h2>
-        <ol className="text-cell mt-2 grid list-decimal gap-1 ps-5">
-          <li>‘로그인 시작’을 누르고 개인 Google 계정으로 로그인합니다.</li>
-          <li>Google에서 받은 코드를 로그인 터미널에 붙여 넣습니다.</li>
-        </ol>
       </section>
     </>
   );

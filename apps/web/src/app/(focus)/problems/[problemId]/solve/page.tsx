@@ -1,3 +1,4 @@
+import { canPracticeInBrowser } from '@/lib/browser-practice';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { sampleAttempts } from '@/app/sample-attempts';
@@ -23,12 +24,18 @@ export default async function SolvePage({
   const { tool, mode, invite: token } = query;
   const overview =
     mode !== 'exam' && !token ? await getProblem(problemId) : undefined;
+  const inBrowser =
+    !!overview &&
+    !query.attempt &&
+    canPracticeInBrowser(overview.practice?.publication);
   const personal =
+    !inBrowser &&
     !!overview &&
     (await usesWorkspace(problemId, overview.practice?.publication));
-  const problem = personal
-    ? overview
-    : await getProblemWithStatement(problemId, true);
+  const problem =
+    personal || inBrowser
+      ? overview
+      : await getProblemWithStatement(problemId, true);
   if (!problem) notFound();
   const search = new URLSearchParams(
     Object.entries(query).flatMap(([name, value]) =>

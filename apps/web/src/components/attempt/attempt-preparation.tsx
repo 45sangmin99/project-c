@@ -457,7 +457,7 @@ export function AttemptPreparation({
         <>
           <StepText>
             {hasWorkspace
-              ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 로그인하고 문제를 시작한 때부터 흐릅니다.'
+              ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 문제를 시작한 때부터 흐릅니다.'
               : problem.timeLimitMinutes === null
                 ? '시작하기를 누르면 풀이 화면이 열립니다.'
                 : `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`}

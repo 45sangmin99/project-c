@@ -92,7 +92,14 @@ function record(data) {
 }
 const runner = new LocalLink(runnerSocket, (frame) => {
   if (frame.browser) send(browser, frame.browser);
-  else if (frame.event) record(frame.event);
+  else if (frame.raon) {
+    const { id, input } = frame.raon;
+    void sidecar
+      .call('ide', input, 63000)
+      .catch(() => null)
+      .then((result) => runner.call('ide.result', { id, result }))
+      .catch(() => undefined);
+  } else if (frame.event) record(frame.event);
   else if (frame.direct)
     void sidecar.call('direct', frame.direct).catch(() => {
       collectorReady = false;
@@ -242,13 +249,7 @@ async function attach(socket, initial) {
       .then(async () => {
         if (browser !== socket || frozen || paused) throw failure('STATE');
         const input = JSON.parse(raw.toString());
-        if (
-          !running &&
-          !(
-            input.type?.startsWith('login.') || input.data?.terminal === 'login'
-          )
-        )
-          throw failure('STATE');
+        if (!running) throw failure('STATE');
         await runner.call('input', input, 35000);
       })
       .catch((err) =>

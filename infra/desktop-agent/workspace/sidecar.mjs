@@ -22,7 +22,10 @@ let token,
 if (base.protocol !== 'https:') throw new Error('Private API requires TLS');
 // 사설 수집기의 공개 인증서를 추가하되 S3의 표준 인증서 검증도 유지한다.
 if (process.env.INTERNAL_API_CA)
-  setDefaultCACertificates([...getCACertificates('default'), process.env.INTERNAL_API_CA]);
+  setDefaultCACertificates([
+    ...getCACertificates('default'),
+    process.env.INTERNAL_API_CA,
+  ]);
 async function transport(endpoint, data) {
   const response = await fetch(new URL(endpoint, base), {
     method: data ? 'POST' : 'GET',
@@ -33,7 +36,9 @@ async function transport(endpoint, data) {
       'content-type': 'application/json',
     },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(endpoint === 'checkpoint' ? 60000 : 10000),
+    signal: AbortSignal.timeout(
+      ['checkpoint', 'ide'].includes(endpoint) ? 60000 : 10000,
+    ),
   });
   if (!response.ok) throw failure('COLLECTOR');
   return response.json();
@@ -96,6 +101,9 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
   }
   if (!ready) throw failure('UNAVAILABLE');
   switch (method) {
+    case 'ide':
+      if (!working || drained) throw failure('STATE');
+      return transport('ide', data);
     case 'health':
       return { ready, working };
     case 'continue':
@@ -125,7 +133,10 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       await journal.record(data);
       break;
     case 'direct':
-      files.direct.set(data.path, data.hash);
+      files.direct.set(data.path, {
+        hash: data.hash,
+        actor: data.actor === 'AI' ? 'AI' : 'USER',
+      });
       await files.run(() => files.scan());
       break;
     case 'drain':

@@ -112,8 +112,8 @@ export class Snapshots {
   async record(path, old, current) {
     const confirmed = this.direct.get(path);
     const actor =
-      confirmed && confirmed === (current?.sha256 ?? 'deleted')
-        ? 'USER'
+      confirmed && confirmed.hash === (current?.sha256 ?? 'deleted')
+        ? confirmed.actor
         : 'UNKNOWN';
     this.direct.delete(path);
     const type = !current

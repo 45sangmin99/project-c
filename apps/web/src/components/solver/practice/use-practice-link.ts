@@ -35,11 +35,11 @@ const base = z.object({ type: z.string() });
 const textPart = z.object({ text: z.string(), requestId: z.string() });
 const message = z.object({ text: z.string() });
 const issues: Record<string, string> = {
-  LOGIN_REQUIRED: '로그인을 확인해 주세요.',
-  MODEL: '이 계정에서 선택한 모델을 사용할 수 없습니다.',
+  LOGIN_REQUIRED: '라온을 준비하고 있습니다.',
+  MODEL: '선택한 도구을 사용할 수 없습니다.',
   DUPLICATE:
     '다른 창에서 동시에 접속해 두 연결을 종료했습니다. 한 창에서만 다시 연결해 주세요.',
-  CLI: 'AI 세션을 열지 못했습니다. Antigravity를 다시 연결해 주세요.',
+  CLI: 'AI 세션을 열지 못했습니다. 다시 시도해 주세요.',
   STATE: '현재는 입력할 수 없습니다. 응시 상태를 확인해 주세요.',
   BUSY: '현재 작업이 끝난 뒤 다시 질문해 주세요.',
   OVERSIZE: '파일이나 작업 공간의 용량을 초과했습니다.',

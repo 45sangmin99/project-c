@@ -26,6 +26,7 @@ export function useWorkFiles(
   const opening = useRef<{ requestId: string; target: 'orca' | 'vsc' } | null>(
     null,
   );
+  const refreshing = useRef<string | null>(null);
   const previewing = useRef<string | null>(null);
   const writing = useRef<{ id: string; data: FileData } | null>(null);
   const next = useRef<Change | null>(null);
@@ -59,7 +60,13 @@ export function useWorkFiles(
   useEffect(() => {
     if (!opened) return;
     const loaded = { path: opened.path, text: opened.text };
-    if (previewing.current === opened.requestId) {
+    if (refreshing.current === opened.requestId) {
+      refreshing.current = null;
+      if (!dirty && draft.path === loaded.path) {
+        setDraft(loaded);
+        setLastSaved(loaded);
+      }
+    } else if (previewing.current === opened.requestId) {
       previewing.current = null;
       setPreview(loaded);
       windows.open('browser');
@@ -74,7 +81,7 @@ export function useWorkFiles(
       );
       windows.open(target);
     }
-  }, [opened, windows, send]);
+  }, [opened, windows, send, dirty, draft.path]);
 
   useEffect(() => {
     if (saved && writing.current?.id === saved.requestId) {
@@ -92,6 +99,18 @@ export function useWorkFiles(
         .map((file) => file.path),
     );
     previousFiles.current = files;
+    if (
+      !dirty &&
+      draft.path &&
+      names.has(draft.path) &&
+      !opening.current &&
+      running &&
+      connected
+    ) {
+      const requestId = crypto.randomUUID();
+      if (send({ type: 'file.read', requestId, data: { path: draft.path } }))
+        refreshing.current = requestId;
+    }
     if (!removed.size) return;
     // Finder나 CLI가 삭제한 파일은 닫되 아직 저장하지 않은 편집 내용은 보존한다.
     setTabs((list) =>
@@ -105,7 +124,7 @@ export function useWorkFiles(
       setLastSaved(blank);
       writing.current = null;
     }
-  }, [files, draft.path, dirty, preview]);
+  }, [files, draft.path, dirty, preview, send, running, connected]);
 
   function save() {
     if (!dirty || !draft.path || blocked) return;

@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { IdeAssistant } from './ide-assistant';
 import {
   useId,
   useEffect,
@@ -37,7 +39,6 @@ import {
   getSource,
   getThread,
   getTitle,
-  sendPrompt,
   STATEMENT,
   updateChat,
   updateThread,
@@ -442,6 +443,7 @@ export function PromptConversation({
   openFile,
   openContact,
 }: PromptProps) {
+  const ai = useContext(IdeAssistant);
   const [picker, setPicker] = useState<Picker | null>(null);
   const [highlight, setHighlight] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
@@ -502,7 +504,7 @@ export function PromptConversation({
     }
     positionsRef.current.delete(active);
     setPicker(null);
-    onChange(sendPrompt(problem, studio, Date.now()));
+    void ai?.ask(chat, active);
     inputRef.current?.focus();
   }
   useEffect(() => {
@@ -618,7 +620,7 @@ export function PromptConversation({
             {!isStatementOpen && <p>{problem.request}</p>}
             <p>
               {problem.practice
-                ? '이 대화에서는 과제 내용을 바탕으로 모의 답변을 제공합니다.'
+                ? '라온이 작업 파일을 참고해 답변하고 코드를 작성합니다.'
                 : TASK}
             </p>
             <div className={styles.shortcuts}>
@@ -661,7 +663,7 @@ export function PromptConversation({
             </div>
             <div className={styles.speaker}>
               <AppIcon app="orca" size={24} />
-              {chat.agent ?? problem.agent}
+              라온
             </div>
             <p>{turn.reply}</p>
             <div className={styles.tools}>
@@ -765,7 +767,7 @@ export function PromptConversation({
           rows={1}
           maxLength={2000}
           aria-label={secondary ? '두 번째 풀이 프롬프트' : '풀이 프롬프트'}
-          placeholder={`${chat.agent ?? problem.agent}에게 요청하기`}
+          placeholder="라온에게 요청하기"
           aria-controls={picker ? optionsId : undefined}
           aria-activedescendant={
             picker && options.length ? optionsId + '-' + highlight : undefined
@@ -837,12 +839,12 @@ export function PromptConversation({
             <AtSign size={16} />
             <span>담당자</span>
           </button>
-          <small>모의 대화</small>
+          <small>{ai?.busy ? '라온 작업 중…' : '라온'}</small>
           <button
             className={styles.send}
             aria-label="프롬프트 보내기"
             onClick={send}
-            disabled={!chat.draft.trim()}
+            disabled={ai?.busy || !chat.draft.trim()}
           >
             <ArrowUp size={18} />
           </button>

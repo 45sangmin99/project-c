@@ -1,3 +1,5 @@
+import { codeWithRaon } from '@project-c/contracts/raon';
+import { ideInput } from '@project-c/contracts';
 import {
   Body,
   Controller,
@@ -20,7 +22,7 @@ import { workspaces as w } from '@project-c/database';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { WorkspaceEvents } from './workspace-events.js';
-import { type Attempt, fail } from './workspace-policy.js';
+import { type Attempt, fail, isWorking } from './workspace-policy.js';
 import { WorkspaceStorage, sizeOf } from './workspace-storage.js';
 import { WorkspaceStore } from './workspace-store.js';
 
@@ -46,6 +48,21 @@ export class CollectorController {
       headers['x-task-id'],
       headers.authorization,
     );
+  }
+
+  @Post('ide')
+  @HttpCode(200)
+  async ide(
+    @Param('id', { schema: idSchema }) id: string,
+    @Headers() headers: HeadersMap,
+    @Body({ schema: ideInput }) body: z.infer<typeof ideInput>,
+  ) {
+    const a = await this.authenticate(id, headers);
+    if (!isWorking(a) || a.provider !== 'raon')
+      fail('STATE', '진행 중인 응시에서만 사용할 수 있습니다.', 403);
+    const key = process.env.RAON_API_KEY;
+    if (!key) fail('MODEL', '라온 설정을 확인해 주세요.', 503);
+    return codeWithRaon(body, key, AbortSignal.timeout(55000));
   }
 
   @Post('event-batches')

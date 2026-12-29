@@ -21,7 +21,7 @@ export function destination(authority) {
   return destinations.has(host) ? host : null;
 }
 export function collectorPath(method, url) {
-  const match = /^\/internal\/v1\/attempts\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/(event-batches|heartbeat|checkpoint|upload-urls|download-urls|restore)$/.exec(url);
+  const match = /^\/internal\/v1\/attempts\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/(ide|event-batches|heartbeat|checkpoint|upload-urls|download-urls|restore)$/.exec(url);
   return !!match && method === (match[1] === 'restore' ? 'GET' : 'POST');
 }
 function reject(res, status) {
