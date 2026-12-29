@@ -213,6 +213,7 @@ function BuilderDraft({
   });
   return (
     <AssessmentBuilder
+      hasOpening={!!opening}
       canProctor={canProctor}
       online={online}
       busy={busy}
