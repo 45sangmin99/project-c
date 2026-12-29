@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { sampleAttempts } from '@/app/sample-attempts';
 import { ActivityOverview } from '@/components/account/activity-overview';
+import { AttendanceCalendar } from '@/components/account/attendance-calendar';
 import { TrainingPreference } from '@/components/solver/practice/practice-entry';
 import { connection } from 'next/server';
 
@@ -15,7 +16,17 @@ export default async function ActivityPage() {
         풀던 문제를 이어서 풀고, 응시 기록과 역량 변화를 확인하세요.
       </p>
       <ActivityOverview initialAttempts={sampleAttempts} />
-      {process.env.WORKSPACES_ENABLED === 'true' && <TrainingPreference />}
+      <section
+        id="my-information"
+        aria-labelledby="information-title"
+        className="mt-10 scroll-mt-24 border-t border-divider pt-7"
+      >
+        <h2 id="information-title" className="title-dialog">
+          내 정보
+        </h2>
+        <AttendanceCalendar />
+        {process.env.WORKSPACES_ENABLED === 'true' && <TrainingPreference />}
+      </section>
     </main>
   );
 }
