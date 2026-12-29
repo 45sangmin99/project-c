@@ -149,11 +149,15 @@ let lastShotId: string | null = null;
 let clock: ClockMeasurement | null = null;
 let recorder: ChannelRecorder | null = null;
 /** 담당자가 보고 있는 동안에만 보낸다. */
-const liveSender = new LiveSender('phone', async (liveId, answer) => {
-  if (link) {
-    await answerLive(link.sessionId, 'phone', liveId, answer);
-  }
-});
+const liveSender = new LiveSender(
+  'phone',
+  async (liveId, answer) => {
+    if (link) {
+      await answerLive(link.sessionId, 'phone', liveId, answer);
+    }
+  },
+  () => recorder?.cut(),
+);
 /** 녹화를 끈 뒤에도 조각은 조금 늦게 나온다. */
 let recorderStopped: Promise<void> = Promise.resolve();
 let isFinishing = false;

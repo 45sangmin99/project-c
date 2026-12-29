@@ -35,6 +35,8 @@ export class LiveSender {
       liveId: string,
       answer: string,
     ) => Promise<void>,
+    /** 담당자가 보기 시작했다. 찍고 있던 조각을 바로 올려 직전 장면도 볼 수 있게 한다. */
+    private readonly onWatched: () => void,
   ) {}
 
   /** 카메라나 화면을 다시 연결하면 보내던 영상도 바꾼다. */
@@ -72,10 +74,14 @@ export class LiveSender {
     const connection = new RTCPeerConnection(route);
     const sending: Sending = { id, connection };
     this.sending = sending;
+    this.onWatched();
     connection.addEventListener('connectionstatechange', () => {
       // 담당자가 화면을 닫으면 다음 소식을 기다리지 않고 바로 멈춘다.
       if (connection.connectionState === 'failed') {
         connection.close();
+      } else if (connection.connectionState === 'connected') {
+        // 연결된 뒤의 영상은 담당자의 브라우저가 갖고 있다. 그 앞까지를 마저 올린다.
+        this.onWatched();
       }
     });
     await connection.setRemoteDescription({ type: 'offer', sdp: offer });

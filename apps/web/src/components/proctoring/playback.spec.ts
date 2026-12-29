@@ -5,6 +5,7 @@ import {
   findLatestPosition,
   findVisiblePosition,
   formatPosition,
+  mergeSegments,
 } from './playback';
 
 const segments = [
@@ -151,4 +152,29 @@ test('응시 중인 기록은 모든 영상이 올라온 곳까지 따라가고,
   expect(
     findLatestPosition({ segments: { screen: [], camera: [], phone: [] } }),
   ).toBe(0);
+});
+
+test('담아 둔 영상이 있는 구간은 그것으로 보고, 나머지는 녹화 영상으로 잇는다', () => {
+  const piece = (id: string, startMs: number, endMs: number) => ({
+    id,
+    startMs,
+    endMs,
+  });
+  const merged = mergeSegments(
+    [
+      piece('녹화1', 0, 10_000),
+      piece('녹화2', 10_000, 20_000),
+      piece('녹화3', 20_000, 24_000),
+      piece('녹화4', 24_000, 34_000),
+    ],
+    [piece('담음1', 14_000, 19_000), piece('담음2', 18_990, 25_000)],
+  );
+  const find = (positionMs: number) =>
+    findNearbySegments(merged, positionMs).current?.id;
+
+  expect(find(12_000)).toBe('녹화2');
+  expect(find(15_000)).toBe('담음1');
+  expect(find(22_000)).toBe('담음2');
+  expect(find(30_000)).toBe('녹화4');
+  expect(merged.map(({ id }) => id)).not.toContain('녹화3');
 });

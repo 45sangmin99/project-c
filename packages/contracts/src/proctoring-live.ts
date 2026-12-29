@@ -23,6 +23,13 @@ export const liveRouteSchema = z.object({
 });
 export type LiveRoute = z.infer<typeof liveRouteSchema>;
 
+/** 담당자가 연결하기 전에 받는 것 */
+export const watchRouteSchema = liveRouteSchema.extend({
+  /** 응답을 만든 때의 서버 시각. 받은 영상이 시험의 언제인지 맞추는 데 쓴다. */
+  serverTime: z.iso.datetime(),
+});
+export type WatchRoute = z.infer<typeof watchRouteSchema>;
+
 export const watchLiveSchema = z.object({
   device: liveDeviceSchema,
   offer: sessionDescriptionSchema,

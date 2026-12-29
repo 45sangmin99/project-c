@@ -12,6 +12,8 @@ export interface PlaybackRange {
 
 export interface PlaybackSegment extends PlaybackRange {
   readonly id: string;
+  /** 실시간으로 받아 이 브라우저에 담아 둔 영상의 주소. 서버의 녹화 영상이면 없다. */
+  readonly src?: string;
 }
 
 export interface PlaybackGap extends PlaybackRange {
@@ -111,6 +113,23 @@ export function findNearbySegments(
     current: started.findLast(({ endMs }) => positionMs < endMs),
     next,
   };
+}
+
+/** 담아 둔 영상이 있는 구간은 그것으로 본다. 되돌려 보는 사이에 녹화 영상이 올라와도 재생이 끊기지 않는다. */
+export function mergeSegments(
+  recorded: readonly PlaybackSegment[],
+  buffered: readonly PlaybackSegment[],
+): readonly PlaybackSegment[] {
+  const isBuffered = (positionMs: number) =>
+    buffered.some(
+      ({ startMs, endMs }) => startMs <= positionMs && positionMs < endMs,
+    );
+  return [
+    ...recorded.filter(
+      ({ startMs, endMs }) => !(isBuffered(startMs) && isBuffered(endMs - 1)),
+    ),
+    ...buffered,
+  ].toSorted((a, b) => a.startMs - b.startMs);
 }
 
 /** 녹화기마다 조금씩 늦게 시작한다. 이만큼 안에 함께 나오기 시작하면 모두 나올 때까지 옮긴다. */

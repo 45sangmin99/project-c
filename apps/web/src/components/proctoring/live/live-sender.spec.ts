@@ -41,12 +41,14 @@ const createRequest = (id: string, offer: string | null): LiveRequest => ({
 });
 const track = (name: string) => name as unknown as MediaStreamTrack;
 const sendAnswer = vi.fn(async () => undefined);
+const onWatched = vi.fn();
 const listTracks = ({ transceivers }: FakeConnection) =>
   transceivers.map(({ sender }) => sender.track);
 
 beforeEach(() => {
   connections = [];
   sendAnswer.mockReset();
+  onWatched.mockReset();
   vi.stubGlobal('RTCPeerConnection', FakeConnection);
   vi.stubGlobal('reportError', vi.fn());
 });
@@ -54,7 +56,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 test('담당자의 요청에 한 번만 답하고, 정한 순서와 크기로 보낸다', async () => {
-  const sender = new LiveSender('computer', sendAnswer);
+  const sender = new LiveSender('computer', sendAnswer, onWatched);
   sender.setTracks({ screen: track('화면'), camera: track('웹캠') });
   sender.update(createRequest('가', '제안'));
   sender.update(createRequest('가', '제안'));
@@ -81,7 +83,7 @@ test('담당자의 요청에 한 번만 답하고, 정한 순서와 크기로 �
 });
 
 test('화면을 다시 공유하면 연결을 유지한 채 영상만 바꾼다', async () => {
-  const sender = new LiveSender('computer', sendAnswer);
+  const sender = new LiveSender('computer', sendAnswer, onWatched);
   sender.setTracks({ screen: track('화면') });
   sender.update(createRequest('가', '제안'));
   await vi.waitFor(() => expect(sendAnswer).toHaveBeenCalledOnce());
@@ -94,7 +96,7 @@ test('화면을 다시 공유하면 연결을 유지한 채 영상만 바꾼다'
 });
 
 test('담당자가 그만 보면 멈추고, 다시 보면 새로 연결한다', async () => {
-  const sender = new LiveSender('phone', sendAnswer);
+  const sender = new LiveSender('phone', sendAnswer, onWatched);
   sender.update(createRequest('가', '제안'));
   await vi.waitFor(() => expect(sendAnswer).toHaveBeenCalledOnce());
   sender.update(null);
@@ -108,7 +110,7 @@ test('담당자가 그만 보면 멈추고, 다시 보면 새로 연결한다', 
 });
 
 test('답을 만드는 사이에 담당자가 떠나면 보내지 않는다', async () => {
-  const sender = new LiveSender('phone', sendAnswer);
+  const sender = new LiveSender('phone', sendAnswer, onWatched);
   sender.update(createRequest('가', '제안'));
   sender.update(null);
   await new Promise((resolve) => setTimeout(resolve));
@@ -118,8 +120,21 @@ test('답을 만드는 사이에 담당자가 떠나면 보내지 않는다', as
 
 test('실패하면 연결을 닫고, 녹화를 멈추게 하는 오류를 던지지 않는다', async () => {
   sendAnswer.mockRejectedValueOnce(new Error('네트워크 끊김'));
-  const sender = new LiveSender('phone', sendAnswer);
+  const sender = new LiveSender('phone', sendAnswer, onWatched);
   expect(() => sender.update(createRequest('가', '제안'))).not.toThrow();
   await vi.waitFor(() => expect(connections[0].close).toHaveBeenCalled());
   expect(reportError).toHaveBeenCalledOnce();
+});
+
+test('요청을 받을 때와 연결될 때 찍던 조각을 올리게 한다', async () => {
+  const sender = new LiveSender('phone', sendAnswer, onWatched);
+  sender.update(createRequest('가', '제안'));
+  expect(onWatched).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(sendAnswer).toHaveBeenCalledOnce());
+  sender.update(createRequest('가', null));
+  expect(onWatched).toHaveBeenCalledTimes(1);
+
+  connections[0].connectionState = 'connected';
+  connections[0].dispatchEvent(new Event('connectionstatechange'));
+  expect(onWatched).toHaveBeenCalledTimes(2);
 });

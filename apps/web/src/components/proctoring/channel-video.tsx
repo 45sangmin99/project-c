@@ -19,6 +19,8 @@ interface ChannelVideoProps {
   readonly name: string;
   readonly segments: readonly PlaybackSegment[];
   readonly clock: PlaybackClock;
+  /** 방금 지나가 아직 올라오고 있는 구간인지 */
+  readonly isArriving?: boolean;
 }
 
 /** 짧은 조각을 이어서 한 영상처럼 보여 준다. 다음 조각을 미리 받아 바뀔 때 끊기지 않게 한다. */
@@ -27,6 +29,7 @@ export function ChannelVideo({
   name,
   segments,
   clock,
+  isArriving = false,
 }: ChannelVideoProps) {
   const { current, next } = findNearbySegments(segments, clock.positionMs);
   return (
@@ -37,7 +40,7 @@ export function ChannelVideo({
             segment && (
               <SegmentVideo
                 key={segment.id}
-                src={createVideoUrl(sessionId, segment.id)}
+                src={segment.src ?? createVideoUrl(sessionId, segment.id)}
                 label={name}
                 startMs={segment.startMs}
                 isCurrent={segment === current}
@@ -46,10 +49,15 @@ export function ChannelVideo({
             ),
         )}
         {!current && (
-          <p className="text-cell text-on-fill">이 시간의 영상이 없습니다</p>
+          <p className="text-cell text-on-fill">
+            {isArriving ? '영상을 받고 있습니다' : '이 시간의 영상이 없습니다'}
+          </p>
         )}
       </div>
-      <figcaption className="text-caption mt-1.5">{name}</figcaption>
+      {/* 실시간 영상과 높이가 같아야 오갈 때 재생 막대가 움직이지 않는다. */}
+      <figcaption className="text-caption mt-1.5 flex min-h-control-sm items-center">
+        {name}
+      </figcaption>
     </figure>
   );
 }

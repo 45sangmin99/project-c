@@ -197,3 +197,38 @@ test('화면 없이 머리말만 있는 조각은 넘기지 않고 다음 녹화
   expect(onFailed).toHaveBeenCalledOnce();
   expect(recorded).toHaveLength(1);
 });
+
+test('앞당겨 끊으면 지금까지 찍은 것을 넘기고, 다음 조각은 다시 10초를 채운다', () => {
+  const recorder = record();
+  vi.advanceTimersByTime(4000);
+  recorder.cut();
+  expect(recorders.map(({ state }) => state)).toEqual([
+    'inactive',
+    'recording',
+  ]);
+  recorders[0].handOver();
+  expect(recorded).toMatchObject([
+    { startedAt: new Date(0), durationMs: 4000 },
+  ]);
+
+  vi.advanceTimersByTime(9999);
+  expect(recorders).toHaveLength(2);
+  vi.advanceTimersByTime(1);
+  expect(recorders).toHaveLength(3);
+});
+
+test('막 시작한 조각은 1초를 채운 다음에 한 번만 끊고, 그만둔 뒤에는 끊지 않는다', () => {
+  const recorder = record();
+  vi.advanceTimersByTime(300);
+  recorder.cut();
+  recorder.cut();
+  expect(recorders).toHaveLength(1);
+  vi.advanceTimersByTime(700);
+  expect(recorders).toHaveLength(2);
+
+  recorder.cut();
+  recorder.stop().catch(() => undefined);
+  recorder.cut();
+  vi.advanceTimersByTime(20_000);
+  expect(recorders).toHaveLength(2);
+});

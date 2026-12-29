@@ -143,6 +143,7 @@ export function RecordingReview({ inviteToken }: RecordingReviewProps) {
           <RecordingPlayer
             record={current}
             sceneKey={readSceneKey(location.search)}
+            onRefresh={refreshNow}
           />
         ) : (
           <DiscardedRecording record={current} />

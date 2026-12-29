@@ -136,11 +136,15 @@ const uploader = new SegmentUploader(
   true,
 );
 /** 담당자가 보고 있는 동안에만 보낸다. */
-const liveSender = new LiveSender('computer', async (liveId, answer) => {
-  if (state.active) {
-    await answerLive(state.active.id, 'computer', liveId, answer);
-  }
-});
+const liveSender = new LiveSender(
+  'computer',
+  async (liveId, answer) => {
+    if (state.active) {
+      await answerLive(state.active.id, 'computer', liveId, answer);
+    }
+  },
+  () => recorders.forEach(({ recorder }) => recorder.cut()),
+);
 /** 녹화하는 동안에만 있다. */
 let eventTracker: EventTracker | null = null;
 /** 웹캠이 연결된 동안에만 있다. 시작하자마자 셀 수 있도록 준비할 때부터 켜 둔다. */

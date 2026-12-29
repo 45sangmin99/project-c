@@ -6,8 +6,6 @@ import {
   type EndProctoringSession,
   type FlagVerdict,
   type LiveDevice,
-  type LiveRoute,
-  liveRouteSchema,
   phoneConnectionSchema,
   type PhoneHeartbeat,
   type PhonePairing,
@@ -25,6 +23,8 @@ import {
   type Stills,
   stillsSchema,
   type WatchLive,
+  type WatchRoute,
+  watchRouteSchema,
 } from '@project-c/contracts';
 import { announceLocked } from './reviewer/reviewer-lock';
 
@@ -83,9 +83,9 @@ export async function openMonitorStream(
 }
 
 /** 담당자가 부른다. */
-export async function findLiveRoute(sessionId: string): Promise<LiveRoute> {
+export async function findLiveRoute(sessionId: string): Promise<WatchRoute> {
   const response = await send(`/sessions/${sessionId}/live/route`);
-  return liveRouteSchema.parse(await response.json());
+  return watchRouteSchema.parse(await response.json());
 }
 
 /** 담당자가 부른다. 연결을 끊으면 응시자의 기기도 영상을 그만 보낸다. */

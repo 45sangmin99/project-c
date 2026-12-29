@@ -22,10 +22,10 @@ import {
   LIVE_ALIVE_MS,
   type LiveDevice,
   type LiveMessage,
-  type LiveRoute,
-  liveRouteSchema,
   type WatchLive,
   watchLiveSchema,
+  type WatchRoute,
+  watchRouteSchema,
 } from '@project-c/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -56,15 +56,18 @@ export class LiveController {
   @Get('live/route')
   @UseGuards(UserGuard)
   @ApiOperation({ summary: '실시간 연결에 쓸 STUN과 TURN 서버 (담당자용)' })
-  @ApiOkResponse({ standardSchema: liveRouteSchema })
+  @ApiOkResponse({ standardSchema: watchRouteSchema })
   async findRoute(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
     @User() user: CurrentUser,
-  ): Promise<LiveRoute> {
+  ): Promise<WatchRoute> {
     if (!(await this.reviewers.canReviewSession(user.id, sessionId))) {
       throw new NotFoundException();
     }
-    return this.live.createRoute();
+    return {
+      ...this.live.createRoute(),
+      serverTime: new Date().toISOString(),
+    };
   }
 
   // 녹화한 영상을 재생한 것과 같은 이름으로 남긴다. 조각의 ID가 없는 것이 실시간으로 본 것이다.

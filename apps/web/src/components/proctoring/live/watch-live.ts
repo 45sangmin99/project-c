@@ -4,6 +4,7 @@ import {
   liveMessageSchema,
 } from '@project-c/contracts';
 import { findLiveRoute, openLiveWatch, RequestError } from '../proctoring-api';
+import { measureClock } from '../server-clock';
 import { receiveEvents, waitUnlessStopped } from '../server-events';
 import {
   describeConnection,
@@ -28,9 +29,15 @@ export interface LiveState {
   readonly status: LiveStatus;
   /** 연결되었을 때만 들어 있다. */
   readonly tracks: Readonly<Partial<Record<LiveTrackName, MediaStreamTrack>>>;
+  /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값. 아직 재지 못했으면 null이다. */
+  readonly clockOffsetMs: number | null;
 }
 
-export const LIVE_CONNECTING: LiveState = { status: 'connecting', tracks: {} };
+export const LIVE_CONNECTING: LiveState = {
+  status: 'connecting',
+  tracks: {},
+  clockOffsetMs: null,
+};
 
 /** 응시자의 기기 하나를 실시간으로 받는다. 그만 볼 때 부를 함수를 돌려주고, 부르면 응시자의 기기도 멈춘다. */
 export function watchLive(
@@ -43,10 +50,12 @@ export function watchLive(
 
   async function run(): Promise<void> {
     let retryMs = MIN_RETRY_MS;
+    let clockOffsetMs: number | null = null;
     while (!signal.aborted) {
       let status: LiveStatus = 'failed';
       try {
         await receive(sessionId, device, signal, (state) => {
+          clockOffsetMs = state.clockOffsetMs;
           if (state.status === 'connected') {
             retryMs = MIN_RETRY_MS;
           }
@@ -55,7 +64,7 @@ export function watchLive(
       } catch (error) {
         if (error instanceof RequestError) {
           if (error.status === 401 || error.status === 404) {
-            onChange({ status: 'failed', tracks: {} });
+            onChange({ status: 'failed', tracks: {}, clockOffsetMs });
             return;
           }
           status = error.status === 409 ? 'busy' : 'failed';
@@ -64,7 +73,7 @@ export function watchLive(
       if (signal.aborted) {
         return;
       }
-      onChange({ status, tracks: {} });
+      onChange({ status, tracks: {}, clockOffsetMs });
       await waitUnlessStopped(retryMs, signal);
       retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
     }
@@ -81,7 +90,14 @@ async function receive(
   signal: AbortSignal,
   onChange: (state: LiveState) => void,
 ): Promise<void> {
-  const connection = new RTCPeerConnection(await findLiveRoute(sessionId));
+  const { session: route, clockOffsetMs } = await measureClock(() =>
+    findLiveRoute(sessionId),
+  );
+  onChange({ status: 'connecting', tracks: {}, clockOffsetMs });
+  const connection = new RTCPeerConnection({
+    iceServers: route.iceServers,
+    iceTransportPolicy: route.iceTransportPolicy,
+  });
   const broken = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -97,6 +113,7 @@ async function receive(
         clearTimeout(timer);
         onChange({
           status: 'connected',
+          clockOffsetMs,
           tracks: Object.fromEntries(
             names.map((name, index) => [name, receivers[index].track]),
           ),
