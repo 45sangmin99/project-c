@@ -200,6 +200,44 @@
   background: var(--blue);
   border-radius: 3px;
 }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* ResultRadar의 축이 만나는 지점에서 점수 면과 꼭짓점만 함께 펼친다. */
+  .balance svg polygon[fill-opacity],
+  .balance svg circle {
+    transform-box: view-box;
+    transform-origin: 180px 133px;
+    animation: spread 950ms cubic-bezier(0.22, 0.72, 0.25, 1) 80ms backwards;
+  }
+  .balance svg > path {
+    animation: showGap 280ms ease-out 720ms backwards;
+  }
+  .bar {
+    transform-origin: left center;
+    animation: extend 850ms cubic-bezier(0.22, 0.72, 0.25, 1) backwards;
+  }
+  .analysis ul[data-visible='false'] .bar {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes spread {
+  from {
+    transform: scale(0.08);
+    opacity: 0;
+  }
+}
+@keyframes showGap {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes extend {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 .tick,
 .marker {
   position: absolute;
