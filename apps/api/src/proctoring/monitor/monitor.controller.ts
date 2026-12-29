@@ -1,16 +1,31 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
+  Param,
   Post,
+  Query,
+  Redirect,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { type WatchAttempts, watchAttemptsSchema } from '@project-c/contracts';
+import {
+  type Stills,
+  stillsSchema,
+  type WatchAttempts,
+  watchAttemptsSchema,
+} from '@project-c/contracts';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { ReviewerGuard } from '../session-guards.js';
+import { ProctoringService } from '../proctoring.service.js';
 import { MonitorFeed } from './monitor-feed.service.js';
+import { StillsService } from './stills.service.js';
+
+const idSchema = z.uuid();
+const inviteTokenSchema = z.string().max(200);
 
 /** 로그인이 만료된 뒤에도 계속 보지 못하게 이만큼 지나면 끊는다. 현황판이 다시 연결하며 로그인을 확인한다. */
 const MAX_STREAM_MS = 30 * 60 * 1000;
@@ -18,7 +33,36 @@ const MAX_STREAM_MS = 30 * 60 * 1000;
 @ApiTags('시험 감독')
 @Controller('proctoring')
 export class MonitorController {
-  constructor(private readonly feed: MonitorFeed) {}
+  constructor(
+    private readonly feed: MonitorFeed,
+    private readonly stills: StillsService,
+    private readonly proctoring: ProctoringService,
+  ) {}
+
+  @Get('invites/:inviteToken/stills')
+  @UseGuards(ReviewerGuard)
+  @ApiOperation({
+    summary: '어느 순간의 정지 화면에 쓸 영상 조각과 얼굴 사진 (담당자용)',
+  })
+  @ApiOkResponse({ standardSchema: stillsSchema })
+  findStills(
+    @Param('inviteToken', { schema: inviteTokenSchema }) inviteToken: string,
+    @Query('at', { schema: z.iso.datetime() }) at: string,
+  ): Promise<Stills> {
+    return this.stills.findStills(inviteToken, new Date(at));
+  }
+
+  // 파일은 재생할 때와 같다. 카드에 정지 화면만 보인 것과 재생한 것을 열람 기록에서 구별할 수 있게 주소를 나눈다.
+  @Get('sessions/:sessionId/segments/:segmentId/still')
+  @Redirect()
+  @UseGuards(ReviewerGuard)
+  @ApiOperation({ summary: '정지 화면에 쓸 영상 조각 (담당자용)' })
+  async still(
+    @Param('sessionId', { schema: idSchema }) sessionId: string,
+    @Param('segmentId', { schema: idSchema }) segmentId: string,
+  ): Promise<{ url: string }> {
+    return { url: await this.proctoring.createVideoUrl(sessionId, segmentId) };
+  }
 
   // 초대 토큰이 많으면 주소에 다 넣을 수 없고, 주소는 서버 로그에 남으므로 본문으로 받는다.
   @Post('monitor/stream')

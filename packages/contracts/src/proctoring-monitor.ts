@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   proctoringFlagSchema,
   proctoringFlagTypeSchema,
+  recordingChannelSchema,
 } from './proctoring.js';
 
 const dateTimeSchema = z.iso.datetime();
@@ -74,8 +75,12 @@ export const unjudgedScenesSchema = z.object({
   count: z.int().positive(),
   /** 장면의 길이를 모두 더한 것 */
   totalMs: z.int().nonnegative(),
-  /** 가장 긴 장면의 길이 */
-  longestMs: z.int().nonnegative(),
+  /** 가장 긴 장면. 카드에 이 장면을 보여 준다. */
+  longest: proctoringFlagSchema.pick({
+    key: true,
+    startedAt: true,
+    endedAt: true,
+  }),
 });
 export type UnjudgedScenes = z.infer<typeof unjudgedScenesSchema>;
 
@@ -113,6 +118,23 @@ export const monitorMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('alive'), serverTime: dateTimeSchema }),
 ]);
 export type MonitorMessage = z.infer<typeof monitorMessageSchema>;
+
+/** 어느 순간에 녹화하고 있던 영상과 시작 전 얼굴 사진. 담당자의 카드에 정지 화면으로 보여 준다. */
+export const stillsSchema = z.object({
+  sessionId: z.uuid(),
+  /** 올린 얼굴 사진이 없으면 null이다. */
+  facePhotoId: z.uuid().nullable(),
+  /** 녹화한 곳마다 많아야 하나 */
+  segments: z.array(
+    z.object({
+      id: z.uuid(),
+      channel: recordingChannelSchema,
+      /** 조각의 처음부터 그 순간까지 */
+      offsetMs: z.int().nonnegative(),
+    }),
+  ),
+});
+export type Stills = z.infer<typeof stillsSchema>;
 
 /** 바뀐 것이 없어도 이 간격마다 alive를 보낸다. */
 export const MONITOR_ALIVE_MS = 5000;

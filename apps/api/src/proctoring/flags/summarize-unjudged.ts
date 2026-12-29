@@ -9,18 +9,28 @@ export function summarizeUnjudged(
   flags: readonly ProctoringFlag[],
 ): UnjudgedScenes[] {
   return proctoringFlagTypeSchema.options.flatMap((type) => {
-    const lengths = flags
+    // 길이가 같으면 먼저 생긴 장면이 앞에 남아, 장면이 늘어도 카드의 그림이 바뀌지 않는다.
+    const [longest, ...others] = flags
       .filter((flag) => flag.type === type && flag.verdict === null)
-      .map(
-        ({ startedAt, endedAt }) => Date.parse(endedAt) - Date.parse(startedAt),
-      );
-    return lengths.length === 0
-      ? []
-      : {
+      .toSorted((a, b) => getLength(b) - getLength(a));
+    return longest
+      ? {
           type,
-          count: lengths.length,
-          totalMs: lengths.reduce((total, length) => total + length, 0),
-          longestMs: Math.max(...lengths),
-        };
+          count: others.length + 1,
+          totalMs: [longest, ...others].reduce(
+            (total, flag) => total + getLength(flag),
+            0,
+          ),
+          longest: {
+            key: longest.key,
+            startedAt: longest.startedAt,
+            endedAt: longest.endedAt,
+          },
+        }
+      : [];
   });
+}
+
+function getLength({ startedAt, endedAt }: ProctoringFlag): number {
+  return Date.parse(endedAt) - Date.parse(startedAt);
 }

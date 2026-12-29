@@ -10,7 +10,11 @@ const createScenes = (
   type,
   count,
   totalMs: count * seconds * 1000,
-  longestMs: seconds * 1000,
+  longest: {
+    key: `${type}:1`,
+    startedAt: new Date(0).toISOString(),
+    endedAt: new Date(seconds * 1000).toISOString(),
+  },
 });
 
 test.each([

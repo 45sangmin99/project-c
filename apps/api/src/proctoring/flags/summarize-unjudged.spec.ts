@@ -22,17 +22,24 @@ function createFlag(
 }
 
 test('판단하지 않은 장면만 종류마다 묶어 수와 길이를 센다', () => {
+  const longest = createFlag('window-left', 20, 50);
+  const turned = createFlag('head-turned', 0, 6);
+  const pick = ({ key, startedAt, endedAt }: ProctoringFlag) => ({
+    key,
+    startedAt,
+    endedAt,
+  });
   expect(
     summarizeUnjudged([
-      createFlag('head-turned', 0, 6),
+      turned,
       createFlag('window-left', 10, 14),
-      createFlag('window-left', 20, 50),
+      longest,
       createFlag('window-left', 60, 160, 'ok'),
       createFlag('different-face', 70, 100, 'suspicious'),
     ]),
   ).toEqual([
-    { type: 'window-left', count: 2, totalMs: 34_000, longestMs: 30_000 },
-    { type: 'head-turned', count: 1, totalMs: 6000, longestMs: 6000 },
+    { type: 'window-left', count: 2, totalMs: 34_000, longest: pick(longest) },
+    { type: 'head-turned', count: 1, totalMs: 6000, longest: pick(turned) },
   ]);
 });
 

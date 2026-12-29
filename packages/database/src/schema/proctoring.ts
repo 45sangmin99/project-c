@@ -197,7 +197,11 @@ interface UnjudgedScenes {
   readonly type: LastFlag['type'];
   readonly count: number;
   readonly totalMs: number;
-  readonly longestMs: number;
+  readonly longest: {
+    readonly key: string;
+    readonly startedAt: string;
+    readonly endedAt: string;
+  };
 }
 
 /**

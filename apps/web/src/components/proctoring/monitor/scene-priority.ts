@@ -34,7 +34,7 @@ export function getPriority({
   type,
   count,
   totalMs,
-  longestMs,
+  longest,
 }: UnjudgedScenes): ScenePriority {
   switch (type) {
     case 'different-face':
@@ -50,7 +50,10 @@ export function getPriority({
       return 'reference';
     case 'recording-gap':
       // 카메라를 일부러 꺼 둔 것일 수도 있어 길게 끊긴 것은 따로 본다.
-      return longestMs >= LONG_GAP_MS ? 'reference' : 'connection';
+      return Date.parse(longest.endedAt) - Date.parse(longest.startedAt) >=
+        LONG_GAP_MS
+        ? 'reference'
+        : 'connection';
     default:
       throw new Error(`처리하지 않은 장면: ${type satisfies never}`);
   }

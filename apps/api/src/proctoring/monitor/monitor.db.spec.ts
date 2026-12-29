@@ -6,11 +6,13 @@ import {
   type MonitoredAttempt,
   type MonitorMessage,
   monitorMessageSchema,
+  stillsSchema,
 } from '@project-c/contracts';
 import {
   type Database,
   proctoringEvents,
   proctoringPhones,
+  proctoringPhotos,
   proctoringSegments,
   proctoringSessions,
   proctoringStatuses,
@@ -313,12 +315,11 @@ test('판단한 장면은 확인할 것에서 빠지고, 영상을 폐기하면 
       .get('판단')
       ?.unjudgedScenes.find(({ type }) => type === 'window-left');
   await vi.waitFor(() => expect(findWindowLeft()?.count).toBe(2), 6000);
-  expect(findWindowLeft()).toMatchObject({ longestMs: 20_000 });
-
   const flags = (await app.get(ProctoringService).findJudgedFlags(id)) ?? [];
-  const longest = flags.find(({ type }) => type === 'window-left');
+  const [longest, other] = flags.filter(({ type }) => type === 'window-left');
+  expect(findWindowLeft()?.longest.key).toBe(longest.key);
   const response = await fetch(
-    `${baseUrl}/sessions/${id}/flags/${encodeURIComponent(longest?.key ?? '')}/verdict`,
+    `${baseUrl}/sessions/${id}/flags/${encodeURIComponent(longest.key)}/verdict`,
     {
       method: 'PUT',
       headers: { cookie: reviewer.cookie, 'content-type': 'application/json' },
@@ -328,7 +329,11 @@ test('판단한 장면은 확인할 것에서 빠지고, 영상을 폐기하면 
   expect(response.status).toBe(204);
   await vi.waitFor(
     () =>
-      expect(findWindowLeft()).toMatchObject({ count: 1, longestMs: 10_000 }),
+      expect(findWindowLeft()).toMatchObject({
+        count: 1,
+        totalMs: 10_000,
+        longest: { key: other.key },
+      }),
     3000,
   );
   expect(board.attempts.get('판단')?.flagCount).toBe(flags.length);
@@ -348,6 +353,78 @@ test('판단한 장면은 확인할 것에서 빠지고, 영상을 폐기하면 
   );
   board.close();
 }, 15_000);
+
+test('그 순간의 영상과 얼굴 사진을 찾고, 올리지 않았거나 폐기한 것은 주지 않는다', async () => {
+  const id = await createSession('정지', { startedAt: ago(100) });
+  const at = ago(50);
+  const addVideo = async (
+    channel: 'camera' | 'screen' | 'phone',
+    beforeMs: number,
+    changes: Partial<typeof proctoringSegments.$inferInsert> = {},
+  ) => {
+    const segmentId = randomUUID();
+    await db.insert(proctoringSegments).values({
+      id: segmentId,
+      sessionId: id,
+      channel,
+      mimeType: 'video/webm',
+      byteSize: 1,
+      startedAt: new Date(+at - beforeMs),
+      durationMs: 10_000,
+      uploadedAt: ago(0),
+      ...changes,
+    });
+    return segmentId;
+  };
+  await addVideo('camera', 10_000);
+  const camera = await addVideo('camera', 4000);
+  await addVideo('camera', -1);
+  await addVideo('phone', 9000);
+  const phone = await addVideo('phone', 0);
+  await addVideo('screen', 4000, { uploadedAt: null });
+  const face = {
+    id: randomUUID(),
+    sessionId: id,
+    kind: 'face',
+    mimeType: 'image/jpeg',
+    byteSize: 1,
+  } as const;
+  await db.insert(proctoringPhotos).values(face);
+  const read = (
+    cookie = reviewer.cookie,
+    path = `invites/${encodeURIComponent('정지')}/stills?at=${at.toISOString()}`,
+  ) => fetch(`${baseUrl}/${path}`, { headers: { cookie }, redirect: 'manual' });
+  const readStills = async () =>
+    stillsSchema.parse(await (await read()).json());
+
+  expect(await readStills()).toEqual({
+    sessionId: id,
+    facePhotoId: null,
+    segments: [
+      { id: camera, channel: 'camera', offsetMs: 4000 },
+      { id: phone, channel: 'phone', offsetMs: 0 },
+    ],
+  });
+  await db
+    .update(proctoringPhotos)
+    .set({ uploadedAt: ago(0) })
+    .where(eq(proctoringPhotos.id, face.id));
+  expect((await readStills()).facePhotoId).toBe(face.id);
+
+  const still = `sessions/${id}/segments/${camera}/still`;
+  expect((await read(undefined, still)).status).toBe(302);
+  const stranger = await createReviewer(db);
+  expect((await read(stranger.cookie)).status).toBe(404);
+  expect((await read(stranger.cookie, still)).status).toBe(404);
+  expect((await read('')).status).toBe(401);
+
+  await db
+    .update(proctoringSessions)
+    .set({ filesDiscardReason: 'reviewed' })
+    .where(eq(proctoringSessions.id, id));
+  expect((await read()).status).toBe(410);
+  expect((await read(undefined, still)).status).toBe(410);
+});
 
 test('더 오래된 사실로 계산한 요약은 새것을 덮어쓰지 않는다', async () => {
   const id = await createSession('순서', { startedAt: ago(10) });

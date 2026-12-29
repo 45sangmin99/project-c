@@ -59,7 +59,11 @@ const createScenes = (
   type,
   count,
   totalMs: count * seconds * 1000,
-  longestMs: seconds * 1000,
+  longest: {
+    key: `${type}:1`,
+    startedAt: new Date(0).toISOString(),
+    endedAt: new Date(seconds * 1000).toISOString(),
+  },
 });
 
 test('응시가 끝났어도 확인할 장면이 있으면 지금 문제가 있는 사람보다 위에 온다', () => {

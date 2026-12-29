@@ -1,28 +1,15 @@
 'use client';
 
-import type {
-  AttemptIssueType,
-  MonitoredAttempt,
-  MonitorMessage,
-} from '@project-c/contracts';
-import {
-  IconAppWindow,
-  IconCircleCheck,
-  IconDeviceMobileOff,
-  IconDevicesPlus,
-  IconDoorExit,
-  IconUserOff,
-  IconVideoOff,
-  type Icon as TablerIcon,
-} from '@tabler/icons-react';
+import type { MonitoredAttempt, MonitorMessage } from '@project-c/contracts';
 import Link from 'next/link';
-import { memo, useEffect, useRef, useState } from 'react';
-import { AttemptStatus } from '../../attempt/attempt-status';
-import { Chip, type ChipTone } from '../../ui/chip';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Chip } from '../../ui/chip';
 import { DataTable } from '../../ui/data-table';
 import { Tabs } from '../../ui/tabs';
 import { SCENE_ICONS } from '../flags/scene-icons';
-import { RECORDING_ANCHOR } from '../recording-anchor';
+import { createRecordHref } from '../recording-anchor';
+import { AttemptCard } from './attempt-card';
+import { AttemptState, Issues } from './attempt-parts';
 import {
   type BoardApplicant,
   type BoardFilter,
@@ -30,7 +17,6 @@ import {
   createBoardRows,
   describeBoard,
   describeLastFlag,
-  describeSince,
   describeTime,
   keepOrder,
   matchesFilter,
@@ -40,45 +26,6 @@ import { watchAttempts } from './watch-attempts';
 
 /** 이어지는 문제가 없는 줄은 이 간격으로만 다시 그린다. 응시자가 많아도 화면이 느려지지 않게 한다. */
 const CALM_ROW_MS = 10_000;
-
-/** 끊긴 것은 의심이 아니므로 눈에 띄지 않게 둔다. */
-const ISSUES: Readonly<
-  Record<
-    AttemptIssueType,
-    {
-      readonly label: string;
-      readonly icon: TablerIcon;
-      readonly tone: ChipTone;
-    }
-  >
-> = {
-  'computer-lost': {
-    label: '화면·웹캠 끊김',
-    icon: IconVideoOff,
-    tone: 'neutral',
-  },
-  'phone-lost': {
-    label: '휴대폰 끊김',
-    icon: IconDeviceMobileOff,
-    tone: 'neutral',
-  },
-  'phone-camera-off': {
-    label: '휴대폰 카메라 꺼짐',
-    icon: IconDeviceMobileOff,
-    tone: 'neutral',
-  },
-  'monitor-added': {
-    label: '모니터 추가',
-    icon: IconDevicesPlus,
-    tone: 'warning',
-  },
-  'window-left': {
-    label: '작업 화면 벗어남',
-    icon: IconAppWindow,
-    tone: 'warning',
-  },
-  'no-face': { label: '얼굴 안 보임', icon: IconUserOff, tone: 'warning' },
-};
 
 const FILTERS: readonly { value: BoardFilter; label: string; empty: string }[] =
   [
@@ -140,6 +87,11 @@ export function AttemptBoard({
   timeLimitMinutes,
   applicants,
 }: AttemptBoardProps) {
+  const createHref = useCallback(
+    (applicantId: string, sceneKey?: string) =>
+      createRecordHref(examId, applicantId, sceneKey),
+    [examId],
+  );
   const [board, setBoard] = useState<Board | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
   /** 줄을 누르려는 동안에는 순서를 바꾸지 않는다. */
@@ -190,6 +142,11 @@ export function AttemptBoard({
   const nowMs = isConnected
     ? serverMs + performance.now() - receivedAt
     : serverMs;
+  /** 이어지는 문제가 있는 줄만 1초마다 다시 그린다. */
+  const roundNow = (attempt: MonitoredAttempt | null): number => {
+    const stepMs = attempt?.issues.length ? 1000 : CALM_ROW_MS;
+    return Math.floor(nowMs / stepMs) * stepMs;
+  };
   return (
     <>
       <p
@@ -228,33 +185,47 @@ export function AttemptBoard({
         onFocus={() => setIsHeld(true)}
         onBlur={() => setIsHeld(false)}
       >
-        <DataTable caption="지원자별 응시 현황">
-          <thead>
-            <tr>
-              <th scope="col">지원자</th>
-              <th scope="col">확인할 장면</th>
-              <th scope="col">지금 문제</th>
-              <th scope="col">상태</th>
-              <th scope="col">시간</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map(({ applicant, attempt }) => (
-              <Row
-                key={applicant.id}
-                applicant={applicant}
-                attempt={attempt}
-                href={`/company/exams/${examId}/applicants/${applicant.id}#${RECORDING_ANCHOR}`}
-                nowMs={
-                  attempt?.issues.length
-                    ? Math.floor(nowMs / 1000) * 1000
-                    : Math.floor(nowMs / CALM_ROW_MS) * CALM_ROW_MS
-                }
-                timeLimitMinutes={timeLimitMinutes}
-              />
-            ))}
-          </tbody>
-        </DataTable>
+        {filter === 'suspicious' ? (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-4">
+            {shown.map(
+              ({ applicant, attempt }) =>
+                attempt && (
+                  <AttemptCard
+                    key={applicant.id}
+                    applicant={applicant}
+                    attempt={attempt}
+                    recordHref={createHref}
+                    nowMs={roundNow(attempt)}
+                    timeLimitMinutes={timeLimitMinutes}
+                  />
+                ),
+            )}
+          </ul>
+        ) : (
+          <DataTable caption="지원자별 응시 현황">
+            <thead>
+              <tr>
+                <th scope="col">지원자</th>
+                <th scope="col">확인할 장면</th>
+                <th scope="col">지금 문제</th>
+                <th scope="col">상태</th>
+                <th scope="col">시간</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(({ applicant, attempt }) => (
+                <Row
+                  key={applicant.id}
+                  applicant={applicant}
+                  attempt={attempt}
+                  href={createHref(applicant.id)}
+                  nowMs={roundNow(attempt)}
+                  timeLimitMinutes={timeLimitMinutes}
+                />
+              ))}
+            </tbody>
+          </DataTable>
+        )}
         {shown.length === 0 && (
           <p className="text-chat py-6 text-center">
             {FILTERS.find(({ value }) => value === filter)?.empty}
@@ -262,8 +233,9 @@ export function AttemptBoard({
         )}
       </div>
       <p className="text-chat mt-3.5">
-        의심 장면은 부정행위라는 뜻이 아닙니다. 이름을 누르면 영상을 보고 판단할
-        수 있고, 모두 판단한 지원자는 ‘확인할 것’에서 빠집니다.
+        의심 장면은 부정행위라는 뜻이 아닙니다. 그림은 그 장면의 한순간입니다.
+        누르면 영상을 보고 판단할 수 있고, 모두 판단한 지원자는 ‘확인할 것’에서
+        빠집니다.
       </p>
     </>
   );
@@ -305,21 +277,11 @@ const Row = memo(function Row({
           (attempt.issues.length === 0 ? (
             <span className="text-muted">없음</span>
           ) : (
-            <span className="flex flex-wrap gap-1.5">
-              {attempt.issues.map((issue) => {
-                const { label, icon, tone } = ISSUES[issue.type];
-                const since = describeSince(issue, nowMs);
-                return (
-                  <Chip key={issue.type} icon={icon} tone={tone}>
-                    {since === null ? label : `${label} ${since}`}
-                  </Chip>
-                );
-              })}
-            </span>
+            <Issues issues={attempt.issues} nowMs={nowMs} />
           ))}
       </td>
       <td>
-        <State applicant={applicant} attempt={attempt} />
+        <AttemptState applicant={applicant} attempt={attempt} />
       </td>
       <td className="tabular-nums">
         {attempt && describeTime(attempt, nowMs, timeLimitMinutes)}
@@ -365,28 +327,4 @@ function Scenes({ attempt, nowMs }: ScenesProps) {
       )}
     </span>
   );
-}
-
-function State({ applicant, attempt }: BoardRow) {
-  switch (attempt?.state) {
-    case undefined:
-      return <AttemptStatus state={applicant.state} />;
-    case 'preparing':
-    case 'in-progress':
-      return <AttemptStatus state={attempt.state} />;
-    case 'left':
-      return (
-        <Chip icon={IconDoorExit} tone="warning">
-          끝내지 않고 나감
-        </Chip>
-      );
-    case 'ended':
-      return (
-        <Chip icon={IconCircleCheck} tone="done">
-          응시 끝남
-        </Chip>
-      );
-    default:
-      throw new Error('처리하지 않은 상태');
-  }
 }
