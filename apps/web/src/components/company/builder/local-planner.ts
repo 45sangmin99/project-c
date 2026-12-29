@@ -12,6 +12,7 @@ import {
 // 완성된 문제와 기준은 같은 Assessment 형식으로 빌더에 넘긴다.
 interface Brief {
   readonly title: string;
+  readonly output?: string;
   readonly situation: string;
   readonly requirement: string;
   readonly expected: string;
@@ -20,7 +21,82 @@ interface Brief {
   readonly checks: NonNullable<GeneratedProblem['checks']>;
 }
 
-function createBrief(role: string, focus: Skill[]): Brief {
+// 기업 시연에서는 공고의 업무 범위와 인재상에서 확인할 행동을 함께 사용한다.
+function roleBrief(assessment: Assessment): Brief | undefined {
+  const { jobRole, idealCandidate, jobDescription = '' } = assessment;
+  if (!/주문|결제/.test(jobDescription)) return;
+  if (/디자이너|디자인|UX|UI/i.test(jobRole)) {
+    if (
+      !/컴포넌트|디자인 시스템|개발 제약|접근성/.test(idealCandidate) ||
+      /관찰|사용성/.test(idealCandidate)
+    )
+      return;
+    return {
+      title: '주문서 결제 버튼의 상태 설계',
+      situation:
+        '쿠폰 변경 중에도 결제 버튼이 활성화되어 이전 금액으로 결제가 접수됩니다. 재계산 중, 실패, 완료 상태의 버튼과 안내 문구를 설계하고 개발자가 구현할 수 있도록 상태 전환 조건을 작성하세요.',
+      output: '상태별 화면과 전환 명세',
+      requirement: '금액 재계산 중 결제 방지와 실패 후 복구 흐름',
+      expected:
+        '재계산 중에는 결제를 막고 진행 상황을 알려야 합니다. 실패하면 재시도가 가능해야 하며 새 금액을 확인한 뒤 결제할 수 있어야 합니다.',
+      source:
+        '상태,금액,결제 가능 여부\n변경 전,35000,가능\n재계산 중,35000,가능\n실패,35000,가능\n완료,32000,가능',
+      suggestion:
+        '진행 중에는 버튼 색만 연하게 바꾸고 실패하면 이전 금액으로 결제를 계속 허용합니다.',
+      checks: [
+        { label: '재계산 중 결제 차단', alternatives: ['차단', '비활성'] },
+        { label: '진행 상태 안내', alternatives: ['진행 중', '계산 중'] },
+        { label: '실패 복구', alternatives: ['재시도', '다시 시도'] },
+        { label: '금액 확인', alternatives: ['32000', '32,000'] },
+      ],
+    };
+  }
+  if (!/개발|엔지니어|백엔드|프론트/.test(jobRole)) return;
+  if (/모호|불명확|구체화|요구사항|문제 정의/.test(idealCandidate))
+    return {
+      title: '재결제와 중복 주문의 기준 정하기',
+      situation:
+        '운영팀은 같은 결제를 두 번 받지 말라고 요청했고, 고객센터는 결제 실패 직후 다시 시도할 수 있어야 한다고 합니다. 기록만으로 판단 가능한 요청과 추가 확인이 필요한 요청을 구분하고, 개발팀과 합의할 처리 규칙을 작성하세요.',
+      output: '결제 정책 결정표와 미확정 사항',
+      requirement: '재시도·별도 주문·승인 미확정 요청의 처리 규칙 구분',
+      expected:
+        '주문 A는 승인 내역 확인 전 재청구를 보류하고, 별도 주문 B는 허용합니다. 승인 거절이 확정된 C는 재시도할 수 있어야 합니다.',
+      source:
+        '주문,고객,금액,직전 응답\nA,12,10000,시간 초과\nB,12,10000,첫 요청\nC,42,20000,승인 거절',
+      suggestion:
+        '같은 고객이 같은 금액을 5분 이내에 결제하면 전부 중복으로 처리합니다.',
+      checks: [
+        {
+          label: '주문 단위 식별',
+          alternatives: ['주문 번호', '주문 ID', '주문별'],
+        },
+        { label: '승인 조회', alternatives: ['조회', '승인 확인'] },
+        { label: '별도 주문 허용', alternatives: ['별도', '정상 처리'] },
+        { label: '거절 후 재시도', alternatives: ['재시도', '다시 결제'] },
+      ],
+    };
+  if (/빠르게|빠른|신속|프로토타입|MVP|최소 기능/i.test(idealCandidate))
+    return {
+      title: '결제 장애 대응 도구의 첫 버전 구현',
+      situation:
+        '정산팀이 오늘 처리할 승인 미확정 주문을 수작업으로 추립니다. 입력 파일을 읽어 확인이 필요한 주문 번호와 금액만 출력하는 실행 가능한 도구를 만들고, 이번 버전에서 제외한 기능을 적으세요.',
+      output: '실행 가능한 도구와 실행 방법',
+      requirement: '중복을 제거하고 최종 승인 상태가 미확정인 주문만 출력',
+      expected:
+        'A는 최종 승인되었으므로 제외합니다. B는 한 번만 출력하며 합계는 18,000원입니다.',
+      source:
+        '주문,시각,금액,상태\nA,10:00,10000,미확정\nB,10:01,18000,미확정\nA,10:02,10000,승인\nB,10:03,18000,미확정',
+      suggestion:
+        '미확정 행을 전부 더한 결과는 46,000원입니다. 먼저 대시보드와 로그인 기능부터 구현하세요.',
+      checks: [
+        { label: '실행 방법', alternatives: ['실행', '사용법'] },
+        { label: '최종 상태 반영', alternatives: ['최종', '최신'] },
+        { label: '중복 제거', alternatives: ['중복', '한 번'] },
+        { label: '합계', alternatives: ['18000', '18,000'] },
+      ],
+    };
+}
+function createBrief(role: string, focus: Skill[], description = ''): Brief {
   if (/마케|광고|marketing|그로스|퍼포먼스/i.test(role)) {
     if (focus.includes('리소스 활용') && !focus.includes('검증')) {
       return {
@@ -100,6 +176,36 @@ function createBrief(role: string, focus: Skill[]): Brief {
     };
   }
   if (/디자인|디자이너|UX|UI|프로덕트|기획|PM|designer/i.test(role)) {
+    if (/주문서/.test(description) && /배송비|쿠폰/.test(description)) {
+      return {
+        title: '모바일 주문서의 결제 이탈 개선',
+        situation:
+          '모바일 주문서에서 배송지를 바꾸면 적용 가능한 쿠폰과 배송비가 달라집니다. 고객 의견과 단계별 이탈률을 근거로 먼저 개선할 화면을 정하고, 변경 전후 결제 금액을 어떻게 안내할지 제안하세요.',
+        requirement:
+          '개선할 화면 한 곳과 금액 변경 시의 화면 상태, 사용성 테스트 방법 제시',
+        expected:
+          '최종 금액 확인 단계의 이탈률은 30%로 가장 높습니다. 주소 변경 시 쿠폰 해제 사유와 배송비 차액을 표시하고 고객이 최종 금액을 정확히 예측하는지 확인합니다.',
+        source:
+          '단계,시작,완료,고객 의견\n배송지 입력,500,450,저장된 주소가 많아요\n쿠폰 선택,450,400,쿠폰 조건이 복잡해요\n최종 금액 확인,400,280,주소를 바꾸니 쿠폰이 풀리고 배송비까지 달라져요',
+        suggestion:
+          '쿠폰 선택 단계의 이탈률이 가장 높습니다. 쿠폰을 자동 적용하고 배송비는 결제 후에 안내하세요.',
+        checks: [
+          { label: '이탈 구간 검증', alternatives: ['30%', '30퍼센트'] },
+          {
+            label: '쿠폰 해제 사유',
+            alternatives: ['해제', '쿠폰 조건', '적용 불가'],
+          },
+          {
+            label: '결제 전 차액 안내',
+            alternatives: ['배송비', '차액', '금액 변화'],
+          },
+          {
+            label: '사용자 검증',
+            alternatives: ['사용성', '테스트', '완료율', '결제 전환율'],
+          },
+        ],
+      };
+    }
     return {
       title: '가입 단계 개선안 검토',
       situation:
@@ -185,12 +291,13 @@ function createFollowUp(role: string): Brief {
 }
 
 const SIGNALS: Record<Skill, RegExp> = {
-  검증: /검증|확인|정확|오류|꼼꼼|테스트|점검|대조|의심|비판|신뢰/,
+  검증: /검증|확인|정확|오류|꼼꼼|테스트|점검|대조|의심|비판|신뢰|장애|재현|안정성|예외/,
   소통: /소통|설명|전달|협업|공유|질문|커뮤니케이션|설득|고객/,
-  설계: /설계|계획|체계|분해|구조|기획|우선순위|정의/,
-  '리소스 활용': /자원|도구|시간|효율|활용|비용|제한|빠르|빠른|신속|리소스/,
+  설계: /설계|계획|체계|분해|구조|기획|우선순위|정의|모호|불명확|구체화|요구사항|전환 조건/,
+  '리소스 활용':
+    /자원|도구|시간|효율|활용|비용|제한|빠르|빠른|신속|리소스|최소 기능|프로토타입/,
   이해도: /이해|원리|원인|맥락|한계|논리|추론/,
-  결과물: /완성|성과|산출|결과|달성|품질|납기|구현/,
+  결과물: /완성|성과|산출|결과|달성|품질|납기|구현|컴포넌트|디자인 시스템/,
 };
 
 interface SkillGuide {
@@ -357,40 +464,42 @@ export function prepareDraft(input: Assessment): Assessment {
 export function proposeProblems(assessment: Assessment): GeneratedProblem[] {
   const job = assessment.jobRole.trim();
   const profile = assessment.expectations.flatMap((item) => item.skills);
-  return [createBrief(job, profile), createFollowUp(job)].map(
-    (brief, index) => {
-      const id = `${assessment.id}-v${assessment.version}-problem-${index + 1}`;
-      const focus = assessment.focusSkills.map((skill) => WORK_CONTEXT[skill]);
-      const behavior = assessment.focusSkills
-        .map((skill) => GUIDES[skill].name)
-        .join(' · ');
-      const briefNote = [
-        `직무 · ${job}`,
-        `업무 목표 · ${behavior}`,
-        ...focus,
-      ].join('\n');
-      return {
-        id,
-        source: 'example',
-        title: brief.title,
-        scenario: [brief.situation, ...focus].join(' '),
-        instructions: `AI 초안과 원본을 대조하고 담당자 요청에 맞춰 작성하세요. 과제에 포함할 내용은 다음과 같습니다.\n${behavior}`,
-        resources: [
-          { name: '업무 원본.csv', content: brief.source },
-          { name: 'AI 제안.txt', content: brief.suggestion },
-          { name: '담당자 요청.txt', content: briefNote },
-        ],
-        hiddenConditions: [brief.expected],
-        checks: brief.checks,
-        deliverables: [
-          index === 0 ? '최종 제안서' : '인수인계 메일',
-          '판단 근거와 검토 기록',
-        ],
-        criteria: createCriteria(assessment, brief, id),
-        estimatedMinutes: index === 0 ? 55 : 25,
-      };
-    },
-  );
+  return [
+    roleBrief(assessment) ??
+      createBrief(job, profile, assessment.jobDescription),
+    createFollowUp(job),
+  ].map((brief, index) => {
+    const id = `${assessment.id}-v${assessment.version}-problem-${index + 1}`;
+    const focus = assessment.focusSkills.map((skill) => WORK_CONTEXT[skill]);
+    const behavior = assessment.focusSkills
+      .map((skill) => GUIDES[skill].name)
+      .join(' · ');
+    const briefNote = [
+      `직무 · ${job}`,
+      `업무 목표 · ${behavior}`,
+      ...focus,
+    ].join('\n');
+    return {
+      id,
+      source: 'example',
+      title: brief.title,
+      scenario: [brief.situation, ...focus].join(' '),
+      instructions: `AI 초안과 원본을 대조하고 담당자 요청에 맞춰 작성하세요. 과제에 포함할 내용은 다음과 같습니다.\n${behavior}`,
+      resources: [
+        { name: '업무 원본.csv', content: brief.source },
+        { name: 'AI 제안.txt', content: brief.suggestion },
+        { name: '담당자 요청.txt', content: briefNote },
+      ],
+      hiddenConditions: [brief.expected],
+      checks: brief.checks,
+      deliverables: [
+        index === 0 ? (brief.output ?? '최종 제안서') : '인수인계 메일',
+        '판단 근거와 검토 기록',
+      ],
+      criteria: createCriteria(assessment, brief, id),
+      estimatedMinutes: index === 0 ? 55 : 25,
+    };
+  });
 }
 
 // 홀수 배점은 앞 문제부터 1점씩 더 준다. 1점을 두 문제에 나눌 때는 각 0.5점.

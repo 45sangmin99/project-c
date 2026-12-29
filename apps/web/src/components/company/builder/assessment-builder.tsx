@@ -29,10 +29,12 @@ import {
 } from './plan-validation';
 import { ExamEnvironment, EnvironmentSummary } from './exam-environment';
 import { ProblemReview } from './problem-review';
+import { ProfileComparison } from './profile-comparison';
 import { ProposalOptions } from './proposal-options';
 import { requestProposal } from './request-proposal';
 
 interface AssessmentBuilderProps {
+  readonly linkMode?: boolean;
   readonly initial: Assessment;
   readonly online: boolean;
   readonly canProctor: boolean;
@@ -49,6 +51,7 @@ const STEPS = [
 ] as const;
 
 export function AssessmentBuilder({
+  linkMode = false,
   initial,
   onSave,
   online,
@@ -99,7 +102,7 @@ export function AssessmentBuilder({
         setError(
           error instanceof Error && !(error instanceof TypeError)
             ? error.message
-            : 'Raon에 연결할 수 없습니다. 연결을 확인한 뒤 다시 요청하거나 예시 모드를 선택하세요.',
+            : 'Raon에 연결할 수 없습니다. 연결을 확인한 뒤 다시 요청하세요.',
         );
       }
     } finally {
@@ -153,6 +156,19 @@ export function AssessmentBuilder({
     const issue = target === 5 && environmentError();
     if (issue) {
       setError(issue);
+      return;
+    }
+    if (linkMode && target === 5) {
+      const failed = checks.find((c) => !c.passed && c.step < 4);
+      if (failed) {
+        setError(failed.label + ' 항목을 확인해 주세요.');
+        return;
+      }
+      onSave({
+        ...assessment,
+        title: title.trim(),
+        timeLimitMinutes: Number(duration),
+      });
       return;
     }
     if (target === 2 && problems.length === 0) {
@@ -230,16 +246,18 @@ export function AssessmentBuilder({
         >
           {step === 1 ? '채용 평가 만들기' : title || '채용 평가 만들기'}
         </h1>
-        <Button disabled={pending || busy} onClick={() => save('draft')}>
-          <Icon icon={IconDeviceFloppy} />
-          초안 저장
-        </Button>
+        {!linkMode && (
+          <Button disabled={pending || busy} onClick={() => save('draft')}>
+            <Icon icon={IconDeviceFloppy} />
+            초안 저장
+          </Button>
+        )}
       </div>
       <nav
         aria-label="평가 설계 단계"
         className="my-6 grid grid-cols-2 gap-2 md:flex md:flex-wrap md:justify-center md:gap-2 lg:gap-5"
       >
-        {STEPS.map((item) => (
+        {STEPS.filter((item) => !linkMode || item.step < 5).map((item) => (
           <button
             key={item.step}
             type="button"
@@ -298,7 +316,7 @@ export function AssessmentBuilder({
               )}
               {problems.map((item) => (
                 <p key={item.id} className="text-caption text-muted">
-                  {item.source === 'model' ? 'Raon 생성' : '로컬 예시'} ·{' '}
+                  {item.source === 'model' && 'Raon 생성 · '}
                   {item.title}
                 </p>
               ))}
@@ -373,20 +391,18 @@ export function AssessmentBuilder({
                 ][step - 1]
               }
             </h2>
-            <span className="text-caption flex items-center gap-1 text-muted">
-              <Icon icon={IconSparkles} size={16} />
-              {useModel
-                ? 'Raon 요청'
-                : hasModel
-                  ? 'Raon 생성 과제 포함'
-                  : '로컬 예시 모드'}
-            </span>
+            {(useModel || hasModel) && (
+              <span className="text-caption flex items-center gap-1 text-muted">
+                <Icon icon={IconSparkles} size={16} />
+                {useModel ? 'Raon 요청' : 'Raon 생성 과제 포함'}
+              </span>
+            )}
           </div>
           {step === 1 && (
             <div className="grid gap-5">
               <p className="text-cell">
-                직무와 기대하는 행동을 알려주세요. 예시 모드에서는 입력한
-                키워드에 따라 실무 과제와 중점 역량을 제안합니다.
+                채용 직무와 인재상을 입력하면 실무 과제와 평가할 역량을
+                제안합니다.
               </p>
               <Field label="채용 직무">
                 <TextInput
@@ -399,6 +415,19 @@ export function AssessmentBuilder({
                   }
                 />
               </Field>
+              {assessment.jobDescription !== undefined && (
+                <Field label="직무 설명">
+                  <TextArea
+                    rows={5}
+                    maxLength={5000}
+                    disabled={pending || busy}
+                    value={assessment.jobDescription}
+                    onChange={(event) =>
+                      changeBrief({ jobDescription: event.target.value })
+                    }
+                  />
+                </Field>
+              )}
               <Field label="인재상">
                 <TextArea
                   rows={4}
@@ -411,19 +440,31 @@ export function AssessmentBuilder({
                   }
                 />
               </Field>
-              <TextButton
-                className="justify-self-start"
-                disabled={pending || busy}
-                onClick={() =>
-                  changeBrief({
-                    jobRole: '퍼포먼스 마케터',
-                    idealCandidate:
-                      'AI가 뽑은 숫자를 직접 확인하고 광고 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람',
-                  })
-                }
-              >
-                마케팅 직무 예시 채우기
-              </TextButton>
+              {linkMode && problems.length === 0 && (
+                <ProfileComparison
+                  draft={assessment}
+                  onPick={(plan) => {
+                    setAssessment(plan);
+                    setError('');
+                    heading.current?.scrollIntoView({ block: 'start' });
+                  }}
+                />
+              )}
+              {!linkMode && (
+                <TextButton
+                  className="justify-self-start"
+                  disabled={pending || busy}
+                  onClick={() =>
+                    changeBrief({
+                      jobRole: '퍼포먼스 마케터',
+                      idealCandidate:
+                        'AI가 뽑은 숫자를 직접 확인하고 광고 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람',
+                    })
+                  }
+                >
+                  마케팅 직무 예시 채우기
+                </TextButton>
+              )}
               <div className="grid gap-2 rounded-panel border border-line bg-soft p-4">
                 <label className="label-field flex cursor-pointer items-start gap-2">
                   <input
@@ -439,9 +480,11 @@ export function AssessmentBuilder({
                   AI로 새 과제 제안받기
                 </label>
                 <p className="text-caption text-muted" id="model-notice">
-                  선택 후 ‘Raon에 요청’을 누르면 채용 직무와 인재상만 Raon에
-                  전송합니다. 개인 정보나 회사 기밀을 입력하지 마세요. 추가
-                  과제는 로컬 예시입니다.
+                  ‘Raon에 요청’을 누르면{' '}
+                  {assessment.jobDescription !== undefined
+                    ? '채용 직무, 직무 설명, 인재상'
+                    : '채용 직무와 인재상'}
+                  을 Raon에 전송합니다. 개인 정보나 회사 기밀을 입력하지 마세요.
                 </p>
                 {useModel && problems.length > 0 && (
                   <p className="text-cell text-caution-ink">
@@ -592,7 +635,9 @@ export function AssessmentBuilder({
                   : 'Raon에 요청'
                 : step === 1 && problems.length > 0
                   ? '기존 제안 검토'
-                  : STEPS[step - 1].next}
+                  : linkMode && step === 4
+                    ? '평가 연결하기'
+                    : STEPS[step - 1].next}
               <Icon icon={IconArrowRight} size={16} />
             </Button>
           </div>

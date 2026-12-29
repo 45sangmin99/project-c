@@ -26,7 +26,7 @@ export function SiteHeader({
         <div className={styles.actions}>
           {area === 'personal' && (
             <Link
-              href="/company/exams"
+              href="/company/hiring"
               className={`label-button ${styles.companyLink}`}
             >
               기업 서비스

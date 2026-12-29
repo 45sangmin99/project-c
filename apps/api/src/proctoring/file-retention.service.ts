@@ -271,6 +271,7 @@ async function deleteFaceMatches(
     .set({
       factsVersion: sql`${proctoringStatuses.factsVersion} + 1`,
       lastFlag: sql`case when ${proctoringStatuses.lastFlag} ->> 'type' = ${DIFFERENT_FACE} then null else ${proctoringStatuses.lastFlag} end`,
+      unjudgedScenes: null,
     })
     .where(inArray(proctoringStatuses.sessionId, ids));
 }
