@@ -47,7 +47,23 @@ export async function POST(request: Request): Promise<Response> {
   return serveLocalRaon(request, {
     schema: inputSchema,
     enableBuild: process.env.B2B_LOCAL_MODEL === '1',
-    timeoutMs: 45_000,
+    timeoutMs: 75_000,
+    async authorizeRemote(input) {
+      if (
+        process.env.NODE_ENV !== 'production' ||
+        input.mode !== 'proposal' ||
+        process.env.B2B_COMPANY_RAON !== '1'
+      )
+        return false;
+      const { canPost, getIdentityConfig } =
+        await import('../../../../lib/server/identity-config');
+      const config = getIdentityConfig();
+      if (!config || !canPost(request.headers, config.origin)) return false;
+      const { currentUser } = await import('../../../../lib/server/identity');
+      if (!(await currentUser())) return false;
+      const { findCompany } = await import('../../../../lib/server/exams');
+      return (await findCompany()).organizations.length > 0;
+    },
     async run(data, key, signal) {
       if (data.mode === 'proposal') {
         const body = await completeRaon({

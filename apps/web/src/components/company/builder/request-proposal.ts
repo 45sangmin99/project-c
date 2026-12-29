@@ -38,6 +38,9 @@ export async function requestProposal(
     }),
     signal,
   });
+  if (response.status === 403) {
+    throw new Error('채용 담당자 계정으로 로그인한 뒤 다시 요청하세요.');
+  }
   if (response.status === 503) {
     throw new Error(
       'Raon 모델이 설정되지 않았습니다. 설정 후 다시 시도하거나 AI 요청을 해제해 예시 모드를 선택하세요.',
