@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
+import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -20,12 +21,15 @@ export interface PracticeDetailProps {
   readonly id: string;
   readonly practice: PracticeManifest;
   readonly workspace?: boolean;
+  /** 이 서버에서 감독 기능을 쓸 수 있는지 */
+  readonly canProctor?: boolean;
 }
 
 export function PracticeDetail({
   id,
   practice,
   workspace,
+  canProctor = false,
 }: PracticeDetailProps) {
   const [state, setState] = useState<AttemptState | null>(null);
   const hasFollowUp = practice.questions.length > 0;
@@ -192,25 +196,31 @@ export function PracticeDetail({
               <PracticeEntry
                 problemId={id}
                 versionId={practice.publication?.versionId}
+                canProctor={canProctor}
               />
             ) : practice.publication?.source === '회원 출제' ? (
               <p role="status">지금은 개인 실습을 열 수 없습니다.</p>
             ) : (
-              <ButtonLink
-                href={pendingAnswers ? href + '/questions' : href + '/solve'}
-                prefetch={false}
-                variant="primary"
-                size="large"
-              >
-                {pendingAnswers
-                  ? '제출 후 질문에 답하기'
-                  : canResume
-                    ? '이어 풀기'
-                    : completed || submitted
-                      ? '다시 풀기'
-                      : '풀이 시작하기'}
-                <Icon icon={IconArrowRight} size={17} />
-              </ButtonLink>
+              <>
+                <ButtonLink
+                  href={pendingAnswers ? href + '/questions' : href + '/solve'}
+                  prefetch={false}
+                  variant="primary"
+                  size="large"
+                >
+                  {pendingAnswers
+                    ? '제출 후 질문에 답하기'
+                    : canResume
+                      ? '이어 풀기'
+                      : completed || submitted
+                        ? '다시 풀기'
+                        : '풀이 시작하기'}
+                  <Icon icon={IconArrowRight} size={17} />
+                </ButtonLink>
+                {canProctor && !pendingAnswers && (
+                  <ProctoredPracticeLink problemId={id} />
+                )}
+              </>
             )}
             {(completed || submitted) && (
               <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>

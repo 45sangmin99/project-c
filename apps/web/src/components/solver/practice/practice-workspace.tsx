@@ -14,6 +14,11 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { Button, ButtonLink } from '../../ui/button';
+import { ProctoringGate } from '../../proctoring/proctoring-gate';
+import {
+  allowLeaving,
+  finishPractice,
+} from '../../proctoring/proctoring-session';
 import { api, describe, PracticeFailure } from './api';
 import { ChangeConfirmation } from './change-confirmation';
 import { WorkDesktop } from './work-desktop';
@@ -41,30 +46,34 @@ function Page({
   const reduced = useDesktopMotion();
   if (pending)
     return (
-      <Surface
-        className="mac-desktop grid place-items-center px-5"
-        locked
-        reduced={reduced}
-      >
-        <section
-          className="yl-glass-window w-[min(100%,32rem)]"
-          style={{ containerType: 'inline-size' }}
+      <ProctoringGate>
+        <Surface
+          className="mac-desktop grid place-items-center px-5"
+          locked
+          reduced={reduced}
         >
-          <div className="flex h-11 items-center justify-center gap-2 text-cell font-semibold">
-            <AppIcon app="files" size={20} /> 작업 공간
-          </div>
-          <div className="max-h-[75dvh] overflow-auto rounded-[14px] bg-(--surface) p-6">
-            <h1 className="title-dialog">{title}</h1>
-            <div className="text-reading mt-3 grid gap-4">{children}</div>
-          </div>
-        </section>
-      </Surface>
+          <section
+            className="yl-glass-window w-[min(100%,32rem)]"
+            style={{ containerType: 'inline-size' }}
+          >
+            <div className="flex h-11 items-center justify-center gap-2 text-cell font-semibold">
+              <AppIcon app="files" size={20} /> 작업 공간
+            </div>
+            <div className="max-h-[75dvh] overflow-auto rounded-[14px] bg-(--surface) p-6">
+              <h1 className="title-dialog">{title}</h1>
+              <div className="text-reading mt-3 grid gap-4">{children}</div>
+            </div>
+          </section>
+        </Surface>
+      </ProctoringGate>
     );
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-6 py-12">
-      <h1 className="sphinx-title">{title}</h1>
-      <div className="text-reading mt-5 grid gap-5">{children}</div>
-    </main>
+    <ProctoringGate>
+      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-6 py-12">
+        <h1 className="sphinx-title">{title}</h1>
+        <div className="text-reading mt-5 grid gap-5">{children}</div>
+      </main>
+    </ProctoringGate>
   );
 }
 
@@ -226,6 +235,16 @@ export function PracticeWorkspace(props: PracticeProps) {
       void document.exitFullscreen().catch(() => undefined);
   }, [state]);
 
+  useEffect(() => {
+    // 로그인하려면 다른 탭을 열어야 하므로 푸는 동안만 창을 벗어났다고 알린다.
+    allowLeaving(state !== 'RUNNING');
+    // 응시가 끝나도 화면을 옮기지 않으므로 여기에서 카메라를 끈다.
+    if (state && ['SUBMITTED', 'ABANDONED', 'INVALIDATED'].includes(state)) {
+      finishPractice(problemId).catch(reportError);
+    }
+    return () => allowLeaving(false);
+  }, [state, problemId]);
+
   async function agree() {
     if (!required || busy) return;
     setBusy(true);
@@ -350,14 +369,16 @@ export function PracticeWorkspace(props: PracticeProps) {
   if (attempt.state === 'SUBMITTED') return <Submission attempt={attempt} />;
   if (attempt.state === 'READY' || attempt.state === 'RUNNING') {
     return (
-      <WorkDesktop
-        key={attempt.generation}
-        problem={{ ...props, ...attempt.pinnedProblem }}
-        attempt={attempt}
-        adopt={adopt}
-        offset={offset}
-        serverNotice={notice}
-      />
+      <ProctoringGate isFullHeight>
+        <WorkDesktop
+          key={attempt.generation}
+          problem={{ ...props, ...attempt.pinnedProblem }}
+          attempt={attempt}
+          adopt={adopt}
+          offset={offset}
+          serverNotice={notice}
+        />
+      </ProctoringGate>
     );
   }
   return (

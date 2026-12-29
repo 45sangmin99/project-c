@@ -60,6 +60,10 @@ interface AttemptPreparationProps {
   readonly solveHref?: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
+  /** 가상 환경에서 푸는지. 기록 동의와 시간 재기는 그 화면이 맡는다. */
+  readonly hasWorkspace?: boolean;
+  /** 연습에서 감독을 켠 채로 여는지 */
+  readonly startsProctored?: boolean;
   /** 기업의 초대로 들어왔을 때만 넣는다. 초대 화면에서 이미 기록에 동의했다. */
   readonly invite?: {
     readonly token: string;
@@ -73,13 +77,25 @@ export function AttemptPreparation({
   problem,
   solveHref,
   canProctor,
+  hasWorkspace = false,
+  startsProctored = false,
   invite,
 }: AttemptPreparationProps) {
   const router = useRouter();
   const { isLoaded, active, streams, phone, ...proctoring } = useProctoring();
-  const [hasConsented, setHasConsented] = useState(invite !== undefined);
+  const [hasConsented, setHasConsented] = useState(
+    invite !== undefined || hasWorkspace,
+  );
   const [scope, setScope] = useState<ProctoringScope>(
-    canProctor && invite?.isProctored === true ? 'phone' : 'off',
+    !canProctor
+      ? 'off'
+      : invite
+        ? invite.isProctored
+          ? 'phone'
+          : 'off'
+        : startsProctored
+          ? 'computer'
+          : 'off',
   );
   /** 연습에서 찍은 얼굴 사진. 올리지 않고 이 탭에만 둔다. */
   const [practiceFaceUrl, setPracticeFaceUrl] = useState<string>();
@@ -88,7 +104,7 @@ export function AttemptPreparation({
   const [isDeskSkipped, setIsDeskSkipped] = useState(false);
   const [isPlacementSkipped, setIsPlacementSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
-  const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+  const [isWorkspaceReady, setIsWorkspaceReady] = useState(hasWorkspace);
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   /** 마친 단계 가운데 바꾸려고 다시 연 것 */
@@ -391,7 +407,11 @@ export function AttemptPreparation({
       content: (
         <>
           <StepText>
-            시작하기를 누르면 {problem.timeLimitMinutes}분이 흐르기 시작합니다.
+            {hasWorkspace
+              ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 로그인하고 문제를 시작한 때부터 흐릅니다.'
+              : problem.timeLimitMinutes === null
+                ? '시작하기를 누르면 풀이 화면이 열립니다.'
+                : `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`}
             {invite &&
               isProctored &&
               ' 끝날 때까지 전체 화면에서, 웹캠에 얼굴이 보이게 풀어 주세요. 벗어나면 화면을 가립니다.'}
@@ -446,10 +466,7 @@ export function AttemptPreparation({
           {current.heading}
         </p>
         <section aria-labelledby="step-heading">
-          <h2
-            id="step-heading"
-            className="mt-2 title-page text-ink"
-          >
+          <h2 id="step-heading" className="mt-2 title-page text-ink">
             {opened ? opened.title : current.heading}
           </h2>
           {/* 단계가 바뀌면 앞 단계의 안내나 오류가 남지 않게 새로 만든다. */}
@@ -491,12 +508,18 @@ export function AttemptPreparation({
               onOpen={setOpenedTitle}
             />
           </section>
-          <section>
-            <h2 className="title-sub">
-              제한 시간 {problem.timeLimitMinutes}분
-            </h2>
-            <p className="text-cell mt-1">시작하기를 누른 때부터 잽니다.</p>
-          </section>
+          {problem.timeLimitMinutes !== null && (
+            <section>
+              <h2 className="title-sub">
+                제한 시간 {problem.timeLimitMinutes}분
+              </h2>
+              <p className="text-cell mt-1">
+                {hasWorkspace
+                  ? '작업 공간에서 문제를 시작한 때부터 잽니다.'
+                  : '시작하기를 누른 때부터 잽니다.'}
+              </p>
+            </section>
+          )}
           {/* 동의하기 전에는 같은 내용이 기록 안내에 있다. */}
           {hasConsented && (
             <RecordNotes
