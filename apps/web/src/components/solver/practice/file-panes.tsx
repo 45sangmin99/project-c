@@ -271,6 +271,8 @@ export function Submission({
           </details>
           {children ?? (
             <SubmissionAnalysis
+              files={files}
+              loading={loading}
               key={attempt.attemptId}
               attemptId={attempt.attemptId}
             />

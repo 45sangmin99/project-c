@@ -1,0 +1,123 @@
+import styles from './skill-triangle.module.css';
+
+import { axes, type TriangleScores } from './triangle-scores';
+const center = { x: 160, y: 139 };
+function point(index: number, value: number) {
+  const angle = (-2 * Math.PI * index) / axes.length;
+  const distance = (value / 100) * 108;
+  return {
+    x: center.x + Math.sin(angle) * distance,
+    y: center.y - Math.cos(angle) * distance,
+  };
+}
+function polygon(values: number | TriangleScores) {
+  return axes
+    .map((skill, i) => {
+      const { x, y } = point(
+        i,
+        typeof values === 'number' ? values : values[skill],
+      );
+      return [x.toFixed(2), y.toFixed(2)].join(',');
+    })
+    .join(' ');
+}
+function Radar({
+  scores,
+  users,
+}: {
+  scores?: TriangleScores;
+  users?: TriangleScores;
+}) {
+  return (
+    <svg
+      className={styles.radar}
+      viewBox="0 0 320 222"
+      role="img"
+      aria-label={
+        scores && users
+          ? '내 점수, 사용자 평균 순서. ' +
+            axes
+              .map(
+                (skill) =>
+                  skill + ' ' + [scores[skill], users[skill]].join(', '),
+              )
+              .join('. ')
+          : axes.map((axis) => axis + ' ' + scores?.[axis] + '점').join(', ')
+      }
+    >
+      {[100, 80, 60, 40, 20].map((v) => (
+        <polygon
+          key={v}
+          points={polygon(v)}
+          fill={v === 100 ? '#f8faf9' : 'none'}
+          stroke={v === 100 ? '#bfcfc9' : '#dae4e0'}
+        />
+      ))}
+      {axes.map((skill, i) => {
+        const edge = point(i, 100);
+        return (
+          <line
+            key={skill}
+            x1={center.x}
+            y1={center.y}
+            x2={edge.x}
+            y2={edge.y}
+            stroke="#dae4e0"
+          />
+        );
+      })}
+      {scores && (
+        <polygon
+          points={polygon(scores)}
+          stroke="#087963"
+          strokeWidth="2.3"
+          fill="#17b58a"
+          fillOpacity=".2"
+        />
+      )}
+      {users && (
+        <polygon
+          points={polygon(users)}
+          fill="none"
+          stroke="#627491"
+          strokeWidth="2"
+          strokeDasharray="3 3"
+        />
+      )}
+      {axes.map((skill, i) => {
+        const label = point(i, i === 0 ? 117 : 112);
+        return (
+          <text
+            key={skill}
+            x={label.x}
+            y={label.y + 4}
+            textAnchor={i === 0 ? 'middle' : i === 1 ? 'end' : 'start'}
+            fontSize="13"
+            fontWeight="600"
+            fill="#39423f"
+          >
+            {skill} {scores?.[skill]}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+export function SkillTriangle({
+  scores,
+  users,
+}: {
+  scores: TriangleScores;
+  users?: TriangleScores;
+}) {
+  return (
+    <>
+      <Radar scores={scores} users={users} />
+      <div className={styles.legend}>
+        <span>내 점수</span>
+        {users && <span>사용자 평균</span>}
+      </div>
+    </>
+  );
+}

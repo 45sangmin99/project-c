@@ -210,3 +210,12 @@ export const workspaceBatches = pgTable(
     ),
   ],
 );
+
+export const writtenReviews = pgTable('workspace_written_reviews', {
+  attemptId: uuid('attempt_id')
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  answer: text().notNull(),
+  file: text().notNull(),
+  report: jsonb().notNull(),
+});

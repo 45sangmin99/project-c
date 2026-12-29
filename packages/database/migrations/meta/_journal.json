@@ -148,6 +148,13 @@
       "when": 1798545710960,
       "tag": "0020_hiring_preview",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798560024516,
+      "tag": "0021_written_reviews",
+      "breakpoints": true
     }
   ]
 }

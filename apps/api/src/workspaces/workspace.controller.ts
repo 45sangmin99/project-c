@@ -18,6 +18,10 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  writtenInput,
+  writtenQuestion,
+  type WrittenInput,
+  type WrittenQuestion,
   coachingQuestion,
   type CoachingQuestion,
   workspaceConfirm,
@@ -215,6 +219,38 @@ export class WorkspaceController {
     @Body({ schema: workspaceSubmit }) body: WorkspaceSubmit,
   ) {
     return this.service.submit(u.id, id, body, key);
+  }
+
+  @Get(':id/analysis/written')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  review(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.analysis.written(u.id, id);
+  }
+
+  @Post(':id/analysis/written')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  gradeWritten(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: writtenInput }) input: WrittenInput,
+  ) {
+    return this.analysis.written(u.id, id, input);
+  }
+
+  @Post(':id/analysis/written/chat')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  discussWritten(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: writtenQuestion }) input: WrittenQuestion,
+  ) {
+    return this.analysis.writtenChat(u.id, id, input);
   }
 
   @Get(':id/analysis')
