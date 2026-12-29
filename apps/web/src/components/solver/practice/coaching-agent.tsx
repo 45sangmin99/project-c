@@ -5,6 +5,7 @@ import { ArrowUp, Bot, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { WrittenQuestion as CoachingQuestion } from '@project-c/contracts';
 type CoachingAnswer = { reply: string };
 import { describe } from './api';
+import { CoachingMarkdown } from './coaching-markdown';
 
 interface AgentProps {
   readonly repeated: boolean;
@@ -133,9 +134,9 @@ export function CoachingAgent({ repeated, ask, unavailable }: AgentProps) {
                 {input.question}
               </p>
               {answer ? (
-                <p className="mt-2 whitespace-pre-wrap text-body">
-                  {answer.reply}
-                </p>
+                <div className="mt-2 text-body">
+                  <CoachingMarkdown text={answer.reply} />
+                </div>
               ) : error ? (
                 <div className="mt-2" role="alert">
                   <p>{error}</p>

@@ -13,7 +13,7 @@ export function ExamRequirements({ isProctored }: ExamRequirementsProps) {
         <div>
           <h3 className="title-dialog">AI 도구</h3>
           <p className="mt-[7px] text-[1rem] leading-[1.7]">
-            Claude Code와 Codex 중 어느 쪽을 선택해도 라온이 답변하고 코드를
+            Claude Code와 Codex 중 어느 쪽을 선택해도 RAON이 답변하고 코드를
             작성합니다.
           </p>
         </div>

@@ -45,7 +45,7 @@ export function WorkspaceConsentForm({
 
   return (
     <>
-      <p>라온이 질문과 작업 파일을 참고해 답변하고 코드를 작성합니다.</p>
+      <p>RAON이 질문과 작업 파일을 참고해 답변하고 코드를 작성합니다.</p>
       <section className="grid gap-3 rounded-panel bg-(--sand) p-5">
         <h2 className="label-head">어떤 기록을 남기나요?</h2>
         <p>

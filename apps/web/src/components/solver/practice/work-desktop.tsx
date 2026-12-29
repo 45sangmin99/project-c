@@ -65,7 +65,7 @@ function Dialog({
           style={{ containerType: 'inline-size' }}
         >
           <div className="yl-bar flex h-11 items-center justify-center gap-2 text-cell">
-            <AppIcon app="orca" size={21} /> 라온
+            <AppIcon app="orca" size={21} /> RAON
           </div>
           <div className="grid max-h-[75dvh] gap-3 overflow-auto rounded-[14px] bg-(--soft) p-6 text-center shadow-[0_1px_3px_#1419371c] max-sm:p-4">
             <h2 id="work-prompt" className="title-dialog">

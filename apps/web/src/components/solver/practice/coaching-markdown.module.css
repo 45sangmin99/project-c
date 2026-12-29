@@ -1,0 +1,58 @@
+.reply {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reply :is(p, ul, ol, pre, blockquote, table, hr, h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.75em;
+}
+.reply :is(h1, h2, h3, h4, h5, h6, strong) {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 700;
+}
+.reply :is(ul, ol) {
+  padding-inline-start: 1.35em;
+}
+.reply ul {
+  list-style: disc;
+}
+.reply ol {
+  list-style: decimal;
+}
+.reply li + li,
+.reply li :is(ul, ol),
+.reply p:has(> strong:only-child) + :is(ul, ol) {
+  margin-top: 0.3em;
+}
+.reply code {
+  font-size: 0.9em;
+}
+.reply :not(pre) > code {
+  background: var(--soft);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.reply pre,
+.reply table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.reply pre {
+  padding: 0.8em;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  white-space: pre;
+}
+.reply :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 0.3em 0.55em;
+}
+.reply blockquote {
+  border-left: 3px solid var(--line);
+  padding-left: 0.8em;
+}
+.reply a {
+  text-decoration: underline;
+  color: var(--blue-hover);
+}

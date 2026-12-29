@@ -51,7 +51,7 @@ export function ApplicantImport({
             ? '공고 상태 또는 중복 등록을 확인하고 다시 선택하세요.'
             : response.status === 400
               ? 'CSV 열 이름과 UTF-8 인코딩을 확인하세요.'
-              : '로그인 상태와 공고 담당자 권한을 확인하세요.',
+              : '로그인 상태와 기업 소속을 확인하세요.',
         );
         return;
       }

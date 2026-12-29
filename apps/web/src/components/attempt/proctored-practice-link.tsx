@@ -1,4 +1,6 @@
+import { IconArrowRight } from '@tabler/icons-react';
 import { ButtonLink } from '../ui/button';
+import { Icon } from '../ui/icon';
 
 interface ProctoredPracticeLinkProps {
   readonly problemId: string;
@@ -6,7 +8,7 @@ interface ProctoredPracticeLinkProps {
   readonly query?: Readonly<Record<string, string>>;
 }
 
-/** 감독을 켠 채로 준비 화면을 연다. 감독 없이 풀 사람은 시작 버튼을 쓴다. */
+/** 실전 모의평가는 감독 장치 설정을 위해 준비 화면을 먼저 연다. */
 export function ProctoredPracticeLink({
   problemId,
   query,
@@ -15,9 +17,12 @@ export function ProctoredPracticeLink({
   return (
     <ButtonLink
       href={`/problems/${problemId}/prepare?${search}`}
+      variant="primary"
+      size="large"
       prefetch={false}
     >
-      감독 켜고 연습하기
+      실전 모의평가 시작하기
+      <Icon icon={IconArrowRight} size={17} />
     </ButtonLink>
   );
 }

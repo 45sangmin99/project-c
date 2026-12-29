@@ -4,7 +4,10 @@ import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { WorkspaceStatus } from '@project-c/contracts';
 import { WorkDesktopView } from '@/components/solver/practice/work-desktop';
-import { SubmissionView } from '@/components/solver/practice/file-panes';
+import {
+  Submission,
+  SubmittedFilesView,
+} from '@/components/solver/practice/file-panes';
 import { WrittenForm } from '@/components/solver/practice/submission-analysis';
 import { CoachingReport } from '@/components/solver/practice/coaching-report';
 import { CoachingAgent } from '@/components/solver/practice/coaching-agent';
@@ -57,24 +60,16 @@ export function PracticeDemo() {
     );
   }
   return (
-    <SubmissionView
+    <Submission
       attempt={{ ...attempt, state: 'SUBMITTED' }}
       title={PROBLEM.title + ' · 데모'}
-      files={link.files}
-      loading={false}
-      notice=""
-      file={documents.find(({ path }) => path === selected) ?? null}
-      open={setSelected}
     >
       {step === 'written' ? (
-        <WrittenForm
-          files={link.files}
-          loading={false}
-          onSubmit={async () => advance('result')}
-        />
+        <WrittenForm onSubmit={async () => advance('result')} />
       ) : (
         <>
           <CoachingReport
+            retryHref="/prototype/practice"
             scores={{ 기술: 92, 의도: 84, 인지: 72 }}
             feedback={{
               기술: '강좌 단위 잠금으로 같은 강좌에 대한 동시 요청을 순서대로 처리했어요.',
@@ -98,6 +93,13 @@ export function PracticeDemo() {
               next: '같은 학생이 두 번 신청할 때와 두 학생이 동시에 신청할 때를 나누어 테스트해 보세요.',
             }}
           />
+          <SubmittedFilesView
+            files={link.files}
+            loading={false}
+            notice=""
+            file={documents.find(({ path }) => path === selected) ?? null}
+            open={setSelected}
+          />
           <CoachingAgent
             repeated
             ask={async ({ question }) => ({
@@ -108,6 +110,6 @@ export function PracticeDemo() {
           />
         </>
       )}
-    </SubmissionView>
+    </Submission>
   );
 }

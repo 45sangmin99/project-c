@@ -50,7 +50,7 @@ import type { Request } from 'express';
 import { DATABASE } from '../database/database.module.js';
 import { User, UserGuard } from '../identity/user.guard.js';
 import type { CurrentUser } from '../identity/access-token.js';
-import { authorize, requireManager, type Tx } from './recruiting-access.js';
+import { authorize, type Tx } from './recruiting-access.js';
 import { readRows } from './applicant-input.js';
 
 const path = { schema: z.strictObject({ org: z.uuid(), jobId: z.uuid() }) };
@@ -90,7 +90,6 @@ async function access(
   await authorize(tx, user, org);
   const [job] = await tx
     .select({
-      owner: jobs.ownerId,
       closed: jobs.closed,
       stages: jobs.stages,
       revision: jobs.revision,
@@ -99,10 +98,7 @@ async function access(
     .where(and(eq(jobs.organizationId, org), eq(jobs.id, jobId)))
     .for(write ? 'update' : 'share');
   if (!job) throw new NotFoundException();
-  if (write) {
-    await requireManager(tx, org, user, job.owner);
-    if (job.closed) throw new ConflictException('마감된 공고입니다.');
-  }
+  if (write && job.closed) throw new ConflictException('마감된 공고입니다.');
   return job;
 }
 
@@ -113,7 +109,7 @@ async function access(
 @ApiParam({ name: 'jobId', type: String, format: 'uuid' })
 @ApiResponse({ status: 400, description: '요청 형식 오류' })
 @ApiResponse({ status: 401, description: '로그인 필요' })
-@ApiResponse({ status: 403, description: '담당자 권한 또는 요청 헤더 확인' })
+@ApiResponse({ status: 403, description: '요청 헤더 확인' })
 @ApiResponse({
   status: 404,
   description: '기업 소속 또는 공고를 확인할 수 없음',
@@ -150,7 +146,7 @@ export class ApplicantsController {
   }
 
   @Get()
-  @ApiOperation({ summary: '기업 담당자 · 지원자 목록 조회' })
+  @ApiOperation({ summary: '기업 구성원 · 지원자 목록 조회' })
   @ApiQuery({
     name: 'after',
     required: false,
@@ -299,7 +295,7 @@ export class ApplicantsController {
   @ApiHeader(marker)
   @ApiQuery({ name: 'dryRun', required: true, enum: ['true', 'false'] })
   @ApiOperation({
-    summary: '공고 담당자 · 지원자 등록 또는 미리보기',
+    summary: '기업 구성원 · 지원자 등록 또는 미리보기',
     description:
       '최대 5,000건. 오류가 있으면 전체 취소. row는 헤더 제외 1부터 시작.',
     requestBody: {
@@ -445,7 +441,7 @@ export class ApplicantsController {
   @Patch()
   @ApiHeader(marker)
   @ApiOperation({
-    summary: '공고 담당자 · 선택한 서류 지원자를 AI 평가로 이동',
+    summary: '기업 구성원 · 선택한 서류 지원자를 AI 평가로 이동',
     description:
       '초대 메일은 발송하지 않음. 한 명이라도 이동할 수 없으면 전체 취소.',
   })
@@ -517,7 +513,7 @@ export class ApplicantsController {
   @HttpCode(200)
   @ApiHeader(marker)
   @ApiOperation({
-    summary: '공고 담당자 · 선택 또는 전체 삭제 미리보기와 확정',
+    summary: '기업 구성원 · 선택 또는 전체 삭제 미리보기와 확정',
     description:
       'confirmation 생략 시 미리보기. 동일한 scope와 대상에 count 및 snapshot을 첨부하면 지원자와 활동 기록을 영구 삭제합니다. 초대 또는 체험 연결자는 보호합니다.',
   })

@@ -280,7 +280,7 @@ export function HiringAgent(props: Props) {
               · {rows.length}명
             </button>
           ) : (
-            <p>공고 담당자만 변경할 수 있어요.</p>
+            <p>기업 구성원만 진행 중인 공고를 변경할 수 있어요.</p>
           ))}
         {!result.anonymous &&
           step.min != null &&

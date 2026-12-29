@@ -1,5 +1,8 @@
 import { ChartNoAxesCombined, History, Sparkles } from 'lucide-react';
 
+import type { practiceProjection } from '@project-c/contracts';
+import type { z } from 'zod';
+import Link from 'next/link';
 import { SkillTriangle } from '../../report/skill-triangle';
 import {
   axes,
@@ -7,10 +10,18 @@ import {
 } from '../../report/triangle-scores';
 import styles from './submission.module.css';
 
+const behavior = {
+  기술: '예외 상황까지 테스트한 답안',
+  의도: '다른 방법과 비교해 선택 이유를 밝힌 답안',
+  인지: '조건에 따라 결과가 어떻게 달라지는지 설명한 답안',
+};
 interface ReportProps {
+  readonly retryHref?: string;
   readonly scores: SkillScores;
   readonly ranking?: {
+    readonly projection?: z.infer<typeof practiceProjection>;
     readonly overall: number;
+    readonly retryGain?: SkillScores;
     readonly average: SkillScores;
     readonly participants: number;
     readonly skills: Readonly<Record<(typeof axes)[number], number>>;
@@ -28,9 +39,12 @@ export function CoachingReport({
   scores,
   ranking,
   feedback,
+  retryHref,
   progress,
 }: ReportProps) {
-  const focus = axes.reduce((a, b) => (scores[a] <= scores[b] ? a : b));
+  const focus = axes.reduce((a, b) => (scores[a] < scores[b] ? a : b));
+  const projection = ranking?.projection;
+  const gain = focus ? ranking?.retryGain?.[focus] : undefined;
   return (
     <section className={styles.analysis} aria-label="이번 문제의 역량 분석">
       <div className={styles.radar}>
@@ -82,7 +96,49 @@ export function CoachingReport({
             {focus}
             <b>{scores[focus]}점</b>
           </h3>
-          <p>{feedback[focus]}</p>
+          {projection && ranking ? (
+            <>
+              <p>
+                {behavior[focus]}은 {focus} 점수가 평균{' '}
+                <strong>{projection.gap}점</strong> 높았어요.
+              </p>
+              {projection.rank < ranking.overall ? (
+                <p className="mt-2">
+                  {focus} 점수가 {projection.points}점 오르면 지금보다{' '}
+                  <strong>{ranking.overall - projection.rank}계단</strong> 높은
+                  종합 <strong>{projection.rank}등</strong>이에요.
+                </p>
+              ) : projection.next && projection.next <= 100 - scores[focus] ? (
+                <p className="mt-2">
+                  {focus} 점수를 {projection.next}점 더 받으면 지금보다 순위가
+                  올라가요.
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p>
+                {focus === '인지' && scores.인지 === 0
+                  ? '이번 답안에서는 코드가 어떻게 동작하는지 확인하기 어려웠어요.'
+                  : feedback[focus]}
+              </p>
+              {gain !== undefined && gain > 0 && (
+                <p className="mt-2">
+                  이 문제를 다시 푼 분들은 두 번째에 {focus} 점수가 평균 {gain}
+                  점 올랐어요.
+                </p>
+              )}
+            </>
+          )}
+          {retryHref && (
+            <Link
+              className="mt-4 inline-flex items-center rounded-control bg-ink px-4 py-2 text-sm font-semibold text-on-fill hover:bg-blue-hover"
+              href={retryHref}
+              prefetch={false}
+            >
+              다시 풀기
+            </Link>
+          )}
         </div>
       </div>
       {progress && (

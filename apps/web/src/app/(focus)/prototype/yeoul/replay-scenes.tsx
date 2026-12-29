@@ -143,7 +143,7 @@ export function Source({ time }: { readonly time: number }) {
           className={`yl-demo-action label-button flex items-center gap-1.5 ${attached ? 'text-pass-ink' : 'text-blue-hover'}`}
         >
           {attached ? <Check size={16} /> : <Paperclip size={16} />}
-          {attached ? 'Orca에 첨부됨' : 'Orca에 첨부'}
+          {attached ? 'RAON에 첨부됨' : 'RAON에 첨부'}
         </span>
       </div>
       <FileContents
@@ -167,7 +167,7 @@ function Reply({
         <span className="yl-art size-6">
           <Artwork app="orca" />
         </span>
-        <b>Orca</b>
+        <b>RAON</b>
       </div>
       <IncomingText
         text={text}

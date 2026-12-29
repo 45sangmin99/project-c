@@ -49,7 +49,7 @@ import type { CurrentUser } from '../identity/access-token.js';
 import { DATABASE } from '../database/database.module.js';
 import { hasEnded } from './korean-date.js';
 
-import { authorize, requireManager, type Tx } from './recruiting-access.js';
+import { authorize, type Tx } from './recruiting-access.js';
 
 const sampleExam = '00000000-0000-4000-8000-000000000001';
 const sampleOrg = '00000000-0000-4000-8000-000000001000';
@@ -256,7 +256,6 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .for('update');
     const [p] = await tx
       .select({
-        ownerId: jobs.ownerId,
         stage: people.stage,
         stages: jobs.stages,
         jobId: jobs.id,
@@ -269,7 +268,6 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .where(and(owned, eq(people.id, a.personId)))
       .for('update');
     if (!p) throw new NotFoundException();
-    await requireManager(tx, org, authorId, p.ownerId);
     if (p.closed || !p.stages.includes(a.stage)) throw new ConflictException();
     const changes: string[] = [];
     if (a.inviteId !== p.inviteId) {
@@ -324,7 +322,6 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
   const [job] = await tx
     .select({
       id: jobs.id,
-      ownerId: jobs.ownerId,
       closed: jobs.closed,
       examId: jobs.examId,
       planId: jobs.planId,
@@ -334,7 +331,6 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
     .where(condition)
     .for('update');
   if (!job) throw new NotFoundException();
-  await requireManager(tx, org, authorId, job.ownerId);
   if (a.type === 'close') {
     await tx.update(jobs).set({ closed: a.closed }).where(condition);
   } else if (job.closed) throw new ConflictException();

@@ -1,12 +1,10 @@
-import { IconArrowRight } from '@tabler/icons-react';
 import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
 import { ButtonLink } from '../ui/button';
-import { Icon } from '../ui/icon';
 import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
 const FACTS = [
-  { name: 'AI 도구', value: '라온' },
+  { name: 'AI 도구', value: 'RAON' },
   { name: '고객', value: 'AI가 고객 역할을 합니다' },
 ];
 
@@ -46,15 +44,14 @@ export function AttemptConditions({
       <div className="mt-3 grid gap-[9px]">
         {workspace ? (
           <>
+            {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
             <ButtonLink
               href={`/problems/${problem.id}/solve`}
-              variant="primary"
-              size="large"
+              variant={canProctor ? 'secondary' : 'primary'}
+              size={canProctor ? 'medium' : 'large'}
             >
-              응시하기
-              <Icon icon={IconArrowRight} size={17} />
+              자유 연습하기
             </ButtonLink>
-            {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
           </>
         ) : (
           <p role="status">지금은 온라인 응시 환경을 열 수 없습니다.</p>

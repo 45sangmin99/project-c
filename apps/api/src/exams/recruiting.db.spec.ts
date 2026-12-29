@@ -229,6 +229,32 @@ test('다른 기업의 담당자, 마감한 공고, 끝난 시험으로는 초�
   expect((await read()).invites).toEqual([]);
 });
 
+test('담당자와 평가자로 지정되지 않은 기업 구성원도 지원자 등록과 AI 평가 생성이 가능하다', async () => {
+  const member = await createMember(db);
+  await db
+    .insert(memberships)
+    .values({ organizationId: org, userId: member.id });
+  const job = await openJob(null);
+  const add = { type: 'add', jobId: job, name: '지원자', email: '' } as const;
+  expect((await act(add, outsider)).status).toBe(404);
+  expect((await act(add, member)).status).toBe(201);
+
+  const round = {
+    type: 'round',
+    jobId: job,
+    definition: createPlan(),
+  } as const;
+  expect((await act(round, outsider)).status).toBe(404);
+  expect((await act(round, member)).status).toBe(201);
+  const input = {
+    organizationId: org,
+    openingId: job,
+    assessment: { ...createPlan(), applicants: [] },
+    revision: 0,
+  };
+  expect((await call('/company/assessments', member, input)).status).toBe(201);
+});
+
 test('공고의 평가는 지원자 없이 발행하고, 나중에 초대한 지원자도 평가 관리에 나온다', async () => {
   const job = await openJob(null);
   const assessment = { ...createPlan(), applicants: [], isProctored: true };

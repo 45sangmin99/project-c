@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workspacePath } from './workspaces.js';
+import { workspacePath, workspaceProblem } from './workspaces.js';
 
 export const writtenFile =
   /\.(?:[cm]?[jt]sx?|py|java|kt|go|rs|swift|c|cpp|cc|cs|h|rb|php|scala|dart|vue|svelte|html?|css|sql|md|txt|r|ipynb)$/i;
@@ -7,7 +7,7 @@ export const writtenPrompt =
   '핵심 기능 하나를 골라 어떻게 구현했는지 설명해 주세요. 어떤 값을 확인하고, 조건에 따라 결과가 어떻게 달라지나요?';
 export const writtenInput = z.strictObject({
   answer: z.string().trim().min(1).max(4000),
-  file: workspacePath.regex(writtenFile),
+  file: workspacePath.regex(writtenFile).optional(),
 });
 export type WrittenInput = z.infer<typeof writtenInput>;
 export const writtenQuestion = z.strictObject({
@@ -34,6 +34,17 @@ export const writtenGrade = z.strictObject({
   next: sentence,
 });
 export type WrittenGrade = z.infer<typeof writtenGrade>;
+export const bestPracticeRanks = z.record(
+  workspaceProblem,
+  z.object({ rank: z.int().positive(), participants: z.int().positive() }),
+);
+export const practiceProjection = z.object({
+  axis: z.enum(['기술', '의도', '인지']),
+  gap: z.int().positive(),
+  points: z.int().nonnegative(),
+  rank: z.int().positive(),
+  next: z.int().positive().optional(),
+});
 export const writtenResult = z.discriminatedUnion('state', [
   z.object({ state: z.literal('written') }),
   z.object({
@@ -46,6 +57,8 @@ export const writtenResult = z.discriminatedUnion('state', [
         participants: z.number(),
         skills: axes(z.number()),
         average: scores,
+        projection: practiceProjection.optional(),
+        retryGain: axes(z.int().min(-100).max(100)).optional(),
       })
       .optional(),
   }),

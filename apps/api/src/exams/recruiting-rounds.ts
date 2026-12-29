@@ -54,7 +54,7 @@ export async function readRounds(tx: Tx, org: string) {
   };
 }
 
-// 소속과 담당자 권한을 확인하고 공고를 잠근 트랜잭션 안에서만 호출한다.
+// 기업 소속을 확인하고 공고를 잠근 트랜잭션 안에서만 호출한다.
 export async function saveRound(
   tx: Tx,
   job: { id: string; stages: string[] },

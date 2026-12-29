@@ -99,7 +99,7 @@ export function Review({
         <p className="text-reading max-h-40 overflow-auto whitespace-pre-wrap">
           {ready
             ? draft
-            : '아직 내용이 없습니다. 공지문을 작성하거나 Orca 답변을 적용하세요.'}
+            : '아직 내용이 없습니다. 공지문을 작성하거나 RAON 답변을 적용하세요.'}
         </p>
       </div>
       <div className="flex flex-wrap justify-end gap-2">

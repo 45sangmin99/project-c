@@ -6,7 +6,10 @@ import type { PracticeReview } from '@/lib/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
 import { practiceStates } from '../solver/practice-record';
 import { useEffect, useState } from 'react';
-import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
+import { bestPracticeRanks } from '@project-c/contracts';
+import type { z } from 'zod';
+import { api } from '../solver/practice/api';
+import type { AttemptState } from '../attempt/attempt-status';
 import { TextButton } from '../ui/button';
 import { DataTable } from '../ui/data-table';
 import { Icon } from '../ui/icon';
@@ -47,14 +50,33 @@ function toProgress(state: AttemptState): Progress {
   return state === 'not-started' || state === 'completed' ? state : 'ongoing';
 }
 
+type BestRanks = z.infer<typeof bestPracticeRanks>;
 interface ProblemTableProps {
   readonly problems: readonly CatalogEntry[];
 }
 
 export function ProblemTable({ problems }: ProblemTableProps) {
+  const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
+    let pending: AbortController | undefined;
     function refresh() {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      void api(
+        '/best-ranks',
+        bestPracticeRanks,
+        undefined,
+        undefined,
+        controller.signal,
+      )
+        .then((data) => {
+          if (!controller.signal.aborted) setRanks(data);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setRanks({});
+        });
       void practiceStates(problems.map(({ id }) => id)).then((current) => {
         for (const { id, hasFollowUp } of problems) {
           if (!hasFollowUp && current[id] === 'submitted')
@@ -65,7 +87,10 @@ export function ProblemTable({ problems }: ProblemTableProps) {
     }
     refresh();
     window.addEventListener('pageshow', refresh);
-    return () => window.removeEventListener('pageshow', refresh);
+    return () => {
+      pending?.abort();
+      window.removeEventListener('pageshow', refresh);
+    };
   }, [problems]);
   const [audience, setAudience] = useState<PracticeReview['audience'] | null>(
     null,
@@ -97,7 +122,12 @@ export function ProblemTable({ problems }: ProblemTableProps) {
   const visibleProblems = problems
     .map((problem) => ({
       ...problem,
-      state: states[problem.id] ?? problem.state,
+      state:
+        ranks[problem.id] &&
+        (!states[problem.id] || states[problem.id] === 'not-started')
+          ? ('completed' as const)
+          : (states[problem.id] ?? problem.state),
+      best: ranks[problem.id],
     }))
     .filter(
       (problem) =>
@@ -200,7 +230,9 @@ export function ProblemTable({ problems }: ProblemTableProps) {
               <th scope="col" className="max-lg:hidden">
                 대상과 직무
               </th>
-              <th scope="col">상태</th>
+              <th scope="col" className="whitespace-nowrap">
+                최고 순위
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -217,6 +249,7 @@ export function ProblemTable({ problems }: ProblemTableProps) {
 interface ProblemRowProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
+    readonly best?: BestRanks[string];
   };
 }
 
@@ -261,8 +294,24 @@ function ProblemRow({ problem }: ProblemRowProps) {
         {problem.audience}
         <p className="text-caption mt-1 text-muted">{job}</p>
       </td>
-      <td>
-        <AttemptStatus state={problem.state} />
+      <td className="whitespace-nowrap text-center tabular-nums">
+        {problem.best ? (
+          <span
+            aria-label={`${problem.best.participants}명 중 ${problem.best.rank}등`}
+          >
+            <strong className="font-semibold text-ink">
+              {problem.best.rank.toLocaleString('ko-KR')}등
+            </strong>
+            <span className="text-caption text-muted">
+              {' '}
+              / {problem.best.participants.toLocaleString('ko-KR')}명
+            </span>
+          </span>
+        ) : (
+          <span className="text-muted" aria-label="순위 없음">
+            —
+          </span>
+        )}
       </td>
     </tr>
   );

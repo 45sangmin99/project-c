@@ -153,7 +153,7 @@ export function Assistant({
             log.scrollHeight - log.scrollTop <= log.clientHeight + 2;
         }}
         role="log"
-        aria-label="Orca 대화"
+        aria-label="RAON 대화"
         className="min-h-0 flex-1 space-y-8 overflow-y-auto p-5 md:p-6"
       >
         {!turns.length && (
@@ -190,14 +190,10 @@ export function Assistant({
                 <span className="yl-art size-6">
                   <Artwork app="orca" />
                 </span>
-                <strong>Orca</strong>
-                <span className="text-caption text-muted">
-                  {turn.mode === 'demo'
-                    ? '모의 응답'
-                    : turn.mode === 'model'
-                      ? 'RAON'
-                      : ''}
-                </span>
+                <strong>RAON</strong>
+                {turn.mode === 'demo' && (
+                  <span className="text-caption text-muted">모의 응답</span>
+                )}
               </div>
               {turn.mode === 'pending' ? (
                 <p className="yl-thinking text-reading flex items-center gap-1 text-blue-hover">
@@ -279,13 +275,13 @@ export function Assistant({
             rows={2}
             data-target="prompt"
             ref={fieldRef}
-            placeholder={showEcho ? '' : suggestion || 'Orca에게 질문하기'}
+            placeholder={showEcho ? '' : suggestion || 'RAON에게 질문하기'}
             aria-description={
               showSuggestion
                 ? 'Tab 키로 추천 문장을 입력할 수 있습니다.'
                 : undefined
             }
-            aria-label="Orca에게 질문하기"
+            aria-label="RAON에게 질문하기"
             value={prompt}
             maxLength={2000}
             onFocus={() => {
