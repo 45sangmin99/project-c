@@ -145,10 +145,25 @@ export async function loginForDevelopment(
   if (!config?.hasDevLogin || !Object.hasOwn(DEV_PROFILES, role)) {
     return empty(404);
   }
-  if (!canPost(request.headers, config.origin)) {
+  // 개발 서버의 같은 포트에서 접속한 루프백 주소로만 돌아간다.
+  const host = request.headers.get('host');
+  const { hostname, port, protocol } = new URL(config.origin);
+  const alias = hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  const aliasHost = port ? alias + ':' + port : alias;
+  const origin =
+    protocol === 'http:' &&
+    ['localhost', '127.0.0.1'].includes(hostname) &&
+    host === aliasHost
+      ? 'http://' + aliasHost
+      : config.origin;
+  if (!canPost(request.headers, origin)) {
     return empty(403);
   }
-  return enter(config, DEV_PROFILES[role], params.get('returnTo') ?? '/');
+  return enter(
+    { ...config, origin },
+    DEV_PROFILES[role],
+    params.get('returnTo') ?? '/',
+  );
 }
 
 /** API가 액세스 토큰의 서명을 확인할 때 받아 가는 공개 키 */

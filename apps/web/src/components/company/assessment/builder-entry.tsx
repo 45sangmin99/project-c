@@ -17,7 +17,15 @@ import { useWorkspace } from './use-workspace';
 
 const EMPTY = { assessments: [], attempts: [], reviews: [] };
 
+type Opening = {
+  id: string;
+  title: string;
+  description: string;
+  idealCandidate: string;
+  back: string;
+};
 interface BuilderEntryProps {
+  readonly opening?: Opening;
   readonly canProctor?: boolean;
   readonly organizations?: CompanyExams['organizations'];
   readonly data?: AssessmentData;
@@ -25,6 +33,7 @@ interface BuilderEntryProps {
   readonly sourceId?: string;
 }
 export function BuilderEntry({
+  opening,
   draftId,
   canProctor = false,
   sourceId,
@@ -57,6 +66,7 @@ export function BuilderEntry({
       setBusy(true);
       try {
         const input: SaveAssessment = {
+          openingId: opening?.id,
           assessment,
           revision: data?.revisions[assessment.id] ?? 0,
           organizationId,
@@ -91,16 +101,19 @@ export function BuilderEntry({
     } else {
       params.set('exam', assessment.id);
     }
-    router.replace('/company/exams?' + params);
+    router.replace(opening?.back ?? '/company/exams?' + params);
     router.refresh();
   }
   return (
     <main className="container py-8">
       <div className="mb-4">
         <BackLink
-          href={online ? '/company/exams' : '/company/exams?mode=trial'}
+          href={
+            opening?.back ??
+            (online ? '/company/exams' : '/company/exams?mode=trial')
+          }
         >
-          평가 목록
+          {opening?.title ?? '평가 목록'}
         </BackLink>
       </div>
       {organizations && (
@@ -139,6 +152,7 @@ export function BuilderEntry({
           />
         ) : (
           <BuilderDraft
+            opening={opening}
             key={draftId ?? sourceId ?? 'new'}
             prior={prior}
             canProctor={canProctor}
@@ -154,12 +168,14 @@ export function BuilderEntry({
 }
 
 function BuilderDraft({
+  opening,
   prior,
   onSave,
   online,
   canProctor,
   busy,
 }: {
+  readonly opening?: Opening;
   readonly prior?: Assessment;
   readonly online: boolean;
   readonly canProctor: boolean;
@@ -175,6 +191,13 @@ function BuilderDraft({
       new Date(),
     );
     if (!prior) {
+      if (opening)
+        return {
+          ...fresh,
+          jobRole: opening.title.slice(0, 100),
+          jobDescription: opening.description,
+          idealCandidate: opening.idealCandidate,
+        };
       return fresh;
     }
     return {

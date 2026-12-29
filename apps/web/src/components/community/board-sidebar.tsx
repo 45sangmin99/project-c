@@ -105,7 +105,7 @@ export function BoardSidebar({
   return (
     <aside className="min-w-0">
       <div className="mb-1.5 pt-3.5 max-lg:hidden">
-        <ButtonLink href="/activity" variant="primary" className="w-full">
+        <ButtonLink href="/activity" variant="secondary" className="w-full">
           <Icon icon={IconUser} size={17} />내 활동 보기
         </ButtonLink>
       </div>
@@ -165,7 +165,7 @@ export function BoardSidebar({
         <button
           type="button"
           aria-pressed={filter.section === '전체글' && filter.problem === 'all'}
-          className="title-sub min-h-12 w-full px-3 text-left text-ink hover:text-blue-hover aria-pressed:text-blue-hover"
+          className="title-sub my-2 min-h-10 w-full rounded-control px-3 text-left text-ink hover:text-blue-hover aria-pressed:bg-blue-selected aria-pressed:text-blue-hover"
           onClick={() => select(ALL_POSTS)}
         >
           전체글

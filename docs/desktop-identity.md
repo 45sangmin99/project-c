@@ -128,7 +128,7 @@ sudo docker run --rm --env-file /etc/project-c/migrate.env \
   node packages/database/dist/migrate.js
 ```
 
-- `API_DB_ROLE`을 지정하면 마이그레이션 후 [기업 시험 권한](../packages/database/src/assessment-access.ts)을 부여한다. `0011_consent_withdrawal`부터는 동의 철회, 풀이 삭제, 열람 기록에 쓰는 권한도 여기에 있어, 지정하지 않으면 새 버전의 배포 검사가 실패한다. 이미 테이블이 있는 DB에서도 재실행할 수 있다. 생략하면 스키마만 적용한다. 앱 실행 계정에는 테이블을 만들거나 권한을 부여할 권한이 필요 없다.
+- `API_DB_ROLE`을 지정하면 마이그레이션 후 [기업 시험 권한](../packages/database/src/assessment-access.ts)을 부여한다. `0016_consent_withdrawal`부터는 동의 철회, 풀이 삭제, 열람 기록에 쓰는 권한도 여기에 있어, 지정하지 않으면 새 버전의 배포 검사가 실패한다. 이미 테이블이 있는 DB에서도 재실행할 수 있다. 생략하면 스키마만 적용한다. 앱 실행 계정에는 테이블을 만들거나 권한을 부여할 권한이 필요 없다.
 - 평가 발행에는 시험과 초대를 추가할 권한이 필요하다. 담당자 자격을 확인하는 동안 행을 잠그기 위해 `memberships.created_at`에만 수정 권한을 준다. 평가 설계와 응시 기록은 필요한 컬럼만 수정하고, 검토 이력은 조회와 추가만 허용한다.
 - 새 API로 교체하기 전에 `GET /api/health/ready`가 200을 반환해야 한다. 테이블이나 권한이 빠지면 503을 반환한다. 이전 버전이 서비스 중이면 마이그레이션 후 새 버전의 배포 검사를 다시 실행한다.
 

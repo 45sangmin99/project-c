@@ -1,23 +1,13 @@
-import {
-  IconBookmark,
-  IconBookmarkFilled,
-  IconLock,
-} from '@tabler/icons-react';
+import { IconLock } from '@tabler/icons-react';
 import Link from 'next/link';
 import { joinClassNames } from '@/lib/class-names';
 import { Icon } from '../ui/icon';
-import type { PostSummary } from './post';
-
-interface PostTableProps {
-  readonly posts: readonly PostSummary[];
-  readonly saved: readonly string[];
-  readonly onSave: (id: string) => void;
-}
+import { SavePost, type PostListProps } from './save-post';
 
 const COLUMNS =
   'grid grid-cols-[6%_16%_minmax(0,1fr)_11%_10%_7%_7%] items-center text-center';
 
-export function PostTable({ posts, saved, onSave }: PostTableProps) {
+export function PostTable({ posts, saved, onSave }: PostListProps) {
   return (
     <div className="border-y border-line">
       <div
@@ -99,18 +89,9 @@ export function PostTable({ posts, saved, onSave }: PostTableProps) {
                 <span className="md:hidden">추천 </span>
                 {post.likeCount}
               </span>
-              <button
-                type="button"
-                aria-pressed={isSaved}
-                aria-label={`${post.title} 스크랩`}
-                onClick={() => onSave(post.id)}
-                className="relative grid size-9 place-items-center justify-self-center rounded-control text-muted hover:text-blue-hover aria-pressed:text-blue-hover max-md:col-start-5 max-md:row-span-2 max-md:row-start-1"
-              >
-                <Icon
-                  icon={isSaved ? IconBookmarkFilled : IconBookmark}
-                  size={18}
-                />
-              </button>
+              <div className="justify-self-center max-md:col-start-5 max-md:row-span-2 max-md:row-start-1">
+                <SavePost post={post} isSaved={isSaved} onSave={onSave} />
+              </div>
             </li>
           );
         })}

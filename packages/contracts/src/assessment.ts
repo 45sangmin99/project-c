@@ -75,6 +75,7 @@ export const assessmentSchema = z.object({
   version: z.int().positive(),
   title: z.string(),
   jobRole: z.string(),
+  jobDescription: z.string().max(5000).optional(),
   idealCandidate: z.string(),
   expectations: z.array(expectationSchema),
   focusSkills: z.array(skill),

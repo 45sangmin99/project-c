@@ -1,0 +1,93 @@
+.evidence {
+  color: var(--body);
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.evidence small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.evidence h3 {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 6px 0;
+  color: var(--ink);
+}
+.evidence h4 {
+  font-size: 15px;
+  font-weight: 680;
+  color: var(--ink);
+  margin: 21px 0 5px;
+}
+.evidence blockquote {
+  border-left: 3px solid var(--blue);
+  background: var(--soft);
+  padding: 11px 15px;
+}
+.evidence details {
+  margin: 15px 0;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+.evidence summary {
+  cursor: pointer;
+  color: var(--blue-hover);
+  font-weight: 600;
+}
+.evidence details b {
+  display: block;
+  margin: 12px 0 3px;
+}
+.evidence pre {
+  white-space: pre-wrap;
+  background: var(--soft);
+  padding: 9px;
+  border-radius: 6px;
+}
+.check {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.check strong {
+  color: #a03b25;
+}
+.check strong[data-pass='true'] {
+  color: #147653;
+}
+.check + p {
+  margin-top: 10px;
+}
+.cases {
+  margin: 12px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.heading {
+  background: var(--soft);
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.check {
+  align-items: center;
+  padding: 12px;
+  gap: 10px;
+}
+.check:last-child {
+  border-bottom: 0;
+}
+.check small {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.check strong {
+  white-space: nowrap;
+  font-size: 13px;
+}

@@ -332,6 +332,21 @@ test('개발용 담당자 로그인은 실행 포트에서만 허용하고 원�
   expect(response.status).toBe(303);
   expect(response.headers.get('location')).toBe(address + '/company/exams');
   expect((await enter('http://localhost:3000')).status).toBe(403);
+  vi.stubEnv('AUTH_URL', 'http://127.0.0.1:3031');
+  const localLogin = (host: string) =>
+    loginForDevelopment(
+      new NextRequest(
+        address + '/api/auth/login/dev?as=company&returnTo=/company/exams',
+        {
+          method: 'POST',
+          headers: { host, origin: address, 'sec-fetch-site': 'same-origin' },
+        },
+      ),
+    );
+  expect((await localLogin('localhost:3031')).headers.get('location')).toBe(
+    address + '/company/exams',
+  );
+  expect((await localLogin('localhost:3000')).status).toBe(403);
   vi.stubEnv('AUTH_URL', ORIGIN);
   expect((await enter(address)).status).toBe(403);
 });

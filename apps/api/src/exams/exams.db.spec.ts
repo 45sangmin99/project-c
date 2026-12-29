@@ -22,6 +22,8 @@ import {
   createExamRow,
   createInvite,
   createMember,
+  createReviewer,
+  registerInvite,
   type Member,
   testKeys,
 } from '../identity/members.fixture.js';
@@ -217,4 +219,60 @@ test('담당자는 속한 기업의 시험만 본다', async () => {
   const none = companyExamsSchema.parse(await (await find(other)).json());
   expect(none).toMatchObject({ organizations: [], exams: [] });
   expect((await find()).status).toBe(401);
+});
+
+test('채용 공고, 평가 초대, 전형 변경 이력은 소속 기업 안에서만 공유한다', async () => {
+  const owner = await createReviewer(db);
+  const outsider = await createReviewer(db);
+  const path = '/company/recruiting/' + owner.organizationId;
+  const read = () =>
+    fetch(baseUrl + path, { headers: { cookie: owner.cookie } }).then((r) =>
+      r.json(),
+    );
+  const open = {
+    type: 'open',
+    title: '[공개채용] 신입 개발자',
+    description: '',
+    examId: owner.examId,
+  };
+  expect((await post(path, open)).status).toBe(401);
+  expect((await post(path, open, outsider)).status).toBe(404);
+  expect(
+    (await post(path, { ...open, examId: outsider.examId }, owner)).status,
+  ).toBe(404);
+  await registerInvite(db, owner, crypto.randomUUID());
+  const response = await post(path, open, owner);
+  expect(response.status).toBe(201);
+  const { id: jobId } = await response.json();
+  for (let i = 0; i < 2; i++)
+    expect((await post(path, { type: 'import', jobId }, owner)).status).toBe(
+      201,
+    );
+  const { people, jobs } = await read();
+  expect(jobs[0].title).toBe(open.title);
+  expect(jobs[0]).not.toHaveProperty('recruitmentType');
+  expect(people).toHaveLength(1);
+  const action = {
+    type: 'update',
+    personId: people[0].id,
+    revision: 0,
+    inviteId: people[0].inviteId,
+    stage: '면접',
+    note: '리뷰 완료',
+  };
+  expect(
+    (
+      await post(
+        '/company/recruiting/' + outsider.organizationId,
+        action,
+        outsider,
+      )
+    ).status,
+  ).toBe(404);
+  expect((await post(path, action, owner)).status).toBe(201);
+  expect((await post(path, action, owner)).status).toBe(409);
+  const saved = await read();
+  expect(saved.people[0].stage).toBe('면접');
+  expect(saved.events[0].message).toContain('리뷰 완료');
+  expect(JSON.stringify(saved)).not.toContain('token');
 });

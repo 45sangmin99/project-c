@@ -203,3 +203,31 @@ describe('인재상 기반 평가 설계', () => {
     expect(next[1].name).toBe('이예시@example.org');
   });
 });
+
+describe('같은 공고의 인재상 비교', () => {
+  it('결제 업무에서 요구사항 정리와 검증, 빠른 구현이 서로 다른 과제와 기준으로 연결된다', () => {
+    const job = {
+      ...EMPTY,
+      jobRole: '신입 개발자',
+      jobDescription: '주문과 결제 처리',
+    };
+    const plans = [
+      '모호한 요구사항을 구체화하는 분',
+      '장애 가능성을 찾아 검증하는 분',
+      'AI로 빠르게 구현하는 분',
+    ].map((idealCandidate) => suggestAssessment({ ...job, idealCandidate }));
+    expect(new Set(plans.map((p) => p.problems[0].title)).size).toBe(3);
+    expect(
+      new Set(
+        plans.map(
+          (p) =>
+            p.problems[0].criteria.find((c) => c.skill === '결과물')
+              ?.description,
+        ),
+      ).size,
+    ).toBe(3);
+    expect(plans[0].weights.설계).toBeGreaterThan(plans[1].weights.설계);
+    expect(plans[1].weights.검증).toBeGreaterThan(plans[2].weights.검증);
+    expect(plans[2].weights.결과물).toBeGreaterThan(plans[0].weights.결과물);
+  });
+});

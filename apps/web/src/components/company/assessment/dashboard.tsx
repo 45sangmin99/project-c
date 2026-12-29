@@ -284,7 +284,7 @@ export function AssessmentDashboard({
           <p className="text-cell text-muted mt-1">
             {server
               ? companyName
-              : '팀 테스트용 · 평가와 응시 기록은 이 브라우저에만 저장됩니다.'}
+              : '평가와 응시 기록은 이 브라우저에만 저장됩니다.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">

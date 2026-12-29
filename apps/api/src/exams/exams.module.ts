@@ -1,3 +1,7 @@
+import {
+  HiringTrialController,
+  RecruitingController,
+} from './recruiting.controller.js';
 import { Module } from '@nestjs/common';
 import { CompanyExamsController } from './company-exams.controller.js';
 import { CompanyExamsService } from './company-exams.service.js';
@@ -13,6 +17,8 @@ import { AssessmentWorkService } from './assessment-work.service.js';
 
 @Module({
   controllers: [
+    RecruitingController,
+    HiringTrialController,
     AssessmentsController,
     AssessmentWorkController,
     InvitesController,

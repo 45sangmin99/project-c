@@ -10,7 +10,7 @@ export function BrandLink({ area = 'personal' }: BrandLinkProps) {
   const { badge } = AREA_VIEWS[area];
   return (
     <Link
-      href="/"
+      href={area === 'company' ? '/company/hiring' : '/'}
       className="label-brand inline-flex items-center gap-[9px] whitespace-nowrap text-(--brand-ink)"
     >
       <BrandWordmark />

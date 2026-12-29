@@ -55,6 +55,7 @@ export async function serveLocalRaon<T>(
   options: {
     readonly schema: z.ZodType<T>;
     readonly enableBuild: boolean;
+    readonly authorizeRemote?: (input: T) => Promise<boolean>;
     readonly timeoutMs: number;
     readonly run: (
       input: T,
@@ -63,7 +64,8 @@ export async function serveLocalRaon<T>(
     ) => Promise<unknown>;
   },
 ): Promise<Response> {
-  if (!isLocalRequest(request.headers, options.enableBuild)) {
+  const local = isLocalRequest(request.headers, options.enableBuild);
+  if (!local && !options.authorizeRemote) {
     return new Response(null, { status: 403 });
   }
   if (
@@ -84,6 +86,9 @@ export async function serveLocalRaon<T>(
   const result = options.schema.safeParse(body);
   if (!result.success) {
     return new Response(null, { status: 400 });
+  }
+  if (!local && !(await options.authorizeRemote?.(result.data))) {
+    return new Response(null, { status: 403 });
   }
   const key = await readKey().catch(() => null);
   if (!key) {
