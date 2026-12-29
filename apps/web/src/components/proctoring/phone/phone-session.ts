@@ -35,7 +35,12 @@ import {
   measureClock,
 } from '../server-clock';
 import { readStored, removeStored, writeStored } from '../stored-json';
-import { hasSentAll } from './phone-phase';
+import {
+  getCameraUse,
+  getPhonePhase,
+  hasSentAll,
+  type PhonePhase,
+} from './phone-phase';
 import { keepScreenOn, letScreenTurnOff } from './screen-wake-lock';
 
 // 휴대폰 화면의 상태. 감독이 시작하고 끝난 것은 소식을 보낼 때마다 받는 응답으로 안다.
@@ -53,6 +58,8 @@ const CAMERA_RECOVERY_MS = 1000;
 const LINK_KEY = 'project-c:proctoring:phone';
 /** 신분증을 꺼냈고 아직 치웠다고 하지 않았다는 표시. 사진은 저장하지 않는다. */
 const ID_CARD_OUT_KEY = 'project-c:proctoring:id-card-out';
+/** 옆모습을 찍을 때 응시자가 고른 카메라. 시험 중에 새로고침해도 세워 둔 방향 그대로 찍는다. */
+const SELF_FACING_KEY = 'project-c:proctoring:self-camera';
 
 /** 새로고침하거나 브라우저를 다시 열어도 이어 갈 수 있게 남기는 정보. 권한은 쿠키에 있다. */
 const phoneLinkSchema = z.object({
@@ -79,6 +86,7 @@ export interface PhoneState {
   readonly cameraError: string | null;
   /** 카메라는 켜졌지만 브라우저가 영상을 만들지 못했는지 */
   readonly hasRecorderFailed: boolean;
+  /** 켜져 있거나 켜려는 카메라 */
   readonly facing: CameraFacing;
   /** 이 감독에 신분증을 올렸는지. 연결한 다음 서버에 물어본다. */
   readonly idCard: 'unknown' | 'missing' | 'uploaded';
@@ -259,7 +267,12 @@ async function connect(token: string): Promise<void> {
     unusedToken = null;
     link = { sessionId: session.id, connectedAt: Date.now() };
     writeStored('localStorage', LINK_KEY, link);
-    updateState({ link: 'connected', session });
+    removeStored('localStorage', SELF_FACING_KEY);
+    updateState({
+      link: 'connected',
+      session,
+      facing: session.startedAt === null ? 'environment' : readSelfFacing(),
+    });
     beat();
   } catch (error) {
     if (!(error instanceof RequestError) || error.status >= 500) {
@@ -399,7 +412,9 @@ async function sendBeat(sender: PhoneLink): Promise<void> {
   if (isFirst && measured.session.endedAt === null) {
     // 새로고침했거나 브라우저를 다시 열었다. 녹화가 비지 않게 카메라를 바로 켠다.
     // 권한을 묻는 동안에도 소식은 계속 보내야 하므로 기다리지 않는다.
-    turnOnCamera().catch(reportError);
+    turnOnCamera(isPreparing ? state.facing : readSelfFacing()).catch(
+      reportError,
+    );
   }
   if (isPreparing) {
     receivePlacementShot(measured.session.placementShotId);
@@ -522,7 +537,7 @@ export function closePlacement(): void {
   updateState({ isPlacementOpen: false });
 }
 
-/** 맞춰 둔 휴대폰을 다시 들었거나 카메라를 바꿨으면 이어서 배치를 다시 보여 준다. */
+/** 맞춰 둔 휴대폰을 다시 들었으면 이어서 배치를 다시 보여 준다. */
 function reopenPlacement(): Pick<PhoneState, 'isPlacementOpen'> {
   return {
     isPlacementOpen:
@@ -584,6 +599,12 @@ export async function turnOnCamera(
     stopStream(stream);
     return;
   }
+  if (state.facing !== facing) {
+    // 켜는 사이에 다른 카메라를 쓰는 단계로 넘어갔다.
+    stopStream(stream);
+    await turnOnCamera();
+    return;
+  }
   for (const track of stream.getVideoTracks()) {
     for (const event of ['ended', 'mute', 'unmute']) {
       track.addEventListener(event, () => handleCameraChange(stream));
@@ -594,11 +615,41 @@ export async function turnOnCamera(
   await holdScreen();
 }
 
-export function switchCamera(): Promise<void> {
-  if (state.session?.startedAt === null) {
-    updateState(reopenPlacement());
+/** 옆모습은 화면을 보며 자리를 맞출 수 있게 앞면으로 시작한다. */
+function readSelfFacing(): CameraFacing {
+  return (
+    readStored(
+      'localStorage',
+      SELF_FACING_KEY,
+      z.enum(['environment', 'user']),
+    ) ?? 'user'
+  );
+}
+
+/** 단계가 바뀔 때 부른다. 주변을 비출 때는 뒷면, 옆모습을 찍을 때는 앞면이나 응시자가 고른 카메라로 바꾼다. */
+export async function matchCamera(phase: PhonePhase): Promise<void> {
+  const use = getCameraUse(phase);
+  if (use === null) {
+    return;
   }
-  return turnOnCamera(state.facing === 'environment' ? 'user' : 'environment');
+  const facing = use === 'self' ? readSelfFacing() : 'environment';
+  if (facing === state.facing) {
+    return;
+  }
+  if (state.stream) {
+    await turnOnCamera(facing);
+  } else {
+    // 켜는 중이면 다 켜진 다음에 바꾼다.
+    updateState({ facing });
+  }
+}
+
+export function switchCamera(): Promise<void> {
+  const facing = state.facing === 'environment' ? 'user' : 'environment';
+  if (getCameraUse(getPhonePhase(state)) === 'self') {
+    writeStored('localStorage', SELF_FACING_KEY, facing);
+  }
+  return turnOnCamera(facing);
 }
 
 function closeCamera(): void {

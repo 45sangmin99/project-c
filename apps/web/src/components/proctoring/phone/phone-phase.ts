@@ -90,6 +90,26 @@ export function getPhonePhase(
   return state.idCard === 'unknown' ? 'connecting' : 'waiting';
 }
 
+/**
+ * 이 단계에서 카메라를 쓰는 방법. 상관없는 단계면 null이다.
+ * - around: 휴대폰을 들고 신분증, 책상, 주변을 비춘다
+ * - self: 휴대폰을 세우고 자기 모습을 찍는다
+ */
+export function getCameraUse(phase: PhonePhase): 'around' | 'self' | null {
+  switch (phase) {
+    case 'id-card':
+    case 'desk':
+    case 'surroundings':
+      return 'around';
+    case 'placement':
+    case 'waiting':
+    case 'recording':
+      return 'self';
+    default:
+      return null;
+  }
+}
+
 /** 이 단계와 바로 다음 단계에서 찍을 사진을 확인할 모델. 필요 없으면 null이다. */
 export function getVisionTask(
   phase: PhonePhase,

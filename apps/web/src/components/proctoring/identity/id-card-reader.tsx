@@ -10,6 +10,7 @@ import {
 import type { CardOutline } from '../vision/card-outline';
 import type { CardReading } from '../vision/id-card-reader';
 import { readCard } from '../vision/phone-vision';
+import { StepHeading } from '../phone/step-heading';
 import { IdCardCamera } from './id-card-camera';
 import {
   type MaskedCard,
@@ -127,11 +128,9 @@ export function IdCardReader({
       layout={null}
       guide={
         <>
-          <h1 className="title-page">신분증을 틀에 맞춰 주세요</h1>
-          <p className="mt-2 leading-[1.7]">
-            주민등록증이나 운전면허증 앞면을 비추면 저절로 찍습니다.
-          </p>
-          <p role="alert" className="text-chat mt-2 text-red empty:hidden">
+          <StepHeading step="id-card">신분증을 틀에 맞춰 주세요</StepHeading>
+          <p className="mt-1 leading-[1.7]">앞면을 비추면 저절로 찍습니다.</p>
+          <p role="alert" className="text-chat mt-2 text-red-ink empty:hidden">
             {message ??
               (stream && !isCameraLive
                 ? '카메라가 멈췄습니다. 돌아오지 않으면 카메라를 다시 켜 주세요.'

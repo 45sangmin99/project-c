@@ -9,3 +9,8 @@ export const PHONE_LABELS = {
   /** 책상을 찍기 전이면 신분증도 이 버튼으로 함께 치웠다고 확인한다. */
   confirmDeskCleared: '모두 치웠습니다',
 } as const;
+
+/** 찍으면 확인할 것이 없을 때 저절로 올라가므로 찍기 전에 알린다. */
+export const UPLOAD_NOTE =
+  '찍으면 바로 올라갑니다. 개인정보는 먼저 치워 주세요.';
+export const CHECKING_NOTE = '화면을 닫지 말고 잠시 기다려 주세요.';

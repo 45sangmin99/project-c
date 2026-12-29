@@ -396,7 +396,7 @@ export function AttemptPreparation({
           {
             title: '책상과 배치',
             heading: isDeskDone
-              ? '휴대폰을 옆에 세워 주세요'
+              ? '옆모습이 나오게 휴대폰을 세워 주세요'
               : '책상을 치우고 주변까지 찍어 주세요',
             isDone: isDeskDone && isPlacementDone,
             note: describeSkipped(

@@ -5,6 +5,9 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/button';
 import { acceptPhoto, uploadPhoto } from '../identity/photo-api';
 import { CaptureLayout } from '../phone/capture-layout';
+import { CHECKING_NOTE, UPLOAD_NOTE } from '../phone/phone-labels';
+import { StepHeading } from '../phone/step-heading';
+import { SwitchCameraButton } from '../phone/switch-camera-button';
 import { findObjects } from '../vision/phone-vision';
 import { ClearAgain } from './clear-again';
 import { StepCamera } from './step-camera';
@@ -89,6 +92,7 @@ export function DeskPhoto({
         photos={[
           { photo: cluttered.photo, objects: cluttered.foundObjects ?? [] },
         ]}
+        step="desk"
         isPractice={isPractice}
         buttonLabel="치우고 다시 찍기"
         onRetake={() => setCluttered(null)}
@@ -103,43 +107,46 @@ export function DeskPhoto({
     <CaptureLayout
       guide={
         <>
-          <h1 className="title-page">책상 사진을 찍어 주세요</h1>
-          <p className="mt-2 leading-[1.7]">
-            조금 물러나 책상 전체가 한 장에 나오게 찍어 주세요.{' '}
-            {!isPractice && (
-              <strong className="font-semibold text-ink">
-                찍으면 바로 올라가니 신분증 같은 개인정보는 보이지 않는 곳에
-                두세요.
-              </strong>
-            )}
-          </p>
+          <StepHeading step="desk">책상 전체를 찍어 주세요</StepHeading>
+          {!isPractice && <p className="mt-1 leading-[1.7]">{UPLOAD_NOTE}</p>}
         </>
       }
-      media={<StepCamera stream={stream} videoRef={videoRef} />}
+      media={
+        <StepCamera videoRef={videoRef}>
+          {!isBusy && <SwitchCameraButton />}
+        </StepCamera>
+      }
+      action={
+        <>
+          <Button
+            variant="primary"
+            size="large"
+            className="w-full"
+            disabled={isBusy || (!unsent && (!stream || !isCameraLive))}
+            onClick={() => {
+              if (unsent) {
+                send(unsent).catch(reportError);
+              } else if (videoRef.current) {
+                shoot(videoRef.current).catch(reportError);
+              }
+            }}
+          >
+            {isBusy
+              ? '사진을 확인하는 중'
+              : unsent
+                ? '다시 시도하기'
+                : '책상 찍기'}
+          </Button>
+          <div className="mt-2.5 grid gap-2.5 empty:hidden">{controls}</div>
+        </>
+      }
     >
-      <p role="alert" className="text-chat mt-3 text-red empty:hidden">
+      <p role="alert" className="text-chat mt-3 text-red-ink empty:hidden">
         {message}
       </p>
-      <Button
-        variant="primary"
-        size="large"
-        className="mt-4 w-full"
-        disabled={isBusy || (!unsent && (!stream || !isCameraLive))}
-        onClick={() => {
-          if (unsent) {
-            send(unsent).catch(reportError);
-          } else if (videoRef.current) {
-            shoot(videoRef.current).catch(reportError);
-          }
-        }}
-      >
-        {isBusy ? '사진을 확인하는 중' : unsent ? '다시 시도하기' : '책상 찍기'}
-      </Button>
       <p role="status" className="text-chat mt-3 empty:hidden">
-        {isBusy &&
-          '보통 몇 초 걸립니다. 처음에는 확인에 쓸 파일을 받느라 30초까지 걸릴 수 있습니다.'}
+        {isBusy && CHECKING_NOTE}
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-3">{controls}</div>
     </CaptureLayout>
   );
 }
