@@ -56,7 +56,7 @@ const START_TITLE = '응시 시작';
 const CHANNELS: readonly ComputerChannel[] = ['screen', 'camera'];
 
 interface AttemptPreparationProps {
-  readonly problem: Pick<ProblemDetails,'id'|'title'|'timeLimitMinutes'>;
+  readonly problem: Pick<ProblemDetails, 'id' | 'title' | 'timeLimitMinutes'>;
   readonly solveHref?: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
@@ -213,7 +213,8 @@ export function AttemptPreparation({
       }
     }
     router.push(
-      solveHref ?? `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
+      solveHref ??
+        `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
     );
   }
 
@@ -429,8 +430,8 @@ export function AttemptPreparation({
   }, [isOpenedUndone]);
 
   return (
-    <main className="grid grid-cols-[minmax(0,calc(50%+220px))_minmax(0,1fr)] max-lg:grid-cols-1">
-      <div className="ms-auto w-full max-w-[860px] ps-10 pe-16 pt-[34px] pb-14 max-lg:max-w-none max-lg:px-[22px] max-lg:pt-8 max-lg:pb-9 max-md:px-[18px]">
+    <main className="grid grid-cols-[minmax(0,calc(50%+var(--side)-var(--space-64)))_minmax(0,1fr)] max-lg:grid-cols-1">
+      <div className="ms-auto w-full max-w-[calc(var(--container-result)-var(--space-80))] ps-10 pe-16 pt-8 pb-14 max-lg:max-w-none max-lg:px-page-margin max-lg:pb-9">
         <BackLink href={invite ? `/invite/${invite.token}` : problemHref}>
           {invite?.examName ?? problem.title}
         </BackLink>
@@ -447,7 +448,7 @@ export function AttemptPreparation({
         <section aria-labelledby="step-heading">
           <h2
             id="step-heading"
-            className="mt-2 text-[2rem] leading-[1.3] font-bold tracking-[-0.045em] text-ink max-md:text-[1.625rem]"
+            className="mt-2 title-page text-ink"
           >
             {opened ? opened.title : current.heading}
           </h2>
@@ -478,9 +479,9 @@ export function AttemptPreparation({
       </div>
       <aside
         aria-label="준비 순서와 기록 안내"
-        className="border-s border-line bg-soft ps-14 pe-10 pt-[46px] pb-14 max-lg:border-s-0 max-lg:border-t max-lg:px-[22px] max-lg:py-8 max-md:px-[18px]"
+        className="border-s border-line bg-soft ps-14 pe-10 pt-12 pb-14 max-lg:border-s-0 max-lg:border-t max-lg:px-page-margin max-lg:py-8"
       >
-        <div className="max-w-[323px] divide-y divide-divider *:py-6 *:first:pt-0 max-lg:max-w-none">
+        <div className="max-w-[calc(var(--side)+var(--space-40))] divide-y divide-divider *:py-6 *:first:pt-0 max-lg:max-w-none">
           <section>
             <h2 className="title-sub">준비 순서</h2>
             <StepList

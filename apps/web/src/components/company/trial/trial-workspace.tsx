@@ -23,6 +23,7 @@ import {
   type TrialProblem,
 } from './trial-records';
 import { TrialAssistant, TrialResources } from './trial-tools';
+import { describeTools } from '../assessment/exam-tools';
 
 interface TrialWorkspaceProps {
   readonly online?: boolean;
@@ -219,8 +220,12 @@ export function TrialWorkspace({
         {!submission && exam.tools && (
           <div className="rounded-panel bg-soft p-4 text-cell">
             <strong>AI 도구의 모델</strong>
-            <p className="mt-1">Claude Code · {exam.tools['claude-code'] ?? '사용 안 함'}　Codex · {exam.tools.codex ?? '사용 안 함'}</p>
-            <p className="text-caption mt-1 text-muted">외부 도구는 본인 계정에서 위 모델을 사용해 주세요. {exam.tools.assistant === 'off' && '이 시험에서는 내장 AI 대화를 사용할 수 없습니다.'}</p>
+            <p className="mt-1 break-words">{describeTools(exam.tools)}</p>
+            {(exam.tools['claude-code'] || exam.tools.codex) && (
+              <p className="text-caption mt-1 text-muted">
+                외부 도구는 본인 계정에서 지정된 모델만 사용해 주세요.
+              </p>
+            )}
           </div>
         )}
         {exam.problems.length > 1 && (

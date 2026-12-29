@@ -24,10 +24,14 @@ export default async function MonitorPage({
     notFound();
   }
   return (
-    <main className="container pt-[30px] pb-18">
-      <BackLink href="/company/exams">시험 목록</BackLink>
+    <main className="container pt-8 pb-18">
+      <BackLink
+        href={`/company/exams?tab=${exam.state}&exam=${exam.id}#${exam.id}`}
+      >
+        평가 관리
+      </BackLink>
       <div className="mt-2.5 border-b border-line pb-5">
-        <h1 className="title-studio mb-[5px]">응시 현황</h1>
+        <h1 className="title-page mb-1">응시 현황</h1>
         <MetaLine>
           <span>{exam.name}</span>
           <span>{exam.problemTitle}</span>

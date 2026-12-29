@@ -73,24 +73,36 @@ async function lockInvite(tx: Transaction, token: string, userId: string) {
     const [recording] = await tx
       .select({ id: proctoringSessions.id })
       .from(proctoringSessions)
-      .where(and(
-        eq(proctoringSessions.inviteToken, token),
-        eq(proctoringSessions.userId, userId),
-        eq(proctoringSessions.problemId, invite.problemId),
-        eq(proctoringSessions.mode, 'exam'),
-        isNotNull(proctoringSessions.startedAt),
-        isNull(proctoringSessions.endedAt),
-        gt(proctoringSessions.expiresAt, sql`now()`),
-      )).limit(1);
+      .where(
+        and(
+          eq(proctoringSessions.inviteToken, token),
+          eq(proctoringSessions.userId, userId),
+          eq(proctoringSessions.problemId, invite.problemId),
+          eq(proctoringSessions.mode, 'exam'),
+          isNotNull(proctoringSessions.startedAt),
+          isNull(proctoringSessions.endedAt),
+          gt(proctoringSessions.expiresAt, sql`now()`),
+        ),
+      )
+      .limit(1);
     if (!recording || !invite.startedAt || invite.state !== 'in-progress') {
       throw new ConflictException('시험 감독 준비를 먼저 마쳐 주세요.');
     }
-    const consented = await tx.select({ kind: examConsents.kind }).from(examConsents).where(and(
-      eq(examConsents.inviteId, invite.id),
-      eq(examConsents.userId, userId),
-      eq(examConsents.noticeVersion, CONSENT_NOTICE_VERSION),
-    ));
-    if (!getRequiredConsents(true).every(kind => consented.some(row => row.kind === kind))) {
+    const consented = await tx
+      .select({ kind: examConsents.kind })
+      .from(examConsents)
+      .where(
+        and(
+          eq(examConsents.inviteId, invite.id),
+          eq(examConsents.userId, userId),
+          eq(examConsents.noticeVersion, CONSENT_NOTICE_VERSION),
+        ),
+      );
+    if (
+      !getRequiredConsents(true).every((kind) =>
+        consented.some((row) => row.kind === kind),
+      )
+    ) {
       throw new ConflictException('시험 감독에 필요한 항목에 동의해 주세요.');
     }
   }
@@ -224,7 +236,10 @@ export class AssessmentWorkService {
       } else {
         // 감독 시험은 준비를 마칠 때 제한 시간이 먼저 시작된다. 재접속 시 기존 기록은 그대로 둔다.
         if (invite.isProctored) {
-          await tx.insert(assessmentRuns).values({inviteId:invite.id}).onConflictDoNothing();
+          await tx
+            .insert(assessmentRuns)
+            .values({ inviteId: invite.id })
+            .onConflictDoNothing();
         }
         const [saved] = await tx
           .select({ traces: assessmentRuns.traces })

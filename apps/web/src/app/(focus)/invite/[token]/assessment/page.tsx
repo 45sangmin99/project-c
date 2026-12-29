@@ -28,7 +28,14 @@ export default async function Page({
   return (
     <ServerExam
       token={token}
-      requiredExam={invite.isProctored ? {problemId:invite.problemId,prepareHref:href+'/assessment/prepare'} : undefined}
+      requiredExam={
+        invite.isProctored
+          ? {
+              problemId: invite.problemId,
+              prepareHref: href + '/assessment/prepare',
+            }
+          : undefined
+      }
       name={invite.examName}
       minutes={invite.timeLimitMinutes}
       resume={invite.state === 'in-progress'}

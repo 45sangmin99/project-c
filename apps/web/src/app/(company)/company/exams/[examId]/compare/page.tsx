@@ -9,7 +9,9 @@ import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '지원자 역량 비교' };
 
-export default async function ComparePage({params}: PageProps<'/company/exams/[examId]/compare'>) {
+export default async function ComparePage({
+  params,
+}: PageProps<'/company/exams/[examId]/compare'>) {
   const { examId } = await params;
   await requireLogin(`/company/exams/${examId}/compare`);
   if (examId.startsWith('local-') || examId.startsWith('sample-')) {
@@ -19,8 +21,18 @@ export default async function ComparePage({params}: PageProps<'/company/exams/[e
   if (!exam) {
     notFound();
   }
-  if(isGeneratedExam(exam.problemId)){
-    return <CandidateComparison examId={examId} server={await findAssessments(examId)}/>;
+  if (isGeneratedExam(exam.problemId)) {
+    return (
+      <CandidateComparison
+        examId={examId}
+        server={await findAssessments(examId)}
+      />
+    );
   }
-  return <CandidateComparison examId={examId} standard={standardRow(exam,getSampleResults(exam))}/>;
+  return (
+    <CandidateComparison
+      examId={examId}
+      standard={standardRow(exam, getSampleResults(exam))}
+    />
+  );
 }

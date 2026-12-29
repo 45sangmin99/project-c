@@ -10,7 +10,12 @@ import {
   type Assessment,
   type Trace,
 } from '@project-c/contracts';
-import { type Database, memberships, examInvites, proctoringPhones } from '@project-c/database';
+import {
+  type Database,
+  memberships,
+  examInvites,
+  proctoringPhones,
+} from '@project-c/database';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { AppModule } from '../app.module.js';
@@ -272,39 +277,136 @@ test('초대 동의 → 재접속 → 제출 → 서버 채점 → 담당자 검
   expect(expired.reviews).toHaveLength(0);
 });
 
-test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인하고 모델 설정과 시작 시각을 재접속에도 유지한다', async ()=>{
+test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인하고 모델 설정과 시작 시각을 재접속에도 유지한다', async () => {
   const db = app.get<Database>(DATABASE);
-  const assessment:Assessment = {...makePlan(), step:5, isProctored:true, tools:{assistant:'off', 'claude-code':null, codex:'테스트 모델'}};
-  expect((await call(root,owner,{organizationId:org,assessment,revision:0})).status).toBe(201);
-  const saved=assessmentDataSchema.parse(await (await call(root+'/'+assessment.id, owner)).json());
-  const plan=saved.assessments[0];
-  expect(plan).toMatchObject({step:5,isProctored:true,tools:assessment.tools});
-  const token=saved.invites[plan.applicants[0].id];
-  const path='/invites/'+token;
-  const start=path+'/assessment/start';
-  const claim=path+'/claim';
-  expect((await call(path,candidate)).status).toBe(200);
-  expect((await call(claim,candidate,{consents:['records'],noticeVersion:CONSENT_NOTICE_VERSION})).status).toBe(409);
-  expect((await call(claim,candidate,{consents:getRequiredConsents(true),noticeVersion:CONSENT_NOTICE_VERSION})).status).toBe(204);
-  expect((await call(start,candidate,{})).status).toBe(409);
-  const request={mode:'exam',problemId:'assessment-'+assessment.id,inviteToken:token};
-  expect((await call('/proctoring/sessions',outsider,request)).status).toBe(403);
-  const created=await call('/proctoring/sessions',candidate,request);
+  const assessment: Assessment = {
+    ...makePlan(),
+    step: 5,
+    isProctored: true,
+    tools: { assistant: 'off', 'claude-code': null, codex: '테스트 모델' },
+  };
+  expect(
+    (await call(root, owner, { organizationId: org, assessment, revision: 0 }))
+      .status,
+  ).toBe(201);
+  const saved = assessmentDataSchema.parse(
+    await (await call(root + '/' + assessment.id, owner)).json(),
+  );
+  const plan = saved.assessments[0];
+  expect(plan).toMatchObject({
+    step: 5,
+    isProctored: true,
+    tools: assessment.tools,
+  });
+  const token = saved.invites[plan.applicants[0].id];
+  const path = '/invites/' + token;
+  const start = path + '/assessment/start';
+  const claim = path + '/claim';
+  const invitation = await call(path, candidate);
+  expect(invitation.status).toBe(200);
+  const overview = await invitation.json();
+  expect(overview).toMatchObject({
+    tools: assessment.tools,
+    isProctored: true,
+  });
+  expect(overview).not.toHaveProperty('problems');
+  expect(overview).not.toHaveProperty('definition');
+  expect(
+    (
+      await call(claim, candidate, {
+        consents: ['records'],
+        noticeVersion: CONSENT_NOTICE_VERSION,
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await call(claim, candidate, {
+        consents: getRequiredConsents(true),
+        noticeVersion: CONSENT_NOTICE_VERSION,
+      })
+    ).status,
+  ).toBe(204);
+  expect((await call(start, candidate, {})).status).toBe(409);
+  const request = {
+    mode: 'exam',
+    problemId: 'assessment-' + assessment.id,
+    inviteToken: token,
+  };
+  expect((await call('/proctoring/sessions', outsider, request)).status).toBe(
+    403,
+  );
+  const created = await call('/proctoring/sessions', candidate, request);
   expect(created.status).toBe(201);
-  const {id}=proctoringSessionSchema.parse(await created.json());
-  expect((await call(start,candidate,{})).status).toBe(409);
-  await db.insert(proctoringPhones).values({sessionId:id,accessTokenHash:randomUUID(),seenAt:sql`now()`});
-  await pretendPreparation(db,id);
-  const proctoring=app.get(ProctoringService);
-  const active=await proctoring.startSession(id);
-  const first=examSessionSchema.parse(await (await call(start,candidate,{})).json());
+  const { id } = proctoringSessionSchema.parse(await created.json());
+  expect((await call(start, candidate, {})).status).toBe(409);
+  await db
+    .insert(proctoringPhones)
+    .values({
+      sessionId: id,
+      accessTokenHash: randomUUID(),
+      seenAt: sql`now()`,
+    });
+  await pretendPreparation(db, id);
+  const proctoring = app.get(ProctoringService);
+  const active = await proctoring.startSession(id);
+  const first = examSessionSchema.parse(
+    await (await call(start, candidate, {})).json(),
+  );
   expect(first.attempt.startedAt).toBe(active.startedAt?.toISOString());
   expect(first.exam.tools).toEqual(assessment.tools);
-  const reply:Trace={id:'response',problemId:'p',type:'file-edit',actor:'applicant',input:'답안',output:'첫 답안',parentId:null,fileName:'답안.txt',timestamp:first.attempt.startedAt};
-  expect((await call(path+'/assessment/events',candidate,{offset:0,traces:[reply],finish:false})).status).toBe(200);
-  const second=examSessionSchema.parse(await (await call(start,candidate,{})).json());
+  const reply: Trace = {
+    id: 'response',
+    problemId: 'p',
+    type: 'file-edit',
+    actor: 'applicant',
+    input: '답안',
+    output: '첫 답안',
+    parentId: null,
+    fileName: '답안.txt',
+    timestamp: first.attempt.startedAt,
+  };
+  expect(
+    (
+      await call(path + '/assessment/events', candidate, {
+        offset: 0,
+        traces: [reply],
+        finish: false,
+      })
+    ).status,
+  ).toBe(200);
+  const second = examSessionSchema.parse(
+    await (await call(start, candidate, {})).json(),
+  );
   expect(second.attempt.traces).toEqual([reply]);
   expect(second.attempt.startedAt).toEqual(first.attempt.startedAt);
-  await proctoring.endSession(id,new Date());
-  expect((await call(start,candidate,{})).status).toBe(409);
+  const submission = {
+    ...reply,
+    id: 'submit',
+    type: 'submission',
+    output: '2건 검색 소셜 보고',
+  };
+  const answer = {
+    ...reply,
+    id: 'why',
+    type: 'answer',
+    parentId: 'submit',
+    output: '원본 확인',
+  };
+  const receipt = await call(path + '/assessment/events', candidate, {
+    offset: 1,
+    traces: [submission, answer],
+    finish: true,
+  });
+  expect(receipt.status).toBe(200);
+  expect(await receipt.json()).toMatchObject({ completed: true, count: 3 });
+  await proctoring.endSession(id, new Date());
+  expect((await call(start, candidate, {})).status).toBe(409);
+  const report =
+    root + '/' + assessment.id + '/applicants/' + plan.applicants[0].id;
+  const reviewed = assessmentDataSchema.parse(
+    await (await call(report, owner)).json(),
+  );
+  expect(reviewed.attempts[0].traces).toEqual([reply, submission, answer]);
+  expect(reviewed.attempts[0].results[0].rate).toBe(100);
 });

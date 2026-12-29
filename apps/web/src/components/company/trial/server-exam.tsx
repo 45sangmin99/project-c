@@ -16,33 +16,58 @@ import { BackLink } from '../../ui/layout';
 import { TrialWorkspace } from './trial-workspace';
 
 interface ServerExamProps {
-  readonly requiredExam?: { readonly problemId:string; readonly prepareHref:string };
+  readonly requiredExam?: {
+    readonly problemId: string;
+    readonly prepareHref: string;
+  };
   readonly token: string;
   readonly name: string;
   readonly minutes: number;
   readonly resume: boolean;
 }
 
-export function ServerExam(props:ServerExamProps) {
-  const [finished,setFinished] = useState(false);
-  if(finished) {
-    return <main className="container py-16">
-      <h1 className="title-page">응시가 완료됐습니다.</h1>
-      <p className="my-5">제출한 답안과 확인 질문에 대한 답변이 저장됐습니다.</p>
-      <ButtonLink href="/">홈으로</ButtonLink>
-    </main>;
+export function ServerExam(props: ServerExamProps) {
+  const [finished, setFinished] = useState(false);
+  if (finished) {
+    return (
+      <main className="container py-16">
+        <h1 className="title-page">응시가 완료됐습니다.</h1>
+        <p className="my-5">
+          제출한 답안과 확인 질문에 대한 답변이 저장됐습니다.
+        </p>
+        <ButtonLink href="/">홈으로</ButtonLink>
+      </main>
+    );
   }
-  const workspace=<ExamContent {...props} onFinish={()=>{
-    setFinished(true);
-    if(props.requiredExam){
-      finishProctoring().catch(reportError);
-      leaveFullscreen().catch(reportError);
-    }
-  }}/>;
-  return props.requiredExam ? <ProctoringGate requiredExam={props.requiredExam}>{workspace}</ProctoringGate> : workspace;
+  const workspace = (
+    <ExamContent
+      {...props}
+      onFinish={() => {
+        setFinished(true);
+        if (props.requiredExam) {
+          finishProctoring().catch(reportError);
+          leaveFullscreen().catch(reportError);
+        }
+      }}
+    />
+  );
+  return props.requiredExam ? (
+    <ProctoringGate requiredExam={props.requiredExam}>
+      {workspace}
+    </ProctoringGate>
+  ) : (
+    workspace
+  );
 }
 
-function ExamContent({ token, name, minutes, resume, requiredExam,onFinish }: ServerExamProps & {readonly onFinish:()=>void}) {
+function ExamContent({
+  token,
+  name,
+  minutes,
+  resume,
+  requiredExam,
+  onFinish,
+}: ServerExamProps & { readonly onFinish: () => void }) {
   const [session, setSession] = useState<ExamSession | null>(null);
 
   const [starting, setStarting] = useState(false);
@@ -133,14 +158,18 @@ function ExamContent({ token, name, minutes, resume, requiredExam,onFinish }: Se
   // 감독 시험에서는 장비 준비 화면의 시작 버튼으로 이미 시간이 흐른다.
   const begin = useEffectEvent(start);
   const requested = useRef(false);
-  useEffect(()=>{
+  useEffect(() => {
     if (requiredExam && !requested.current) {
       requested.current = true;
       void begin();
     }
-  },[requiredExam]);
-  if(requiredExam && !session && !error) {
-    return <main className="container py-10" role="status">감독을 시작했습니다. 문제를 불러오는 중입니다.</main>;
+  }, [requiredExam]);
+  if (requiredExam && !session && !error) {
+    return (
+      <main className="container py-10" role="status">
+        감독을 시작했습니다. 문제를 불러오는 중입니다.
+      </main>
+    );
   }
   if (!session) {
     return (
@@ -164,7 +193,13 @@ function ExamContent({ token, name, minutes, resume, requiredExam,onFinish }: Se
             onClick={() => void start()}
             disabled={starting}
           >
-            {starting ? '준비 중' : requiredExam ? '다시 불러오기' : resume ? '이어서 응시' : '응시 시작'}
+            {starting
+              ? '준비 중'
+              : requiredExam
+                ? '다시 불러오기'
+                : resume
+                  ? '이어서 응시'
+                  : '응시 시작'}
           </Button>
         </div>
       </main>

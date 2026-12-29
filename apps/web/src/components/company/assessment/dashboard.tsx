@@ -118,73 +118,90 @@ function Applicants({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-4">
-        {canProctor && exam.isProctored && exam.candidates.length > 0 && (
-          <TextLink href={`/company/exams/${exam.id}/monitor`}>응시 현황 보기</TextLink>
-        )}
-        <TextLink href={`/company/exams/${exam.id}/compare?${back}`}>
-          <Icon icon={IconChartBar} size={16} />
-          지원자 역량 비교
-        </TextLink></div>
+          {canProctor && exam.isProctored && exam.candidates.length > 0 && (
+            <TextLink href={`/company/exams/${exam.id}/monitor`}>
+              응시 현황 보기
+            </TextLink>
+          )}
+          <TextLink href={`/company/exams/${exam.id}/compare?${back}`}>
+            <Icon icon={IconChartBar} size={16} />
+            지원자 역량 비교
+          </TextLink>
+        </div>
       </div>
-      {exam.idealCandidate && <p className="text-cell text-muted mt-2">{exam.idealCandidate}</p>}
+      {exam.idealCandidate && (
+        <p className="text-cell text-muted mt-2">{exam.idealCandidate}</p>
+      )}
       <div className="mt-4 divide-y divide-line border-y border-line">
-        {rows.map(({person,stage:state,submitted,finishedOn,score:summary,inviteToken})=>{
-          const status = STAGES.find(item=>item.id===state);
-          const resume=state==='in-progress';
-          const token=invites?.[person.id]??inviteToken;
-          const scored=submitted || finishedOn;
-          const href=createApplicantHref(exam.id, person.id)+'?'+back;
-          return (
-            <div
-              key={person.id}
-              className="grid items-center gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
-            >
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <strong className="text-ink">{person.name}</strong>
-                <span className="text-caption inline-flex items-center gap-1.5 text-body">
-                  <span
-                    aria-hidden
-                    className={`size-2 rounded-round ${status?.color}`}
-                  />
-                  {status?.label}
-                </span>
-                {summary && summary.total.points !== null && (
-                  <span className="label-field tabular-nums">
-                    {resume ? '직전 ' : ''}
-                    {summary.total.points.toFixed(1)}점
+        {rows.map(
+          ({
+            person,
+            stage: state,
+            submitted,
+            finishedOn,
+            score: summary,
+            inviteToken,
+          }) => {
+            const status = STAGES.find((item) => item.id === state);
+            const resume = state === 'in-progress';
+            const token = invites?.[person.id] ?? inviteToken;
+            const scored = submitted || finishedOn;
+            const href = createApplicantHref(exam.id, person.id) + '?' + back;
+            return (
+              <div
+                key={person.id}
+                className="grid items-center gap-3 py-3 md:grid-cols-[minmax(0,1fr)_auto]"
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <strong className="text-ink">{person.name}</strong>
+                  <span className="text-caption inline-flex items-center gap-1.5 text-body">
+                    <span
+                      aria-hidden
+                      className={`size-2 rounded-round ${status?.color}`}
+                    />
+                    {status?.label}
                   </span>
-                )}
-                {summary && summary.unmet.length > 0 && (
-                  <span className="text-caption rounded-control bg-retry-bg px-2 py-1 text-retry-ink">
-                    {resume ? '직전 ' : ''}필수 조건 미충족
-                  </span>
-                )}
+                  {summary && summary.total.points !== null && (
+                    <span className="label-field tabular-nums">
+                      {resume ? '직전 ' : ''}
+                      {summary.total.points.toFixed(1)}점
+                    </span>
+                  )}
+                  {summary && summary.unmet.length > 0 && (
+                    <span className="text-caption rounded-control bg-retry-bg px-2 py-1 text-retry-ink">
+                      {resume ? '직전 ' : ''}필수 조건 미충족
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  {token && state === 'invited' && exam.status === 'open' && (
+                    <CopyInvitation name={person.name} token={token} />
+                  )}
+                  {canProctor && exam.isProctored && state !== 'invited' && (
+                    <TextLink href={href + '#' + RECORDING_ANCHOR}>
+                      감독 기록 확인
+                    </TextLink>
+                  )}
+                  {!invites && (resume || exam.status === 'open') && (
+                    <TextLink href={`/trial/${exam.id}/${person.id}?${back}`}>
+                      {resume
+                        ? '이어서 풀기'
+                        : scored
+                          ? '다시 응시'
+                          : '모의 응시'}
+                    </TextLink>
+                  )}
+                  {scored && (
+                    <ButtonLink size="small" href={href}>
+                      {summary?.pending ? '보류 검토' : '리포트 보기'}
+                      <Icon icon={IconArrowRight} size={16} />
+                    </ButtonLink>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-4">
-                {token && state==='invited' && exam.status==='open' && <CopyInvitation name={person.name} token={token}/>}
-                {canProctor && exam.isProctored && state!=='invited' && <TextLink href={href+'#'+RECORDING_ANCHOR}>감독 기록 확인</TextLink>}
-                {!invites && (resume || exam.status==='open') && (
-                  <TextLink href={`/trial/${exam.id}/${person.id}?${back}`}>
-                    {resume
-                      ? '이어서 풀기'
-                      : scored
-                        ? '다시 응시'
-                        : '모의 응시'}
-                  </TextLink>
-                )}
-                {scored && (
-                  <ButtonLink
-                    size="small"
-                    href={href}
-                  >
-                    {summary?.pending ? '보류 검토' : '리포트 보기'}
-                    <Icon icon={IconArrowRight} size={16} />
-                  </ButtonLink>
-                )}
-              </div>
-            </div>
-          );
-        })}
+            );
+          },
+        )}
         {rows.length === 0 && (
           <p className="py-4 text-muted">현재 상태의 지원자가 없습니다.</p>
         )}
@@ -216,13 +233,25 @@ export function AssessmentDashboard({
   const stage = params.get('stage') ?? '';
   const tab =
     SECTIONS.find((section) => section.id === params.get('tab'))?.id ?? 'open';
-  const assessments=useMemo(()=>[
-    ...(workspace?.assessments.map(exam=>assessmentRow(workspace,exam,today))??[]),
-    ...standardExams,
-  ],[workspace,today,standardExams]);
-  const filtered=assessments.filter(exam=>exam.status===tab && (!role||role===exam.jobRole) &&
-    [exam.title,exam.jobRole,exam.problemTitle].join(' ').toLowerCase().includes(q.trim().toLowerCase()));
-  const selected=params.get('exam')??filtered[0]?.id;
+  const assessments = useMemo(
+    () => [
+      ...(workspace?.assessments.map((exam) =>
+        assessmentRow(workspace, exam, today),
+      ) ?? []),
+      ...standardExams,
+    ],
+    [workspace, today, standardExams],
+  );
+  const filtered = assessments.filter(
+    (exam) =>
+      exam.status === tab &&
+      (!role || role === exam.jobRole) &&
+      [exam.title, exam.jobRole, exam.problemTitle]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
+  const selected = params.get('exam') ?? filtered[0]?.id;
   function change(values: Record<string, string>) {
     if ('q' in values) {
       setQuery(values.q);
@@ -254,15 +283,13 @@ export function AssessmentDashboard({
         </div>
         <div className="flex flex-wrap items-center gap-4">
           {server && (
-            <>
-              <button
-                type="button"
-                className="label-button text-muted"
-                onClick={() => router.refresh()}
-              >
-                새로고침
-              </button>
-            </>
+            <button
+              type="button"
+              className="label-button text-muted"
+              onClick={() => router.refresh()}
+            >
+              새로고침
+            </button>
           )}
           <ButtonLink
             href={
@@ -298,7 +325,7 @@ export function AssessmentDashboard({
                   className="label-button rounded-control px-3 py-2 text-muted hover:bg-soft aria-pressed:bg-blue-bg aria-pressed:text-blue-hover"
                 >
                   {label}{' '}
-                  {assessments.filter((exam)=>exam.status===id).length}
+                  {assessments.filter((exam) => exam.status === id).length}
                 </button>
               ))}
             </div>
@@ -352,7 +379,7 @@ export function AssessmentDashboard({
           </div>
           {filtered.map((exam) => {
             const expanded = exam.id === selected && exam.status !== 'draft';
-            const states=exam.candidates.map(candidate=>candidate.stage);
+            const states = exam.candidates.map((candidate) => candidate.stage);
             const toggle = () =>
               change({ exam: expanded ? 'none' : exam.id, stage: '' });
             const title = (
@@ -365,8 +392,14 @@ export function AssessmentDashboard({
                     예시
                   </span>
                 )}
-                {exam.version && <span className="text-caption text-muted">v{exam.version}</span>}
-                {exam.isProctored && <span className="text-caption text-muted">감독 시험</span>}
+                {exam.version && (
+                  <span className="text-caption text-muted">
+                    v{exam.version}
+                  </span>
+                )}
+                {exam.isProctored && (
+                  <span className="text-caption text-muted">감독 시험</span>
+                )}
               </>
             );
             return (
@@ -399,8 +432,9 @@ export function AssessmentDashboard({
                       </button>
                     )}
                     <p className="mt-1 text-cell text-muted">
-                      {exam.jobRole || exam.problemTitle || '직무 미정'} · {exam.problemCount}문제
-                      · {exam.timeLimitMinutes}분 · {exam.candidates.length}명
+                      {exam.jobRole || exam.problemTitle || '직무 미정'} ·{' '}
+                      {exam.problemCount}문제 · {exam.timeLimitMinutes}분 ·{' '}
+                      {exam.candidates.length}명
                     </p>
                   </div>
                   {exam.status === 'draft' ? (

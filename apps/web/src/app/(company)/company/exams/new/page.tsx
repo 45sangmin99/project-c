@@ -12,7 +12,9 @@ export default async function NewExamPage({
 }: PageProps<'/company/exams/new'>) {
   const { mode, source } = await searchParams;
   const trial = mode === 'trial';
-  const user = await requireLogin(trial ? '/company/exams/new?mode=trial' : '/company/exams/new');
+  const user = await requireLogin(
+    trial ? '/company/exams/new?mode=trial' : '/company/exams/new',
+  );
   if (!user || trial) {
     return (
       <BuilderEntry
@@ -24,5 +26,10 @@ export default async function NewExamPage({
   if (!organizations.length) {
     notFound();
   }
-  return <BuilderEntry canProctor={isProctoringEnabled()} organizations={organizations}/>;
+  return (
+    <BuilderEntry
+      canProctor={isProctoringEnabled()}
+      organizations={organizations}
+    />
+  );
 }

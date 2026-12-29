@@ -130,18 +130,58 @@ test('일부 역량만 채점된 지원자의 강약점은 판정이 끝날 때�
   });
 });
 
-test('기존 시험도 같은 목록의 상태와 열을 사용하며 미채점 결과는 0점으로 만들지 않는다',()=>{
-  const rows=standardCandidates({
-    id:'test',name:'기존 시험',state:'open',problemId:'1',problemTitle:'합산',isProctored:true,
-    timeLimitMinutes:60, startsOn:'2026-12-01',endsOn:'2027-02-01',weights:exam.weights,
-    applicants:[
-      {id:'a',name:'가',state:'completed',finishedOn:'2026-12-28',usedMinutes:52,inviteToken:'token-a'},
-      {id:'b',name:'나',state:'in-progress',finishedOn:null,usedMinutes:null,inviteToken:'token-b'},
-      {id:'c',name:'다',state:'not-started',finishedOn:null,usedMinutes:null,inviteToken:'token-c'},
-    ]
-  },[]);
-  expect(rows.map(row=>row.stage)).toEqual(['pending','in-progress','invited']);
+test('기존 시험도 같은 목록의 상태와 열을 사용하며 미채점 결과는 0점으로 만들지 않는다', () => {
+  const rows = standardCandidates(
+    {
+      id: 'test',
+      name: '기존 시험',
+      state: 'open',
+      problemId: '1',
+      problemTitle: '합산',
+      isProctored: true,
+      timeLimitMinutes: 60,
+      startsOn: '2026-12-01',
+      endsOn: '2027-02-01',
+      weights: exam.weights,
+      applicants: [
+        {
+          id: 'a',
+          name: '가',
+          state: 'completed',
+          finishedOn: '2026-12-28',
+          usedMinutes: 52,
+          inviteToken: 'token-a',
+        },
+        {
+          id: 'b',
+          name: '나',
+          state: 'in-progress',
+          finishedOn: null,
+          usedMinutes: null,
+          inviteToken: 'token-b',
+        },
+        {
+          id: 'c',
+          name: '다',
+          state: 'not-started',
+          finishedOn: null,
+          usedMinutes: null,
+          inviteToken: 'token-c',
+        },
+      ],
+    },
+    [],
+  );
+  expect(rows.map((row) => row.stage)).toEqual([
+    'pending',
+    'in-progress',
+    'invited',
+  ]);
   expect(rows[0].score).toBeNull();
   expect(rows[0].finishedOn).toBe('2026-12-28');
-  expect(rows.map(row=>row.inviteToken)).toEqual([undefined,undefined,'token-c']);
+  expect(rows.map((row) => row.inviteToken)).toEqual([
+    undefined,
+    undefined,
+    'token-c',
+  ]);
 });

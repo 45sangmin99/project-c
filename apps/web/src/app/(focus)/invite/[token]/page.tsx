@@ -41,7 +41,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
   const loginHref = createLoginHref(`/invite/${invite.token}`);
   const generated = isGeneratedExam(invite.problemId);
   const prepareHref = generated
-    ? `/invite/${encodeURIComponent(invite.token)}/assessment${invite.isProctored ? "/prepare" : ""}`
+    ? `/invite/${encodeURIComponent(invite.token)}/assessment${invite.isProctored ? '/prepare' : ''}`
     : `/problems/${invite.problemId}/prepare?invite=${invite.token}`;
   const isProctored = invite.isProctored && isProctoringEnabled();
   return (
@@ -64,8 +64,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
             {invite.isProctored
               ? '화면 공유와 웹캠·마이크, 휴대폰 연결과 본인 확인을 마치고 시작하세요. 감독은 제출 후 확인 질문까지 이어집니다.'
               : invite.state === 'in-progress'
-              ? '동의한 계정으로 이어서 응시할 수 있습니다.'
-              : '다음 화면에서 응시 시작을 누르면 시간이 흐릅니다.'}{' '}
+                ? '동의한 계정으로 이어서 응시할 수 있습니다.'
+                : '다음 화면에서 응시 시작을 누르면 시간이 흐릅니다.'}{' '}
             AI 대화와 작업 기록, 답변은 서버에 저장됩니다.
           </p>
         )}
@@ -76,37 +76,44 @@ export default async function InvitePage({ params }: InvitePageProps) {
             loginHref={loginHref}
           />
         )}
-        {phase === 'open' && generated && invite.isProctored && !isProctored && (
-          <p role="alert" className="mt-4 text-caution-ink">시험 감독을 사용할 수 없습니다. 담당자에게 문의해 주세요.</p>
-        )}
-        {phase === 'open' && !isTaken && !(generated && invite.isProctored && !isProctored) && (
-          <RecordingNotice
-            company={invite.company}
-            retentionDays={invite.retentionDays}
-            isProctored={isProctored}
-          >
-            {!user ? (
-              <LoginToPrepare loginHref={loginHref} />
-            ) : invite.hasConsented ? (
-              <div className="mt-8">
-                <p className="mb-4">
-                  {user.name} 계정으로 이미 동의했습니다. 이어서 준비할 수
-                  있습니다.
-                </p>
-                <ButtonLink href={prepareHref} variant="primary" size="large">
-                  응시 준비로 가기
-                </ButtonLink>
-              </div>
-            ) : (
-              <InviteConsent
-                inviteToken={invite.token}
-                isProctored={invite.isProctored}
-                retentionDays={invite.retentionDays}
-                prepareHref={prepareHref}
-              />
-            )}
-          </RecordingNotice>
-        )}
+        {phase === 'open' &&
+          generated &&
+          invite.isProctored &&
+          !isProctored && (
+            <p role="alert" className="mt-4 text-caution-ink">
+              시험 감독을 사용할 수 없습니다. 담당자에게 문의해 주세요.
+            </p>
+          )}
+        {phase === 'open' &&
+          !isTaken &&
+          !(generated && invite.isProctored && !isProctored) && (
+            <RecordingNotice
+              company={invite.company}
+              retentionDays={invite.retentionDays}
+              isProctored={isProctored}
+            >
+              {!user ? (
+                <LoginToPrepare loginHref={loginHref} />
+              ) : invite.hasConsented ? (
+                <div className="mt-8">
+                  <p className="mb-4">
+                    {user.name} 계정으로 이미 동의했습니다. 이어서 준비할 수
+                    있습니다.
+                  </p>
+                  <ButtonLink href={prepareHref} variant="primary" size="large">
+                    응시 준비로 가기
+                  </ButtonLink>
+                </div>
+              ) : (
+                <InviteConsent
+                  inviteToken={invite.token}
+                  isProctored={invite.isProctored}
+                  retentionDays={invite.retentionDays}
+                  prepareHref={prepareHref}
+                />
+              )}
+            </RecordingNotice>
+          )}
       </main>
       <SiteFooter />
     </>

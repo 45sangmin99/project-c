@@ -18,6 +18,7 @@ import { Field, TextArea, TextInput } from '../../ui/fields';
 import { Icon } from '../../ui/icon';
 import { Note } from '../../ui/layout';
 import { localDay } from '../assessment/examples';
+import { DEFAULT_TOOLS } from '../assessment/exam-tools';
 import { suggestAssessment, prepareDraft } from './local-planner';
 import {
   applicantNames,
@@ -132,7 +133,11 @@ export function AssessmentBuilder({
     if (!assessment.deadline || assessment.deadline < today) {
       return '오늘 이후의 응시 마감일을 선택해 주세요.';
     }
-    if (!Number.isSafeInteger(Number(duration)) || Number(duration) < 1 || Number(duration) > 1440) {
+    if (
+      !Number.isSafeInteger(Number(duration)) ||
+      Number(duration) < 1 ||
+      Number(duration) > 1440
+    ) {
       return '제한 시간은 1분부터 1,440분까지 입력해 주세요.';
     }
     if (assessment.isProctored && (!canProctor || !online)) {
@@ -145,8 +150,9 @@ export function AssessmentBuilder({
     if (pending || useModel || target > step + 1) {
       return;
     }
-    if (target === 5 && environmentError()) {
-      setError(environmentError());
+    const issue = target === 5 && environmentError();
+    if (issue) {
+      setError(issue);
       return;
     }
     if (target === 2 && problems.length === 0) {
@@ -164,17 +170,22 @@ export function AssessmentBuilder({
   }
 
   function save(status: 'open' | 'draft'): void {
-    if (!Number.isSafeInteger(Number(duration)) || Number(duration) < 1) {
-      setError('제한 시간은 1분 이상의 정수로 입력해 주세요.');
+    if (
+      !Number.isSafeInteger(Number(duration)) ||
+      Number(duration) < 1 ||
+      Number(duration) > 1440
+    ) {
+      setError('제한 시간은 1분부터 1,440분까지 입력해 주세요.');
       return;
     }
     const applicants = parseApplicants(names, assessment.applicants);
+    const tools = assessment.tools ?? DEFAULT_TOOLS;
     const value: Assessment = {
       ...assessment,
-      tools: assessment.tools && {
-        ...assessment.tools,
-        'claude-code': assessment.tools['claude-code']?.trim() || null,
-        codex: assessment.tools.codex?.trim() || null,
+      tools: {
+        ...tools,
+        'claude-code': tools['claude-code']?.trim() || null,
+        codex: tools.codex?.trim() || null,
       },
       applicants,
       status,
@@ -279,7 +290,12 @@ export function AssessmentBuilder({
                 )}
                 개 · 예상 {estimateMinutes(assessment)}분
               </p>
-              {step >= 4 && <p>시험 감독 · {assessment.isProctored ? '녹화 사용' : '사용 안 함'}</p>}
+              {step >= 4 && (
+                <p>
+                  시험 감독 ·{' '}
+                  {assessment.isProctored ? '녹화 사용' : '사용 안 함'}
+                </p>
+              )}
               {problems.map((item) => (
                 <p key={item.id} className="text-caption text-muted">
                   {item.source === 'model' ? 'Raon 생성' : '로컬 예시'} ·{' '}
@@ -476,6 +492,7 @@ export function AssessmentBuilder({
                   <TextInput
                     type="number"
                     min={1}
+                    max={1440}
                     value={duration}
                     onChange={(event) => {
                       setDuration(event.target.value);
@@ -505,7 +522,12 @@ export function AssessmentBuilder({
                   분입니다. 제한 시간이 더 짧으니 발행 전에 검토해 주세요.
                 </Note>
               )}
-              <ExamEnvironment assessment={assessment} onChange={update} online={online} canProctor={canProctor}/>
+              <ExamEnvironment
+                assessment={assessment}
+                onChange={update}
+                online={online}
+                canProctor={canProctor}
+              />
             </div>
           )}
           {step === 5 && (

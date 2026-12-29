@@ -1,4 +1,4 @@
-import type { InviteState } from '@project-c/contracts';
+import type { ExamTools, InviteState } from '@project-c/contracts';
 
 /** 지원자 한 명에게 보낸 응시 링크 */
 export interface Invite {
@@ -12,6 +12,7 @@ export interface Invite {
   readonly timeLimitMinutes: number;
   /** 화면, 웹캠, 휴대폰 카메라를 녹화하는 시험인지 */
   readonly isProctored: boolean;
+  readonly tools?: ExamTools;
   /** 시작할 수 있는 첫날과 마지막 날. YYYY-MM-DD */
   readonly startsOn: string;
   readonly endsOn: string;

@@ -29,7 +29,6 @@ import {
 import { localDay } from './examples';
 import { useWorkspace } from './use-workspace';
 
-
 export function CandidateComparison({
   examId,
   server,
@@ -39,13 +38,19 @@ export function CandidateComparison({
   readonly server?: AssessmentData;
   readonly standard?: CompanyListRow;
 }) {
-  const { workspace, error } = useWorkspace(standard?{assessments:[],attempts:[],reviews:[]}:server);
+  const { workspace, error } = useWorkspace(
+    standard ? { assessments: [], attempts: [], reviews: [] } : server,
+  );
   const params = useSearchParams();
-  const exam=useMemo(()=>{
-    if(standard){return standard;}
-    const match=workspace?.assessments.find(item=>item.id===examId&&item.status!=='draft');
-    return match&&workspace?assessmentRow(workspace,match):null;
-  },[standard,workspace,examId]);
+  const exam = useMemo(() => {
+    if (standard) {
+      return standard;
+    }
+    const match = workspace?.assessments.find(
+      (item) => item.id === examId && item.status !== 'draft',
+    );
+    return match && workspace ? assessmentRow(workspace, match) : null;
+  }, [standard, workspace, examId]);
   const back = new URLSearchParams(params);
   if (!server && !standard) {
     back.set('mode', 'trial');
@@ -105,7 +110,8 @@ function Directory({ exam, query }: DirectoryProps) {
   return (
     <section aria-label="지원자별 비교" className="mt-2">
       <p className="text-cell text-muted">
-        {exam.title} · {exam.version ? 'v'+exam.version+' · ':''}최근 제출 기준
+        {exam.title} · {exam.version ? 'v' + exam.version + ' · ' : ''}최근 제출
+        기준
       </p>
       <div className="mt-7 mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="sr-only" aria-live="polite">
@@ -299,13 +305,14 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
   const profile = score && skillProfile(score);
   const hasScores =
     score && SKILLS.some((skill) => score.skills[skill].percent !== null);
-  const status = row.stage === 'pending'
-    ? '판정 보류'
-    : row.stage === 'in-progress'
-      ? '응시 중'
-      : row.stage === 'grading'
-        ? '채점 중'
-        : '미응시';
+  const status =
+    row.stage === 'pending'
+      ? '판정 보류'
+      : row.stage === 'in-progress'
+        ? '응시 중'
+        : row.stage === 'grading'
+          ? '채점 중'
+          : '미응시';
   const points = score?.total.points;
   return (
     <article>
@@ -373,7 +380,7 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
       </button>
       <div id={detailsId} hidden={!open}>
         {open &&
-          (score && (submitted || score.original) && profile ? (
+          (score && (submitted || score.explanations) && profile ? (
             <CandidateDetails
               name={person.name}
               submitted={submitted}
@@ -383,7 +390,9 @@ function CandidateRow({ row, reportHref }: CandidateRowProps) {
             />
           ) : (
             <p className="text-cell border-t border-line p-5 text-muted">
-              {row.finishedOn?'제출은 완료되었지만 아직 확정된 점수가 없습니다.':'아직 제출한 답안이 없습니다. 채점이 끝나면 역량별 점수와 풀이 방식을 확인할 수 있습니다.'}
+              {row.finishedOn
+                ? '제출은 완료되었지만 아직 확정된 점수가 없습니다.'
+                : '아직 제출한 답안이 없습니다. 채점이 끝나면 역량별 점수와 풀이 방식을 확인할 수 있습니다.'}
             </p>
           ))}
       </div>
@@ -430,12 +439,14 @@ export function CandidateDetails({
             <Icon icon={IconSparkles} size={18} className="text-green" />
             풀이 방식
           </h4>
-          {reportHref && <TextLink href={reportHref}>
-            {score.pending ? '보류 검토' : '리포트 보기'} →
-          </TextLink>}
+          {reportHref && (
+            <TextLink href={reportHref}>
+              {score.pending ? '보류 검토' : '리포트 보기'} →
+            </TextLink>
+          )}
         </div>
         <p className="text-reading mt-2 mb-4 whitespace-pre-line">
-          {submitted ? describeApproach(submitted) : score.original?.criteria.설계.map(item=>item.explanation).join(' ')}
+          {submitted ? describeApproach(submitted) : score.explanations?.설계}
         </p>
         <dl className="grid gap-3 lg:grid-cols-2">
           {SKILLS.map((skill) => {
