@@ -179,10 +179,10 @@ export function Landing({ wallpaper }: LandingProps) {
         </div>
         <div className="grid min-h-[calc(100svh*0.32)] justify-items-center pt-10 pb-28 content-start">
           <Link
-            href="/problems"
+            href="/home"
             className="group title-part inline-flex min-h-15 items-center gap-4 rounded-window bg-ink px-8 text-on-fill hover:bg-blue-hover motion-safe:transition-transform motion-safe:active:scale-[0.97]"
           >
-            문제 풀러가기{' '}
+            내 홈으로 가기{' '}
             <Icon
               icon={IconArrowRight}
               className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
