@@ -1,4 +1,9 @@
-import { IconChevronDown, IconPencil } from '@tabler/icons-react';
+import {
+  IconChevronDown,
+  IconLayoutList,
+  IconList,
+  IconPencil,
+} from '@tabler/icons-react';
 import { useRef, useState } from 'react';
 import { Button, ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -7,6 +12,7 @@ import { ALL_POSTS, CATEGORIES, listPosts, type BoardFilter } from './board';
 import { BoardHighlights } from './board-highlights';
 import { BoardSidebar } from './board-sidebar';
 import type { PostSummary } from './post';
+import { StoryFeed } from './story-feed';
 import { PostTable } from './post-table';
 
 const PAGE_SIZE = 10;
@@ -26,6 +32,8 @@ export function CommunityBoard({
   submittedProblemIds,
   viewerName,
 }: CommunityBoardProps) {
+  const [isFeed, setIsFeed] = useState(true);
+  const showFeed = isFeed && filter.section !== '공지사항';
   const [saved, setSaved] = useState<readonly string[]>([]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const listRef = useRef<HTMLElement>(null);
@@ -36,7 +44,7 @@ export function CommunityBoard({
     ),
   );
   const notices = posts.filter((post) => post.category === '공지사항');
-  const matches = listPosts({
+  const results = listPosts({
     posts,
     filter,
     submittedProblemIds,
@@ -49,6 +57,11 @@ export function CommunityBoard({
       : filter.problem === 'submitted'
         ? '내가 제출한 문제'
         : (problems.get(filter.problem) ?? filter.section);
+  // 피드에서는 공지를 별도 영역에 모아 같은 글이 두 번 노출되지 않게 한다.
+  const matches =
+    showFeed && filter.section === '전체글'
+      ? results.filter((post) => post.category !== '공지사항')
+      : results;
   const visible = matches.slice(0, limit);
 
   function changeFilter(next: BoardFilter) {
@@ -71,28 +84,35 @@ export function CommunityBoard({
   }
 
   return (
-    <div className="grid grid-cols-[19%_minmax(0,1fr)] gap-x-[3.5%] gap-y-5 max-lg:grid-cols-1">
+    <div className="grid grid-cols-[18%_minmax(0,1fr)] gap-x-[3%] gap-y-5 max-lg:grid-cols-1">
       <BoardSidebar
         problems={problems}
         filter={filter}
         onSelect={selectBoard}
       />
-      <div className="min-w-0">
-        <BoardHighlights
-          posts={posts}
-          section={filter.section}
-          notices={notices}
-          onSelect={(section) => selectBoard({ ...ALL_POSTS, section })}
-        />
+      <div
+        className={
+          showFeed
+            ? 'grid min-w-0 items-start gap-7 min-[1180px]:grid-cols-[minmax(0,1fr)_29%]'
+            : 'grid min-w-0 gap-9'
+        }
+      >
         <section
-          className="mt-12 scroll-mt-[96px] max-md:mt-7"
+          className="min-w-0 scroll-mt-[96px]"
           aria-label="글 목록"
           ref={listRef}
         >
-          <div className="mb-7 flex items-center justify-between gap-3 max-md:mb-4">
-            <h2 className="text-[1.75rem] font-bold tracking-[-0.04em] max-md:text-[1.375rem]">
-              {title}
-            </h2>
+          <div className="mb-5 flex items-center justify-between gap-3 max-md:mb-3">
+            <div className="min-w-0">
+              <h2 className="text-[1.875rem] leading-tight font-bold tracking-[-0.04em] max-md:text-[1.5rem]">
+                {title === '전체글' ? '커뮤니티' : title}
+              </h2>
+              {title === '전체글' && (
+                <p className="mt-2 text-[0.9375rem] text-muted max-md:hidden">
+                  문제를 풀며 생긴 질문과 나만의 풀이를 나눠 보세요.
+                </p>
+              )}
+            </div>
             <ButtonLink
               variant="primary"
               className="shrink-0"
@@ -102,9 +122,9 @@ export function CommunityBoard({
             </ButtonLink>
           </div>
           {filter.section !== '공지사항' && (
-            <div className="mb-5 flex items-center justify-between gap-2 border-b border-line max-md:mb-3 max-md:flex-wrap">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line max-md:mb-3">
               <div
-                className="-mb-px flex gap-1"
+                className="-mb-px flex gap-6 max-md:gap-4"
                 role="group"
                 aria-label="글 종류"
               >
@@ -113,36 +133,60 @@ export function CommunityBoard({
                     key={category}
                     type="button"
                     aria-pressed={filter.category === category}
-                    className="min-h-10 whitespace-nowrap rounded-t-control border border-line bg-soft px-5 font-medium text-muted hover:text-blue-hover aria-pressed:border-b-surface aria-pressed:bg-surface aria-pressed:font-bold aria-pressed:text-ink max-md:px-3 max-md:text-[0.875rem]"
+                    className="min-h-11 whitespace-nowrap border-b-2 border-transparent px-0.5 font-medium text-muted hover:text-ink aria-pressed:border-ink aria-pressed:font-bold aria-pressed:text-ink max-md:text-[0.875rem]"
                     onClick={() => changeFilter({ ...filter, category })}
                   >
                     {category}
                   </button>
                 ))}
               </div>
-              <label className="text-cell relative flex min-w-0 items-center text-body max-md:order-first max-md:w-full">
-                <span className="visually-hidden">관련 문제</span>
-                <select
-                  value={filter.problem}
-                  onChange={(event) =>
-                    changeFilter({ ...filter, problem: event.target.value })
-                  }
-                  className="h-9 max-w-56 cursor-pointer appearance-none truncate rounded-small border-0 bg-transparent pr-6 [font:inherit] text-[inherit] text-right hover:text-blue-hover max-md:w-full max-md:max-w-none max-md:bg-soft max-md:pl-3 max-md:text-left"
+              <div className="flex min-w-0 items-center gap-3 max-md:order-first max-md:w-full max-md:justify-between">
+                <label className="text-cell relative flex min-w-0 items-center text-body max-md:flex-1">
+                  <span className="visually-hidden">관련 문제</span>
+                  <select
+                    value={filter.problem}
+                    onChange={(event) =>
+                      changeFilter({ ...filter, problem: event.target.value })
+                    }
+                    className="h-9 max-w-44 cursor-pointer appearance-none truncate rounded-small border-0 bg-transparent pr-6 [font:inherit] text-[inherit] text-right hover:text-blue-hover max-md:w-full max-md:max-w-none max-md:bg-soft max-md:pl-3 max-md:text-left"
+                  >
+                    <option value="all">모든 문제</option>
+                    <option value="submitted">내가 제출한 문제</option>
+                    {[...problems].map(([id, label]) => (
+                      <option value={id} key={id}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                  <Icon
+                    icon={IconChevronDown}
+                    className="pointer-events-none absolute right-1"
+                    size={16}
+                  />
+                </label>
+                <div
+                  role="group"
+                  aria-label="글 보기 방식"
+                  className="flex shrink-0 rounded-control bg-soft p-0.5"
                 >
-                  <option value="all">모든 문제</option>
-                  <option value="submitted">내가 제출한 문제</option>
-                  {[...problems].map(([id, label]) => (
-                    <option value={id} key={id}>
-                      {label}
-                    </option>
+                  {[
+                    { feed: true, label: '이야기 보기', icon: IconLayoutList },
+                    { feed: false, label: '목록 보기', icon: IconList },
+                  ].map(({ feed, label, icon }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={isFeed === feed}
+                      onClick={() => setIsFeed(feed)}
+                      className="grid h-8 w-9 place-items-center rounded-small text-muted hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+                    >
+                      <Icon icon={icon} size={18} />
+                    </button>
                   ))}
-                </select>
-                <Icon
-                  icon={IconChevronDown}
-                  className="pointer-events-none absolute right-1"
-                  size={16}
-                />
-              </label>
+                </div>
+              </div>
             </div>
           )}
           {matches.length === 0 ? (
@@ -162,6 +206,8 @@ export function CommunityBoard({
                 </Button>
               }
             />
+          ) : showFeed ? (
+            <StoryFeed posts={visible} saved={saved} onSave={toggleSaved} />
           ) : (
             <PostTable posts={visible} saved={saved} onSave={toggleSaved} />
           )}
@@ -173,6 +219,13 @@ export function CommunityBoard({
             </div>
           )}
         </section>
+        <BoardHighlights
+          isRail={showFeed}
+          posts={posts}
+          section={filter.section}
+          notices={notices}
+          onSelect={(section) => selectBoard({ ...ALL_POSTS, section })}
+        />
       </div>
     </div>
   );
