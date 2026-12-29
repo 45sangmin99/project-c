@@ -6,6 +6,7 @@ import { PhoneController } from './phone.controller.js';
 import { PhoneService } from './phone.service.js';
 import { ProctoringController } from './proctoring.controller.js';
 import { ProctoringService } from './proctoring.service.js';
+import { AccessLog } from './reviewer/access-log.js';
 import { ReviewerAccess } from './reviewer/reviewer-access.js';
 import { RecordingStorage } from './recording-storage.js';
 import { StatusService } from './status/status.service.js';
@@ -19,6 +20,7 @@ import { StatusService } from './status/status.service.js';
     RecordingStorage,
     FileRetentionService,
     ReviewerAccess,
+    AccessLog,
     ExpiredSessionCleaner,
     StatusService,
   ],
@@ -27,6 +29,7 @@ import { StatusService } from './status/status.service.js';
     PhoneService,
     RecordingStorage,
     ReviewerAccess,
+    AccessLog,
     StatusService,
   ],
 })

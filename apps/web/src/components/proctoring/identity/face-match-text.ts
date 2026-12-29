@@ -23,7 +23,7 @@ export function describeMatchToApplicant(match: FaceMatchState): string {
     : '신분증의 사진과 시작 전 얼굴 사진이 다르게 보입니다. 신분증의 사진이 흐리거나 빛이 비치면 다시 찍어 주세요. 자동 비교는 틀릴 수 있으니 잘 보이면 그대로 올려도 됩니다. 담당자가 직접 비교합니다.';
 }
 
-/** 담당자에게 알린다. 사진을 폐기한 뒤에도 남는다. */
+/** 담당자에게 알린다. 비교한 결과는 사진과 함께 폐기한다. */
 export function describeMatchToReviewer({
   photos,
 }: Pick<ProctoringPhotos, 'photos'>): string {

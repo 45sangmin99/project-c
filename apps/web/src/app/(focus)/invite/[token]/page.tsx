@@ -8,6 +8,7 @@ import {
   LoginToPrepare,
   OtherAccount,
 } from '@/components/invite/invite-account';
+import { ConsentWithdrawal } from '@/components/invite/consent-withdrawal';
 import { InviteConsent } from '@/components/invite/invite-consent';
 import { InviteHeader } from '@/components/invite/invite-header';
 import { InviteOverview } from '@/components/invite/invite-overview';
@@ -62,7 +63,7 @@ export default async function InvitePage({ params }: InvitePageProps) {
           <p className="mt-6 rounded-panel bg-soft p-4 text-reading">
             자료를 검토해 답안을 작성하고, 제출 후 확인 질문에 직접 답합니다.{' '}
             {invite.isProctored
-              ? '화면 공유와 웹캠·마이크, 휴대폰 연결과 본인 확인을 마치고 시작하세요. 감독은 제출 후 확인 질문까지 이어집니다.'
+              ? '혼자 있는 방에서 응시하세요. 화면 공유와 웹캠·마이크, 휴대폰 연결과 본인 확인을 마치고 시작하세요. 감독은 제출 후 확인 질문까지 이어집니다.'
               : invite.state === 'in-progress'
                 ? '동의한 계정으로 이어서 응시할 수 있습니다.'
                 : '다음 화면에서 응시 시작을 누르면 시간이 흐릅니다.'}{' '}
@@ -89,8 +90,10 @@ export default async function InvitePage({ params }: InvitePageProps) {
           !(generated && invite.isProctored && !isProctored) && (
             <RecordingNotice
               company={invite.company}
+              contact={invite.contact}
               retentionDays={invite.retentionDays}
               isProctored={isProctored}
+              hasConsentForm={user !== null && !invite.hasConsented}
             >
               {!user ? (
                 <LoginToPrepare loginHref={loginHref} />
@@ -107,6 +110,8 @@ export default async function InvitePage({ params }: InvitePageProps) {
               ) : (
                 <InviteConsent
                   inviteToken={invite.token}
+                  company={invite.company}
+                  contact={invite.contact}
                   isProctored={invite.isProctored}
                   retentionDays={invite.retentionDays}
                   prepareHref={prepareHref}
@@ -114,6 +119,13 @@ export default async function InvitePage({ params }: InvitePageProps) {
               )}
             </RecordingNotice>
           )}
+        {invite.owner === 'mine' && !invite.hasWithdrawn && (
+          <ConsentWithdrawal
+            inviteToken={invite.token}
+            company={invite.company}
+            isInProgress={invite.state === 'in-progress'}
+          />
+        )}
       </main>
       <SiteFooter />
     </>

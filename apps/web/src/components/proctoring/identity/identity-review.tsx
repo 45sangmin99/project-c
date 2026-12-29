@@ -30,21 +30,20 @@ export function IdentityReview({ inviteToken }: IdentityReviewProps) {
     );
   }
   const { files } = state.found;
-  const match = (
-    <p className="mt-3 text-ink">{describeMatchToReviewer(state.found)}</p>
-  );
   if (files.status !== 'kept') {
     return (
       <>
         <p className="text-chat">{describeFiles(files, Date.now())}</p>
-        {match}
+        <p className="text-chat mt-1">
+          얼굴을 자동으로 비교한 결과도 함께 지웁니다.
+        </p>
       </>
     );
   }
   return (
     <>
       <p className="text-chat">같은 사람인지 눈으로 비교해 주세요.</p>
-      {match}
+      <p className="mt-3 text-ink">{describeMatchToReviewer(state.found)}</p>
       <MoreDetails summary="자동 비교와 가린 부분" className="mt-1">
         비교하는 기준은 한국 신분증으로 정한 값이 아닙니다. 신분증의 검은 부분은
         지원자의 휴대폰에서 가린 개인정보입니다.

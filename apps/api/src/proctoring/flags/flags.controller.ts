@@ -25,6 +25,7 @@ import {
 import { z } from 'zod';
 import type { CurrentUser } from '../../identity/access-token.js';
 import { User, UserGuard } from '../../identity/user.guard.js';
+import { LogAccess } from '../reviewer/access-log.js';
 import { ReviewerGuard, SessionOwnerGuard } from '../session-guards.js';
 import { FlagsService } from './flags.service.js';
 
@@ -51,6 +52,7 @@ export class FlagsController {
   @Put('sessions/:sessionId/flags/:flagKey/verdict')
   @HttpCode(204)
   @UseGuards(ReviewerGuard)
+  @LogAccess('verdict-set')
   @ApiOperation({
     summary:
       '의심 장면에 대한 판단. 영상을 폐기하기 전까지 바꿀 수 있다 (담당자용)',

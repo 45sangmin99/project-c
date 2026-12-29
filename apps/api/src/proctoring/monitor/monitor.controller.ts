@@ -19,6 +19,7 @@ import {
 } from '@project-c/contracts';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { LogAccess } from '../reviewer/access-log.js';
 import { ReviewerGuard } from '../session-guards.js';
 import { ProctoringService } from '../proctoring.service.js';
 import { MonitorFeed } from './monitor-feed.service.js';
@@ -41,6 +42,7 @@ export class MonitorController {
 
   @Get('invites/:inviteToken/stills')
   @UseGuards(ReviewerGuard)
+  @LogAccess('stills-listed')
   @ApiOperation({
     summary: '어느 순간의 정지 화면에 쓸 영상 조각과 얼굴 사진 (담당자용)',
   })
@@ -56,6 +58,7 @@ export class MonitorController {
   @Get('sessions/:sessionId/segments/:segmentId/still')
   @Redirect()
   @UseGuards(ReviewerGuard)
+  @LogAccess('still-viewed')
   @ApiOperation({ summary: '정지 화면에 쓸 영상 조각 (담당자용)' })
   async still(
     @Param('sessionId', { schema: idSchema }) sessionId: string,
@@ -68,6 +71,7 @@ export class MonitorController {
   @Post('monitor/stream')
   @HttpCode(200)
   @UseGuards(ReviewerGuard)
+  @LogAccess('status-watched')
   @ApiOperation({
     summary:
       '여러 응시자의 현황을 이어서 받기 (담당자용). SSE로 monitorMessageSchema를 보낸다',

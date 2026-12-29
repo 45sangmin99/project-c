@@ -81,6 +81,7 @@ export class CompanyExamsService {
         name: examInvites.applicantName,
         inviteToken: examInvites.token,
         state: examInvites.state,
+        hasWithdrawn: sql<boolean>`${examInvites.withdrawnAt} is not null`,
         finishedOn: sql<
           string | null
         >`to_char(${examInvites.finishedAt} at time zone 'Asia/Seoul', 'YYYY-MM-DD')`,

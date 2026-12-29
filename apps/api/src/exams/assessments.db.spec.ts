@@ -410,3 +410,38 @@ test('5단계에서 발행한 감독 평가는 장비 준비와 동의를 확인
   expect(reviewed.attempts[0].traces).toEqual([reply, submission, answer]);
   expect(reviewed.attempts[0].results[0].rate).toBe(100);
 });
+
+test('응시하던 지원자가 동의를 철회하면 풀이를 지우고 더 저장하지 않으며, 담당자에게는 철회로 나온다', async () => {
+  const assessment = makePlan();
+  const path = root + '/' + assessment.id;
+  expect(
+    (await call(root, owner, { organizationId: org, assessment, revision: 0 }))
+      .status,
+  ).toBe(201);
+  const read = async () =>
+    assessmentDataSchema.parse(await (await call(path, owner)).json());
+  const [person] = (await read()).assessments[0].applicants;
+  const invite = '/invites/' + (await read()).invites[person.id];
+  await call(invite + '/claim', candidate, {
+    consents: ['records'],
+    noticeVersion: CONSENT_NOTICE_VERSION,
+  });
+  expect(
+    (await call(invite + '/assessment/start', candidate, {})).status,
+  ).toBe(200);
+  expect((await read()).attempts).toHaveLength(1);
+
+  expect((await call(invite + '/withdraw', candidate, {})).status).toBe(204);
+
+  const batch = { offset: 0, traces: [], finish: false };
+  expect(
+    (await call(invite + '/assessment/events', candidate, batch)).status,
+  ).toBe(404);
+  expect(
+    (await call(invite + '/assessment/start', candidate, {})).status,
+  ).toBe(404);
+  const after = await read();
+  expect(after.attempts).toEqual([]);
+  expect(after.withdrawn).toEqual([person.id]);
+  expect(after.invites[person.id]).toBeUndefined();
+});

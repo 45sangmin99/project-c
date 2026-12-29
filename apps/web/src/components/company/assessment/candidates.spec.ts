@@ -185,3 +185,45 @@ test('기존 시험도 같은 목록의 상태와 열을 사용하며 미채점 
     'token-c',
   ]);
 });
+
+test('동의를 철회한 지원자는 전에 무엇을 했든 철회로 표시하고 응시 링크를 주지 않는다', () => {
+  const [first, second] = exam.applicants;
+  const rows = getCandidates({ ...workspace, attempts: [] }, exam, [first.id]);
+  expect(rows[0].stage).toBe('withdrawn');
+  expect(rows.find(({ person }) => person.id === second.id)?.stage).toBe(
+    'invited',
+  );
+
+  const applicant = {
+    name: '가',
+    finishedOn: null,
+    usedMinutes: null,
+    inviteToken: 'token',
+    hasWithdrawn: true,
+  };
+  const standard = standardCandidates(
+    {
+      id: 'test',
+      name: '기존 시험',
+      state: 'open',
+      problemId: '1',
+      problemTitle: '합산',
+      isProctored: true,
+      timeLimitMinutes: 60,
+      startsOn: '2026-12-01',
+      endsOn: '2027-02-01',
+      weights: exam.weights,
+      applicants: [
+        { ...applicant, id: 'a', state: 'not-started' },
+        { ...applicant, id: 'b', state: 'completed' },
+      ],
+    },
+    [],
+  );
+  expect(
+    standard.map(({ stage, inviteToken }) => ({ stage, inviteToken })),
+  ).toEqual([
+    { stage: 'withdrawn', inviteToken: undefined },
+    { stage: 'withdrawn', inviteToken: undefined },
+  ]);
+});

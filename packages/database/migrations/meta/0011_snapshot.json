@@ -1,5 +1,5 @@
 {
-  "id": "ad51b18c-2c77-4451-bebd-a5d2443ccfae",
+  "id": "5bd2e597-efc9-40d7-8039-af812c2c531d",
   "prevId": "7c273f0f-8b1e-4dee-a0b7-42d5a41bad14",
   "version": "7",
   "dialect": "postgresql",
@@ -731,7 +731,7 @@
       "checkConstraints": {
         "exam_consents_kind_check": {
           "name": "exam_consents_kind_check",
-          "value": "\"exam_consents\".\"kind\" in ('records', 'recording', 'photos', 'desk')"
+          "value": "\"exam_consents\".\"kind\" in ('records', 'recording', 'photos', 'face-match', 'desk')"
         }
       },
       "isRLSEnabled": false
@@ -792,6 +792,12 @@
         },
         "finished_at": {
           "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "withdrawn_at": {
+          "name": "withdrawn_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -879,6 +885,10 @@
         "exam_invites_claimed_check": {
           "name": "exam_invites_claimed_check",
           "value": "(\"exam_invites\".\"user_id\" is null) = (\"exam_invites\".\"claimed_at\" is null)"
+        },
+        "exam_invites_withdrawn_check": {
+          "name": "exam_invites_withdrawn_check",
+          "value": "\"exam_invites\".\"withdrawn_at\" is null or \"exam_invites\".\"user_id\" is not null"
         },
         "exam_invites_state_check": {
           "name": "exam_invites_state_check",
@@ -1335,6 +1345,127 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.proctoring_access_logs": {
+      "name": "proctoring_access_logs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "proctoring_access_logs_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "viewer_id": {
+          "name": "viewer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invite_id": {
+          "name": "invite_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "proctoring_access_logs_invite_id_index": {
+          "name": "proctoring_access_logs_invite_id_index",
+          "columns": [
+            {
+              "expression": "invite_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "proctoring_access_logs_viewer_id_identity_users_id_fk": {
+          "name": "proctoring_access_logs_viewer_id_identity_users_id_fk",
+          "tableFrom": "proctoring_access_logs",
+          "tableTo": "identity_users",
+          "columnsFrom": [
+            "viewer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "proctoring_access_logs_invite_id_exam_invites_id_fk": {
+          "name": "proctoring_access_logs_invite_id_exam_invites_id_fk",
+          "tableFrom": "proctoring_access_logs",
+          "tableTo": "exam_invites",
+          "columnsFrom": [
+            "invite_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "proctoring_access_logs_action_check": {
+          "name": "proctoring_access_logs_action_check",
+          "value": "\"proctoring_access_logs\".\"action\" in ('record-viewed', 'photos-listed', 'video-played', 'photo-viewed', 'status-watched', 'verdict-set', 'review-completed')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.proctoring_events": {
@@ -2064,12 +2195,6 @@
         },
         "last_flag": {
           "name": "last_flag",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unjudged_scenes": {
-          "name": "unjudged_scenes",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

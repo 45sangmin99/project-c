@@ -5,7 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { type Database, proctoringSessions } from '@project-c/database';
+import type { ProctoringFlagType } from '@project-c/contracts';
+import {
+  type Database,
+  proctoringPhotos,
+  proctoringSegments,
+  proctoringSessions,
+  proctoringStatuses,
+  proctoringVerdicts,
+} from '@project-c/database';
 import {
   and,
   asc,
@@ -14,6 +22,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
   lt,
   or,
   type SQL,
@@ -23,15 +32,19 @@ import { DATABASE } from '../database/database.module.js';
 import { isInProgress, isSameOrEarlierAttempt } from './attempts.js';
 import { RecordingStorage } from './recording-storage.js';
 import { areFilesClosed, getSessionPrefix } from './session-files.js';
-import { isNotExpired } from './session-state.js';
+import { isNotExpired, type Transaction } from './session-state.js';
 
 const BATCH_SIZE = 100;
+const DIFFERENT_FACE: ProctoringFlagType = 'different-face';
 /** 업로드 주소의 유효 기간보다 길게 잡아, 폐기하기 직전에 준 주소로 올라온 파일까지 지운다. */
 const LATE_UPLOAD_MINUTES = 10;
 
 const isPastLateUploads: SQL<boolean> = sql<boolean>`${proctoringSessions.filesDeletedAt} < now() - make_interval(mins => ${LATE_UPLOAD_MINUTES})`;
 
-/** 영상과 사진을 기록보다 먼저 폐기한다. 조각의 시간, 얼굴 수, 사건, 판단은 남긴다. */
+/**
+ * 영상과 사진을 기록보다 먼저 폐기한다. 조각의 시간, 얼굴 수, 사건, 판단은 남긴다.
+ * 얼굴을 비교한 결과는 본인 확인에만 쓰므로 영상과 함께 지운다. 그 뒤로 “다른 얼굴” 장면은 나오지 않는다.
+ */
 @Injectable()
 export class FileRetentionService {
   constructor(
@@ -207,14 +220,59 @@ export class FileRetentionService {
     if (sessionIds.length === 0) {
       return;
     }
-    await this.db
-      .update(proctoringSessions)
-      .set({
-        filesDeletedAt: sql`coalesce(${proctoringSessions.filesDeletedAt}, now())`,
-        filesSweptAt: sql`case when ${isPastLateUploads} then now() end`,
-      })
-      .where(inArray(proctoringSessions.id, [...sessionIds]));
+    await this.db.transaction(async (tx) => {
+      await deleteFaceMatches(tx, sessionIds);
+      await tx
+        .update(proctoringSessions)
+        .set({
+          filesDeletedAt: sql`coalesce(${proctoringSessions.filesDeletedAt}, now())`,
+          filesSweptAt: sql`case when ${isPastLateUploads} then now() end`,
+        })
+        .where(inArray(proctoringSessions.id, [...sessionIds]));
+    });
   }
+}
+
+/** 얼굴을 비교한 값과, 그 값으로 만든 장면의 판단을 지운다. */
+async function deleteFaceMatches(
+  tx: Transaction,
+  sessionIds: readonly string[],
+): Promise<void> {
+  const ids = [...sessionIds];
+  await tx
+    .update(proctoringSegments)
+    .set({ faceSimilarity: null })
+    .where(
+      and(
+        inArray(proctoringSegments.sessionId, ids),
+        isNotNull(proctoringSegments.faceSimilarity),
+      ),
+    );
+  await tx
+    .update(proctoringPhotos)
+    .set({ faceMatch: null })
+    .where(
+      and(
+        inArray(proctoringPhotos.sessionId, ids),
+        isNotNull(proctoringPhotos.faceMatch),
+      ),
+    );
+  await tx
+    .delete(proctoringVerdicts)
+    .where(
+      and(
+        inArray(proctoringVerdicts.sessionId, ids),
+        like(proctoringVerdicts.flagKey, `${DIFFERENT_FACE}:%`),
+      ),
+    );
+  // 현황판의 요약에도 남지 않게 하고, 다음에 볼 때 장면을 다시 세게 한다.
+  await tx
+    .update(proctoringStatuses)
+    .set({
+      factsVersion: sql`${proctoringStatuses.factsVersion} + 1`,
+      lastFlag: sql`case when ${proctoringStatuses.lastFlag} ->> 'type' = ${DIFFERENT_FACE} then null else ${proctoringStatuses.lastFlag} end`,
+    })
+    .where(inArray(proctoringStatuses.sessionId, ids));
 }
 
 function throwIfFailed(failures: readonly unknown[]): void {

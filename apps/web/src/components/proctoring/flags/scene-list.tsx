@@ -83,7 +83,9 @@ export function SceneList({
       </p>
       {comparedFaceCount === 0 && (
         <p className="text-chat mt-1">
-          얼굴 사진과 비교하지 못해 ‘다른 얼굴’은 찾지 않았습니다.
+          {onPlay
+            ? '얼굴 사진과 비교하지 못해 ‘다른 얼굴’은 찾지 않았습니다.'
+            : '얼굴을 비교한 결과는 영상과 함께 지워 ‘다른 얼굴’은 나오지 않습니다.'}
         </p>
       )}
       {(onPlay || comparedFaceCount > 0) && (

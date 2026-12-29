@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { examInvites } from './exams.js';
 import { identityUsers } from './identity.js';
 
 /** 응시 한 번의 감독. 응시 테이블이 생기면 문제와 초대 대신 응시를 가리킨다. */
@@ -306,5 +307,52 @@ export const proctoringPhotos = pgTable(
       sql`${table.kind} in ('face', 'id-card', 'desk', 'surroundings', 'placement')`,
     ),
     index('proctoring_photos_session_id_index').on(table.sessionId),
+  ],
+);
+
+/**
+ * 담당자가 감독 기록을 보거나 바꾼 내역. 영상과 감독을 지운 뒤에도 남긴다.
+ * API의 DB 계정은 더하기만 할 수 있고 읽거나 고칠 수 없다.
+ */
+export const proctoringAccessLogs = pgTable(
+  'proctoring_access_logs',
+  {
+    id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    viewerId: uuid('viewer_id')
+      .notNull()
+      .references(() => identityUsers.id),
+    /** 누구의 기록인지 */
+    inviteId: uuid('invite_id')
+      .notNull()
+      .references(() => examInvites.id),
+    action: text({
+      enum: [
+        'record-viewed',
+        'photos-listed',
+        'video-played',
+        'stills-listed',
+        'still-viewed',
+        'photo-viewed',
+        'status-watched',
+        'verdict-set',
+        'review-completed',
+      ],
+    }).notNull(),
+    /** 본 감독. 감독이 먼저 지워지므로 외래 키를 걸지 않는다. 초대로 찾아본 것이면 null이다. */
+    sessionId: uuid('session_id'),
+    /** 재생하거나 정지 화면으로 본 영상 조각, 또는 사진 */
+    fileId: uuid('file_id'),
+    /** 접속한 곳. 알 수 없으면 null이다. */
+    ipAddress: text('ip_address'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'proctoring_access_logs_action_check',
+      sql`${table.action} in ('record-viewed', 'photos-listed', 'video-played', 'stills-listed', 'still-viewed', 'photo-viewed', 'status-watched', 'verdict-set', 'review-completed')`,
+    ),
+    index('proctoring_access_logs_invite_id_index').on(table.inviteId),
   ],
 );

@@ -88,7 +88,7 @@ GRANT SELECT, INSERT, UPDATE (value, state, updated_at)
   ON public.attempt_snapshots TO sphinx_web;
 ```
 
-   API 계정이 `sphinx_api`인 경우 기본 권한은 다음과 같다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다. 기업 평가 발행과 응시에는 [기업 평가용 권한](#기업-평가와-rds)도 적용한다.
+   API 계정이 `sphinx_api`인 경우 기본 권한은 다음과 같다. 회원은 정한 컬럼만 읽고 역할은 바꿀 수 없다. 기업과 담당자는 운영 화면에서 바꾸고, 그 기록(`admin_logs`)은 더하기만 한다. 담당자가 감독 기록을 본 내역(`proctoring_access_logs`)도 더하기만 하며, 확인하거나 2년이 지난 것을 지울 때는 마이그레이션 계정을 쓴다. 기업 평가 발행과 응시에는 [기업 평가용 권한](#기업-평가와-rds)도 적용한다.
 
 ```sql
 GRANT CONNECT ON DATABASE project_c TO sphinx_api;
@@ -102,9 +102,11 @@ GRANT INSERT ON public.admin_logs TO sphinx_api;
 GRANT SELECT, INSERT, DELETE,
   UPDATE (content, state, notes, requested_at, decided_at, saved_at)
   ON public.authored_problems TO sphinx_api;
-GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at)
+GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at, withdrawn_at)
   ON public.exam_invites TO sphinx_api;
 GRANT SELECT, INSERT ON public.exam_consents TO sphinx_api;
+GRANT SELECT, DELETE ON public.attempt_snapshots TO sphinx_api;
+GRANT INSERT ON public.proctoring_access_logs TO sphinx_api;
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.proctoring_sessions, public.proctoring_phones, public.proctoring_segments,
      public.proctoring_events, public.proctoring_verdicts, public.proctoring_photos,
@@ -118,7 +120,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 
 웹의 `API_ORIGIN`은 빌드와 실행 시 모두 `http://api:4000`이다. 웹은 로그인 세션을 확인하고 담당자 또는 응시자의 액세스 쿠키를 API에 전달한다. [web.env](../deploy/web.env.example)와 [api.env](../deploy/api.env.example)의 `DATABASE_URL`은 같은 RDS 엔드포인트와 DB 이름, 서로 다른 계정을 쓴다. 기업 평가용 DB 주소를 따로 두지 않는다.
 
-기존 운영 DB에서는 [배포 절차](../deploy/README.md#시험-감독-api)에 따라 `0010_company_assessments`가 포함된 API 이미지로 다음 명령을 실행한다. `/etc/project-c/migrate.env`에는 마이그레이션 계정의 `DATABASE_URL`만 넣는다. `sphinx_api`는 실제 `api.env`의 DB 계정 이름으로 바꾼다.
+기존 운영 DB에서는 [배포 절차](../deploy/README.md#시험-감독-api)에 따라 `packages/database/migrations`의 마지막 파일이 포함된 API 이미지로 다음 명령을 실행한다. `/etc/project-c/migrate.env`에는 마이그레이션 계정의 `DATABASE_URL`만 넣는다. `sphinx_api`는 실제 `api.env`의 DB 계정 이름으로 바꾼다.
 
 ```sh
 sudo docker run --rm --env-file /etc/project-c/migrate.env \
@@ -126,7 +128,7 @@ sudo docker run --rm --env-file /etc/project-c/migrate.env \
   node packages/database/dist/migrate.js
 ```
 
-- `API_DB_ROLE`을 지정하면 마이그레이션 후 [기업 평가 권한](../packages/database/src/assessment-access.ts)을 부여한다. 이미 테이블이 있는 DB에서도 재실행할 수 있다. 생략하면 스키마만 적용한다. 앱 실행 계정에는 테이블을 만들거나 권한을 부여할 권한이 필요 없다.
+- `API_DB_ROLE`을 지정하면 마이그레이션 후 [기업 시험 권한](../packages/database/src/assessment-access.ts)을 부여한다. `0011_consent_withdrawal`부터는 동의 철회, 풀이 삭제, 열람 기록에 쓰는 권한도 여기에 있어, 지정하지 않으면 새 버전의 배포 검사가 실패한다. 이미 테이블이 있는 DB에서도 재실행할 수 있다. 생략하면 스키마만 적용한다. 앱 실행 계정에는 테이블을 만들거나 권한을 부여할 권한이 필요 없다.
 - 평가 발행에는 시험과 초대를 추가할 권한이 필요하다. 담당자 자격을 확인하는 동안 행을 잠그기 위해 `memberships.created_at`에만 수정 권한을 준다. 평가 설계와 응시 기록은 필요한 컬럼만 수정하고, 검토 이력은 조회와 추가만 허용한다.
 - 새 API로 교체하기 전에 `GET /api/health/ready`가 200을 반환해야 한다. 테이블이나 권한이 빠지면 503을 반환한다. 이전 버전이 서비스 중이면 마이그레이션 후 새 버전의 배포 검사를 다시 실행한다.
 

@@ -1,1 +1,0 @@
-ALTER TABLE "proctoring_statuses" ADD COLUMN "unjudged_scenes" jsonb;
