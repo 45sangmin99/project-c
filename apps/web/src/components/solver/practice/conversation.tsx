@@ -124,7 +124,7 @@ function Line({
         <strong className="label-button">
           {mine ? '나' : line.role === 'agent' ? 'Antigravity' : client}
         </strong>
-        <p className="text-reading mt-1 whitespace-pre-wrap break-words text-ink">
+        <p className="text-reading mt-1 whitespace-pre-wrap break-words">
           {line.text}
         </p>
       </div>
@@ -169,7 +169,7 @@ export function Dialogue({ link, staff }: DialogueProps) {
     if (sent) setDraft('');
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-(--paper)">
+    <div className="flex min-h-0 flex-1 flex-col bg-(--paper) text-[color:light-dark(var(--ink),var(--on-fill))]">
       {!staff && (
         <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2">
           <span className="text-cell truncate">{c.model}</span>
@@ -270,7 +270,7 @@ export function Dialogue({ link, staff }: DialogueProps) {
         )}
       </div>
       <form
-        className="mx-4 mb-4 flex items-end gap-2 rounded-panel border border-divider p-3 focus-within:border-ink"
+        className="mx-4 mb-4 flex items-end gap-2 rounded-panel border border-divider p-3 focus-within:border-current"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
@@ -280,7 +280,7 @@ export function Dialogue({ link, staff }: DialogueProps) {
           aria-label={staff ? '담당자에게 질문' : 'Antigravity에 요청'}
           rows={2}
           maxLength={staff ? 8000 : 64000}
-          className="text-reading max-h-40 min-w-0 flex-1 resize-y bg-transparent text-ink outline-none"
+          className="text-reading max-h-40 min-w-0 flex-1 resize-y bg-transparent text-inherit outline-none placeholder:text-(color:--sub)"
           placeholder={staff ? '문제에 관해 질문하기' : '작업 요청하기'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
