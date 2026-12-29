@@ -74,6 +74,28 @@ node workspace-task.mjs > /private/sphinx-personal-practice.json
 
 생성 도구는 AWS CLI의 `ecs register-task-definition --cli-input-json`에 전달할 JSON만 출력한다. Windows PowerShell 5의 출력 리다이렉션은 UTF-16이므로 UTF-8로 저장한다. 실행 정의는 256 CPU 단위, 512MiB, 별도 컨테이너 세 개, 태스크별 임시 볼륨으로 구성한다. 공인 IPv4와 IGW를 사용한다. 새 NAT, EFS, Kafka, SQS, EventBridge는 추가하지 않는다.
 
+### 작업용 이미지에 SOCI 색인 붙이기
+
+**`runner` 이미지를 새로 만들 때마다 색인도 다시 붙인다.** Fargate는 색인이 있으면 이미지를 다 받기 전에 컨테이너를 켠다. 빠뜨려도 동작하지만 켜지는 시간이 약 23초에서 60초로 돌아간다. 색인을 붙여도 레이어와 설정은 바뀌지 않고 이미지 다이제스트만 바뀐다.
+
+[soci-snapshotter](https://github.com/awslabs/soci-snapshotter/releases)의 `soci`(0.16.1로 확인)와 `skopeo`를 쓴다. `soci`는 Linux에서만 실행되므로 macOS에서는 컨테이너 안에서 실행한다. Docker는 containerd 이미지 저장소를 써야 한다.
+
+```sh
+# SOURCE는 다이제스트까지 적은 runner 이미지, TARGET은 같은 ECR 저장소의 새 태그다. 태그는 덮어쓸 수 없다.
+docker pull --platform linux/amd64 "$SOURCE"
+docker save --platform linux/amd64 "$SOURCE" -o runner.tar
+soci convert --standalone --platform linux/amd64 --format oci-archive runner.tar runner-soci.tar
+aws ecr get-login-password | skopeo login --username AWS --password-stdin --authfile auth.json "${TARGET%%/*}"
+skopeo copy --all --preserve-digests --authfile auth.json oci-archive:runner-soci.tar "docker://$TARGET"
+rm auth.json
+```
+
+1. 새 태그의 다이제스트를 `RUNNER_IMAGE`에 넣어 실행 정의를 등록한다.
+2. API 서버의 역할에 새 정의 리비전의 `ecs:RunTask` 권한을 더한다. 빠뜨리면 가상 환경을 켤 수 없다.
+3. API의 `WORKSPACE_DEFINITION`을 새 리비전으로 바꾸고 API를 다시 배포한다. 이미 켜진 응시는 이전 리비전을 계속 쓰므로 이전 권한은 바로 지우지 않는다.
+
+켜진 직후 도구를 처음 실행할 때는 파일을 그때 받느라 4~5초 느리다. 컨테이너 안에서 `$ECS_CONTAINER_METADATA_URI_V4`의 `Snapshotter`가 `soci`이면 색인을 쓰고 있는 것이다.
+
 ## 외부에서 확인할 사항
 
 - 네트워크에서 사설 8787은 중계 계층만 접근하고 태스크 간 연결, DB·Redis·관리망 직접 접근을 차단해야 한다. 허용된 AI 공급사, 검색, npm, PyPI 외 목적지 차단 기술은 미정이다. 태스크 정의만 등록해도 이 통제가 적용되는 것은 아니다.
