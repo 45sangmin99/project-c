@@ -235,13 +235,8 @@ export function Hiring({
   const candidate = selection && people.find((p) => p.id === selection.id);
   const [flow, setFlow] = useState<Flow>();
   const [mode, setMode] = useState<'direct' | 'csv' | 'api'>('direct');
-  const manages = (j: typeof job) =>
-    !!j &&
-    !!userId &&
-    (j.ownerId === userId ||
-      (!j.ownerId &&
-        data.members.length === 1 &&
-        data.members[0].id === userId));
+  const isMember = data.members.some((member) => member.id === userId);
+  const manages = (opening: typeof job) => !!opening && isMember;
   const applicantsUrl =
     '/api/company/recruiting/' + org + '/jobs/' + job?.id + '/applicants';
   const canSend =
@@ -687,7 +682,7 @@ export function Hiring({
               ? '전형이 변경되었습니다. 새로고침 후 다시 선택하세요.'
               : response.status === 400
                 ? '한 번에 최대 5,000명까지 선택하세요.'
-                : '공고 담당자 권한과 로그인 상태를 확인하세요.',
+                : '기업 소속과 로그인 상태를 확인하세요.',
         });
         return;
       }
@@ -1475,7 +1470,7 @@ export function Hiring({
                   if (!canSend)
                     return notify({
                       tone: 'info',
-                      text: '공고 담당자만 평가를 연결할 수 있어요.',
+                      text: '기업 구성원만 평가를 연결할 수 있어요.',
                     });
                   setFlow({ mode: 'send', ids: [], draft });
                 }}
@@ -2202,7 +2197,7 @@ export function Hiring({
                     <code style={{ overflowWrap: 'anywhere' }}>
                       {applicantsUrl}
                     </code>
-                    <p>로그인 세션 필요 · 등록 및 이동은 공고 담당자 전용</p>
+                    <p>기업 구성원 계정으로 로그인하세요.</p>
                     <a className={s.btn} href="/docs/applicants.md" download>
                       API 문서 다운로드
                     </a>

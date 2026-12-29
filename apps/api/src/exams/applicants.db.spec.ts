@@ -97,16 +97,11 @@ test('공고 소속, 쓰기 권한, 기존 등록 API, 입력 검증', async () 
   };
   expect((await send(path, [row], '')).status).toBe(401);
   expect((await send(path, [row], other)).status).toBe(404);
-  expect((await send(path, [row], reviewer)).status).toBe(403);
+  expect((await send(path, [row], reviewer)).status).toBe(200);
   expect(
-    (
-      await send(
-        root,
-        { type: 'add', jobId, name: '테스터', email: '' },
-        reviewer,
-      )
-    ).status,
-  ).toBe(403);
+    (await send(root, { type: 'add', jobId, name: '테스터', email: '' }, other))
+      .status,
+  ).toBe(404);
   expect(
     (await send(path.replace(jobId, crypto.randomUUID()), [row])).status,
   ).toBe(404);
@@ -157,7 +152,9 @@ test('CSV 4165명 등록, 필터링, 잘못된 ID 혼입 시 롤백, 986명 이�
   expect(
     await (await fetch(url, { headers: { cookie: owner } })).json(),
   ).toMatchObject({ items: [] });
-  expect(await (await send(path + 'false', csv)).json()).toMatchObject({
+  expect(
+    await (await send(path + 'false', csv, reviewer)).json(),
+  ).toMatchObject({
     inserted: 4165,
   });
   expect((await send(path + 'false', csv)).status).toBe(409);
@@ -179,9 +176,9 @@ test('CSV 4165명 등록, 필터링, 잘못된 ID 혼입 시 롤백, 986명 이�
   expect(ids).toHaveLength(986);
   const move = (personIds: string[], cookie = owner) =>
     send(url, { from: '서류', to: 'AI 평가', personIds }, cookie, 'PATCH');
-  expect((await move(ids, reviewer)).status).toBe(403);
+  expect((await move(ids, other)).status).toBe(404);
   expect((await move([...ids, crypto.randomUUID()])).status).toBe(409);
-  expect(await (await move(ids)).json()).toEqual({ moved: 986 });
+  expect(await (await move(ids, reviewer)).json()).toEqual({ moved: 986 });
   expect((await move(ids)).status).toBe(409);
   const rows = await db
     .select({ stage: applications.stage, invite: applications.inviteId })
@@ -247,15 +244,15 @@ test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과
         {
           type: 'update',
           personId: personIds[0],
-          stage: 'AI 평가',
+          stage: '서류',
           inviteId: null,
-          note: '',
+          note: '검토 완료',
           revision: 0,
         },
         reviewer,
       )
     ).status,
-  ).toBe(403);
+  ).toBe(201);
   const [opening] = await db
     .select()
     .from(openings)
@@ -274,7 +271,7 @@ test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과
       })
     ).status,
   ).toBe(201);
-  expect((await send(second, patch, owner, 'PATCH')).status).toBe(403);
+  expect((await send(second, patch, owner, 'PATCH')).status).toBe(200);
   expect(
     (await send(root, { type: 'close', jobId: id, closed: true }, reviewer))
       .status,
@@ -322,7 +319,7 @@ test('선택과 전체 삭제의 권한, 재확인, 공고 격리와 초대 보�
   expect((await send(path, { scope: 'selected', personIds: [] })).status).toBe(
     400,
   );
-  expect((await send(path, all, reviewer)).status).toBe(403);
+  expect((await send(path, all, reviewer)).status).toBe(200);
   expect((await send(path, all, other)).status).toBe(404);
   expect(
     (await send(path, { scope: 'selected', personIds: [a.id, e.id] })).status,
@@ -419,8 +416,8 @@ test('지원서 상세, 메모와 전형 변경을 재조회하고 중복 배정
     targets: targets(0),
     note: '다음 회의에서 검토',
   };
-  expect((await send(root, action, reviewer)).status).toBe(403);
-  expect((await send(root, action)).status).toBe(201);
+  expect((await send(root, action, other)).status).toBe(404);
+  expect((await send(root, action, reviewer)).status).toBe(201);
   expect((await send(root, action)).status).toBe(409);
   const assign = {
     type: 'assign',
@@ -433,7 +430,7 @@ test('지원서 상세, 메모와 전형 변경을 재조회하고 중복 배정
   expect((await send(root, { ...assign, roundId: foreign.id })).status).toBe(
     409,
   );
-  expect((await send(root, assign)).status).toBe(201);
+  expect((await send(root, assign, reviewer)).status).toBe(201);
   expect((await send(root, { ...assign, targets: targets(2) })).status).toBe(
     409,
   );
