@@ -178,6 +178,11 @@
 .art img[src$='/witu.png'] {
   padding: 5% 16%;
 }
+/* 정사각형 이미지 위아래의 투명 여백만 잘라낸다. */
+.art img[src$='/momstouch-home.png'] {
+  object-fit: cover;
+  padding: 0 17%;
+}
 .job:hover h3 {
   color: var(--blue-hover);
   text-decoration: underline;

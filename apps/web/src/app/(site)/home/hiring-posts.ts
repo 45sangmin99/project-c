@@ -9,6 +9,7 @@ export interface HiringPost {
   start?: string;
   deadline?: string;
   logo: string;
+  homeLogo?: string;
   color: string;
   brand: string;
   banner?: {
@@ -107,6 +108,7 @@ export const POSTS: HiringPost[] = [
     company: '맘스터치앤컴퍼니',
     brand: 'Mom’s Touch',
     logo: '/companies/momstouch.png',
+    homeLogo: '/companies/momstouch-home.png',
     color: '#fff6ec',
     title: '콘텐츠 퍼포먼스 마케터',
     role: '마케팅',

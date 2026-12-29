@@ -274,7 +274,7 @@ export function HiringBoard() {
                   className={styles.art}
                   style={{ backgroundColor: p.color }}
                 >
-                  <Image src={p.logo} alt="" fill unoptimized />
+                  <Image src={p.homeLogo ?? p.logo} alt="" fill unoptimized />
                 </div>
                 <div className={styles.company}>
                   {p.company}

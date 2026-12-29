@@ -97,7 +97,12 @@ type WorkDesktopViewProps = Omit<Props, 'adopt'> & {
     | { readonly adopt: Props['adopt']; readonly local?: never }
     | {
         readonly adopt?: never;
-        readonly local: { onSubmit: () => void; onExit: () => void };
+        readonly local: {
+          onSubmit: () => void;
+          onExit: () => void;
+          onStart?: (model: string) => void;
+          samplePrompt?: string;
+        };
       }
   );
 
@@ -112,7 +117,8 @@ export function WorkDesktopView({
 }: WorkDesktopViewProps) {
   const ready = attempt.state === 'READY';
   const preparation = useWindows('orca');
-  const windows = useWindows('vsc');
+  const initialApp = local?.samplePrompt ? 'orca' : 'vsc';
+  const windows = useWindows(initialApp);
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
   const [now, setNow] = useState(() => Date.now());
@@ -137,8 +143,13 @@ export function WorkDesktopView({
     (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
   const blocked =
     !connected || busy || remaining <= 0 || (!ready && !!attempt.pausedAt);
-  const work = useWorkFiles(link, windows, !ready, blocked, () =>
-    setModal('discard'),
+  const work = useWorkFiles(
+    link,
+    windows,
+    !ready,
+    blocked,
+    () => setModal('discard'),
+    initialApp,
   );
   const { dirty, draft, shared, statement } = work;
   const project = {
@@ -239,6 +250,10 @@ export function WorkDesktopView({
   }
   function start() {
     if (!canStart) return;
+    if (local) {
+      local.onStart?.(model);
+      return;
+    }
     if (!document.fullscreenElement) {
       void document.documentElement
         .requestFullscreen?.()
@@ -311,6 +326,7 @@ export function WorkDesktopView({
       work={work}
       model={model}
       onModel={setSelected}
+      samplePrompt={local?.samplePrompt}
       onStart={start}
       disabled={ready ? !canStart : blocked}
     />
