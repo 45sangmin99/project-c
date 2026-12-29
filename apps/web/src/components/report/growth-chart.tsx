@@ -6,8 +6,9 @@ import {
   IconTargetArrow,
   IconTrophy,
 } from '@tabler/icons-react';
+import { useInView } from 'motion/react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Icon } from '../ui/icon';
 import type { PastAttempt } from './growth-history';
 import { REFERENCE_SCORE, ResultRadar } from './result-radar';
@@ -37,6 +38,9 @@ function Change({ value }: { readonly value: number }) {
 
 export function GrowthChart({ attempts }: GrowthChartProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 모바일에서는 막대가 화면 아래에 있어 스크롤하기 전에 재생되지 않도록 한다.
+  const barsRef = useRef<HTMLUListElement>(null);
+  const hasSeenBars = useInView(barsRef, { once: true, amount: 0.2 });
   // 선택했던 기록을 지우면 남은 기록 중 가장 최근 응시를 보여 준다.
   const index = Math.max(
     0,
@@ -97,7 +101,7 @@ export function GrowthChart({ attempts }: GrowthChartProps) {
               </span>
             )}
           </div>
-          <ResultRadar scores={scores} />
+          <ResultRadar key={current.id} scores={scores} />
         </div>
 
         <div className={styles.analysis} data-compare={Boolean(previous)}>
@@ -133,8 +137,12 @@ export function GrowthChart({ attempts }: GrowthChartProps) {
             <span>{previous ? '이번' : '점수'}</span>
             {previous && <span>변화</span>}
           </div>
-          <ul aria-label="역량별 점수 비교">
-            {SKILLS.map((skill) => {
+          <ul
+            ref={barsRef}
+            data-visible={hasSeenBars}
+            aria-label="역량별 점수 비교"
+          >
+            {SKILLS.map((skill, index) => {
               const score = scores[skill];
               const before = previous?.scores[skill];
               return (
@@ -142,8 +150,12 @@ export function GrowthChart({ attempts }: GrowthChartProps) {
                   <strong>{skill}</strong>
                   <div className={styles.track} aria-hidden="true">
                     <div
+                      key={current.id}
                       className={styles.bar}
-                      style={{ width: score + '%' }}
+                      style={{
+                        width: score + '%',
+                        animationDelay: `${index * 55}ms`,
+                      }}
                     />
                     {TICKS.slice(1, -1).map((tick) => (
                       <i
