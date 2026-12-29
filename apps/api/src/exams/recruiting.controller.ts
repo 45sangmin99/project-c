@@ -1,3 +1,4 @@
+import { readRounds, saveRound } from './recruiting-rounds.js';
 import { randomUUID } from 'node:crypto';
 import {
   Body,
@@ -28,6 +29,8 @@ import {
   examInvites as invites,
   exams,
   hiringTrials as trials,
+  hiringEntries,
+  hiringRounds,
   identityUsers,
   memberships,
 } from '@project-c/database';
@@ -89,6 +92,7 @@ export class RecruitingController {
           .where(owned)
           .orderBy(desc(events.at));
         return {
+          ...(await readRounds(tx, org)),
           trialExamId: enabled(org) ? sampleExam : null,
           trials: enabled(org)
             ? (
@@ -112,23 +116,30 @@ export class RecruitingController {
             .innerJoin(identityUsers, eq(memberships.userId, identityUsers.id))
             .where(eq(memberships.organizationId, org))
             .orderBy(identityUsers.name),
-          jobs: await tx
-            .select({
-              id: jobs.id,
-              title: jobs.title,
-              idealCandidate: jobs.idealCandidate,
-              ownerId: jobs.ownerId,
-              reviewerId: jobs.reviewerId,
-              stages: jobs.stages,
-              planId: jobs.planId,
-              revision: jobs.revision,
-              description: jobs.description,
-              closed: jobs.closed,
-              examId: jobs.examId,
-            })
-            .from(jobs)
-            .where(owned)
-            .orderBy(desc(jobs.createdAt)),
+          jobs: (
+            await tx
+              .select({
+                id: jobs.id,
+                title: jobs.title,
+                createdAt: jobs.createdAt,
+                intake: jobs.intake,
+                department: jobs.department,
+                experience: jobs.experience,
+                employment: jobs.employment,
+                idealCandidate: jobs.idealCandidate,
+                ownerId: jobs.ownerId,
+                reviewerId: jobs.reviewerId,
+                stages: jobs.stages,
+                planId: jobs.planId,
+                revision: jobs.revision,
+                description: jobs.description,
+                closed: jobs.closed,
+                examId: jobs.examId,
+              })
+              .from(jobs)
+              .where(owned)
+              .orderBy(desc(jobs.createdAt))
+          ).map((j) => ({ ...j, createdAt: j.createdAt.toISOString() })),
           people: await tx
             .select({
               id: people.id,
@@ -136,6 +147,8 @@ export class RecruitingController {
               email: people.email,
               position: people.position,
               screeningScore: people.screeningScore,
+              memo: people.memo,
+              hasProfile: sql<boolean>`${people.profile} is not null`,
               jobId: people.jobId,
               stage: people.stage,
               revision: people.revision,
@@ -213,6 +226,10 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
         reviewerId: a.reviewerId,
         stages: a.stages,
         title: a.title,
+        intake: a.intake,
+        department: a.department,
+        experience: a.experience,
+        employment: a.employment,
         description: a.description,
         examId: a.examId,
       })
@@ -256,6 +273,15 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
     if (p.closed || !p.stages.includes(a.stage)) throw new ConflictException();
     const changes: string[] = [];
     if (a.inviteId !== p.inviteId) {
+      if (
+        (
+          await tx
+            .select({ id: hiringEntries.personId })
+            .from(hiringEntries)
+            .where(eq(hiringEntries.personId, a.personId))
+        ).length
+      )
+        throw new ConflictException();
       if (
         enabled(org) &&
         (
@@ -312,6 +338,8 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
   if (a.type === 'close') {
     await tx.update(jobs).set({ closed: a.closed }).where(condition);
   } else if (job.closed) throw new ConflictException();
+  else if (a.type === 'round' || a.type === 'assign' || a.type === 'batch')
+    return saveRound(tx, job, authorId, a);
   else if (a.type === 'trial') {
     if (
       !enabled(org) ||
@@ -343,7 +371,18 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
   } else if (a.type === 'invite') {
     await invite(tx, authorId, job, a.personIds);
   } else if (a.type === 'edit') {
-    if ((job.examId || job.planId) && !a.stages.includes('AI 평가'))
+    if (
+      !a.stages.includes('AI 평가') &&
+      (job.examId ||
+        job.planId ||
+        (
+          await tx
+            .select({ id: hiringRounds.id })
+            .from(hiringRounds)
+            .where(eq(hiringRounds.jobId, job.id))
+            .limit(1)
+        ).length)
+    )
       throw new ConflictException();
     const used = await tx
       .selectDistinct({ stage: people.stage })
@@ -355,6 +394,10 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
       .update(jobs)
       .set({
         title: a.title,
+        intake: a.intake,
+        department: a.department,
+        experience: a.experience,
+        employment: a.employment,
         description: a.description,
         idealCandidate: a.idealCandidate,
         stages: a.stages,
@@ -383,6 +426,7 @@ async function apply(tx: Tx, org: string, authorId: string, a: HiringAction) {
         jobId: a.jobId,
         name: a.name,
         email: a.email,
+        applicationText: a.applicationText || null,
         stage: job.stages[0],
       })
       .returning({ id: people.id });

@@ -1,7 +1,7 @@
 import { isGeneratedExam } from '@project-c/contracts';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getSampleResults } from '@/app/sample-applicant-results';
+import { getExamResults } from '@/app/exam-results';
 import { CandidateComparison } from '@/components/company/assessment/candidate-comparison';
 import { standardRow } from '@/components/company/assessment/company-list';
 import { findCompanyExam, findAssessments } from '@/lib/server/exams';
@@ -14,9 +14,6 @@ export default async function ComparePage({
 }: PageProps<'/company/exams/[examId]/compare'>) {
   const { examId } = await params;
   await requireLogin(`/company/exams/${examId}/compare`);
-  if (examId.startsWith('local-') || examId.startsWith('sample-')) {
-    return <CandidateComparison examId={examId} />;
-  }
   const exam = await findCompanyExam(examId);
   if (!exam) {
     notFound();
@@ -34,7 +31,7 @@ export default async function ComparePage({
     <CandidateComparison
       examId={examId}
       opening={exam.opening}
-      standard={standardRow(exam, getSampleResults(exam))}
+      standard={standardRow(exam, getExamResults(exam))}
     />
   );
 }

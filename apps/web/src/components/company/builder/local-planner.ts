@@ -548,26 +548,53 @@ export function suggestAssessment(
     weights,
     step: 2,
   };
-  const [example] = proposeProblems(proposal);
-  if (!model) {
-    return { ...proposal, problems: [example], unselectedProblems: undefined };
-  }
+  const problem = model
+    ? modelProblem(
+        proposal,
+        model,
+        `${assessment.id}-v${assessment.version}-problem-1`,
+      )
+    : proposeProblems(proposal)[0];
+  return { ...proposal, problems: [problem], unselectedProblems: undefined };
+}
+
+type Proposal = ReturnType<typeof modelProposalSchema.parse>;
+
+function modelProblem(
+  assessment: Assessment,
+  model: Proposal,
+  id: string,
+): GeneratedProblem {
   const { focusSkills: _skills, ...fields } = model;
-  const problem: GeneratedProblem = {
+  return {
     ...fields,
-    id: example.id,
+    id,
     source: 'model',
     criteria: createCriteria(
-      proposal,
+      assessment,
       {
         requirement: model.requirement,
         checks: model.checks,
         expected: model.hiddenConditions.join(' · '),
       },
-      example.id,
+      id,
     ),
   };
-  return { ...proposal, problems: [problem], unselectedProblems: undefined };
+}
+
+// 수정할 때 다른 문제와 담당자가 조정한 배점은 유지하고, 해당 문제의 검사 항목만 다시 만든다.
+export function replaceProblem(
+  assessment: Assessment,
+  problemId: string,
+  model: Proposal,
+): Assessment {
+  const problems = assessment.problems.map((p) =>
+    p.id === problemId ? modelProblem(assessment, model, p.id) : p,
+  );
+  return {
+    ...assessment,
+    problems: allocatePoints(problems, assessment.weights),
+  };
 }
 
 export function refineProblem(

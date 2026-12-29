@@ -1,3 +1,5 @@
+import { applicantMatchesSchema, hiringDataSchema } from '@project-c/contracts';
+import { hiringRounds } from '@project-c/database';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
@@ -144,6 +146,9 @@ test('CSV 4165명 등록, 필터링, 잘못된 ID 혼입 시 롤백, 986명 이�
     { encoding: 'utf8' },
   );
   const path = url + '/imports?dryRun=';
+  const body =
+    '이름,이메일,지원 직무,서류 평가 점수,지원서\n이서류,doc@example.invalid,개발,88,"프로젝트 경험\n결제 기능 개발"';
+  expect((await send(path + 'true', body)).status).toBe(200);
   expect(await (await send(path + 'true', csv)).json()).toMatchObject({
     total: 4165,
     errorCount: 0,
@@ -216,6 +221,7 @@ test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과
     position: '서버',
     screeningScore: 0,
     email: 'json@example.invalid',
+    applicationText: '프로젝트 경험과 지원 동기',
   };
   const responses = await Promise.all([send(path, [row]), send(path, [row])]);
   expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -224,6 +230,14 @@ test('JSON 동시 등록, 다른 공고의 지원자 혼입, 담당자 변경과
   ).json();
   expect(first.items).toHaveLength(1);
   const personIds = [first.items[0].id];
+  expect(first.items[0]).not.toHaveProperty('applicationText');
+  const readApplication = (base: string, cookie: string) =>
+    fetch(base + '/' + personIds[0], { headers: { cookie } });
+  const detail = await readApplication(second, owner);
+  expect(detail.headers.get('cache-control')).toContain('no-store');
+  expect(await detail.json()).toEqual({ applicationText: row.applicationText });
+  expect((await readApplication(second, other)).status).toBe(404);
+  expect((await readApplication(url, owner)).status).toBe(404);
   const patch = { from: '서류', to: 'AI 평가', personIds };
   expect((await send(url, patch, owner, 'PATCH')).status).toBe(409);
   expect(
@@ -364,4 +378,211 @@ test('선택과 전체 삭제의 권한, 재확인, 공고 격리와 초대 보�
       .from(hiringEvents)
       .where(eq(hiringEvents.personId, b.id)),
   ).toHaveLength(0);
+});
+
+test('지원서 상세, 메모와 전형 변경을 재조회하고 중복 배정과 다른 공고 접근을 차단한다', async () => {
+  const open = async () =>
+    (
+      await (
+        await send(root, {
+          type: 'open',
+          title: '평가 관리',
+          description: '',
+          examId: null,
+        })
+      ).json()
+    ).id as string;
+  const id = await open(),
+    sibling = await open();
+  const [p] = await db
+    .insert(applications)
+    .values({
+      jobId: id,
+      name: '김서연',
+      stage: 'AI 평가',
+      profile: { role: '개발' },
+    })
+    .returning();
+  const [round] = await db
+    .insert(hiringRounds)
+    .values({ jobId: id, title: '공통 평가' })
+    .returning();
+  const [foreign] = await db
+    .insert(hiringRounds)
+    .values({ jobId: sibling, title: '다른 평가' })
+    .returning();
+  const targets = (revision: number) => [{ id: p.id, revision }];
+  const action = {
+    type: 'batch',
+    operation: 'memo',
+    jobId: id,
+    targets: targets(0),
+    note: '다음 회의에서 검토',
+  };
+  expect((await send(root, action, reviewer)).status).toBe(403);
+  expect((await send(root, action)).status).toBe(201);
+  expect((await send(root, action)).status).toBe(409);
+  const assign = {
+    type: 'assign',
+    jobId: id,
+    targets: targets(1),
+    roundId: round.id,
+    start: new Date(Date.now() - 60000).toISOString(),
+    end: new Date(Date.now() + 60000).toISOString(),
+  };
+  expect((await send(root, { ...assign, roundId: foreign.id })).status).toBe(
+    409,
+  );
+  expect((await send(root, assign)).status).toBe(201);
+  expect((await send(root, { ...assign, targets: targets(2) })).status).toBe(
+    409,
+  );
+  const batch = (operation: string, revision: number) =>
+    send(root, {
+      ...action,
+      operation,
+      previous: 'AI 평가',
+      note: '',
+      targets: targets(revision),
+    });
+  expect((await batch('remind', 2)).status).toBe(201);
+  expect((await batch('remind', 3)).status).toBe(409);
+  expect((await batch('interview', 3)).status).toBe(409);
+  expect((await batch('reject', 3)).status).toBe(201);
+  expect((await batch('restore', 4)).status).toBe(201);
+  const data = hiringDataSchema.parse(
+    await (await fetch(root, { headers: { cookie: owner } })).json(),
+  );
+  expect(data.people.find((row) => row.id === p.id)).toMatchObject({
+    stage: 'AI 평가',
+    revision: 5,
+    memo: action.note,
+    hasProfile: true,
+  });
+  expect(data.entries.find((row) => row.personId === p.id)).toMatchObject({
+    roundId: round.id,
+    reminded: true,
+    state: '미응시',
+  });
+  const detail = await fetch(url.replace(jobId, id) + '/' + p.id, {
+    headers: { cookie: owner },
+  });
+  expect(await detail.json()).toMatchObject({ profile: { role: '개발' } });
+});
+
+test('지원서 검색은 공고와 권한을 지키고 조건에 맞는 ID만 반환한다', async () => {
+  const [job, otherJob] = await db
+    .insert(openings)
+    .values(
+      ['리서치', '디자인'].map((title) => ({
+        title,
+        organizationId: root.split('/').at(-1)!,
+        description: '',
+      })),
+    )
+    .returning({ id: openings.id });
+  const path = root + '/jobs/' + job.id + '/applicants/search';
+  const [structured, plain, missing] = await db
+    .insert(applications)
+    .values([
+      {
+        jobId: job.id,
+        name: '사례 하나',
+        profile: {
+          rows: [
+            {
+              label: '검색 서비스',
+              body: '응답 시간을 3초에서 1초로 줄였습니다.',
+              reason: '비공개 의견',
+            },
+          ],
+        },
+      },
+      {
+        jobId: job.id,
+        name: '사례 둘',
+        applicationText: '검색 API를 만들고 UI를 개선했습니다.',
+      },
+      { jobId: job.id, name: '사례 셋', memo: '검색 서비스 담당' },
+      { jobId: otherJob.id, name: '다른 공고', applicationText: '검색 기능' },
+    ])
+    .returning({ id: applications.id });
+  const query = { filter: { terms: [['검색']] } };
+  expect((await send(path, query, '')).status).toBe(401);
+  expect((await send(path, query, other)).status).toBe(404);
+  expect((await send(path, { filter: { terms: [] } })).status).toBe(400);
+  expect(
+    (await send(path, { filter: { terms: [['검색']], wrong: 1 } })).status,
+  ).toBe(400);
+  expect(
+    (
+      await fetch(path, {
+        method: 'POST',
+        headers: { cookie: owner, 'content-type': 'application/json' },
+        body: JSON.stringify(query),
+      })
+    ).status,
+  ).toBe(403);
+  const response = await send(path, query, reviewer);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(await response.json()).toEqual({
+    matches: [structured.id, plain.id].sort(),
+    missing: [missing.id],
+    next: null,
+  });
+  expect(
+    await (
+      await send(path, { filter: { terms: [['검색']], evidence: 'change' } })
+    ).json(),
+  ).toMatchObject({ matches: [structured.id] });
+  expect(
+    await (await send(path, { filter: { terms: [['비공개 의견']] } })).json(),
+  ).toMatchObject({ matches: [] });
+  expect(
+    await (
+      await send(path, {
+        filter: { terms: [['검색'], ['API', '앱']], exclude: ['줄였습니다'] },
+      })
+    ).json(),
+  ).toMatchObject({ matches: [plain.id] });
+});
+
+test('지원서 검색이 페이지 경계의 일치·미확인 건을 빠짐없이 한 번만 반환한다', async () => {
+  const [job] = await db
+    .insert(openings)
+    .values({
+      title: '검색 경계',
+      organizationId: root.split('/').at(-1)!,
+      description: '',
+    })
+    .returning({ id: openings.id });
+  const path = root + '/jobs/' + job.id + '/applicants/search';
+  const records = Array.from({ length: 1003 }, (_, index) => ({
+    id: crypto.randomUUID(),
+    jobId: job.id,
+    name: '지원 ' + index,
+    applicationText:
+      index % 3 === 0
+        ? null
+        : index % 3 === 1
+          ? '부하 테스트를 수행했습니다.'
+          : '부하 테스트를 실행하지 않았습니다.',
+  })).sort((a, b) => a.id.localeCompare(b.id));
+  await db.insert(applications).values(records);
+  const filter = { terms: [['부하 테스트']], performed: true };
+  const first = applicantMatchesSchema.parse(
+    await (await send(path, { filter })).json(),
+  );
+  expect(first.next).toBe(records[999].id);
+  const second = applicantMatchesSchema.parse(
+    await (await send(path, { filter, after: first.next })).json(),
+  );
+  expect(second.next).toBeNull();
+  expect([...first.matches, ...second.matches]).toEqual(
+    records.filter((p) => p.applicationText?.includes('수행')).map((p) => p.id),
+  );
+  expect([...first.missing, ...second.missing]).toEqual(
+    records.filter((p) => p.applicationText == null).map((p) => p.id),
+  );
 });

@@ -1,3 +1,7 @@
+import { TriangleRadar } from '@/components/report/result-radar';
+import { hiringAxes } from '@/components/report/triangle-scores';
+import { grade, rubric } from './screening-rubric';
+import { ReviewTabs } from './review-tabs';
 import { useRef, useEffect, useState } from 'react';
 import {
   IconChevronLeft,
@@ -5,65 +9,58 @@ import {
   IconX,
   IconNotes,
   IconFileText,
-  IconChartRadar,
 } from '@tabler/icons-react';
-import { designSections } from './design-application';
-import { resumeSections, type Application } from './application';
-import { skills, weights, developerResult } from './developer-results';
+import type { HiringReport } from '@project-c/contracts';
+import { z } from 'zod';
+const text = z.string();
+const profileSchema = z.object({
+  role: text,
+  school: text,
+  major: text,
+  graduation: text,
+  portfolio: z
+    .object({ before: z.array(text), after: z.array(text) })
+    .optional(),
+  rows: z.array(
+    z.object({
+      heading: text,
+      title: text,
+      label: text,
+      meta: text,
+      body: text,
+      reason: text,
+      points: z.number(),
+    }),
+  ),
+});
 import { DeveloperEvidence } from './developer-evidence';
 import s from './candidate-review.module.css';
 
-function polygon(values: number[]) {
-  return values
-    .map((value, i) =>
-      [
-        105 + Math.sin((i * Math.PI) / 3) * value * 0.69,
-        92 - Math.cos((i * Math.PI) / 3) * value * 0.69,
-      ].join(','),
-    )
-    .join(' ');
-}
-function Report({ index }: { index: number }) {
-  const result = developerResult(index);
+function Report({
+  report: result,
+  interview,
+}: {
+  report: HiringReport;
+  interview: boolean;
+}) {
+  const { skills, weights } = result;
   return (
     <>
       <div className={s.total}>
         AI 평가 <strong>{result.total}점</strong>
       </div>
-      <svg
-        viewBox="0 0 210 184"
-        width="230"
-        aria-hidden="true"
-        className={s.chart}
-      >
-        {[25, 50, 75, 100].map((n) => (
-          <polygon
-            key={n}
-            fill="none"
-            stroke="var(--line)"
-            points={polygon(skills.map(() => n))}
-          />
-        ))}
-        <polygon
-          points={polygon(result.scores)}
-          fill="var(--blue)"
-          fillOpacity=".15"
-          stroke="var(--blue)"
-          strokeWidth="1.6"
-        />
-        {skills.map((label, i) => (
-          <text
-            key={label}
-            x={105 + Math.sin((i * Math.PI) / 3) * 90}
-            y={96 - Math.cos((i * Math.PI) / 3) * 84}
-            fontSize="10"
-            fill="currentColor"
-            textAnchor="middle"
-          >
-            {label}
-          </text>
-        ))}
-      </svg>
+      {'reviewNotes' in result && (
+        <details className={s.rubric}>
+          <summary>점수 산정 방식</summary>
+          <p>
+            이 평가에서는 각 항목의 기준 4개에 배점을 똑같이 나눕니다. 결과물은
+            테스트 통과 건수로 계산하고, 총점만 반올림합니다.
+          </p>
+        </details>
+      )}
+      <div className={s.chart}>
+        <TriangleRadar scores={hiringAxes(result)} />
+      </div>
       {skills.map((label, i) => (
         <div className={s.metric} key={label}>
           <span>{label}</span>
@@ -71,65 +68,101 @@ function Report({ index }: { index: number }) {
           <small style={{ margin: '0 0 0 6px' }}>/ {weights[i]}점</small>
         </div>
       ))}
-      <div className={s.question}>
-        <b>면접 질문</b>
-        <p>
-          {result.evidence.tests[2] === false
-            ? '같은 고객이 같은 금액으로 주문 B를 새로 만들었다면, A의 재시도와 어떻게 구분하시겠어요?'
-            : result.evidence.tests[3]
-              ? '결제 승인 직후 서버가 중단되면 재시도 요청을 어떻게 처리하시겠어요?'
-              : '두 서버가 주문 A를 동시에 처리할 때 어느 시점에서 중복을 막을 수 있을까요?'}
-        </p>
-      </div>
+      {interview && (
+        <div className={s.question}>
+          <b>면접 질문</b>
+          <p>{result.question}</p>
+        </div>
+      )}
     </>
   );
 }
 
 export function CandidateReview({
   name,
-  id,
   stage,
+  assessmentStatus,
   title,
-  profile,
+  url,
+  score,
+  previewRubric,
   index,
   count,
   navigate,
   close,
   action,
   actionLabel,
-  reportIndex,
+  report,
   note,
   saveNote,
 }: {
   name: string;
-  id: string;
   stage: string;
+  assessmentStatus?: string;
   title: string;
-  profile: Application;
+  url: string;
+  score?: number | null;
+  previewRubric?: boolean;
   index: number;
   count: number;
   navigate: (offset: number) => void;
   close: () => void;
   action?: () => void;
   actionLabel: string;
-  reportIndex?: number;
+  report?: HiringReport;
   note: string;
-  saveNote: (note: string) => void;
+  saveNote: (note: string) => Promise<boolean>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [tab, setTab] = useState(
-    reportIndex === undefined ? '서류 평가' : 'AI 리포트',
-  );
+  const [ai, setAI] = useState(stage === 'AI 평가');
+  const [memo, setMemo] = useState(false);
   const [highlight, select] = useState(-1);
-  const rows = profile.portfolio
-    ? designSections(profile)
-    : resumeSections(profile);
+
+  const [draft, edit] = useState(note);
+  const [profile, load] = useState<z.infer<typeof profileSchema>>();
+  const [failure, fail] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    fetch(url, { signal: abort.signal, cache: 'no-store' })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const value = profileSchema.parse((await r.json()).profile);
+        if (!abort.signal.aborted) load(value);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) fail(true);
+      });
+    return () => abort.abort();
+  }, [url]);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.showModal();
     return () => el.close();
   }, []);
+  const original = profile?.rows ?? [];
+  const levels = original.map((row) =>
+    [10, 14, 18, 23, 25].indexOf(row.points),
+  );
+  const result =
+    previewRubric &&
+    original.length === rubric.length &&
+    original.every((r, i) => r.title === rubric[i].title && levels[i] >= 0)
+      ? grade(levels, original[1].body)
+      : undefined;
+  const graded = result && result.total === score ? result : undefined;
+  const rows = original.map((row, i) => ({
+    ...row,
+    points: graded?.points[i] ?? row.points,
+    max: graded ? rubric[i].points.at(-1)! : 25,
+  }));
+  const loading = (
+    <p role="status">
+      {failure
+        ? '지원서를 불러오지 못했습니다.'
+        : '지원서를 불러오는 중입니다.'}
+    </p>
+  );
   return (
     <dialog
       className={s.panel}
@@ -142,10 +175,12 @@ export function CandidateReview({
           <div className={s.name}>
             <h2>{name}</h2>
             <span>{stage}</span>
-            <small>#{id.slice(7)}</small>
+            <small>{profile?.role}</small>
           </div>
           <p>
-            {title} · {profile.role}
+            {title}
+
+            {assessmentStatus && ' · ' + assessmentStatus}
           </p>
         </div>
         <div className={s.nav}>
@@ -174,11 +209,23 @@ export function CandidateReview({
       </header>
       <div className={s.body}>
         <article className={s.paper}>
-          {tab === 'AI 리포트' && reportIndex !== undefined ? (
-            <DeveloperEvidence index={reportIndex} />
+          <ReviewTabs
+            stage={stage}
+            hasResult={!!report}
+            ai={ai}
+            select={setAI}
+          />
+          {ai ? (
+            report ? (
+              <DeveloperEvidence report={report} />
+            ) : (
+              <p role="status">{assessmentStatus ?? '결과 대기 중'}</p>
+            )
+          ) : !profile ? (
+            loading
           ) : (
             <>
-              <h3>지원서</h3>
+              <h3>{name}</h3>
               <dl className={s.facts}>
                 <dt>희망 직무</dt>
                 <dd>{profile.role} · 신입</dd>
@@ -195,7 +242,14 @@ export function CandidateReview({
                   className={s.answer}
                   data-focus={highlight === i}
                 >
-                  <h4>{row.heading}</h4>
+                  <h4>
+                    {row.heading}{' '}
+                    {graded && (
+                      <small className={s.rowScore}>
+                        {row.points} / {row.max}점
+                      </small>
+                    )}
+                  </h4>
                   <div className={s.entry}>
                     <b>{row.label}</b>
                     {row.meta && <small>{row.meta}</small>}
@@ -227,53 +281,79 @@ export function CandidateReview({
         </article>
         <aside className={s.side}>
           <div className={s.tabs}>
-            <button
-              aria-pressed={tab === '서류 평가'}
-              onClick={() => setTab('서류 평가')}
-            >
+            <button aria-pressed={!memo} onClick={() => setMemo(false)}>
               <IconFileText size={16} />
-              서류 평가
+              {ai ? '평가 결과' : '서류 평가'}
             </button>
-            {reportIndex !== undefined && (
-              <button
-                aria-pressed={tab === 'AI 리포트'}
-                onClick={() => setTab('AI 리포트')}
-              >
-                <IconChartRadar size={16} />
-                AI 리포트
-              </button>
-            )}
-            <button
-              aria-pressed={tab === '메모'}
-              onClick={() => setTab('메모')}
-            >
+            <button aria-pressed={memo} onClick={() => setMemo(true)}>
               <IconNotes size={16} />
               메모
             </button>
           </div>
           <div className={s.content}>
-            {tab === '메모' ? (
+            {memo ? (
               <>
                 <label htmlFor="review-note">내 메모</label>
                 <textarea
                   id="review-note"
-                  value={note}
+                  value={draft}
+                  maxLength={12000}
                   rows={9}
                   placeholder="면접에서 확인할 내용을 남겨두세요."
-                  onChange={(e) => saveNote(e.target.value)}
+                  onChange={(e) => edit(e.target.value)}
                 />
+                <button
+                  disabled={draft === note}
+                  onClick={async () => {
+                    if (await saveNote(draft)) setMemo(false);
+                  }}
+                >
+                  메모 저장
+                </button>
               </>
-            ) : tab === 'AI 리포트' && reportIndex !== undefined ? (
-              <Report index={reportIndex} />
+            ) : ai ? (
+              report ? (
+                <Report report={report} interview={stage === '면접'} />
+              ) : (
+                <p>아직 평가 결과가 없습니다.</p>
+              )
+            ) : !profile ? (
+              loading
             ) : (
               <>
                 <div className={s.total}>
                   서류 점수
                   <strong>
-                    {profile.total}
+                    {score}
                     <small> / 100</small>
                   </strong>
                 </div>
+                {graded && (
+                  <details className={s.rubric}>
+                    <summary>항목별 배점과 채점 기준</summary>
+                    <p>
+                      직접 구현한 기능과 결과에 40점, 기술 적용에 25점을 둡니다.
+                      경력은 기간과 무관하게 담당 업무로 평가합니다. 각 항목에서
+                      확인한 가장 높은 한 단계만 합산합니다.
+                    </p>
+                    {rubric.map((item, i) => (
+                      <section key={item.title}>
+                        <h4>
+                          {item.title} · {rows[i].max}점
+                        </h4>
+                        {item.labels.map((label, n) => (
+                          <div
+                            key={label}
+                            data-current={item.points[n] === rows[i].points}
+                          >
+                            <strong>{item.points[n]}점</strong>
+                            {label}
+                          </div>
+                        ))}
+                      </section>
+                    ))}
+                  </details>
+                )}
                 {rows.map((row, i) => (
                   <button
                     className={s.reason}
@@ -290,13 +370,26 @@ export function CandidateReview({
                       <b>{row.title}</b>
                       <b>
                         {row.points}
-                        <small> / 25</small>
+                        <small> / {row.max}</small>
                       </b>
                     </span>
                     <span className={s.track}>
-                      <span style={{ width: row.points * 4 + '%' }} />
+                      <span
+                        style={{ width: (row.points / row.max) * 100 + '%' }}
+                      />
                     </span>
-                    <p>{row.reason}</p>
+                    <p>
+                      {graded
+                        ? i === 3
+                          ? row.body.split('. ').at(-1)
+                          : row.body
+                        : row.reason}
+                    </p>
+                    {graded && (
+                      <span className={s.anchor}>
+                        {rubric[i].labels[rubric[i].points.indexOf(row.points)]}
+                      </span>
+                    )}
                   </button>
                 ))}
               </>
@@ -305,7 +398,6 @@ export function CandidateReview({
         </aside>
       </div>
       <footer className={s.footer}>
-        <small>공채 시연 데이터</small>
         {action && <button onClick={action}>{actionLabel}</button>}
       </footer>
     </dialog>

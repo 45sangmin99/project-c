@@ -67,7 +67,12 @@ export default async function HiringPage({
       canProctor={isProctoringEnabled()}
       org={selected.id}
       organizations={organizations}
-      data={data}
+      data={
+        process.env.NODE_ENV === 'development' &&
+        selected.id === '00000000-0000-4000-8000-000000001000'
+          ? (await import('./preview-scores')).previewScores(data)
+          : data
+      }
     />
   );
 }

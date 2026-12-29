@@ -1,14 +1,16 @@
+import { examReportSchema } from '@project-c/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CompanyExams, ExamApplicantRecord } from '@project-c/contracts';
 import {
   type Database,
   examInvites,
+  examReports,
   exams,
   memberships,
   openings,
   organizations,
 } from '@project-c/database';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, isNull, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
 import { today } from './korean-date.js';
 
@@ -84,6 +86,7 @@ export class CompanyExamsService {
     const rows = await this.db
       .select({
         id: examInvites.id,
+        evidence: examReports.evidence,
         examId: examInvites.examId,
         name: examInvites.applicantName,
         inviteToken: examInvites.token,
@@ -97,12 +100,24 @@ export class CompanyExamsService {
         >`round(extract(epoch from ${examInvites.finishedAt} - ${examInvites.startedAt}) / 60)::int`,
       })
       .from(examInvites)
+      .leftJoin(
+        examReports,
+        and(
+          eq(examReports.inviteId, examInvites.id),
+          eq(examInvites.state, 'completed'),
+          isNull(examInvites.withdrawnAt),
+        ),
+      )
       .where(inArray(examInvites.examId, [...examIds]))
       .orderBy(asc(examInvites.applicantName), asc(examInvites.id))
       .limit(MAX_APPLICANTS);
-    for (const { examId, ...applicant } of rows) {
+    for (const { examId, evidence, ...applicant } of rows) {
       const applicants = byExam.get(examId) ?? [];
-      applicants.push(applicant);
+      applicants.push(
+        evidence
+          ? { ...applicant, report: examReportSchema.parse(evidence) }
+          : applicant,
+      );
       byExam.set(examId, applicants);
     }
     return byExam;

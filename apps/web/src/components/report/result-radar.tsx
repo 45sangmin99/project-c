@@ -1,25 +1,28 @@
 import { useId } from 'react';
-import { SKILLS, type SkillScores } from './skills';
+import type { SkillScores } from './skills';
+import { axes, practiceAxes, type AxisScores } from './triangle-scores';
 
 // 두 데모 화면의 공통 비교선. 합격 여부를 판정하지 않는다.
 export const REFERENCE_SCORE = 60;
 
 function point(index: number, score: number) {
-  const angle = (index * Math.PI * 2) / SKILLS.length;
+  const angle = (-index * Math.PI * 2) / axes.length;
   return {
     x: 180 + Math.round(score * Math.sin(angle) * 9) / 10,
     y: 133 - Math.round(score * Math.cos(angle) * 9) / 10,
   };
 }
 
-function polygon(values: SkillScores | number) {
-  return SKILLS.map((skill, index) => {
-    const { x, y } = point(
-      index,
-      typeof values === 'number' ? values : values[skill],
-    );
-    return [x, y].join(',');
-  }).join(' ');
+function polygon(values: AxisScores | number) {
+  return axes
+    .map((skill, index) => {
+      const { x, y } = point(
+        index,
+        typeof values === 'number' ? values : (values[skill] ?? 0),
+      );
+      return [x, y].join(',');
+    })
+    .join(' ');
 }
 
 const baseline = polygon(REFERENCE_SCORE);
@@ -33,17 +36,35 @@ export function ResultRadar({
   scores,
   showReference = true,
 }: ResultRadarProps) {
+  return (
+    <TriangleRadar
+      scores={practiceAxes(scores)}
+      showReference={showReference}
+    />
+  );
+}
+
+export function TriangleRadar({
+  scores,
+  showReference = false,
+}: {
+  scores: AxisScores;
+  showReference?: boolean;
+}) {
   const clip = useId();
   const actual = polygon(scores);
-  const description = SKILLS.map(
-    (skill) =>
-      `${skill} ${scores[skill]}점${showReference && scores[skill] < REFERENCE_SCORE ? ' 기준 미만' : ''}`,
-  ).join(', ');
+  const description = axes
+    .map((skill) =>
+      scores[skill] === null
+        ? `${skill} 배점 없음`
+        : `${skill} ${scores[skill]}점${showReference && (scores[skill] ?? 100) < REFERENCE_SCORE ? ' 기준 미만' : ''}`,
+    )
+    .join(', ');
 
   return (
     <div className="mx-auto w-full max-w-[360px]">
       <svg
-        viewBox="0 0 360 272"
+        viewBox="0 0 360 225"
         role="img"
         aria-label={description}
         className="block w-full"
@@ -63,7 +84,7 @@ export function ResultRadar({
             />
           ),
         )}
-        {SKILLS.map((skill, i) => {
+        {axes.map((skill, i) => {
           const { x, y } = point(i, 100);
           return (
             <line
@@ -103,8 +124,8 @@ export function ResultRadar({
             fill="none"
           />
         )}
-        {SKILLS.map((skill, index) => {
-          const { x, y } = point(index, scores[skill]);
+        {axes.map((skill, index) => {
+          const { x, y } = point(index, scores[skill] ?? 0);
           const label = point(index, 130);
           const labelX = label.x + Math.sign(label.x - 180) * 26;
           return (
@@ -112,7 +133,7 @@ export function ResultRadar({
               <circle
                 cx={x}
                 cy={y}
-                r={4.5}
+                r={scores[skill] === null ? 0 : 4.5}
                 fill="var(--green)"
                 stroke="var(--surface)"
                 strokeWidth={2}
@@ -131,12 +152,12 @@ export function ResultRadar({
                   dy={17}
                   fontWeight={700}
                   fill={
-                    showReference && scores[skill] < REFERENCE_SCORE
+                    showReference && (scores[skill] ?? 100) < REFERENCE_SCORE
                       ? 'var(--improve)'
                       : 'var(--ink)'
                   }
                 >
-                  {scores[skill]}
+                  {scores[skill] ?? '—'}
                 </tspan>
               </text>
             </g>

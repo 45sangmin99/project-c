@@ -11,7 +11,7 @@ import {
   revisePlan,
   toggleProblem,
 } from './local-planner';
-import { requestProposal } from './request-proposal';
+import { requestProposal, reviseProposal } from './request-proposal';
 
 const DRAFT = {
   ...blankAssessment('draft', new Date('2026-12-29T10:00:00+09:00')),
@@ -122,6 +122,77 @@ describe('명시적 Raon 제안 요청', () => {
     expect(
       publishedAssessmentSchema.safeParse({ ...reset, status: 'open' }).success,
     ).toBe(true);
+  });
+  it('수정은 선택한 문제의 공개 자료만 보내며 원본, 다른 문제와 조정한 배점을 유지한다', async () => {
+    const signal = new AbortController().signal;
+    const create = setResponse({ proposal: PROPOSAL });
+    const plan = await requestProposal(DRAFT, signal, '정산 자료로 출제');
+    expect(create).toHaveBeenCalledWith(
+      '/api/company/model',
+      expect.objectContaining({
+        body: expect.stringContaining('"guidance":"정산 자료로 출제"'),
+      }),
+    );
+    expect(plan.timeLimitMinutes).toBe(PROPOSAL.estimatedMinutes);
+    const both = toggleProblem(plan, remainingOptions(plan)[0]);
+    const original = revisePlan(
+      { ...both, timeLimitMinutes: 121 },
+      { ...plan.weights, 설계: 26, 검증: 14 },
+    );
+    const snapshot = structuredClone(original);
+    const post = setResponse({
+      proposal: {
+        ...PROPOSAL,
+        estimatedMinutes: 30,
+        title: '월별 실적 대조',
+        requirement: '수정 후 집계',
+        checks: PROPOSAL.checks.map((c) => ({
+          ...c,
+          label: c.label + ' 수정',
+        })),
+      },
+    });
+    const result = await reviseProposal(
+      original,
+      original.problems[0],
+      '월별로 수정',
+      signal,
+    );
+    const body = JSON.stringify(post.mock.calls);
+    expect(body).toContain('월별로 수정');
+    expect(body).toContain('원본.csv');
+    expect(body).not.toMatch(
+      /비공개|checks|private-id|내부 지원자|채점용|scoringGuide/,
+    );
+    expect(original).toEqual(snapshot);
+    expect(result.problems[0]).toMatchObject({
+      id: original.problems[0].id,
+      title: '월별 실적 대조',
+      estimatedMinutes: 30,
+    });
+    expect(result.problems[0].checks?.[0].label).toBe('검사 A 수정');
+    expect(result.problems[1]).toEqual(original.problems[1]);
+    expect(result.weights).toEqual(original.weights);
+    expect(result.timeLimitMinutes).toBe(121);
+    expect(
+      (await reviseProposal(plan, plan.problems[0], '30분으로 수정', signal))
+        .timeLimitMinutes,
+    ).toBe(30);
+  });
+  it('중단되거나 실패한 수정으로 기존 문제를 바꾸지 않는다', async () => {
+    setResponse({ proposal: PROPOSAL });
+    const signal = new AbortController().signal;
+    const plan = await requestProposal(DRAFT, signal);
+    const snapshot = structuredClone(plan);
+    const post = setResponse({}, 502);
+    await expect(
+      reviseProposal(plan, plan.problems[0], '수정', AbortSignal.abort()),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(post).not.toHaveBeenCalled();
+    await expect(
+      reviseProposal(plan, plan.problems[0], '수정', signal),
+    ).rejects.toThrow('Raon');
+    expect(plan).toEqual(snapshot);
   });
   it.each([
     [503, {}, '모델이 설정되지'],

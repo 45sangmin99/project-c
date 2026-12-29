@@ -19,7 +19,7 @@ import { Icon } from '../../ui/icon';
 import { Note } from '../../ui/layout';
 import { localDay } from '../assessment/examples';
 import { DEFAULT_TOOLS } from '../assessment/exam-tools';
-import { suggestAssessment, prepareDraft } from './local-planner';
+import { prepareDraft } from './local-planner';
 import {
   applicantNames,
   checkPlan,
@@ -47,7 +47,7 @@ interface AssessmentBuilderProps {
 
 const STEPS = [
   { step: 1, label: '직무·인재상', next: '제안 받기' },
-  { step: 2, label: '제안 검토', next: '확정 후 문제 생성' },
+  { step: 2, label: '제안 검토', next: '문제와 채점 기준 검토' },
   { step: 3, label: '문제·배점', next: '설정으로' },
   { step: 4, label: '응시 환경', next: '초대 설정으로' },
   { step: 5, label: '초대·발행', next: '평가 발행' },
@@ -78,7 +78,7 @@ export function AssessmentBuilder({
       : draft;
   });
   const [assessment, setAssessment] = useState(opened);
-  const [useModel, setUseModel] = useState(false);
+  const [regenerate, setRegenerate] = useState(false);
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -95,6 +95,7 @@ export function AssessmentBuilder({
   );
   const heading = useRef<HTMLHeadingElement>(null);
   const { step, jobRole, idealCandidate, title, problems } = assessment;
+  const useModel = step === 1 && (!problems.length || regenerate);
   const checks = checkPlan(assessment);
   const passed = checks.filter((check) => check.passed).length;
   const next = STEPS.at(step);
@@ -118,7 +119,8 @@ export function AssessmentBuilder({
       const plan = await requestProposal(assessment, controller.signal);
       if (!controller.signal.aborted) {
         setAssessment(plan);
-        setUseModel(false);
+        setDuration(String(plan.timeLimitMinutes));
+        setRegenerate(false);
         heading.current?.focus();
         heading.current?.scrollIntoView({ block: 'start' });
       }
@@ -140,6 +142,11 @@ export function AssessmentBuilder({
 
   function update(change: Partial<Assessment>): void {
     setError('');
+    if (
+      change.timeLimitMinutes != null &&
+      change.timeLimitMinutes !== assessment.timeLimitMinutes
+    )
+      setDuration(String(change.timeLimitMinutes));
     setAssessment({ ...assessment, ...change });
   }
 
@@ -175,7 +182,7 @@ export function AssessmentBuilder({
   }
 
   function goTo(target: Step): void {
-    if (pending || useModel || target > step + 1) {
+    if (pending || target > step + 1) {
       return;
     }
     const issue = target === 5 && environmentError();
@@ -196,13 +203,14 @@ export function AssessmentBuilder({
       });
       return;
     }
-    if (target === 2 && problems.length === 0) {
+    if (target === 2 && step === 1 && useModel) {
       if (!jobRole.trim() || !idealCandidate.trim()) {
         setError('채용 직무와 인재상을 입력해 주세요.');
         return;
       }
       setError('');
-      setAssessment(suggestAssessment(assessment));
+      void askModel();
+      return;
     } else {
       update({ step: target });
     }
@@ -286,7 +294,7 @@ export function AssessmentBuilder({
           <button
             key={item.step}
             type="button"
-            disabled={pending || useModel || item.step > step + 1}
+            disabled={pending || item.step > step + 1}
             aria-current={item.step === step ? 'step' : undefined}
             onClick={() => goTo(item.step)}
             className="label-button flex min-h-control items-center gap-2 rounded-control px-3 text-muted enabled:hover:bg-soft aria-[current=step]:bg-blue-bg aria-[current=step]:text-blue-hover"
@@ -386,7 +394,7 @@ export function AssessmentBuilder({
                   type="button"
                   className="text-caption flex min-h-control-sm items-center gap-2 text-start enabled:hover:text-blue-hover"
                   key={check.label}
-                  disabled={pending || useModel || check.step > step + 1}
+                  disabled={pending || check.step > step + 1}
                   onClick={() => goTo(check.step)}
                 >
                   <Icon
@@ -419,7 +427,7 @@ export function AssessmentBuilder({
             {(useModel || hasModel) && (
               <span className="text-caption flex items-center gap-1 text-muted">
                 <Icon icon={IconSparkles} size={16} />
-                {useModel ? 'Raon 요청' : 'Raon 생성 과제 포함'}
+                {useModel ? 'Raon 1 Mini' : 'Raon 생성 과제'}
               </span>
             )}
           </div>
@@ -434,7 +442,7 @@ export function AssessmentBuilder({
                   value={jobRole}
                   disabled={pending || busy}
                   maxLength={100}
-                  placeholder="예시) 퍼포먼스 마케터"
+                  placeholder="채용 직무"
                   onChange={(event) =>
                     changeBrief({ jobRole: event.target.value })
                   }
@@ -459,7 +467,7 @@ export function AssessmentBuilder({
                   disabled={pending || busy}
                   maxLength={2000}
                   value={idealCandidate}
-                  placeholder="AI가 만든 보고서를 원본과 대조하고, 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람"
+                  placeholder="업무에서 확인하고 싶은 역량과 행동"
                   onChange={(event) =>
                     changeBrief({ idealCandidate: event.target.value })
                   }
@@ -467,50 +475,47 @@ export function AssessmentBuilder({
               </Field>
               {linkMode && problems.length === 0 && (
                 <ProfileComparison
+                  key={JSON.stringify([
+                    assessment.jobRole,
+                    assessment.jobDescription,
+                    assessment.idealCandidate,
+                  ])}
                   draft={assessment}
+                  disabled={pending || busy}
                   onPick={(plan) => {
                     setAssessment(plan);
+                    setDuration(String(plan.timeLimitMinutes));
                     setError('');
                     heading.current?.scrollIntoView({ block: 'start' });
                   }}
                 />
               )}
-              {!linkMode && (
-                <TextButton
-                  className="justify-self-start"
-                  disabled={pending || busy}
-                  onClick={() =>
-                    changeBrief({
-                      jobRole: '퍼포먼스 마케터',
-                      idealCandidate:
-                        'AI가 뽑은 숫자를 직접 확인하고 광고 예산을 바꾼 이유를 다른 팀에 쉽게 설명하는 사람',
-                    })
-                  }
-                >
-                  마케팅 직무 예시 채우기
-                </TextButton>
-              )}
-              <div className="grid gap-2 rounded-panel border border-line bg-soft p-4">
-                <label className="label-field flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    checked={useModel}
-                    disabled={pending || busy}
-                    aria-describedby="model-notice"
-                    onChange={(event) => {
-                      setUseModel(event.target.checked);
-                      setError('');
-                    }}
-                  />
-                  AI로 새 과제 제안받기
-                </label>
-                <p className="text-caption text-muted" id="model-notice">
-                  ‘Raon에 요청’을 누르면{' '}
-                  {assessment.jobDescription !== undefined
-                    ? '채용 직무, 직무 설명, 인재상'
-                    : '채용 직무와 인재상'}
-                  을 Raon에 전송합니다. 개인 정보나 회사 기밀을 입력하지 마세요.
-                </p>
+              <div className="grid gap-2">
+                {problems.length > 0 && (
+                  <label className="label-field flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={regenerate}
+                      disabled={pending || busy}
+                      aria-describedby="model-notice"
+                      onChange={(event) => {
+                        setRegenerate(event.target.checked);
+                        setError('');
+                      }}
+                    />
+                    Raon으로 다시 생성
+                  </label>
+                )}
+                {useModel && (
+                  <p className="text-caption text-muted" id="model-notice">
+                    문제를 생성하면{' '}
+                    {assessment.jobDescription !== undefined
+                      ? '채용 직무, 직무 설명, 인재상'
+                      : '채용 직무와 인재상'}
+                    을 Raon에 전송합니다. 개인 정보나 회사 기밀을 입력하지
+                    마세요.
+                  </p>
+                )}
                 {useModel && problems.length > 0 && (
                   <p className="text-cell text-caution-ink">
                     요청이 성공하면 기존 과제와 배점이 새 제안으로 바뀝니다.
@@ -666,7 +671,7 @@ export function AssessmentBuilder({
               {useModel
                 ? pending
                   ? '요청 중'
-                  : 'Raon에 요청'
+                  : 'Raon으로 문제 생성'
                 : step === 1 && problems.length > 0
                   ? '기존 제안 검토'
                   : linkMode && step === 4

@@ -28,14 +28,24 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
     /^\/api\/company\/recruiting\/[^/]+\/jobs\/[^/]+\/applicants(?:\/(?:imports|removals))?\/?$/i,
     (req: Request, res: Response, next: NextFunction) => {
       res.setHeader('Cache-Control', 'private, no-store');
-      if (req.is('text/csv')) applicantCsv(req, res, next);
-      else applicantJson(req, res, next);
+      const parser = req.is('text/csv') ? applicantCsv : applicantJson;
+      parser(req, res, (err?: { status?: number }) => {
+        if (err?.status === 413) {
+          res.sendStatus(413);
+          return;
+        }
+        next(err);
+      });
     },
   );
   // 여러 파일이 포함된 평가와 작업 기록만 본문 크기 제한을 늘린다.
   const assessmentJson = json({ limit: '2mb' });
   app.use(
-    ['/api/company/assessments', /^\/api\/invites\/[^/]+\/assessment\//],
+    [
+      '/api/company/assessments',
+      /^\/api\/company\/recruiting\/[^/]+\/?$/,
+      /^\/api\/invites\/[^/]+\/assessment\//,
+    ],
     (req: Request, res: Response, next: NextFunction) =>
       assessmentJson(req, res, next),
   );

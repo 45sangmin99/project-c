@@ -123,3 +123,11 @@ export const examConsents = pgTable(
     index('exam_consents_user_id_index').on(table.userId),
   ],
 );
+
+// 표준 시험의 채점 근거. 응시 링크 조회와 분리해 기업 담당자에게만 반환한다.
+export const examReports = pgTable('exam_reports', {
+  inviteId: uuid('invite_id')
+    .primaryKey()
+    .references(() => examInvites.id, { onDelete: 'cascade' }),
+  evidence: jsonb().notNull(),
+});

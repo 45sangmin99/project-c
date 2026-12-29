@@ -16,6 +16,7 @@ const row = z.strictObject({
   name: label,
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   position: label,
+  applicationText: z.string().trim().max(12000).optional(),
   screeningScore: z.int().min(0).max(100),
 });
 type ApplicantRow = z.infer<typeof row>;
@@ -28,14 +29,20 @@ function csv(buffer: Buffer): unknown[] {
         bom: true,
         skip_empty_lines: true,
         trim: true,
-        max_record_size: 2048,
+        max_record_size: 16000,
         to: 5002,
       },
     );
     const titles = records.shift();
-    if (!titles || JSON.stringify(titles) !== JSON.stringify(header))
+    if (
+      !titles ||
+      ![header, [...header, '지원서']].some(
+        (fields) => JSON.stringify(titles) === JSON.stringify(fields),
+      )
+    )
       throw new Error();
-    return records.map(([name, email, position, score]) => ({
+    return records.map(([name, email, position, score, applicationText]) => ({
+      applicationText,
       name,
       email,
       position,

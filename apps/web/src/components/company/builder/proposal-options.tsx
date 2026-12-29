@@ -21,7 +21,10 @@ export function ProposalOptions({
 }: ProposalOptionsProps) {
   const [edit, setEdit] = useState<GeneratedProblem | 'weights' | null>(null);
   const problems = assessment.problems;
-  const unselected = remainingOptions(assessment);
+  const unselected = problems.every((p) => p.source === 'model')
+    ? (assessment.unselectedProblems?.filter((p) => p.source === 'model') ?? [])
+    : remainingOptions(assessment);
+  const choose = unselected.length > 0 || problems.length > 1;
   return (
     <div className="grid min-w-0 gap-6">
       <div>
@@ -62,45 +65,39 @@ export function ProposalOptions({
         </div>
       </div>
       <div>
-        <h3 className="label-field">
-          문제 상황 선택 · {problems.length}개 선택
-        </h3>
-        <p className="text-cell mt-1 mb-3 text-muted">
-          한 가지 이상 선택하세요. 선택한 문제에 역량별 배점을 나누어
-          적용합니다.
-        </p>
+        <h3 className="label-field mb-3">생성된 문제</h3>
         <div className="grid gap-3">
           {[...problems, ...unselected].map((problem) => {
             const selected = problems.some((item) => item.id === problem.id);
             return (
               <div
                 key={problem.id}
-                className={
-                  selected
-                    ? 'grid gap-2 rounded-panel border border-blue bg-blue-selected p-4'
-                    : 'grid gap-2 rounded-panel border border-line p-4'
-                }
+                className="grid gap-2 rounded-panel border border-line p-4"
               >
-                <label className="flex cursor-pointer items-start gap-2">
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    disabled={selected && problems.length === 1}
-                    onChange={() =>
-                      onChange(toggleProblem(assessment, problem))
-                    }
-                  />
-                  <span className="label-field text-ink">{problem.title}</span>
-                </label>
+                {choose ? (
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={selected && problems.length === 1}
+                      onChange={() =>
+                        onChange(toggleProblem(assessment, problem))
+                      }
+                    />
+                    <span className="label-field text-ink">
+                      {problem.title}
+                    </span>
+                  </label>
+                ) : (
+                  <h4 className="label-field text-ink">{problem.title}</h4>
+                )}
                 <p className="text-cell whitespace-pre-wrap">
                   {problem.scenario}
                 </p>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-caption flex items-center gap-1 text-muted">
                     <Icon icon={IconClock} size={16} />
-                    {problem.source === 'model'
-                      ? 'Raon 생성 · '
-                      : '로컬 예시 · '}
+                    {problem.source === 'model' && 'Raon 생성 · '}
                     {problem.estimatedMinutes}분 · 자료{' '}
                     {problem.resources.length}개 · {problem.deliverables[0]}
                   </span>

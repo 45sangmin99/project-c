@@ -4,7 +4,7 @@ import { createInviteToken } from './invite-token.js';
 import { examInvites, exams, organizations } from './schema/index.js';
 
 // 발표와 개발에 쓰는 예시 기업. 여러 번 넣어도 한 번만 들어간다.
-// 화면의 예시 채점 결과가 이 ID로 지원자를 찾으므로 apps/web/src/app/sample-ids.ts와 함께 고친다.
+// 화면의 예시 채점 결과가 이 ID로 지원자를 찾으므로 apps/web/scripts/hiring/sample-ids.ts와 함께 고친다.
 
 const createSampleId = (number: number): string =>
   `00000000-0000-4000-8000-${number.toString(16).padStart(12, '0')}`;

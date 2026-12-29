@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { useId, type ReactNode } from 'react';
-import { findSampleResult } from '@/app/sample-applicant-results';
+import { findExamResult } from '@/app/exam-results';
 import { AttemptStatus } from '@/components/attempt/attempt-status';
 import type { ApplicantResult } from '@/components/company/applicant-result';
 import { AttemptEntry } from '@/components/company/assessment/attempt-entry';
@@ -51,9 +51,6 @@ async function findEntry(
 ): Promise<ExamEntry | null> {
   const { examId, applicantId } = await params;
   await requireLogin(`/company/exams/${examId}/applicants/${applicantId}`);
-  if (examId.startsWith('local-') || examId.startsWith('sample-')) {
-    return null;
-  }
   const exam = await findCompanyExam(examId);
   const applicant = exam?.applicants.find(({ id }) => id === applicantId);
   return exam && applicant ? { exam, applicant } : null;
@@ -72,9 +69,6 @@ export default async function ApplicantPage({
 }: ApplicantPageProps) {
   const ids = await params;
   const entry = await findEntry(params);
-  if (ids.examId.startsWith('local-') || ids.examId.startsWith('sample-')) {
-    return <AttemptEntry mode="report" {...ids} />;
-  }
   if (!entry) {
     notFound();
   }
@@ -122,7 +116,7 @@ export default async function ApplicantPage({
   }
   const result = applicant.hasWithdrawn
     ? undefined
-    : findSampleResult(exam, applicant);
+    : findExamResult(applicant);
   const back = findReturn(search, exam.id, exam.opening);
   return (
     <main className="container pt-8 pb-18">

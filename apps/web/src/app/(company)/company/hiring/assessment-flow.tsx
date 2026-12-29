@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  assessmentSchema,
-  type Assessment,
-  type HiringData,
-} from '@project-c/contracts';
+import { type Assessment, type HiringData } from '@project-c/contracts';
 import { AssessmentBuilder } from '@/components/company/builder/assessment-builder';
-import { blankAssessment } from '@/components/company/assessment/examples';
 import { IconPlus } from '@tabler/icons-react';
 import { IconX, IconChevronRight } from '@tabler/icons-react';
 import { ScrollItems } from './scroll-items';
@@ -17,15 +12,18 @@ import {
   canRemind,
   canSendAt,
   localDate,
+  openingAssessment,
   type Flow,
   type Entry,
 } from './assessment-session';
-import { developerResult, skills, weights, task } from './developer-results';
+
 import { DeveloperEvidence } from './developer-evidence';
 export function AssessmentFlow({
   opening,
-  storageKey,
-  exam,
+  rounds,
+  savePlan,
+  busy,
+  error,
   people,
   flow,
   entries,
@@ -35,54 +33,34 @@ export function AssessmentFlow({
   close,
 }: {
   opening: HiringData['jobs'][number];
-  storageKey: string;
-  exam: string;
+  rounds: HiringData['rounds'];
+  savePlan: (value: Assessment) => Promise<string | undefined>;
+  busy: boolean;
+  error: string;
   people: Person[];
   flow: Flow;
   entries: Map<string, Entry>;
-  send: (start: string, end: string, examName: string, examId: string) => void;
-  remind: (ids: string[]) => void;
-  confirmInterview: (ids: string[]) => void;
+  send: (start: string, end: string, examId: string) => Promise<boolean>;
+  remind: (ids: string[]) => Promise<boolean>;
+  confirmInterview: (ids: string[]) => Promise<boolean>;
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [start, setStart] = useState(() => localDate(1));
   const [end, setEnd] = useState(() => localDate(4));
-  const [draft, build] = useState<Assessment>();
-  const [plans, storePlans] = useState<Assessment[]>(() => {
-    try {
-      return assessmentSchema
-        .array()
-        .parse(JSON.parse(sessionStorage.getItem(storageKey) ?? '[]'));
-    } catch {
-      return [];
-    }
-  });
-  const [selected, choose] = useState(plans.at(-1)?.id ?? 'original');
-  const plan = plans.find((item) => item.id === selected);
+  const [draft, build] = useState<Assessment | undefined>(
+    flow.mode === 'send' ? flow.draft : undefined,
+  );
+  const [selected, choose] = useState(rounds.at(-1)?.id ?? '');
+  const plan = rounds.find((r) => r.id === selected)?.definition;
+  const exam = opening.title;
   function create() {
-    const initial = blankAssessment('local-' + crypto.randomUUID(), new Date());
-    const role = opening.title
-      .replace(/^\[.*?\]\s*(?:\d{4}\s*)?/, '')
-      .replace(/\s*채용$/, '');
-    build({
-      ...initial,
-      deadline: end.slice(0, 10),
-      jobRole: role,
-      jobDescription: opening.description,
-      idealCandidate: opening.idealCandidate,
-      title: role + ' 실무 평가',
-    });
+    build(openingAssessment(opening, end.slice(0, 10)));
   }
-  function link(value: Assessment) {
-    const updated = [...plans, value];
-    storePlans(updated);
-    choose(value.id);
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(updated));
-    } catch {
-      notify('현재 창에서만 사용할 수 있습니다.');
-    }
+  async function link(value: Assessment) {
+    const id = await savePlan(value);
+    if (!id) return;
+    choose(id);
     setEnd(value.deadline + 'T' + (end.slice(11) || '18:00'));
     build(undefined);
     dialog.current?.scrollTo(0, 0);
@@ -104,27 +82,33 @@ export function AssessmentFlow({
       ({ entry }) => entry.start === first.start && entry.end === first.end,
     );
   function period(entry: Entry) {
-    return (
-      entry.start.replace('T', ' ').replaceAll('-', '.') +
-      ' – ' +
-      entry.end.replace('T', ' ').replaceAll('-', '.')
-    );
+    const display = (value: string) =>
+      new Date(value).toLocaleString('ko-KR', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+    return display(entry.start) + ' – ' + display(entry.end);
   }
   const ranked = submitted
     .flatMap((p) =>
-      p.entry.state === '채점 완료'
+      p.entry.report
         ? [
             {
               ...p,
-              ...developerResult(p.entry.reportIndex),
-              reportIndex: p.entry.reportIndex,
+              ...p.entry.report,
+              result: p.entry.report,
             },
           ]
         : [],
     )
     .sort((a, b) => b.total - a.total);
   const [interview, select] = useState(() =>
-    ranked.filter((p) => p.entry.interview).map((p) => p.id),
+    ranked.filter((p) => p.stage === '면접').map((p) => p.id),
   );
   const filtered = submitted.filter(
     (p) =>
@@ -147,10 +131,11 @@ export function AssessmentFlow({
     return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
   }
 
+  const { skills = [], weights = [], task } = current ?? ranked[0] ?? {};
   const names = new Set(submitted.map((p) => p.entry.examName ?? exam));
   const label =
     flow.mode === 'send'
-      ? (plan?.title ?? exam)
+      ? (rounds.find((r) => r.id === selected)?.title ?? exam)
       : (current?.entry.examName ??
         (names.size === 1 ? [...names][0] : opening.title));
   if (draft)
@@ -165,13 +150,14 @@ export function AssessmentFlow({
         }}
       >
         <button className={s.returnLink} onClick={() => build(undefined)}>
-          ← 평가 링크 발송으로 돌아가기
+          ← 평가 배정으로 돌아가기
         </button>
+        {error && <p role="alert">{error}</p>}
         <AssessmentBuilder
           key={draft.id}
           linkMode
           initial={draft}
-          busy={false}
+          busy={busy}
           online={false}
           canProctor={false}
           onSave={link}
@@ -192,7 +178,7 @@ export function AssessmentFlow({
             {current
               ? current.name + ' · 평가 리포트'
               : flow.mode === 'send'
-                ? '평가 링크 발송'
+                ? '평가 배정'
                 : results
                   ? '평가 결과 비교'
                   : '응시 현황'}
@@ -203,6 +189,7 @@ export function AssessmentFlow({
           <IconX size={20} />
         </button>
       </header>
+      {error && <p role="alert">{error}</p>}
       {flow.mode === 'send' && (
         <>
           <section className={s.setup}>
@@ -214,8 +201,10 @@ export function AssessmentFlow({
                   value={selected}
                   onChange={(e) => choose(e.target.value)}
                 >
-                  <option value="original">{exam}</option>
-                  {plans.map((item) => (
+                  {!rounds.length && (
+                    <option value="">평가를 먼저 만들어 주세요</option>
+                  )}
+                  {rounds.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.title}
                     </option>
@@ -270,18 +259,19 @@ export function AssessmentFlow({
             </p>
           </section>
           <footer>
-            <small>시연용 · 실제 이메일은 발송되지 않습니다.</small>
+            <small>배정 정보가 저장됩니다. 이메일은 발송되지 않습니다.</small>
             <button
               className={s.cta}
-              disabled={!ids.length || !canSendAt(start, end, now)}
+              disabled={
+                busy || !selected || !ids.length || !canSendAt(start, end, now)
+              }
               onClick={() => {
                 const time = Date.now();
                 setNow(time);
-                if (canSendAt(start, end, time))
-                  send(start, end, label, selected);
+                if (canSendAt(start, end, time)) send(start, end, selected);
               }}
             >
-              {ids.length.toLocaleString('ko-KR')}명에게 평가 링크 일괄 발송
+              {ids.length.toLocaleString('ko-KR')}명에게 평가 일괄 배정
             </button>
           </footer>
         </>
@@ -321,18 +311,12 @@ export function AssessmentFlow({
             {(!filter || filter === '미응시') && waiting.length > 0 && (
               <button
                 className={s.remind}
-                onClick={() => {
+                onClick={async () => {
                   const active = waiting
                     .filter((p) => canRemind(p.entry, Date.now()))
                     .map((p) => p.id);
-                  if (active.length) {
-                    remind(active);
-                    notify(
-                      '미응시자 ' +
-                        active.length +
-                        '명에게 리마인드 발송 완료 · 시연',
-                    );
-                  }
+                  if (active.length && (await remind(active)))
+                    notify(active.length + '명 알림 기록 저장');
                 }}
               >
                 미응시자 리마인드 ({waiting.length}명)
@@ -369,8 +353,7 @@ export function AssessmentFlow({
                         showResults(true);
                       }}
                     >
-                      {developerResult(p.entry.reportIndex).total}점{' '}
-                      <IconChevronRight size={14} />
+                      {p.entry.report?.total}점 <IconChevronRight size={14} />
                     </button>
                   ) : (
                     <span>
@@ -380,7 +363,7 @@ export function AssessmentFlow({
                           : now >= new Date(p.entry.end).getTime()
                             ? '미응시 · 마감'
                             : p.entry.reminded
-                              ? '리마인드 발송'
+                              ? '알림 기록됨'
                               : '미응시'
                         : p.entry.state}
                     </span>
@@ -423,7 +406,7 @@ export function AssessmentFlow({
                   </b>
                 </div>
               ))}
-              <DeveloperEvidence index={current.reportIndex} />
+              <DeveloperEvidence report={current.result} />
             </section>
             <footer>
               <button onClick={() => view('')}>결과 목록</button>
@@ -445,7 +428,7 @@ export function AssessmentFlow({
             <div className={s.filters}>
               <button onClick={() => showResults(false)}>응시 현황</button>
               <small>
-                {task.title} · {ranked.length}명 · 총점 순
+                {task?.title} · {ranked.length}명 · 총점 순
               </small>
             </div>
             <section>
@@ -500,10 +483,15 @@ export function AssessmentFlow({
               <span>{interview.length}명 선택</span>
               <button
                 className={s.cta}
-                disabled={!interview.length}
-                onClick={() => {
-                  confirmInterview(interview);
-                  close();
+                disabled={
+                  busy ||
+                  !opening.stages.includes('면접') ||
+                  !ranked.some(
+                    (p) => interview.includes(p.id) !== (p.stage === '면접'),
+                  )
+                }
+                onClick={async () => {
+                  if (await confirmInterview(interview)) close();
                 }}
               >
                 면접 대상자 선정
