@@ -67,6 +67,8 @@ export const examInvites = pgTable(
       .default('not-started'),
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
+    /** 지원자가 동의를 철회한 시각. 기록을 지우고 다시 응시할 수 없다. 철회한 사실만 남긴다. */
+    withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -75,6 +77,10 @@ export const examInvites = pgTable(
     check(
       'exam_invites_claimed_check',
       sql`(${table.userId} is null) = (${table.claimedAt} is null)`,
+    ),
+    check(
+      'exam_invites_withdrawn_check',
+      sql`${table.withdrawnAt} is null or ${table.userId} is not null`,
     ),
     check(
       'exam_invites_state_check',
@@ -96,7 +102,9 @@ export const examConsents = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => identityUsers.id),
-    kind: text({ enum: ['records', 'recording', 'photos', 'desk'] }).notNull(),
+    kind: text({
+      enum: ['records', 'recording', 'photos', 'face-match', 'desk'],
+    }).notNull(),
     noticeVersion: text('notice_version').notNull(),
     agreedAt: timestamp('agreed_at', { withTimezone: true })
       .notNull()
@@ -105,7 +113,7 @@ export const examConsents = pgTable(
   (table) => [
     check(
       'exam_consents_kind_check',
-      sql`${table.kind} in ('records', 'recording', 'photos', 'desk')`,
+      sql`${table.kind} in ('records', 'recording', 'photos', 'face-match', 'desk')`,
     ),
     unique('exam_consents_once_unique').on(
       table.inviteId,
