@@ -1,8 +1,9 @@
 'use client';
 
-import type {
-  ComputerChannel,
-  CreateProctoringSession,
+import {
+  type ComputerChannel,
+  type CreateProctoringSession,
+  workspaceConsentStatus,
 } from '@project-c/contracts';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -35,6 +36,9 @@ import {
   startProctoring,
   useProctoring,
 } from '../proctoring/proctoring-session';
+import { api } from '../solver/practice/api';
+import { useEarlyWorkspace } from '../solver/practice/use-early-workspace';
+import { WorkspaceConsentForm } from '../solver/practice/workspace-consent-form';
 import { Button } from '../ui/button';
 import { BackLink } from '../ui/layout';
 import { ConsentPanel } from './consent-panel';
@@ -60,6 +64,14 @@ interface AttemptPreparationProps {
   readonly solveHref?: string;
   /** 이 서버에서 감독 기능을 쓸 수 있는지 */
   readonly canProctor: boolean;
+  /** 가상 환경에서 풀 때만 넣는다. 준비하는 동안 미리 만들고, 제한 시간은 그 화면이 잰다. */
+  readonly workspace?: {
+    readonly versionId: string | undefined;
+    /** 풀던 응시를 이어 가면 미리 만들지 않는다. */
+    readonly isResuming: boolean;
+  };
+  /** 연습에서 감독을 켠 채로 여는지 */
+  readonly startsProctored?: boolean;
   /** 기업의 초대로 들어왔을 때만 넣는다. 초대 화면에서 이미 기록에 동의했다. */
   readonly invite?: {
     readonly token: string;
@@ -73,13 +85,31 @@ export function AttemptPreparation({
   problem,
   solveHref,
   canProctor,
+  workspace,
+  startsProctored = false,
   invite,
 }: AttemptPreparationProps) {
   const router = useRouter();
   const { isLoaded, active, streams, phone, ...proctoring } = useProctoring();
+  const hasWorkspace = workspace !== undefined;
   const [hasConsented, setHasConsented] = useState(invite !== undefined);
+  /** 가상 환경의 동의는 회원마다 한 번만 받는다. 서버에 물어보는 동안 true다. */
+  const [isCheckingConsent, setIsCheckingConsent] = useState(hasWorkspace);
+  const earlyWorkspace = useEarlyWorkspace({
+    problemId: problem.id,
+    versionId: workspace?.versionId,
+    isEnabled: hasConsented && workspace?.isResuming === false,
+  });
   const [scope, setScope] = useState<ProctoringScope>(
-    canProctor && invite?.isProctored === true ? 'phone' : 'off',
+    !canProctor
+      ? 'off'
+      : invite
+        ? invite.isProctored
+          ? 'phone'
+          : 'off'
+        : startsProctored
+          ? 'computer'
+          : 'off',
   );
   /** 연습에서 찍은 얼굴 사진. 올리지 않고 이 탭에만 둔다. */
   const [practiceFaceUrl, setPracticeFaceUrl] = useState<string>();
@@ -88,7 +118,7 @@ export function AttemptPreparation({
   const [isDeskSkipped, setIsDeskSkipped] = useState(false);
   const [isPlacementSkipped, setIsPlacementSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
-  const [isWorkspaceReady, setIsWorkspaceReady] = useState(false);
+  const [isWorkspaceReady, setIsWorkspaceReady] = useState(hasWorkspace);
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   /** 마친 단계 가운데 바꾸려고 다시 연 것 */
@@ -170,7 +200,20 @@ export function AttemptPreparation({
     [practiceFaceUrl],
   );
 
-  // 작업 공간 API가 생기면 준비 상태를 서버에서 받는다.
+  useEffect(() => {
+    if (!hasWorkspace) {
+      return;
+    }
+    const abort = new AbortController();
+    api('/consent', workspaceConsentStatus, undefined, undefined, abort.signal)
+      .then(({ required }) => setHasConsented(!required))
+      // 확인하지 못하면 풀이 화면이 다시 묻는다.
+      .catch(() => !abort.signal.aborted && setHasConsented(true))
+      .finally(() => !abort.signal.aborted && setIsCheckingConsent(false));
+    return () => abort.abort();
+  }, [hasWorkspace]);
+
+  // 예시 문제의 작업 공간은 준비하는 시늉만 한다. 가상 환경은 useEarlyWorkspace가 만든다.
   useEffect(() => {
     if (!hasConsented) {
       return;
@@ -212,6 +255,7 @@ export function AttemptPreparation({
         return;
       }
     }
+    earlyWorkspace.keep();
     router.push(
       solveHref ??
         `${problemHref}/solve${invite ? `?mode=exam&invite=${invite.token}` : ''}`,
@@ -256,9 +300,21 @@ export function AttemptPreparation({
   const steps: PreparationStep[] = [
     {
       title: '기록 안내',
-      heading: '응시 기록에 동의해 주세요',
+      heading: isCheckingConsent
+        ? '응시 정보를 확인하고 있어요'
+        : '응시 기록에 동의해 주세요',
       isDone: hasConsented,
-      content: (
+      content: hasWorkspace ? (
+        !isCheckingConsent && (
+          <div className="text-reading mt-5 grid gap-5">
+            <WorkspaceConsentForm
+              submitLabel="동의하고 계속하기"
+              cancelHref={problemHref}
+              onAgreed={() => setHasConsented(true)}
+            />
+          </div>
+        )
+      ) : (
         <div className="mt-5">
           <ConsentPanel
             action={() => setHasConsented(true)}
@@ -391,7 +447,11 @@ export function AttemptPreparation({
       content: (
         <>
           <StepText>
-            시작하기를 누르면 {problem.timeLimitMinutes}분이 흐르기 시작합니다.
+            {hasWorkspace
+              ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 로그인하고 문제를 시작한 때부터 흐릅니다.'
+              : problem.timeLimitMinutes === null
+                ? '시작하기를 누르면 풀이 화면이 열립니다.'
+                : `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`}
             {invite &&
               isProctored &&
               ' 끝날 때까지 전체 화면에서, 웹캠에 얼굴이 보이게 풀어 주세요. 벗어나면 화면을 가립니다.'}
@@ -446,10 +506,7 @@ export function AttemptPreparation({
           {current.heading}
         </p>
         <section aria-labelledby="step-heading">
-          <h2
-            id="step-heading"
-            className="mt-2 title-page text-ink"
-          >
+          <h2 id="step-heading" className="mt-2 title-page text-ink">
             {opened ? opened.title : current.heading}
           </h2>
           {/* 단계가 바뀌면 앞 단계의 안내나 오류가 남지 않게 새로 만든다. */}
@@ -491,12 +548,26 @@ export function AttemptPreparation({
               onOpen={setOpenedTitle}
             />
           </section>
-          <section>
-            <h2 className="title-sub">
-              제한 시간 {problem.timeLimitMinutes}분
-            </h2>
-            <p className="text-cell mt-1">시작하기를 누른 때부터 잽니다.</p>
-          </section>
+          {earlyWorkspace.message !== null && (
+            <section>
+              <h2 className="title-sub">작업 공간</h2>
+              <p role="status" className="text-cell mt-1">
+                {earlyWorkspace.message}
+              </p>
+            </section>
+          )}
+          {problem.timeLimitMinutes !== null && (
+            <section>
+              <h2 className="title-sub">
+                제한 시간 {problem.timeLimitMinutes}분
+              </h2>
+              <p className="text-cell mt-1">
+                {hasWorkspace
+                  ? '작업 공간에서 문제를 시작한 때부터 잽니다.'
+                  : '시작하기를 누른 때부터 잽니다.'}
+              </p>
+            </section>
+          )}
           {/* 동의하기 전에는 같은 내용이 기록 안내에 있다. */}
           {hasConsented && (
             <RecordNotes

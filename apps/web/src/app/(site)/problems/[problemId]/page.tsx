@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { getProblem } from '@/lib/practice-catalog';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { AttemptConditions } from '@/components/problems/attempt-conditions';
 import type { ProblemDetails } from '@/components/problems/problem';
 import { TimePlan } from '@/components/problems/time-plan';
@@ -66,12 +67,14 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     problem.id,
     problem.practice?.publication,
   );
+  const canProctor = isProctoringEnabled();
   if (problem.practice) {
     return (
       <PracticeDetail
         id={problem.id}
         practice={problem.practice}
         workspace={workspace}
+        canProctor={canProctor}
       />
     );
   }
@@ -81,7 +84,11 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
         <BackLink href="/problems">문제 목록</BackLink>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">
           <ProblemRequest problem={problem} />
-          <AttemptConditions problem={problem} workspace={workspace} />
+          <AttemptConditions
+            problem={problem}
+            workspace={workspace}
+            canProctor={canProctor}
+          />
         </div>
       </div>
       <div className="mt-12 max-md:mt-8">

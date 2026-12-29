@@ -4,6 +4,7 @@ import {
   type WorkspaceStatus,
   workspaceConsentStatus,
 } from '@project-c/contracts';
+import { ProctoredPracticeLink } from '../../attempt/proctored-practice-link';
 import { Button, ButtonLink } from '../../ui/button';
 import { AppIcon } from '../desktop-art';
 import { api, describe, latestSchema } from './api';
@@ -11,9 +12,11 @@ import { api, describe, latestSchema } from './api';
 export function PracticeEntry({
   problemId,
   versionId,
+  canProctor,
 }: {
   readonly problemId: string;
   readonly versionId?: string;
+  readonly canProctor: boolean;
 }) {
   const [latest, setLatest] = useState<WorkspaceStatus | null>(null);
   useEffect(() => {
@@ -49,6 +52,18 @@ export function PracticeEntry({
       >
         {active ? '이어 풀기' : submitted ? '다시 응시하기' : '응시하기'}
       </ButtonLink>
+      {canProctor && (
+        <ProctoredPracticeLink
+          problemId={problemId}
+          query={
+            active
+              ? { attempt: latest.attemptId }
+              : versionId
+                ? { version: versionId }
+                : undefined
+          }
+        />
+      )}
       {active &&
         latest.pinnedProblem &&
         latest.problemVersionId !== versionId && (

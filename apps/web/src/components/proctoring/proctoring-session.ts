@@ -165,6 +165,8 @@ let lastBeat: { readonly sentAt: number } & ComputerHeartbeat = {
 };
 /** 시험 중에 전체 화면을 풀고 아직 돌아오지 않았는지 */
 let hasLeftFullscreen = false;
+/** 연습에서 창을 벗어나도 되는 동안인지. 가상 환경에 로그인하려면 다른 탭을 열어야 한다. */
+let isLeavingAllowed = false;
 const noticeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** 감독을 만들고 지우는 요청이 뒤섞이면 둘을 만들 수 있어 차례로 보낸다. */
 const runInOrder = createSerialQueue();
@@ -499,6 +501,14 @@ export function finishProctoring(): Promise<void> {
   return finishing;
 }
 
+/** 이 문제의 연습 감독만 끝낸다. 다른 문제나 기업 시험의 감독은 그대로 둔다. */
+export async function finishPractice(problemId: string): Promise<void> {
+  const { active } = state;
+  if (active?.mode === 'practice' && active.problemId === problemId) {
+    await finishProctoring();
+  }
+}
+
 async function finish(): Promise<void> {
   const { active } = state;
   if (!active) {
@@ -541,6 +551,11 @@ async function completeEnding(
   }
 }
 
+/** 연습에서만 따른다. 풀이를 시작하기 전처럼 창을 벗어나야 하는 동안 켜 둔다. */
+export function allowLeaving(isAllowed: boolean): void {
+  isLeavingAllowed = isAllowed;
+}
+
 /**
  * 창의 초점, 모니터, 전체 화면이 바뀌었을 수 있을 때마다 부른다.
  * 다시 연결하거나 모니터 설정을 바꾸려면 창을 벗어나야 하므로, 그 까닭으로 화면을 가린 동안은 이탈로 보지 않는다.
@@ -568,7 +583,10 @@ export function trackEvents({
   // 화면을 다시 공유하면 브라우저가 전체 화면을 푼다. 응시자가 푼 것만 이탈로 본다.
   hasLeftFullscreen =
     reason === 'not-fullscreen' && (wasFullscreen || hasLeftFullscreen);
-  const canLeave = reason === 'disconnected' || reason === 'extra-monitor';
+  const canLeave =
+    reason === 'disconnected' ||
+    reason === 'extra-monitor' ||
+    (isLeavingAllowed && state.active?.mode === 'practice');
   eventTracker?.update({
     'window-left': !canLeave && (!isFocused || hasLeftFullscreen),
     'monitor-added': hasExtraMonitor,

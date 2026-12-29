@@ -6,6 +6,8 @@ import {
   type WorkspaceStatus,
   type WorkspaceSubmit,
 } from '@project-c/contracts';
+import { setDeadline } from '../../proctoring/deadline';
+import { finishPractice } from '../../proctoring/proctoring-session';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
 import { AppIcon } from '../desktop-art';
@@ -146,6 +148,12 @@ export function WorkDesktop({
     else windows.open('slack');
   };
 
+  // 감독 연결이 끊겨 화면을 가려도 남은 시간을 보여 준다.
+  const isPaused = !!attempt.pausedAt && !ready;
+  useEffect(() => {
+    setDeadline(until && !isPaused ? Date.parse(until) - offset : null);
+    return () => setDeadline(null);
+  }, [until, isPaused, offset]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(timer);
@@ -205,6 +213,9 @@ export function WorkDesktop({
       const result = await api(base + '/' + name, workspaceStatus, body);
       adopt(result);
       setModal(null);
+      // 임시로 나가면 화면은 그대로여도 풀지 않으므로 카메라를 끈다.
+      if (name === 'leave')
+        finishPractice(problem.problemId).catch(reportError);
     } catch (error) {
       setNotice(describe(error));
       setModal(null);

@@ -76,7 +76,7 @@ export function Surface({
         style={backdrop}
         className={
           className +
-          ' fixed inset-x-0 top-0 isolate h-dvh overflow-clip text-ink'
+          ' fixed inset-x-0 top-0 isolate h-dvh max-h-full overflow-clip text-ink'
         }
         data-desktop=""
         data-unlocked={!locked}

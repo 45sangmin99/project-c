@@ -1,4 +1,5 @@
 import { IconArrowRight } from '@tabler/icons-react';
+import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BookmarkToggle } from './bookmark-toggle';
@@ -13,12 +14,15 @@ const FACTS = [
 interface AttemptConditionsProps {
   readonly problem: ProblemDetails;
   readonly workspace?: boolean;
+  /** 이 서버에서 감독 기능을 쓸 수 있는지 */
+  readonly canProctor: boolean;
 }
 
 /** 시작하기 전에 알아야 할 시간과 비용, 그리고 시작 버튼 */
 export function AttemptConditions({
   problem,
   workspace,
+  canProctor,
 }: AttemptConditionsProps) {
   return (
     <section
@@ -56,6 +60,7 @@ export function AttemptConditions({
               : '응시 준비하기'}
           <Icon icon={IconArrowRight} size={17} />
         </ButtonLink>
+        {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
         <BookmarkToggle />
       </div>
       <p className="text-caption mt-3.5">

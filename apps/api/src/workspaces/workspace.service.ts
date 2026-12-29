@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import {
   workspaceConsentVersion,
   type WorkspaceConsent,
+  type WorkspaceCreate,
   type WorkspaceStart,
   type WorkspaceSubmit,
   type WorkspaceStatus,
@@ -27,6 +28,8 @@ import {
   expired,
   fail,
   hash,
+  holdWindow,
+  isHeld,
   isWorking,
   loginExpired,
   loginWindow,
@@ -115,9 +118,8 @@ export class WorkspaceService {
   }
   async create(
     userId: string,
-    problemId: string,
+    { problemId, problemVersionId, hold = false }: WorkspaceCreate,
     key: string | undefined,
-    problemVersionId?: string,
   ): Promise<Receipt> {
     const request = signature(
       key,
@@ -177,6 +179,7 @@ export class WorkspaceService {
             userId,
             problemId,
             state: 'PREPARING',
+            prepareUntil: hold ? new Date(Date.now() + holdWindow) : null,
             ...problem,
             consentAt: choice.acceptedAt,
             consentVersion: choice.version,
@@ -236,6 +239,25 @@ export class WorkspaceService {
       ticket,
       expiresAt: expiresAt.toISOString(),
     };
+  }
+  /** 풀이 화면을 열었다. 미리 만든 환경이면 이때부터 로그인 시간을 잰다. 여러 번 불러도 늘어나지 않는다. */
+  async enter(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    if (!isHeld(a)) return attemptStatus(this.store.db, a);
+    const updated = await this.store.update(
+      { ...a, lease: null },
+      {
+        // 아직 준비하는 중이면 준비를 마쳤을 때 정한다.
+        prepareUntil:
+          a.state === 'READY' ? new Date(Date.now() + loginWindow) : null,
+      },
+    );
+    return attemptStatus(this.store.db, updated);
+  }
+  /** 풀지 않고 준비 화면을 나갔다. 이미 풀이 화면을 연 응시는 그대로 둔다. */
+  async release(userId: string, id: string): Promise<WorkspaceStatus> {
+    const a = await this.store.owned(userId, id);
+    return isHeld(a) ? this.abandon(userId, id) : status(a);
   }
   async extend(userId: string, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
