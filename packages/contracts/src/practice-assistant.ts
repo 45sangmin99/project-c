@@ -1,0 +1,161 @@
+import { z } from 'zod';
+import { workspaceProblem } from './workspaces.js';
+import { writtenGrade } from './written.js';
+
+const problemIds = z.array(workspaceProblem).max(5);
+const jobUrls = z.array(z.url({ protocol: /^https$/ })).max(5);
+
+/** 서버는 대화를 저장하지 않는다. 화면이 최근 대화를 함께 보낸다. */
+export const assistantRequestSchema = z.strictObject({
+  messages: z
+    .array(
+      z.discriminatedUnion('role', [
+        z.strictObject({
+          role: z.literal('user'),
+          text: z.string().trim().min(1).max(1000),
+        }),
+        z.strictObject({
+          role: z.literal('assistant'),
+          text: z.string().trim().min(1).max(1000),
+          /** 그 답변에서 보여 준 카드. "두 번째 문제" 같은 말을 알아듣는 데 쓴다. */
+          problemIds: problemIds.optional(),
+          jobUrls: jobUrls.optional(),
+        }),
+      ]),
+    )
+    .min(1)
+    .max(9)
+    .refine((messages) => messages.at(-1)?.role === 'user', {
+      message: '마지막 대화는 사용자의 말이어야 합니다.',
+    }),
+  /** 목록에 없는 공고의 내용 */
+  posting: z.string().trim().min(1).max(8000).optional(),
+});
+export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
+
+export const practiceProgressSchema = z.enum([
+  'not-started',
+  'in-progress',
+  'paused',
+  'submitted',
+  'completed',
+]);
+export type PracticeProgress = z.infer<typeof practiceProgressSchema>;
+
+export const jobStatusSchema = z.enum(['upcoming', 'open', 'closed']);
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+
+/** 제출 결과 하나. 채점된 문장을 그대로 옮기고 모델이 다시 쓰지 않는다. */
+export const practiceResultSchema = z.object({
+  problemId: workspaceProblem,
+  title: z.string(),
+  client: z.string(),
+  submittedAt: z.iso.datetime().nullable(),
+  /** 평가를 받지 않았으면 null이다. */
+  grade: z
+    .object({
+      scores: writtenGrade.shape.scores,
+      summary: z.string(),
+      /** 가장 낮은 역량에서 다음에 해 볼 일. 세 점수가 같으면 null이다. */
+      focus: z
+        .object({
+          axis: z.enum(['기술', '의도', '인지']),
+          action: z.string(),
+        })
+        .nullable(),
+    })
+    .nullable(),
+  /** 평가가 없는 이유 */
+  note: z.string().nullable(),
+  href: z.string(),
+});
+export type PracticeResultCard = z.infer<typeof practiceResultSchema>;
+
+/** 연습을 시작할지 묻는 카드. 누르기 전에는 아무것도 만들지 않는다. */
+export const startOfferSchema = z.object({
+  problemId: workspaceProblem,
+  title: z.string(),
+  client: z.string(),
+  timeLimitMinutes: z.int().positive().nullable(),
+  /** 전에 제출한 문제를 다시 푸는지 */
+  isRetry: z.boolean(),
+  href: z.string(),
+  detailHref: z.string(),
+});
+export type StartOffer = z.infer<typeof startOfferSchema>;
+
+export const assistantReplySchema = z.object({
+  text: z.string(),
+  /** 안내할 화면. shouldOpen이면 바로 열고, 아니면 버튼만 보여 준다. */
+  page: z
+    .object({
+      label: z.string(),
+      href: z.string(),
+      shouldOpen: z.boolean(),
+    })
+    .nullable(),
+  start: startOfferSchema.nullable(),
+  results: z.array(practiceResultSchema),
+  jobs: z.array(
+    z.object({
+      url: z.string(),
+      company: z.string(),
+      title: z.string(),
+      role: z.string(),
+      stage: z.string(),
+      detail: z.string(),
+      /** YYYY-MM-DD. 상시 채용이거나 확인하지 못했으면 null이다. */
+      startsOn: z.string().nullable(),
+      endsOn: z.string().nullable(),
+      status: jobStatusSchema,
+    }),
+  ),
+  problems: z.array(
+    z.object({
+      id: workspaceProblem,
+      title: z.string(),
+      client: z.string(),
+      job: z.string(),
+      request: z.string(),
+      timeLimitMinutes: z.int().positive().nullable(),
+      progress: practiceProgressSchema,
+      /** close는 조건에 맞는 문제가 없어 대신 보여 주는 가까운 문제다. */
+      fit: z.enum(['match', 'close']),
+      reason: z.string(),
+      href: z.string(),
+    }),
+  ),
+});
+export type AssistantReply = z.infer<typeof assistantReplySchema>;
+
+export const PRACTICE_INTERESTS = [
+  '백엔드',
+  '모바일',
+  '디자인',
+  'AI',
+  '인프라',
+] as const;
+export const practiceInterestSchema = z.enum(PRACTICE_INTERESTS);
+export type PracticeInterest = z.infer<typeof practiceInterestSchema>;
+
+export const suggestionQuerySchema = z.object({
+  interest: practiceInterestSchema.optional(),
+});
+export type SuggestionQuery = z.infer<typeof suggestionQuerySchema>;
+
+/** 홈에서 먼저 권하는 할 일. 풀이 기록도 관심 직무도 없으면 null이다. */
+export const suggestionReplySchema = z.object({
+  suggestion: z
+    .object({
+      problemId: workspaceProblem,
+      kind: z.enum(['resume', 'job', 'new']),
+      title: z.string(),
+      client: z.string(),
+      job: z.string(),
+      reason: z.string(),
+      href: z.string(),
+    })
+    .nullable(),
+});
+export type SuggestionReply = z.infer<typeof suggestionReplySchema>;
+export type Suggestion = NonNullable<SuggestionReply['suggestion']>;

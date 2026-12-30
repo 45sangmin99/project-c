@@ -12,6 +12,10 @@
       "types": "./dist/practice-review.d.ts",
       "default": "./dist/practice-review.js"
     },
+    "./site-guide": {
+      "types": "./dist/site-guide.d.ts",
+      "default": "./dist/site-guide.js"
+    },
     "./raon": {
       "types": "./dist/raon.d.ts",
       "default": "./dist/raon.js"

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AdminModule } from './admin/admin.module.js';
+import { AssistantModule } from './assistant/assistant.module.js';
 import { AuthoringModule } from './authoring/authoring.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExamsModule } from './exams/exams.module.js';
@@ -19,6 +20,7 @@ import { CatalogModule } from './catalog/catalog.module.js';
     IdentityModule,
     ExamsModule,
     AuthoringModule,
+    AssistantModule,
     ...(process.env.PROBLEM_CATALOG_ENABLED === 'true' ? [CatalogModule] : []),
     AdminModule,
     ProctoringModule,

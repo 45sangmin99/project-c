@@ -1,0 +1,434 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  type AssistantReply,
+  assistantReplySchema,
+} from '@project-c/contracts';
+import { practiceReviews } from '@project-c/contracts/practice-review';
+import {
+  attemptSnapshots,
+  type Database,
+  problems,
+  problemVersions,
+  workspaces,
+  writtenReviews,
+} from '@project-c/database';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { AppModule } from '../app.module.js';
+import { configureApp } from '../configure-app.js';
+import { DATABASE } from '../database/database.module.js';
+import { ACCESS_TOKEN_KEYS } from '../identity/access-token.js';
+import {
+  createMember,
+  type Member,
+  testKeys,
+} from '../identity/members.fixture.js';
+import {
+  createSeparateTables,
+  type SeparateTables,
+} from '../proctoring/separate-tables.fixture.js';
+
+// 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
+let app: INestApplication;
+let tables: SeparateTables;
+let db: Database;
+let url: string;
+let member: Member;
+let raonBodies: string[] = [];
+let raonReply: () => Response | Promise<Response>;
+
+const FILES = 'https://files.example.test/problems/';
+const realFetch = globalThis.fetch;
+
+function manifest(id: string): object {
+  return {
+    title: `파일 문제 ${id}`,
+    client: '파일 회사',
+    job: '백엔드',
+    request: '만드세요.',
+    originalMarkdown: id === 'allra-basket' || id === 'musinsa',
+    sourceUrl: 'https://github.com/example/example',
+    sections: [{ title: '환경', items: ['Spring Boot'] }],
+  };
+}
+
+function answer(problemId: string): Response {
+  return Response.json({
+    choices: [
+      {
+        message: {
+          tool_calls: [
+            {
+              id: 'call-1',
+              type: 'function',
+              function: {
+                name: 'answer',
+                arguments: JSON.stringify({
+                  message: '',
+                  jobUrls: [],
+                  problems: [
+                    { id: problemId, fit: 'match', reason: '맞아요.' },
+                  ],
+                }),
+              },
+            },
+          ],
+        },
+      },
+    ],
+  });
+}
+
+beforeAll(async () => {
+  tables = await createSeparateTables();
+  db = tables.db;
+  vi.stubEnv('PROBLEM_BASE_URL', FILES);
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const target = String(input);
+    if (target.startsWith('https://raon-api.krafton.ai/')) {
+      raonBodies.push(String(init?.body));
+      return raonReply();
+    }
+    if (target === `${FILES}index.json`) {
+      return Response.json([...practiceReviews.keys()]);
+    }
+    if (target.startsWith(FILES)) {
+      return Response.json(manifest(target.slice(FILES.length).split('/')[0]));
+    }
+    return realFetch(input, init);
+  });
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DATABASE)
+    .useValue(db)
+    .overrideProvider(ACCESS_TOKEN_KEYS)
+    .useValue(testKeys)
+    .compile();
+  app = module.createNestApplication();
+  configureApp(app, { hasDocs: false });
+  await app.listen(0, '127.0.0.1');
+  url = `${await app.getUrl()}/api/practice-assistant`;
+});
+
+afterAll(async () => {
+  await app.close();
+  await tables.drop();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+beforeEach(async () => {
+  member = await createMember(db);
+  raonBodies = [];
+  raonReply = () => answer('musinsa');
+  vi.stubEnv('RAON_API_KEY', 'fake-test-only');
+  vi.stubEnv('PROBLEM_CATALOG_ENABLED', 'false');
+  vi.stubEnv('WORKSPACES_ENABLED', 'false');
+});
+
+function send(body: unknown, cookie = member.cookie): Promise<Response> {
+  return realFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  });
+}
+const question = { messages: [{ role: 'user', text: '뭐 풀까?' }] };
+
+async function ask(): Promise<AssistantReply> {
+  const response = await send(question);
+  expect(response.status).toBe(200);
+  return assistantReplySchema.parse(await response.json());
+}
+
+test('로그인하지 않았거나 형식이 틀리면 모델을 부르지 않는다', async () => {
+  expect((await send(question, '')).status).toBe(401);
+  expect((await send({ messages: [] })).status).toBe(400);
+  expect(
+    (await send({ messages: [{ role: 'assistant', text: '안녕' }] })).status,
+  ).toBe(400);
+  expect(raonBodies).toEqual([]);
+});
+
+test('키가 없으면 503, 모델이 실패하면 502로 답한다', async () => {
+  vi.stubEnv('RAON_API_KEY', '');
+  expect((await send(question)).status).toBe(503);
+
+  vi.stubEnv('RAON_API_KEY', 'fake-test-only');
+  raonReply = () => new Response(null, { status: 500 });
+  expect((await send(question)).status).toBe(502);
+});
+
+test('본인의 풀이 상태만 붙이고 회원 정보는 모델에 보내지 않는다', async () => {
+  const other = await createMember(db);
+  await db.insert(attemptSnapshots).values([
+    {
+      userId: member.id,
+      key: 'project-c:submission:musinsa',
+      state: 'submitted',
+      value: {},
+    },
+    {
+      userId: other.id,
+      key: 'project-c:submission:musinsa',
+      state: 'completed',
+      value: {},
+    },
+  ]);
+
+  const { problems: cards } = await ask();
+
+  expect(cards).toMatchObject([{ id: 'musinsa', progress: 'submitted' }]);
+  expect(raonBodies.join()).not.toContain(member.id);
+});
+
+test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만둔 응시는 세지 않는다', async () => {
+  const attempt = {
+    userId: member.id,
+    consentVersion: 'test',
+    consentAt: new Date(),
+    training: false,
+    durationSeconds: 60,
+    submissionLimit: 1,
+    materialsKey: 'test',
+    endedAt: new Date(),
+  };
+  await db.insert(workspaces).values([
+    { ...attempt, problemId: 'musinsa', state: 'SUBMITTED' },
+    { ...attempt, problemId: 'allra-basket', state: 'ABANDONED' },
+  ]);
+  expect((await ask()).problems[0].progress).toBe('not-started');
+
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  expect((await ask()).problems[0].progress).toBe('submitted');
+  raonReply = () => answer('allra-basket');
+  expect((await ask()).problems[0].progress).toBe('not-started');
+});
+
+test('목록에 공개하지 않은 문제를 모델이 고르면 내보내지 않는다', async () => {
+  raonReply = () => answer('mimo');
+
+  expect((await send(question)).status).toBe(502);
+});
+
+test('DB에 공개한 문제를 함께 추천하고, 목록에서 뺀 문제는 파일로 되살리지 않는다', async () => {
+  const add = async (id: string, listed: boolean): Promise<void> => {
+    await db.insert(problems).values({ id, source: '기업 공개 과제' });
+    const [version] = await db
+      .insert(problemVersions)
+      .values({
+        problemId: id,
+        number: 1,
+        state: 'PUBLISHED',
+        title: `DB 문제 ${id}`,
+        client: 'DB 회사',
+        job: '데이터 분석',
+        audience: '공용',
+        request: '분석하세요.',
+        durationSeconds: 3600,
+        details: { keywords: ['지표'] },
+        rights: 'serve',
+        rightsBasis: '테스트',
+        checkedAt: new Date(),
+        publishedAt: new Date(),
+      })
+      .returning({ id: problemVersions.id });
+    await db
+      .update(problems)
+      .set({ currentVersionId: version.id, listed })
+      .where(eq(problems.id, id));
+  };
+  await add('db-metrics', true);
+  await add('musinsa', false);
+  vi.stubEnv('PROBLEM_CATALOG_ENABLED', 'true');
+
+  raonReply = () => answer('db-metrics');
+  expect((await ask()).problems).toMatchObject([
+    { title: 'DB 문제 db-metrics', timeLimitMinutes: 60 },
+  ]);
+
+  raonReply = () => answer('musinsa');
+  expect((await send(question)).status).toBe(502);
+});
+
+test('같은 회원은 한 번에 하나씩, 1분에 열 번까지 물을 수 있다', async () => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  raonReply = async () => {
+    await held;
+    return answer('musinsa');
+  };
+  const first = send(question);
+  await vi.waitFor(() => expect(raonBodies).toHaveLength(1));
+  expect((await send(question)).status).toBe(429);
+  release();
+  expect((await first).status).toBe(200);
+
+  raonReply = () => answer('musinsa');
+  for (let count = 2; count <= 10; count++) {
+    expect((await send(question)).status).toBe(200);
+  }
+  expect((await send(question)).status).toBe(429);
+  expect((await send(question, (await createMember(db)).cookie)).status).toBe(
+    200,
+  );
+});
+
+test('홈 제안은 상황이 바뀔 때만 모델을 부르고, 실패하면 정해 둔 순서로 답한다', async () => {
+  const suggest = async (query = ''): Promise<unknown> => {
+    const response = await realFetch(`${url}/suggestion${query}`, {
+      headers: { cookie: member.cookie },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const interest = `?interest=${encodeURIComponent('백엔드')}`;
+  expect((await realFetch(`${url}/suggestion`)).status).toBe(401);
+  expect(await suggest()).toEqual({ suggestion: null });
+  expect(raonBodies).toEqual([]);
+
+  raonReply = () =>
+    Response.json({
+      choices: [
+        {
+          message: {
+            tool_calls: [
+              {
+                id: 'call-1',
+                type: 'function',
+                function: {
+                  name: 'suggest',
+                  arguments: '{"id":"allra-basket","reason":"풀어 볼 만해요."}',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  expect(await suggest(interest)).toMatchObject({
+    suggestion: { problemId: 'allra-basket', reason: '풀어 볼 만해요.' },
+  });
+  await suggest(interest);
+  expect(raonBodies).toHaveLength(1);
+  expect(raonBodies.join()).not.toContain(member.id);
+
+  await db.insert(attemptSnapshots).values({
+    userId: member.id,
+    key: 'project-c:solver:practice:musinsa',
+    state: 'paused',
+    value: {},
+  });
+  expect(await suggest(interest)).toMatchObject({
+    suggestion: {
+      problemId: 'musinsa',
+      kind: 'resume',
+      // 진행 중인 작업 공간이 없으면 풀이 화면을 열지 않는다.
+      href: '/problems/musinsa',
+    },
+  });
+  expect(raonBodies).toHaveLength(1);
+
+  await db
+    .update(attemptSnapshots)
+    .set({ state: 'submitted' })
+    .where(eq(attemptSnapshots.userId, member.id));
+  raonReply = () => new Response(null, { status: 500 });
+  expect(await suggest(interest)).toMatchObject({
+    suggestion: { kind: 'new', reason: expect.stringContaining('백엔드') },
+  });
+  expect(raonBodies).toHaveLength(2);
+});
+
+function choose(name: string, input: unknown): Response {
+  return Response.json({
+    choices: [
+      {
+        message: {
+          tool_calls: [
+            {
+              id: 'call-1',
+              type: 'function',
+              function: { name, arguments: JSON.stringify(input) },
+            },
+          ],
+        },
+      },
+    ],
+  });
+}
+
+test('본인이 마지막으로 제출한 평가만 보여 주고 점수를 모델에 보내지 않는다', async () => {
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  const other = await createMember(db);
+  const submit = async (
+    userId: string,
+    day: number,
+    score: number,
+  ): Promise<void> => {
+    const at = new Date(Date.UTC(2026, 11, day));
+    const [{ id }] = await db
+      .insert(workspaces)
+      .values({
+        userId,
+        problemId: 'musinsa',
+        state: 'SUBMITTED',
+        createdAt: at,
+        endedAt: at,
+        consentVersion: 'test',
+        consentAt: at,
+        training: false,
+        durationSeconds: 60,
+        submissionLimit: 1,
+        materialsKey: 'test',
+      })
+      .returning({ id: workspaces.id });
+    await db.insert(writtenReviews).values({
+      attemptId: id,
+      answer: '비공개 답안',
+      file: 'main.ts',
+      report: {
+        scores: { 기술: score, 의도: score, 인지: 13 },
+        feedback: { 기술: '가', 의도: '나', 인지: '다' },
+        summary: '요약',
+        next: '다음',
+      },
+    });
+  };
+  await submit(member.id, 20, 41);
+  await submit(member.id, 21, 67);
+  await submit(other.id, 22, 99);
+
+  raonReply = () => choose('show_results', { problemId: null });
+  expect((await ask()).results).toMatchObject([
+    {
+      problemId: 'musinsa',
+      submittedAt: '2026-12-21T00:00:00.000Z',
+      grade: {
+        scores: { 기술: 67, 인지: 13 },
+        focus: { axis: '인지', action: '다' },
+      },
+    },
+  ]);
+  expect(raonBodies.join()).not.toMatch(/비공개 답안|요약|67/);
+});
+
+test('등록된 문제만 시작을 묻고, 묻는 것만으로 연습을 만들지 않는다', async () => {
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  vi.stubEnv(
+    'WORKSPACE_PROBLEMS',
+    '{"musinsa":{"durationSeconds":10800,"materialsKey":"practice-materials/a.json"}}',
+  );
+  raonReply = () => choose('start_practice', { problemId: 'musinsa' });
+  expect((await ask()).start).toMatchObject({
+    timeLimitMinutes: 180,
+    href: '/problems/musinsa/solve',
+  });
+  raonReply = () => choose('start_practice', { problemId: 'allra-basket' });
+  expect((await ask()).start).toBeNull();
+  expect(
+    await db.select().from(workspaces).where(eq(workspaces.userId, member.id)),
+  ).toEqual([]);
+});
