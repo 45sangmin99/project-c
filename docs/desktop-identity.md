@@ -106,6 +106,8 @@ GRANT SELECT, UPDATE (user_id, claimed_at, state, started_at, finished_at, withd
   ON public.exam_invites TO sphinx_api;
 GRANT SELECT, INSERT ON public.exam_consents TO sphinx_api;
 GRANT SELECT, DELETE ON public.attempt_snapshots TO sphinx_api;
+GRANT SELECT, INSERT, UPDATE (checked_on, checks, end_score, evidence, is_achieved, closed_at)
+  ON public.practice_goals TO sphinx_api;
 GRANT INSERT ON public.proctoring_access_logs TO sphinx_api;
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.proctoring_sessions, public.proctoring_phones, public.proctoring_segments,
