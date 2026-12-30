@@ -41,6 +41,11 @@ export const replayCase = z.strictObject({
         .strictObject({
           id: key,
           prompt: range,
+          // 발췌한 프롬프트에서 String.slice에 넘길 시작·끝 위치만 저장한다.
+          promptHighlight: z
+            .tuple([z.int().nonnegative(), z.int().positive()])
+            .refine(([start, end]) => start < end)
+            .optional(),
           replies: z.array(range).min(1),
           evidence: file,
           line,

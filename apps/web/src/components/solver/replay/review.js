@@ -163,6 +163,15 @@
     position($('.leftTabs .seg'), animate);
   };
   const thread = $('#aiThread');
+  function highlightPrompt(message, step) {
+    if (step.question) return message;
+    const text = step.prompt;
+    const [start, end] = step.promptHighlight ?? [0, text.length];
+    const mark = document.createElement('mark');
+    mark.textContent = text.slice(start, end);
+    message.replaceChildren(text.slice(0, start), mark, text.slice(end));
+    return mark;
+  }
   function conversation(m) {
     return (
       (m.question
@@ -179,6 +188,8 @@
     );
   }
   function explain(s) {
+    // 개인 복기에서는 장면이 열린 뒤 판정이 도착할 수 있다.
+    thread.classList.toggle('caution', s.mark === '?!' || s.mark === '??');
     const gain = s.gain
       ? '<div class="gain"><strong>구현 시 최대 +' +
         s.gain +
@@ -227,9 +238,17 @@
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
     explain(steps[at]);
-    const msg = $$('.userMsg').at(-1);
+    const msg = $$('.userMsg', thread).at(-1);
+    msg.setAttribute('aria-current', 'step');
+    const highlight = highlightPrompt(msg, steps[at]);
+    const top = msg.getBoundingClientRect().top;
+    const offset = highlight.getBoundingClientRect().top - top;
+    // 긴 요청도 강조한 문구 위에 앞뒤 맥락을 읽을 공간을 남긴다.
     thread.scrollTop +=
-      msg.getBoundingClientRect().top - thread.getBoundingClientRect().top - 18;
+      top -
+      thread.getBoundingClientRect().top -
+      18 +
+      Math.max(0, offset - thread.clientHeight * 0.35);
   }
   $('#prev').onclick = () => show(at - 1);
   $('#next').onclick = () => show(at + 1);

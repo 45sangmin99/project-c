@@ -16,6 +16,8 @@ test('invalid revisions, ambiguous turns and invalid grades are rejected', () =>
     { grade: { ...item.grade, runs: [121] } },
     { source: { ...item.source, path: '../secret' } },
     { steps: [{ ...step, prompt: [3, 1] }] },
+    { steps: [{ ...step, promptHighlight: [-1, 1] }] },
+    { steps: [{ ...step, promptHighlight: [2, 2] }] },
   ]) {
     expect(replayCase.safeParse({ ...item, ...patch }).success).toBe(false);
   }
@@ -26,12 +28,13 @@ test('only selected lines reach the player, with a single fetch per digest', asy
   const data = replayCase.parse({
     ...item,
     source: { ...item.source, digest },
-    steps: [{ ...step, prompt: 2, replies: [[3, 4]] }],
+    steps: [{ ...step, prompt: 2, promptHighlight: [0, 3], replies: [[3, 4]] }],
   });
   const loader = vi.fn(async () => text);
   const result = await resolveReplay(data, loader);
   expect(result.steps[0]).toMatchObject({
     prompt: 'first',
+    promptHighlight: [0, 3],
     replies: ['second\nthird'],
   });
   expect(JSON.stringify(result)).not.toContain('private');
