@@ -8,7 +8,11 @@ export async function renderReplay(data: object) {
   ]);
   const payload = JSON.stringify(data).replaceAll('<', '\\u003c');
   const html = template
-    .replace('</head>', () => '<style>' + css + '</style></head>')
+    .replace(
+      '</head>',
+      () =>
+        '<link rel="icon" href="/icon.svg"><style>' + css + '</style></head>',
+    )
     .replace(
       '</body>',
       () =>

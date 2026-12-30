@@ -300,7 +300,7 @@ export function WorkspaceRecords({
               </div>
               <strong>{e.title}</strong>
             </div>
-            <span className={styles.action}>리뷰 보기</span>
+            <span className={styles.action}>평가 결과 보기</span>
             <Icon icon={IconChevronRight} size={15} />
           </a>
         ))}

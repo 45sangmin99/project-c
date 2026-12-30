@@ -3,13 +3,13 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   writtenPrompt,
-  writtenReply,
   writtenResult,
   type WrittenInput,
   type WrittenResult,
 } from '@project-c/contracts';
+import { ResultCoach } from './result-coach';
 import { CoachingReport } from './coaching-report';
-import { CoachingAgent } from './coaching-agent';
+
 import { Button } from '../../ui/button';
 import { api, describe } from './api';
 
@@ -63,27 +63,46 @@ export function SubmissionAnalysis({
       </section>
     );
   if (result.state === 'complete') {
-    const { grade, ranking, points } = result;
+    const { grade, ranking, points, rounds = [] } = result;
+    const index = rounds.findIndex((r) => r.attemptId === attemptId);
+    const multiple = index >= 0 && rounds.length > 1;
     return (
       <>
-        <CoachingReport
-          review={{ attemptId, problemId }}
-          retryHref={'/problems/' + problemId}
-          scores={grade.scores}
-          ranking={ranking}
-          feedback={grade.feedback}
-          progress={
-            points.length > 1
-              ? { points, summary: grade.summary, next: grade.next }
-              : undefined
-          }
-        />
-        {children}
-        <CoachingAgent
-          repeated={points.length > 1}
-          ask={(question, signal) =>
-            api(path + '/chat', writtenReply, question, undefined, signal)
-          }
+        <ResultCoach
+          files={children}
+          report={(entry) => (
+            <CoachingReport
+              round={multiple ? entry.round : undefined}
+              review={multiple ? undefined : { attemptId, problemId }}
+              retryHref={'/problems/' + problemId}
+              scores={entry.scores}
+              ranking={entry.attemptId === attemptId ? ranking : undefined}
+              feedback={entry.feedback ?? grade.feedback}
+              progress={
+                !multiple && points.length > 1
+                  ? { points, summary: grade.summary, next: grade.next }
+                  : undefined
+              }
+            />
+          )}
+          key={attemptId}
+          current={index < 0 ? 0 : index}
+          entries={(index < 0
+            ? [
+                {
+                  round: 1,
+                  attemptId,
+                  label: '',
+                  scores: grade.scores,
+                  summary: grade.summary,
+                  next: grade.next,
+                },
+              ]
+            : rounds
+          ).map((r) => ({
+            ...r,
+            href: '/problems/' + problemId + '/review?attempt=' + r.attemptId,
+          }))}
         />
       </>
     );

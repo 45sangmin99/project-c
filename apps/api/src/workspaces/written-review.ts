@@ -6,7 +6,7 @@ import {
   type WrittenGrade,
   type WrittenResult,
 } from '@project-c/contracts';
-import { completeRaon } from '@project-c/contracts/raon';
+import { completeRaon, planCoaching } from '@project-c/contracts/raon';
 import {
   workspaces as w,
   writtenReviews as r,
@@ -237,26 +237,55 @@ export async function previousReviews(db: Database, a: Attempt) {
     .orderBy(desc(submittedAt), desc(w.id))
     .limit(4);
 }
+async function reviewRounds(db: Database, a: Attempt, grade: WrittenGrade) {
+  // 같은 문제의 미채점 제출도 회차 번호에 포함한다. 다른 응시의 답변과 파일은 보내지 않는다.
+  const rows = await db
+    .select({
+      id: w.id,
+      ended: w.endedAt,
+      created: w.createdAt,
+      report: r.report,
+    })
+    .from(w)
+    .leftJoin(r, eq(w.id, r.attemptId))
+    .where(and(sameProblem(a), eq(w.userId, a.userId)))
+    .orderBy(w.createdAt, w.id);
+  const rounds = rows.flatMap((row, i) => {
+    const result =
+      row.id === a.id ? grade : writtenGrade.safeParse(row.report).data;
+    if (!result) return [];
+    return [
+      {
+        attemptId: row.id,
+        round: i + 1,
+        label: date
+          .format(row.ended ?? row.created)
+          .replace(/\s/g, '')
+          .replace(/\.$/, ''),
+        scores: result.scores,
+        feedback: result.feedback,
+        summary: result.summary,
+        next: result.next,
+      },
+    ];
+  });
+  return rounds;
+}
 export async function showReview(
   db: Database,
   a: Attempt,
   grade: WrittenGrade,
   demo = false,
 ): Promise<WrittenResult> {
-  const previous = await previousReviews(db, a);
-  const points = [
-    ...previous.reverse().map((item) => ({
-      at: item.ended ?? item.date,
-      score: writtenGrade.parse(item.report).scores.인지,
-    })),
-    { at: a.endedAt ?? a.createdAt, score: grade.scores.인지 },
-  ].map(({ at, score }) => ({
-    label: date.format(at).replace(/\s/g, '').replace(/\.$/, ''),
-    score,
-  }));
+  const rounds = await reviewRounds(db, a, grade);
+  const current = rounds.findIndex((row) => row.attemptId === a.id);
+  const points = rounds
+    .slice(Math.max(0, current - 4), current + 1)
+    .map((row) => ({ label: row.label, score: row.scores.인지 }));
   return {
     state: 'complete',
     grade,
+    rounds,
     points,
     ranking: await ranking(db, a, grade.scores, demo),
   };
@@ -338,7 +367,28 @@ export async function discuss(
   context: Context,
   grade: WrittenGrade,
   input: WrittenQuestion,
+  db: Database,
+  a: Attempt,
 ) {
+  if (input.explore) {
+    const history = await reviewRounds(db, a, grade);
+    return planCoaching(
+      key,
+      {
+        context,
+        grade,
+        input,
+        selected: history.find((row) => row.attemptId === a.id)?.round,
+        rounds: history.map(({ round, scores, summary, next }) => ({
+          round,
+          scores,
+          summary,
+          next,
+        })),
+      },
+      AbortSignal.timeout(45000),
+    );
+  }
   return {
     reply: await completeRaon({
       key,

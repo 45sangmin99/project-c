@@ -26,6 +26,7 @@ import { PracticeEntry } from '../solver/practice/practice-entry';
 import styles from './practice-detail.module.css';
 
 export interface PracticeDetailProps {
+  readonly example?: { score: number; maximum: number; href: string };
   readonly id: string;
   readonly practice: PracticeManifest;
   readonly workspace?: boolean;
@@ -34,6 +35,7 @@ export interface PracticeDetailProps {
 }
 
 export function PracticeDetail({
+  example,
   id,
   practice,
   workspace,
@@ -87,7 +89,12 @@ export function PracticeDetail({
       exam ? '전형 제출 방식' : '제출 형식',
       exam?.submission ?? Array.from(formats).join(' · '),
     ],
-    ['내 최고 점수', submitted || completed ? '채점 기록 없음' : '기록 없음'],
+    example
+      ? ['공개 풀이 · 완료', example.score + ' / ' + example.maximum]
+      : [
+          '내 최고 점수',
+          submitted || completed ? '채점 기록 없음' : '기록 없음',
+        ],
   ];
   return (
     <main className={styles.page}>
@@ -150,6 +157,11 @@ export function PracticeDetail({
               ))}
             </dl>
             <div className={styles.actions}>
+              {example && (
+                <ButtonLink href={example.href} prefetch={false}>
+                  평가 결과 보기
+                </ButtonLink>
+              )}
               {workspace ? (
                 <PracticeEntry
                   problemId={id}
@@ -160,7 +172,7 @@ export function PracticeDetail({
                 <ButtonLink href={href + '/questions'}>
                   제출 후 질문에 답하기
                 </ButtonLink>
-              ) : (
+              ) : example ? null : (
                 <p role="status" className={styles.notice}>
                   <Icon icon={IconInfoCircle} size={17} />
                   지금은 온라인 응시 환경을 열 수 없습니다.

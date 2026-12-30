@@ -10,6 +10,14 @@ const file = z.strictObject({
   digest: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const key = z.string().regex(/^[a-zA-Z0-9_-]+$/);
+const axis = z
+  .strictObject({
+    points: z.int().nonnegative(),
+    maximum: line,
+    basis: z.string().min(1),
+    feedback: z.string().min(1),
+  })
+  .refine((a) => a.points <= a.maximum);
 export const replayCase = z.strictObject({
   version: z.literal(1),
   id: key,
@@ -19,6 +27,7 @@ export const replayCase = z.strictObject({
     kind: z.literal('github'),
     repository: z.string().regex(/^[\w-]+\/[\w-]+$/),
   }),
+  analysis: z.strictObject({ 기술: axis, 의도: axis, 인지: axis }),
   grade: z
     .strictObject({
       method: z.literal('proxy-mean'),

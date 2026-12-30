@@ -588,6 +588,10 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
         skills: { 기술: 1, 의도: 1, 인지: 2 },
         average: { 인지: 78 },
       },
+      rounds: [
+        { round: 1, label: '05.01', scores: { 인지: 34 } },
+        { round: 2, label: '05.03', scores: { 인지: 60 } },
+      ],
       points: [
         { label: '05.01', score: 34 },
         { label: '05.03', score: 60 },
@@ -636,14 +640,20 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
       [8, 0],
     ]) {
       const attemptId = (await submit(owner, day)).split('/')[1];
-      await db
-        .insert(writtenReviews)
-        .values({
-          attemptId,
-          ...input,
-          report: { ...grade, scores: { ...grade.scores, 인지: score } },
-        });
+      await db.insert(writtenReviews).values({
+        attemptId,
+        ...input,
+        report: { ...grade, scores: { ...grade.scores, 인지: score } },
+      });
     }
+    const history = await (await send(owner, first)).json();
+    expect(history.rounds).toMatchObject([
+      { round: 1, attemptId: first.split('/')[1], scores: { 인지: 34 } },
+      { round: 2, attemptId: second.split('/')[1], scores: { 인지: 60 } },
+      { round: 3, scores: { 인지: 100 } },
+      { round: 4, scores: { 인지: 0 } },
+    ]);
+    expect(history.rounds[0]).not.toHaveProperty('answer');
     expect(await (await send(owner, '/best-ranks')).json()).toEqual({
       [problemId]: { rank: 1, participants: 7 },
     });

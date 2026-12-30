@@ -16,7 +16,10 @@ const behavior = {
   인지: '조건에 따라 결과가 어떻게 달라지는지 설명한 답안',
 };
 interface ReportProps {
-  readonly review?: { attemptId: string; problemId: string };
+  readonly round?: number;
+  readonly review?: { problemId: string } & (
+    { attemptId: string } | { caseId: string }
+  );
   readonly retryHref?: string;
   readonly scores: SkillScores;
   readonly ranking?: {
@@ -37,6 +40,7 @@ interface ReportProps {
 }
 
 export function CoachingReport({
+  round,
   scores,
   ranking,
   feedback,
@@ -53,7 +57,7 @@ export function CoachingReport({
         <header className={styles.rankHeading}>
           <h2>
             <ChartNoAxesCombined size={21} aria-hidden />
-            역량 분석
+            {round ? round + '회차 역량 분석' : '역량 분석'}
           </h2>
           {ranking && (
             <div className={styles.overallRank}>
@@ -137,11 +141,14 @@ export function CoachingReport({
               href={
                 '/problems/' +
                 review.problemId +
-                '/review?attempt=' +
-                review.attemptId
+                ('/review?' +
+                  ('caseId' in review
+                    ? 'case=' + review.caseId
+                    : 'attempt=' + review.attemptId))
               }
               className="mt-4 mr-2 inline-flex items-center rounded-control bg-blue-hover px-4 py-2 text-sm font-semibold text-on-fill"
               onClick={() => {
+                if (!('attemptId' in review)) return;
                 try {
                   sessionStorage.setItem('review:' + review.attemptId, 'open');
                 } catch {

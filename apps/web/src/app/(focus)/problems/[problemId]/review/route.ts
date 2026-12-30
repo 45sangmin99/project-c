@@ -1,3 +1,4 @@
+import { previewReplay } from '@/lib/server/replays/practice-series';
 import { assignedCases } from '@/lib/server/replays/assigned';
 import { resolveReplay } from '@/lib/server/replays/catalog';
 import { notFound } from 'next/navigation';
@@ -34,7 +35,12 @@ export async function GET(
     if (!item) notFound();
     const task = await getProblem(problemId);
     if (!task) notFound();
-    const replay = await resolveReplay(item).catch(() => null);
+    const round = search.get('round');
+    const replay =
+      round === null
+        ? await resolveReplay(item).catch(() => null)
+        : previewReplay(item.id, round);
+    if (round !== null && !replay) notFound();
     if (!replay)
       return new Response(
         '공개 풀이를 불러오지 못했어요. 잠시 후 새로고침해 주세요.',
@@ -49,7 +55,12 @@ export async function GET(
     return renderReplay({
       ...replay,
       owner: user.name,
-      exit: '/home',
+      exit:
+        '/problems/' +
+        problemId +
+        '/result?case=' +
+        item.id +
+        (round ? '&round=' + round + '#rounds' : ''),
       problem: {
         title: task.title,
         request: task.request,

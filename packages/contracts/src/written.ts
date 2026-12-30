@@ -11,6 +11,7 @@ export const writtenInput = z.strictObject({
 });
 export type WrittenInput = z.infer<typeof writtenInput>;
 export const writtenQuestion = z.strictObject({
+  explore: z.literal(true).optional(),
   question: z.string().trim().min(1).max(600),
   previous: z
     .strictObject({
@@ -20,6 +21,13 @@ export const writtenQuestion = z.strictObject({
     .optional(),
 });
 export type WrittenQuestion = z.infer<typeof writtenQuestion>;
+export const coachingAction = z.strictObject({
+  action: z.enum(['answer', 'select', 'compare', 'review']),
+  round: z.int().nonnegative(),
+  base: z.int().nonnegative(),
+  reply: z.string().trim().min(1).max(2000),
+});
+export type CoachingAction = z.infer<typeof coachingAction>;
 export const writtenReply = z.object({
   reply: z.string().trim().min(1).max(2000),
 });
@@ -45,11 +53,22 @@ export const practiceProjection = z.object({
   rank: z.int().positive(),
   next: z.int().positive().optional(),
 });
+export const reviewRound = z.object({
+  feedback: axes(sentence).optional(),
+  attemptId: z.uuid(),
+  round: z.int().positive(),
+  label: z.string(),
+  scores,
+  summary: sentence,
+  next: sentence,
+});
+export type ReviewRound = z.infer<typeof reviewRound>;
 export const writtenResult = z.discriminatedUnion('state', [
   z.object({ state: z.literal('written') }),
   z.object({
     state: z.literal('complete'),
     grade: writtenGrade,
+    rounds: z.array(reviewRound).optional(),
     points: z.array(z.object({ label: z.string(), score: z.number() })),
     ranking: z
       .object({

@@ -18,7 +18,7 @@ test('관리자에게만 완료한 공개 풀이와 직접 열기 권한을 제�
   expect(await assignedCases('member')).toEqual([]);
   check.mockResolvedValue(true);
   expect(await completedExamples('operator')).toMatchObject([
-    { href: '/problems/musinsa/review?case=M12', score: 74.67, maximum: 120 },
+    { href: '/problems/musinsa/result?case=M12', score: 74.67, maximum: 120 },
   ]);
   expect(check).toHaveBeenLastCalledWith('operator');
   check.mockResolvedValue(false);

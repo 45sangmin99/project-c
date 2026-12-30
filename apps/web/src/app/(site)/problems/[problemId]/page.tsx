@@ -1,3 +1,5 @@
+import { currentUser } from '@/lib/server/identity';
+import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
 import { PracticeDetail } from '@/components/problems/practice-detail';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import {
@@ -69,8 +71,15 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
   );
   const canProctor = isProctoringEnabled();
   if (problem.practice) {
+    const user = await currentUser();
+    const example =
+      user &&
+      (await assignedCases(user.id)).find(
+        (item) => item.problemId === problem.id,
+      );
     return (
       <PracticeDetail
+        example={example ? exampleLink(example) : undefined}
         id={problem.id}
         practice={problem.practice}
         workspace={workspace}

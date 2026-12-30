@@ -5,8 +5,20 @@ import { getProblem } from '@/lib/practice-catalog';
 const adminCases = new Set(['M12']);
 
 export async function assignedCases(owner: string) {
-  if (!(await checkAdmin(owner))) return [];
+  const localExample =
+    process.env.NODE_ENV === 'development' &&
+    process.env.SPHINX_SQLITE_PATH &&
+    process.env.LOCAL_REPLAY_OWNER === owner;
+  if (!localExample && !(await checkAdmin(owner))) return [];
   return catalog.filter((item) => adminCases.has(item.id));
+}
+
+export function exampleLink(item: (typeof catalog)[number]) {
+  return {
+    score: mean(item),
+    maximum: item.grade.maximum,
+    href: '/problems/' + item.problemId + '/result?case=' + item.id,
+  };
 }
 
 export async function completedExamples(owner: string) {
@@ -18,9 +30,7 @@ export async function completedExamples(owner: string) {
         title: problem.title,
         client: problem.client,
         role: problem.job,
-        score: mean(item),
-        maximum: item.grade.maximum,
-        href: '/problems/' + item.problemId + '/review?case=' + item.id,
+        ...exampleLink(item),
       };
     }),
   );

@@ -64,8 +64,8 @@ export function SkillRadar({
             key={skill}
             x1={center.x}
             y1={center.y}
-            x2={edge.x}
-            y2={edge.y}
+            x2={edge.x.toFixed(2)}
+            y2={edge.y.toFixed(2)}
             stroke="#dae4e0"
           />
         );
@@ -93,8 +93,8 @@ export function SkillRadar({
         return (
           <text
             key={skill}
-            x={label.x}
-            y={label.y + 4}
+            x={label.x.toFixed(2)}
+            y={(label.y + 4).toFixed(2)}
             textAnchor={i === 0 ? 'middle' : i === 1 ? 'end' : 'start'}
             fontSize="13"
             fontWeight="600"

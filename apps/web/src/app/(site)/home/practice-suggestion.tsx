@@ -33,7 +33,7 @@ export function PracticeSuggestion({
           공개 풀이 재구성 · 자체 채점 {example.score} / {example.maximum}
         </p>
         <Link href={example.href}>
-          리뷰 보기 <IconArrowRight size={16} />
+          평가 결과 보기 <IconArrowRight size={16} />
         </Link>
       </div>
     );

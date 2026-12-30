@@ -229,6 +229,8 @@ export class WorkspaceAnalysisService {
         context,
         writtenGrade.parse(saved.report),
         input,
+        this.store.db,
+        a,
       ).catch(() =>
         fail(
           'FEEDBACK_UNAVAILABLE',

@@ -1,3 +1,8 @@
+import { exampleRounds } from '@/lib/server/replays/example-rounds';
+import { requireLogin } from '@/lib/server/require-login';
+import { assignedCases } from '@/lib/server/replays/assigned';
+import { mean } from '@/lib/server/replays/catalog';
+import { ExampleReport } from '@/components/solver/practice/example-report';
 import { PracticeResult } from '@/components/problems/practice-result';
 import {
   IconBulb,
@@ -94,6 +99,30 @@ export default async function ResultPage({
   const problem = await getProblem(problemId);
   if (!problem) {
     notFound();
+  }
+  const caseId = (await searchParams).case;
+  if (caseId !== undefined) {
+    if (typeof caseId !== 'string') notFound();
+    const user = await requireLogin(
+      '/problems/' + problemId + '/result?case=' + encodeURIComponent(caseId),
+    );
+    if (!user) notFound();
+    const item = (await assignedCases(user.id)).find(
+      (row) => row.id === caseId && row.problemId === problemId,
+    );
+    if (!item) notFound();
+    return (
+      <ExampleReport
+        selectedRound={Number((await searchParams).round)}
+        entries={exampleRounds(item)}
+        problemId={problemId}
+        title={problem.title}
+        caseId={item.id}
+        analysis={item.analysis}
+        score={mean(item)}
+        maximum={item.grade.maximum}
+      />
+    );
   }
   if (problem.practice) {
     const workspace = await usesWorkspace(

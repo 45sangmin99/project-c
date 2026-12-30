@@ -1,8 +1,8 @@
 'use client';
+import { Mascot } from '@/app/(site)/home/mascot';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
   ChevronDown,
   FileText,
   FolderClosed,
@@ -163,15 +163,65 @@ export function Submission({
   readonly children?: ReactNode;
 }) {
   return (
-    <main className={styles.page}>
+    <ResultLayout
+      title={attempt.pinnedProblem?.title ?? title}
+      problemId={attempt.problemId}
+      browserRecordHref={browserRecordHref}
+      warnings={
+        <>
+          {attempt.fallbackAt && (
+            <p className={styles.warning}>
+              {new Date(attempt.fallbackAt).toLocaleString('ko-KR')}에 저장한
+              사본으로 제출했습니다.
+            </p>
+          )}
+          {attempt.logsIncomplete && (
+            <p className={styles.warning}>
+              일부 행동 기록이 누락됐습니다. 제출은 정상적으로 처리됐습니다.
+            </p>
+          )}
+        </>
+      }
+    >
+      {children ?? (
+        <SubmissionAnalysis
+          problemId={attempt.problemId}
+          key={attempt.attemptId}
+          attemptId={attempt.attemptId}
+        >
+          <SubmittedFiles attempt={attempt} />
+        </SubmissionAnalysis>
+      )}
+      {attempt.problemVersionId && <WriteReview attempt={attempt} />}
+    </ResultLayout>
+  );
+}
+
+export function ResultLayout({
+  title,
+  problemId,
+  browserRecordHref,
+  heading = '제출이 완료됐어요',
+  warnings,
+  children,
+}: {
+  title: string;
+  problemId: string;
+  browserRecordHref?: string;
+  heading?: string;
+  warnings?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <main className={styles.page} data-practice-result="">
       <div className={styles.dashboard}>
         <header className={styles.header}>
-          <span className={styles.check}>
-            <Check size={29} strokeWidth={3} aria-hidden />
-          </span>
+          <div className={styles.check}>
+            <Mascot typing={false} />
+          </div>
           <div className={styles.intro}>
-            <h1>제출이 완료됐어요</h1>
-            <p>{attempt.pinnedProblem?.title ?? title}</p>
+            <h1>{heading}</h1>
+            <p>{title}</p>
           </div>
           <nav aria-label="문제 이동" className="flex-wrap">
             {browserRecordHref && (
@@ -179,7 +229,7 @@ export function Submission({
                 이전 브라우저 기록
               </ButtonLink>
             )}
-            <ButtonLink href={'/problems/' + attempt.problemId}>
+            <ButtonLink href={'/problems/' + problemId}>
               <ArrowLeft size={16} aria-hidden />
               문제로 돌아가기
             </ButtonLink>
@@ -189,29 +239,8 @@ export function Submission({
             </ButtonLink>
           </nav>
         </header>
-        {attempt.fallbackAt && (
-          <p className={styles.warning}>
-            {new Date(attempt.fallbackAt).toLocaleString('ko-KR')}에 저장한
-            사본으로 제출했습니다.
-          </p>
-        )}
-        {attempt.logsIncomplete && (
-          <p className={styles.warning}>
-            일부 행동 기록이 누락됐습니다. 제출은 정상적으로 처리됐습니다.
-          </p>
-        )}
-        <div className={styles.wrap}>
-          {children ?? (
-            <SubmissionAnalysis
-              problemId={attempt.problemId}
-              key={attempt.attemptId}
-              attemptId={attempt.attemptId}
-            >
-              <SubmittedFiles attempt={attempt} />
-            </SubmissionAnalysis>
-          )}
-          {attempt.problemVersionId && <WriteReview attempt={attempt} />}
-        </div>
+        {warnings}
+        <div className={styles.wrap}>{children}</div>
       </div>
     </main>
   );
