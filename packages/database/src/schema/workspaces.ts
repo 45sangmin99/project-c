@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -36,12 +37,22 @@ export const workspaces = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     userId: member(),
     problemId: text('problem_id').notNull(),
+    queueOrder: bigint('queue_order', {
+      mode: 'bigint',
+    }).generatedAlwaysAsIdentity(),
+    systemCheckedAt: instant('system_checked_at'),
+    runtimeId: text('runtime_id'),
+    reviewSeenAt: instant('review_seen_at'),
+    runtime: text('runtime', { enum: ['ecs', 'kubernetes'] })
+      .notNull()
+      .default('ecs'),
     // 과거 응시는 시간과 자료가 일치할 때만 이관한다.
     problemVersionId: uuid('problem_version_id').references(
       () => problemVersions.id,
     ),
     state: text('state', {
       enum: [
+        'QUEUED',
         'PREPARING',
         'READY',
         'RUNNING',
@@ -52,6 +63,7 @@ export const workspaces = pgTable(
         'SUBMITTED',
         'ABANDONED',
         'INVALIDATED',
+        'INCOMPLETE',
       ],
     }).notNull(),
     createdAt: instant('created_at').notNull().defaultNow(),
@@ -99,6 +111,16 @@ export const workspaces = pgTable(
     uniqueIndex('workspaces_active_member')
       .on(w.userId)
       .where(sql`${w.endedAt} is null`),
+    index('workspaces_queue')
+      .on(w.queueOrder)
+      .where(sql`${w.state}='QUEUED'`),
+    check(
+      'workspaces_runtime_check',
+      sql`${w.runtime} in ('ecs','kubernetes')`,
+    ),
+    index('workspaces_review_due')
+      .on(w.reviewSeenAt)
+      .where(sql`${w.reviewSeenAt} is not null`),
     index('workspaces_history').on(w.userId, w.problemId, w.createdAt),
     index('workspaces_version').on(w.problemVersionId),
     index('workspaces_due')
@@ -106,11 +128,11 @@ export const workspaces = pgTable(
       .where(sql`${w.cleanedAt} is null`),
     check(
       'workspaces_state_check',
-      sql`${w.state} in ('PREPARING','READY','RUNNING','SAVING','AWAY','RECOVERING','SUBMITTING','SUBMITTED','ABANDONED','INVALIDATED')`,
+      sql`${w.state} in ('QUEUED','PREPARING','READY','RUNNING','SAVING','AWAY','RECOVERING','SUBMITTING','SUBMITTED','ABANDONED','INVALIDATED','INCOMPLETE')`,
     ),
     check(
       'workspaces_end_check',
-      sql`(${w.endedAt} is not null) = (${w.state} in ('SUBMITTED','ABANDONED','INVALIDATED'))`,
+      sql`(${w.endedAt} is not null) = (${w.state} in ('SUBMITTED','ABANDONED','INVALIDATED','INCOMPLETE'))`,
     ),
     check(
       'workspaces_limit_check',
@@ -145,16 +167,35 @@ export const workspaceTasks = pgTable(
     attemptId: attempt(),
     generation: integer('generation').notNull(),
     launchId: uuid('launch_id').notNull().unique().defaultRandom(),
-    cluster: text('cluster').notNull(),
-    definition: text('definition').notNull(),
-    subnet: text('subnet').notNull(),
-    securityGroup: text('security_group').notNull(),
+    // 기존 ECS 기록은 유지하고 신규 배정은 실행 명세와 Pod UID를 저장한다.
+    cluster: text('cluster'),
+    definition: text('definition'),
+    subnet: text('subnet'),
+    securityGroup: text('security_group'),
+    podSpec: jsonb('pod_spec').$type<Record<string, unknown>>(),
+    internalIp: text('internal_ip'),
+    ready: boolean('ready').notNull().default(false),
+    stage: text('stage', { enum: ['placing', 'downloading', 'connecting'] }),
     taskId: text('task_id').unique(),
     createdAt: instant('created_at').notNull().defaultNow(),
     requestedAt: instant('requested_at'),
     closedAt: instant('closed_at'),
   },
-  (t) => [primaryKey({ columns: [t.attemptId, t.generation] })],
+  (t) => [
+    primaryKey({ columns: [t.attemptId, t.generation] }),
+    check(
+      'workspace_tasks_route_check',
+      sql`not ${t.ready} or (${t.internalIp} is not null and ${t.taskId} is not null and ${t.closedAt} is null)`,
+    ),
+    check(
+      'workspace_tasks_stage_check',
+      sql`${t.stage} in ('placing','downloading','connecting')`,
+    ),
+    check(
+      'workspace_tasks_engine_check',
+      sql`${t.podSpec} is not null or (${t.cluster} is not null and ${t.definition} is not null and ${t.subnet} is not null and ${t.securityGroup} is not null)`,
+    ),
+  ],
 );
 
 export const workspaceTickets = pgTable(
@@ -266,3 +307,10 @@ export const practiceGoals = pgTable(
     ),
   ],
 );
+
+// 회수 절차와 응시 등록이 같은 DB 잠금 안에서 새 입장 차단 여부를 확인한다.
+export const workspaceRuntimeControls = pgTable('workspace_runtime_controls', {
+  runtimeId: text('runtime_id').primaryKey(),
+  drainOwner: text('drain_owner'),
+  changedAt: instant('changed_at').notNull().defaultNow(),
+});

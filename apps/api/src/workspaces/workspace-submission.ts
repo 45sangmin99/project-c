@@ -56,7 +56,7 @@ export class WorkspaceSubmission {
     const waiting = elapsed(a.submittingAt) < minute;
     const missing = !!gaps.length || (attached && !logs?.complete);
     const needsFallback = !files?.valid;
-    if (waiting && (missing || (attached && !files))) {
+    if (waiting && (missing || (attached && needsFallback))) {
       await this.store.update(current, {
         notice: '제출 파일 또는 행동 기록을 다시 저장하고 있습니다.',
       });
@@ -97,6 +97,11 @@ export class WorkspaceSubmission {
       state: 'SUBMITTED',
       endedAt: new Date(),
       submissionRef: ref,
+      reviewSeenAt:
+        a.runtime === 'kubernetes' &&
+        process.env.WORKSPACE_REQUIRE_FOLLOWUP === 'true'
+          ? new Date()
+          : null,
       logsIncomplete: current.logsIncomplete || missing,
       fallbackAt,
       notice: fallbackAt

@@ -1,7 +1,9 @@
 import { access, readFile, readdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { account, Antigravity, cli } from './antigravity.mjs';
 import { Raon } from './raon.mjs';
+import { listenForHooks } from './hook-server.mjs';
 import { clean } from './privacy.mjs';
 import {
   details,
@@ -17,7 +19,12 @@ import { Terminals, shellUid } from './terminal.mjs';
 
 process.umask(0o002);
 await initRoot();
-let started = false,
+const profile=process.env.WORKSPACE_PROVIDER??'raon';
+if(!['raon','antigravity','choice'].includes(profile))throw failure('MODEL');
+if(profile!=='raon')await access(cli.executable, constants.X_OK);
+let provider=profile==='choice'?null:profile;
+let loggedIn = provider==='raon',
+  started = false,
   paused = false,
   frozen = false,
   deadlineAt = 0,
@@ -27,14 +34,8 @@ let writes = Promise.resolve();
 const previous = [];
 const emit = (payload) => broadcast({ browser: payload });
 const record = (event) =>
-  broadcast({
-    event: {
-      ...event,
-      content: clean(event.content),
-      timestamp: new Date().toISOString(),
-    },
-  });
-const agent = new Raon(emit, record, (raon) => broadcast({ raon }), {
+  broadcast({ event: { ...event, content: clean(event.content), timestamp: new Date().toISOString() } });
+const raon=new Raon(emit, record, (raon) => broadcast({ raon }), {
   list: async () => (await list(limit)).files,
   read: readText,
   edit: async (path, text) => {
@@ -43,13 +44,17 @@ const agent = new Raon(emit, record, (raon) => broadcast({ raon }), {
   },
   running: () => started && !paused && !frozen && Date.now() < deadlineAt,
 });
-const terminals = new Terminals(emit, record);
+const personal=new Antigravity(emit,record);
+let agent=provider==='raon'?raon:personal;
+const terminals = new Terminals(emit, record, verify);
+let pausedSince;
 const requests = new Map();
 const staff = [];
 
 function sync() {
   emit({
     type: 'session.state',
+    pausedSince,
     state: frozen
       ? 'FROZEN'
       : paused
@@ -57,15 +62,46 @@ function sync() {
         : started
           ? 'RUNNING'
           : 'READY',
-    loginReady: true,
+    provider,
+    loginReady: loggedIn,
     history: previous,
     staff,
     ...agent.sync(),
     ...terminals.state(),
   });
 }
+async function verify() {
+  if(provider!=='antigravity')return loggedIn;
+  loggedIn = await account(cli.status);
+  if (loggedIn) {
+    try {
+      await agent.open();
+    } catch (e) {
+      loggedIn = false;
+      throw e;
+    }
+  }
+  sync();
+  return loggedIn;
+}
+async function login() {
+  if (!(await verify())) {
+    if (terminals.handles.has('login')) {
+      terminals.close('login');
+      await delay(150);
+    }
+    terminals.open('login');
+  }
+}
+async function logout() {
+  loggedIn = false;
+  terminals.close('login');
+  agent.close();
+  await account(cli.logout);
+  sync();
+}
 async function signalChildren(signal) {
-  // 응시자의 셸 계정에 속한 프로세스만 제어한다.
+  // 두 작업 계정에 속한 프로세스만 제어한다.
   const processes = (await readdir('/proc')).filter((pid) => /^\d+$/.test(pid));
   await Promise.all(
     processes.map(async (pid) => {
@@ -73,7 +109,7 @@ async function signalChildren(signal) {
         () => '',
       );
       const uid = Number(status.match(/^Uid:\s+(\d+)/m)?.[1]);
-      if (uid !== shellUid) return;
+      if (uid !== cli.uid && uid !== shellUid) return;
       try {
         process.kill(Number(pid), signal);
       } catch (error) {
@@ -93,7 +129,8 @@ async function stopWriters() {
     for (let i = 0; i < 15 && agent.active; i++) await delay(100);
   }
   terminals.close('bash');
-
+  terminals.close('login');
+  if(agent===personal)agent.close(false);
   await signalChildren('SIGTERM');
   await delay(150);
   await signalChildren('SIGKILL');
@@ -153,12 +190,31 @@ async function input(message) {
   const { type, data, requestId } = message;
   if (frozen || paused || (started && Date.now() >= deadlineAt))
     throw failure('STATE');
+  if(type==='login.choose'){
+    if(provider||started||!['raon','antigravity'].includes(data.provider))throw failure('MODEL');
+    provider=data.provider;
+    loggedIn=provider==='raon';
+    agent=loggedIn?raon:personal;
+    return sync();
+  }
+  if((type.startsWith('login.')||data?.terminal==='login')&&provider!=='antigravity')throw failure('INPUT');
+  if (type === 'login.open') return login();
+  if (type === 'login.logout') return logout();
+  if (
+    data?.terminal === 'login' &&
+    ['terminal.input', 'terminal.resize'].includes(type)
+  )
+    return terminals.input(data);
   if (!started) throw failure('STATE');
   switch (type) {
     case 'chat.send':
+      if (!loggedIn) throw failure('LOGIN_REQUIRED');
       return agent.prompt(requestId, data.text, previous);
     case 'chat.cancel':
       return agent.cancel(requestId);
+    case 'tool.decision':
+      if(agent!==personal)throw failure('INPUT');
+      return agent.decide(data.callId, data.allow);
     case 'terminal.open':
       return terminals.open('bash');
     case 'terminal.close':
@@ -214,13 +270,12 @@ async function input(message) {
 async function handle({ method, data }) {
   switch (method) {
     case 'ide.result': {
-      const work = writes.then(() => agent.receive(data));
-      writes = work.catch(() => undefined);
+      if(agent!==raon)throw failure('INPUT');
+      const work=writes.then(()=>agent.receive(data));
+      writes=work.catch(()=>undefined);
       return work;
     }
     case 'attach':
-      if (data.model && !agent.models.includes(data.model))
-        agent.models.push(data.model);
       if (!previous.length && data.history?.length) {
         for (const line of data.history) {
           if (line.requestId) agent.seen.add(line.requestId);
@@ -240,17 +295,20 @@ async function handle({ method, data }) {
         : { bytes: 0, warnings: [] };
       return {
         ...summary,
-        loginReady: true,
+        provider:provider??undefined,
+        loginReady: loggedIn,
         models: agent.models,
         busy: !!agent.active,
       };
     }
     case 'select':
+      if (!(await verify())) throw failure('LOGIN_REQUIRED');
       await agent.select(data.model);
       break;
     case 'start':
-      if (agent.fixed !== data.model) throw failure('LOGIN_REQUIRED');
-
+      if (!loggedIn || agent.fixed !== data.model)
+        throw failure('LOGIN_REQUIRED');
+      if(agent===personal)agent.newTask = data.restore;
       started = true;
       limit = data.limit;
       deadlineAt = Date.parse(data.deadlineAt);
@@ -259,8 +317,9 @@ async function handle({ method, data }) {
       emit({ type: 'file.list', ...(await list(limit)) });
       break;
     case 'pause':
+      pausedSince??=Date.now();
       paused = true;
-      if (agent.active) agent.cancel(agent.active.id);
+      if(agent===raon&&agent.active)agent.cancel(agent.active.id);
       await writes;
       await signalChildren('SIGSTOP');
       sync();
@@ -272,6 +331,7 @@ async function handle({ method, data }) {
       }
       await signalChildren('SIGCONT');
       paused = false;
+      pausedSince=undefined;
       frozen = false;
       sync();
       break;
@@ -281,6 +341,7 @@ async function handle({ method, data }) {
       return freeze(data);
     case 'logout':
       await stopWriters();
+      if(agent===personal)return logout();
       return;
     default:
       throw failure('UNKNOWN');
@@ -288,6 +349,10 @@ async function handle({ method, data }) {
 }
 let freezeJob;
 const broadcast = await listen(runnerSocket, handle);
+if(profile!=='raon')await listenForHooks((event) => {
+  if (agent===personal && started && !paused && !frozen && loggedIn && !terminals.handles.has('login'))
+    record(event);
+}, cli.uid);
 ready = true;
 setInterval(() => {
   if (ready && started && !paused && !frozen && Date.now() >= deadlineAt) {

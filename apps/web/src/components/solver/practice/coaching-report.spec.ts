@@ -78,27 +78,15 @@ test('인지 0점에서 추가 질문과 근거 없는 통계를 표시하지 �
   expect(ranked).toContain('인지 점수가 평균 5점 올랐어요');
 });
 
-test('시연 집단의 행동별 점수 차이와 실제 순위 변화를 구분한다', () => {
-  const view = (rank: number) =>
-    renderToStaticMarkup(
-      createElement(CoachingReport, {
-        scores: { ...scores, 인지: 0 },
-        feedback,
-        retryHref: '/problems/musinsa',
-        ranking: {
-          overall: 42,
-          participants: 101,
-          skills: scores,
-          average: scores,
-          projection: { axis: '인지', gap: 5, points: 5, rank, next: 7 },
-        },
-      }),
-    );
-  expect(view(38)).not.toContain('조건문 하나');
-  expect(view(38)).toContain('다시 풀기');
-  expect(view(38)).toContain('4계단');
-  expect(view(38)).toContain('38등');
-  expect(view(38)).not.toContain('시연 데이터 기준');
-  expect(view(42)).not.toContain('계단');
-  expect(view(42)).toContain('7점 더 받으면');
+test('비교 데이터가 없어도 근거 없는 순위 예측 없이 재응시할 수 있다', () => {
+  const html = renderToStaticMarkup(
+    createElement(CoachingReport, {
+      scores,
+      feedback,
+      retryHref: '/problems/musinsa',
+    }),
+  );
+  expect(html).toContain('다시 풀기');
+  expect(html).not.toContain('계단');
+  expect(html).not.toContain('종합 순위');
 });

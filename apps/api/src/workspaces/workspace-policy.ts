@@ -11,7 +11,7 @@ export const loginWindow = WORKSPACE_LOGIN_MS;
 export const holdWindow = 15 * minute;
 export const choiceWindow = 30_000;
 export const disconnectWindow = 10 * minute;
-export const recoveryWindow = 10 * minute;
+export const recoveryWindow = 5 * minute;
 export const ticketLifetime = 30_000;
 
 export function fail(code: string, message: string, status = 409): never {
@@ -45,9 +45,9 @@ export function loginExpired(w: Attempt, now = Date.now()): boolean {
 export function isHeld(w: Attempt, now = Date.now()): boolean {
   return (
     !w.startedAt &&
-    (w.state === 'PREPARING' || w.state === 'READY') &&
+    (w.state === 'QUEUED' || w.state === 'PREPARING' || w.state === 'READY') &&
     !!w.prepareUntil &&
-    w.prepareUntil.getTime() > now + loginWindow
+    (w.state === 'QUEUED' || w.prepareUntil.getTime() > now + loginWindow)
   );
 }
 /** 환경이 준비됐을 때 언제까지 로그인할 수 있는지 */
@@ -79,6 +79,7 @@ export function status(w: Attempt): WorkspaceStatus {
     submissionId: w.submissionId,
     fallbackAt: w.fallbackAt?.toISOString() ?? null,
     logsIncomplete: w.logsIncomplete,
+    ...(w.reviewSeenAt ? { followUpPending: true } : {}),
     notice: w.notice,
     submissionLimit: w.submissionLimit,
     generation: w.generation,

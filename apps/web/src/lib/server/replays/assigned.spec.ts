@@ -14,6 +14,14 @@ vi.mock('@/lib/practice-catalog', () => ({
 test('관리자에게만 완료한 공개 풀이와 직접 열기 권한을 제공한다', async () => {
   const check = vi.mocked(checkAdmin);
   check.mockResolvedValue(false);
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('SPHINX_SQLITE_PATH', 'local-example');
+  vi.stubEnv('LOCAL_REPLAY_OWNER', 'member');
+  try {
+    expect(await assignedCases('member')).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
   expect(await completedExamples('member')).toEqual([]);
   expect(await assignedCases('member')).toEqual([]);
   check.mockResolvedValue(true);

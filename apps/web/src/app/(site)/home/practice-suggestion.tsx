@@ -1,17 +1,14 @@
-import type { CompletedExample } from '@/lib/server/replays/assigned';
 import Link from 'next/link';
 import { IconArrowRight } from '@tabler/icons-react';
 import { destination, ongoing, submitted, type Plan } from './use-practice';
 import styles from './home-agent.module.css';
 
 export function PracticeSuggestion({
-  examples,
   plan,
   name,
   onFocus,
   onHistory,
 }: {
-  examples?: CompletedExample[];
   plan: Plan;
   name: string;
   onFocus: () => void;
@@ -20,23 +17,6 @@ export function PracticeSuggestion({
   const { current, goal } = plan;
   const resume = current && ongoing(current);
   const review = current && submitted(current);
-  const example = examples?.[0];
-  if (example && !resume && !goal && !review)
-    return (
-      <div className={styles.suggestion} aria-live="polite">
-        <h1>
-          {name}님, {example.client} 풀이를 돌아볼까요?
-        </h1>
-        <p>
-          {example.title} · 연습 완료
-          <br />
-          공개 풀이 재구성 · 자체 채점 {example.score} / {example.maximum}
-        </p>
-        <Link href={example.href}>
-          평가 결과 보기 <IconArrowRight size={16} />
-        </Link>
-      </div>
-    );
   const heading = resume
     ? current.client + ' 과제를 이어서 풀까요?'
     : review

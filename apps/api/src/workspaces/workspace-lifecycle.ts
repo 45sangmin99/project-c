@@ -56,9 +56,27 @@ export class WorkspaceLifecycle {
     return required(task);
   }
 
+  private async route(
+    task: Task,
+    stage: Task['stage'],
+    ip: string | null = null,
+  ) {
+    if (!task.podSpec) {
+      if (stage) this.progress.set(task, stage);
+      return;
+    }
+    if (task.stage === stage && task.internalIp === ip && task.ready === !!ip)
+      return;
+    await this.store.db
+      .update(tasks)
+      .set({ stage, internalIp: ip, ready: !!ip })
+      .where(and(eq(tasks.launchId, task.launchId), isNull(tasks.closedAt)));
+    await this.runtime.invalidate(task);
+  }
+
   async prepare(a: Attempt): Promise<void> {
     let task = await this.store.task(a);
-    if (elapsed(task.createdAt) > 3 * minute) {
+    if (elapsed(task.createdAt) > (task.podSpec ? 5 : 3) * minute) {
       if (a.startedAt) await this.fault(a, 'unknown');
       else
         await this.invalidate(
@@ -68,15 +86,16 @@ export class WorkspaceLifecycle {
       return;
     }
     if (!task.taskId) {
-      this.progress.set(task, 'placing');
+      await this.route(task, 'placing');
       task = await this.launch(a, task);
+      if (!task.taskId) return;
     }
     const attached = a.taskId
       ? a
       : await this.store.update(a, { taskId: required(task.taskId) });
     const state = await this.runtime.describe(task);
     if (state.state === 'pending') {
-      this.progress.set(task, state.stage);
+      await this.route(task, state.stage);
       return;
     }
     if (state.state === 'stopped' || state.state === 'collector-stopped') {
@@ -88,13 +107,15 @@ export class WorkspaceLifecycle {
         );
       return;
     }
-    this.progress.set(task, 'connecting');
+    await this.route(task, 'connecting', state.route.ip);
     const ready = await this.gateway.check(attached, 'probe');
     if (!ready.collector) return;
     if (a.startedAt) await this.gateway.command(attached, 'restore', {}, 65000);
     const now = new Date();
     await this.store.update(attached, {
       state: 'READY',
+      provider: ready.provider ?? a.provider,
+      systemCheckedAt: now,
       prepareUntil: loginUntil(a, now.getTime()),
       heartbeatAt: now,
       loginReady: ready.loginReady,
@@ -109,7 +130,7 @@ export class WorkspaceLifecycle {
     let task = await this.store.task(a);
     await this.store.db.delete(tickets).where(eq(tickets.attemptId, a.id));
     if (!task.closedAt) {
-      if (!task.taskId && task.requestedAt) {
+      if (!task.podSpec && !task.taskId && task.requestedAt) {
         // 응답을 잃어버렸더라도 회수를 위해 새 태스크를 생성하지 않는다.
         const id = await this.runtime.findRequested(task);
         if (!id && elapsed(task.requestedAt) < 3 * minute)
@@ -122,16 +143,22 @@ export class WorkspaceLifecycle {
           task = { ...task, taskId: id };
         }
       }
-      if (task.taskId) {
-        if (a.taskId)
+      if (task.taskId || (task.podSpec && task.requestedAt)) {
+        if (a.taskId && (!task.podSpec || task.ready))
           await this.gateway
             .command(a, 'logout', {}, 5000)
             .catch(() => undefined);
+        await this.route(task, null);
         await this.runtime.stop(task);
       }
       await this.store.db
         .update(tasks)
-        .set({ closedAt: new Date() })
+        .set({
+          closedAt: new Date(),
+          internalIp: null,
+          ready: false,
+          stage: null,
+        })
         .where(sameTask(a));
     }
     if (a.endedAt) {
@@ -194,6 +221,7 @@ export class WorkspaceLifecycle {
   }
 
   async replace(a: Attempt): Promise<void> {
+    const previous = await this.store.task(a);
     await this.retire(a);
     await this.store.db.transaction(async (tx) => {
       const [changed] = await tx
@@ -214,14 +242,27 @@ export class WorkspaceLifecycle {
         await tx.insert(tasks).values({
           attemptId: a.id,
           generation: a.generation + 1,
-          ...this.config.settings(),
+          ...this.config.settings(previous, a.provider),
         });
     });
   }
   async monitor(a: Attempt): Promise<void> {
     const lost = elapsed(a.heartbeatAt) >= minute;
-    if (lost) {
-      const result = await this.runtime.describe(await this.store.task(a));
+    if (lost || a.runtime === 'kubernetes') {
+      const task = await this.store.task(a);
+      const result = await this.runtime.describe(task);
+      if (task.podSpec) {
+        if (result.state === 'ready')
+          await this.route(task, 'connecting', result.route.ip);
+        else {
+          await this.route(
+            task,
+            result.state === 'pending' ? result.stage : null,
+          );
+          await this.fault(a, 'unknown');
+          return;
+        }
+      }
       if (result.state === 'stopped') {
         await this.fault(
           a,
@@ -236,9 +277,16 @@ export class WorkspaceLifecycle {
     }
     let info;
     try {
-      info = await this.gateway.check(a);
+      info = await this.gateway.check(
+        a,
+        'check',
+        a.runtime === 'kubernetes' && a.state === 'RUNNING',
+      );
     } catch {
-      if (lost) {
+      if (
+        lost ||
+        (a.runtime === 'kubernetes' && elapsed(a.systemCheckedAt) >= 8000)
+      ) {
         await this.fault(a, 'unknown');
         return;
       }
@@ -250,6 +298,43 @@ export class WorkspaceLifecycle {
           a,
           state.confirmedLimit ? 'confirmed-user-limit' : 'unknown',
         );
+      return;
+    }
+    if (
+      a.runtime === 'kubernetes' &&
+      a.state === 'RUNNING' &&
+      info.suspendedAt &&
+      info.collector
+    ) {
+      const since = new Date(
+        Math.max(
+          a.startedAt?.getTime() ?? 0,
+          Math.min(info.suspendedAt, Date.now()),
+        ),
+      );
+      if (elapsed(since) >= 5 * minute) {
+        await this.invalidate(
+          a,
+          '5분 안에 복구하지 못했습니다. 다시 응시할 수 있습니다.',
+        );
+        return;
+      }
+      const deadlineAt = resumedDeadline({
+        ...a,
+        pausedAt: a.pausedAt ?? since,
+      });
+      await this.gateway.command(a, 'resume', {
+        deadlineAt: deadlineAt?.toISOString(),
+      });
+      await this.store.update(a, {
+        deadlineAt,
+        pausedAt: null,
+        notice: null,
+        systemCheckedAt: new Date(),
+        disconnectedAt: a.disconnectedAt
+          ? new Date(a.disconnectedAt.getTime() + elapsed(since))
+          : null,
+      });
       return;
     }
     if (!info.collector) {
@@ -282,17 +367,25 @@ export class WorkspaceLifecycle {
       elapsed(a.disconnectedAt) >= disconnectWindow &&
       !a.pausedAt
     ) {
-      await this.store.update(a, {
-        state: 'SAVING',
-        notice: '연결이 끊겨 파일과 대화를 보관합니다.',
-      });
+      await this.submissions.automatic(a);
       return;
     }
     const fields: Partial<Attempt> = {
+      systemCheckedAt: new Date(),
       loginReady: info.loginReady,
       disconnectedAt: info.connected ? null : (a.disconnectedAt ?? new Date()),
     };
-    if (a.backupErrorAt && elapsed(a.backupErrorAt) >= 3 * minute) {
+    if (a.pausedAt && elapsed(a.pausedAt) >= 5 * minute) {
+      await this.invalidate(
+        a,
+        '저장 장치를 5분 안에 복구하지 못했습니다. 다시 응시할 수 있습니다.',
+      );
+      return;
+    }
+    if (
+      a.backupErrorAt &&
+      elapsed(a.backupErrorAt) >= (a.runtime === 'kubernetes' ? 0 : 3 * minute)
+    ) {
       if (!a.pausedAt) await this.gateway.command(a, 'pause');
       fields.pausedAt = a.pausedAt ?? new Date();
       fields.notice =

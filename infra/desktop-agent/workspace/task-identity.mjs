@@ -1,14 +1,8 @@
+// Kubernetes Downward API. UID는 인증 정보가 아니라 현재 배정과 대조할 식별자다.
 export async function identify() {
-  const uri = process.env.ECS_CONTAINER_METADATA_URI_V4;
-  if (!uri || !process.env.ATTEMPT_ID || !process.env.GENERATION)
-    throw new Error('Missing assignment');
-  const response = await fetch(uri + '/task', {
-    signal: AbortSignal.timeout(5000),
-    redirect: 'error',
-  });
-  if (!response.ok) throw new Error('Missing task metadata');
-  const { TaskARN } = await response.json();
-  if (typeof TaskARN !== 'string' || !TaskARN.includes(':task/'))
-    throw new Error('Missing task ID');
-  return { taskId: TaskARN, attemptId: process.env.ATTEMPT_ID };
+  const {POD_UID:taskId, ATTEMPT_ID:attemptId, GENERATION:generation}=process.env;
+  const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+  if(!uuid.test(taskId)||!uuid.test(attemptId)||!/^[1-9][0-9]*$/.test(generation))
+    throw new Error('Missing Pod assignment');
+  return {taskId,attemptId};
 }

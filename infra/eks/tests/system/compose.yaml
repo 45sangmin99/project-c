@@ -1,0 +1,106 @@
+# No host ports, cloud credentials or Docker socket. Never attach to a live network.
+name: sphinx-eks-system
+networks:
+  default:
+    internal: true
+x-service: &service
+  image: sphinx-eks-system:check
+  pull_policy: never
+  depends_on:
+    postgres: {condition: service_healthy}
+    storage: {condition: service_started}
+    cache: {condition: service_started}
+x-agent: &agent
+  pull_policy: never
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  entrypoint: [node, /opt/bootstrap.mjs]
+  init: true
+  pids_limit: 128
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment: {POSTGRES_PASSWORD: integration-only}
+    volumes:
+      - ../../sql:/testsql:ro
+      - ./init.sh:/docker-entrypoint-initdb.d/01-test.sh:ro
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-h","127.0.0.1"]
+      interval: 1s
+      retries: 60
+  storage:
+    image: rustfs/rustfs:1.1.0-glibc
+    environment:
+      RUSTFS_ACCESS_KEY: localtest
+      RUSTFS_SECRET_KEY: fixture-only
+      RUSTFS_CONSOLE_ENABLE: "false"
+    tmpfs: ["/data:mode=1777,size=128m"]
+  cache:
+    image: redis:7-alpine
+    command: [redis-server, --save, "", --appendonly, "no"]
+    tmpfs: [/data]
+  migrate:
+    <<: *service
+    command: [packages/database/dist/migrate.js]
+    environment:
+      DATABASE_URL: postgres://sphinx_dev_migrate:integration-only@postgres:5432/sphinx_dev
+      API_DB_ROLE: sphinx_dev_api
+  edge:
+    <<: *service
+    command: [infra/eks/tests/system/edge.mjs]
+    init: true
+    volumes:
+      - ./:/app/infra/eks/tests/system:ro
+      - ../fixture.json:/app/infra/eks/tests/fixture.json:ro
+      - ../../ops/acceptance.mjs:/app/infra/eks/ops/acceptance.mjs:ro
+      - gateway-config:/slots/gateway
+      - sidecar-config:/slots/sidecar
+      - runner-config:/slots/runner
+    networks:
+      default:
+        aliases: [kubernetes.default.svc, collector.dev.svc, practice.example.test]
+  gateway:
+    <<: *agent
+    image: sphinx-eks-gateway:check
+    user: "10001:10000"
+    read_only: true
+    command: [gateway]
+    volumes:
+      - ./bootstrap.mjs:/opt/bootstrap.mjs:ro
+      - gateway-config:/slot:ro
+      - runner-link:/run/sphinx:ro
+      - collector-link:/run/collector:ro
+  runner:
+    <<: *agent
+    # Same runner with the offline CLI double for the provider chooser.
+    image: sphinx-eks-compat:check
+    command: [runner]
+    network_mode: service:gateway
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE, SETUID, SETGID, KILL]
+    volumes:
+      - ./bootstrap.mjs:/opt/bootstrap.mjs:ro
+      - runner-config:/slot:ro
+      - runner-link:/run/sphinx
+      - work:/workspace
+  sidecar:
+    <<: *agent
+    image: sphinx-eks-sidecar:check
+    command: [sidecar]
+    network_mode: service:gateway
+    read_only: true
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    volumes:
+      - ./bootstrap.mjs:/opt/bootstrap.mjs:ro
+      - sidecar-config:/slot:ro
+      - work:/workspace
+      - collector-link:/run/collector
+      - journal:/var/lib/sphinx
+volumes:
+  runner-config:
+  gateway-config:
+  sidecar-config:
+  runner-link:
+  collector-link:
+  work:
+  journal:

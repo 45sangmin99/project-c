@@ -5,11 +5,7 @@ import { getProblem } from '@/lib/practice-catalog';
 const adminCases = new Set(['M12']);
 
 export async function assignedCases(owner: string) {
-  const localExample =
-    process.env.NODE_ENV === 'development' &&
-    process.env.SPHINX_SQLITE_PATH &&
-    process.env.LOCAL_REPLAY_OWNER === owner;
-  if (!localExample && !(await checkAdmin(owner))) return [];
+  if (!(await checkAdmin(owner))) return [];
   return catalog.filter((item) => adminCases.has(item.id));
 }
 

@@ -1,6 +1,5 @@
 'use client';
 
-import { useProblemNavigation } from '@/components/problems/musinsa-flow';
 import Link from 'next/link';
 import {
   useHistory,
@@ -147,14 +146,8 @@ function Problem({
   const path = '/problems/' + (row.problemId ?? row.id);
   const suffix = history ? (resume ? '/solve' : '/result') : '';
   const target = href ?? path + suffix;
-  const onNavigate = useProblemNavigation(target);
   return (
-    <Link
-      prefetch={false}
-      className={styles.entry}
-      href={target}
-      onNavigate={onNavigate}
-    >
+    <Link prefetch={false} className={styles.entry} href={target}>
       <div className={styles.copy}>
         <div className={styles.meta}>
           {history && status && (
@@ -305,7 +298,8 @@ export function WorkspaceRecords({
           <a key={e.href} className={styles.entry} href={e.href}>
             <div className={styles.copy}>
               <div className={styles.meta}>
-                완료 <b>{e.client}</b>공개 풀이 재구성 · {e.score} / {e.maximum}
+                참고 예시 <b>{e.client}</b>공개 풀이 재구성 · {e.score} /{' '}
+                {e.maximum}
               </div>
               <strong>{e.title}</strong>
             </div>

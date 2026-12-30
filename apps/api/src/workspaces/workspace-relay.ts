@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import {
   Injectable,
+  type BeforeApplicationShutdown,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
@@ -46,7 +47,10 @@ function deny(socket: WebSocket, code: string, retryable: boolean): void {
 
 @Injectable()
 export class WorkspaceRelay
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements
+    OnApplicationBootstrap,
+    BeforeApplicationShutdown,
+    OnApplicationShutdown
 {
   private readonly sockets = new WebSocketServer({
     noServer: true,
@@ -67,6 +71,15 @@ export class WorkspaceRelay
     if (!this.config.enabled) return;
     this.server = this.adapter.httpAdapter.getHttpServer();
     this.server?.on('upgrade', this.handle);
+  }
+  async beforeApplicationShutdown(): Promise<void> {
+    this.server?.off('upgrade', this.handle);
+    if (this.config.role !== 'relay') return;
+    const until = Date.now() + 20000;
+    while (this.sockets.clients.size && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    for (const socket of this.sockets.clients) socket.close(1012, 'RECONNECT');
   }
   onApplicationShutdown(): void {
     this.server?.off('upgrade', this.handle);

@@ -1,0 +1,89 @@
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata: {name: gvisor}
+handler: runsc
+scheduling:
+  nodeSelector: {sphinx.run/pool: attempts}
+  tolerations:
+    - {key: sphinx.run/attempt, operator: Equal, value: "true", effect: NoSchedule}
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata: {name: attempts}
+spec:
+  amiFamily: AL2023
+  amiSelectorTerms:
+    - id: {{ required "pin a tested EKS AL2023 AMI" .Values.pool.ami }}
+  role: {{ required "node role" .Values.pool.nodeRole }}
+  subnetSelectorTerms:
+    {{- range .Values.pool.subnets }}
+    - id: {{ . }}
+    {{- end }}
+  securityGroupSelectorTerms:
+    - id: {{ required "security group" .Values.pool.securityGroup }}
+  metadataOptions:
+    httpTokens: required
+    httpEndpoint: enabled
+    httpPutResponseHopLimit: 1
+    httpProtocolIPv6: disabled
+  associatePublicIPAddress: false
+  tags:
+    SphinxRuntime: {{ .Values.runtimeId | quote }}
+    Environment: {{ .Values.environment }}
+  userData: |
+    MIME-Version: 1.0
+    Content-Type: multipart/mixed; boundary="SPHINX"
+
+    --SPHINX
+    Content-Type: application/node.eks.aws
+
+    apiVersion: node.eks.aws/v1alpha1
+    kind: NodeConfig
+    spec:
+      containerd:
+        config: |
+          [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc]
+            runtime_type = "io.containerd.runsc.v1"
+    --SPHINX
+    Content-Type: text/x-shellscript; charset="us-ascii"
+
+    #!/bin/bash
+    set -euo pipefail
+    cd "$(mktemp -d)"
+    command -v bzip2 >/dev/null || dnf install -y bzip2
+    curl -fSs --retry 3 --max-time 180 -o gvisor.tar.bz2 https://storage.googleapis.com/gvisor/releases/release/{{ trimPrefix "release-" .Values.pool.gvisorRelease }}/x86_64/gvisor.tar.bz2
+    echo '{{ lower .Values.pool.gvisorSha512 }}  gvisor.tar.bz2' | sha512sum -c -
+    tar -xjf gvisor.tar.bz2 -C /usr/local/bin
+    test -x /usr/local/bin/containerd-shim-runsc-v1
+    /usr/local/bin/runsc --version
+    --SPHINX--
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata: {name: attempts}
+spec:
+  limits: {{ .Values.pool.limits | toJson }}
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 1m
+    budgets:
+      - nodes: "0"
+        reasons: ["Drifted", "Underutilized"]
+  template:
+    metadata:
+      labels: {sphinx.run/pool: attempts}
+    spec:
+      expireAfter: Never
+      nodeClassRef: {group: karpenter.k8s.aws, kind: EC2NodeClass, name: attempts}
+      taints:
+        - {key: sphinx.run/attempt, effect: NoSchedule, value: "true"}
+      requirements:
+        - {key: kubernetes.io/os, operator: In, values: [linux]}
+        - {key: kubernetes.io/arch, operator: In, values: [amd64]}
+        - {key: topology.kubernetes.io/zone, operator: In, values: [ap-northeast-2a, ap-northeast-2c]}
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: {{ .Values.pool.capacityTypes | toJson }}
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: {{ .Values.pool.instanceTypes | toJson }}

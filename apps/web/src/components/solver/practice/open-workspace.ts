@@ -19,8 +19,9 @@ export async function openWorkspace(
 
 function isHeld({ state, prepareUntil, serverTime }: WorkspaceStatus): boolean {
   return (
-    (state === 'PREPARING' || state === 'READY') &&
+    (state === 'QUEUED' || state === 'PREPARING' || state === 'READY') &&
     prepareUntil !== null &&
-    Date.parse(prepareUntil) - Date.parse(serverTime) > WORKSPACE_LOGIN_MS
+    (state === 'QUEUED' ||
+      Date.parse(prepareUntil) - Date.parse(serverTime) > WORKSPACE_LOGIN_MS)
   );
 }

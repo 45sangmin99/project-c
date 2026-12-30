@@ -1,0 +1,185 @@
+// 한 네트워크 공간 안에서 실제 Gateway, Runner, Sidecar 프로세스를 구동한다.
+// 테스트용 HTTPS 서버는 실제 공급사 호출, 사용자 파일, 외부 네트워크 없이 동작한다.
+import assert from 'node:assert/strict';
+import {spawn,execFileSync} from 'node:child_process';
+import {generateKeyPairSync,randomBytes,sign,randomUUID,createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {readFileSync,readdirSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {setTimeout as delay} from 'node:timers/promises';
+import WebSocket from 'ws';
+const provider=process.argv[2]??'raon';
+assert.ok(['raon','antigravity'].includes(provider));
+const assignment={ATTEMPT_ID:randomUUID(),POD_UID:randomUUID(),GENERATION:'1'};
+const collector=randomBytes(32).toString('base64url');
+const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const sha=data=>createHash('sha256').update(data).digest('hex');
+const sample=Buffer.from('start\n');
+const objects=new Map([[sha(sample),sample]]);
+const events=[];
+const receipts=[];
+let healthy=true;
+let url;
+execFileSync('openssl',['req','-x509','-nodes','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout','/tmp/test.key','-out','/tmp/test.crt'],{stdio:'ignore'});
+const cert=readFileSync('/tmp/test.crt','utf8');
+const api=createServer({cert,key:readFileSync('/tmp/test.key')},async(req,res)=>{
+ const chunks=[];for await(const c of req)chunks.push(c);
+ const bytes=Buffer.concat(chunks);
+ const path=req.url.split('/').at(-1);
+ if(req.url.startsWith('/objects/')){
+  if(req.method==='PUT'){
+    assert.equal(sha(bytes),path);
+    objects.set(path,bytes);
+  }
+  return res.end(objects.get(path));
+ }
+ if(!req.url.startsWith('/internal/v1/attempts/'+assignment.ATTEMPT_ID+'/')||
+   req.headers.authorization!=='Bearer '+collector||req.headers['x-task-id']!==assignment.POD_UID){
+    res.writeHead(403);res.end();return;
+ }
+ const input=bytes.length?JSON.parse(bytes.toString()):{};
+ const reply=obj=>res.end(JSON.stringify(obj));
+ switch(path){
+ case 'heartbeat':
+  if(!healthy)res.writeHead(503);
+  return reply({missing:[]});
+ case 'restore':return reply({files:[{path:'starter.txt',size:sample.length,sha256:sha(sample)}]});
+ case 'download-urls':
+ case 'upload-urls':return reply(Object.fromEntries(input.hashes.map(hash=>[hash,url+'/objects/'+hash])));
+ case 'checkpoint':
+  assert.ok(input.files.every(item=>objects.has(item.sha256)));
+  receipts.push(input.files);return reply({valid:true});
+ case 'event-batches':
+  events.push(...input.events);
+  return reply({batchNumber:input.batchNumber,acceptedThrough:input.events.at(-1).sequence,missing:[]});
+ case 'ide':
+  assert.equal(provider,'raon');
+  assert.ok(input.files.some(f=>f.name==='starter.txt'));
+  return reply({reply:'LOCAL_RESPONSE',edits:[{name:'generated.txt',text:'created'}]});
+ default:res.writeHead(404);res.end();
+ }
+});
+api.listen(0,'127.0.0.1');await once(api,'listening');
+url='https://127.0.0.1:'+api.address().port;
+const children=[];
+let failed=false;
+function start(component,env,credentials={}){
+ const child=spawn(process.execPath,['workspace/'+component+'.mjs'],{
+  env:{PATH:process.env.PATH,...env},...credentials,stdio:['ignore','ignore','pipe']});
+ children.push(child);
+ child.stderr.on('data',()=>{failed=true;console.error(component+' stderr')});
+ child.on('error',()=>{failed=true});
+}
+async function until(fn,label,timeout=18000){
+ const end=Date.now()+timeout;
+ while(Date.now()<end){
+  if(failed||children.some(c=>c.exitCode!==null))throw new Error('component failure: '+label);
+  const value=await fn();
+  if(value)return value;
+  await delay(100);
+ }
+ throw new Error('timeout: '+label);
+}
+function connect(kind){
+ const now=Math.floor(Date.now()/1000);
+ const part=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
+ const data=part({alg:'ES256'})+'.'+part({aud:'sphinx-workspace',iss:'sphinx-relay',taskId:assignment.POD_UID,
+   attemptId:assignment.ATTEMPT_ID,kind,jti:randomUUID(),iat:now,exp:now+30});
+ const token=data+'.'+sign('sha256',Buffer.from(data),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
+ const socket=new WebSocket('ws://127.0.0.1:8787/gateway',{headers:{authorization:'Bearer '+token}});
+ socket.on('error',()=>{});
+ return socket;
+}
+async function call(action,args={}){
+ const socket=connect('control');
+ try{
+  await once(socket,'open');
+  socket.send(JSON.stringify({action,args,...(action==='probe'?{collector:{sequence:0,batchNumber:0,limit:10000000}}:{})}));
+  const [raw]=await once(socket,'message',{signal:AbortSignal.timeout(30000)});
+  const result=JSON.parse(raw);
+  if(!result.ok)throw new Error(action+': '+result.code);
+  return result.data;
+ }finally{socket.terminate()}
+}
+let browser;
+const frames=[];
+const send=(type,data,requestId)=>browser.send(JSON.stringify({type,data,requestId}));
+async function attach(){
+ browser=connect('browser');
+ browser.on('message',raw=>frames.push(JSON.parse(raw)));
+ await once(browser,'open');
+ const count=frames.length;
+ send('attach');
+ await until(()=>frames.slice(count).find(e=>e.type==='session.state'),'attach');
+}
+let renew;
+try{
+ start('gateway',{...assignment,RELAY_PUBLIC_KEY:publicKey.export({type:'spki',format:'pem'}).toString()},{uid:10001,gid:10000});
+ start('sidecar',{...assignment,COLLECTOR_TOKEN:collector,INTERNAL_API_ORIGIN:url,INTERNAL_API_CA:cert});
+ start('runner',{WORKSPACE_PROVIDER:'choice'});
+ await until(()=>call('probe').then(r=>r.collector).catch(()=>false),'three components ready',45000);
+ await attach();
+ send('file.list');
+ await until(()=>frames.find(e=>e.type==='error'&&e.code==='STATE'),'before start');
+ send('login.choose',{provider});
+ if(provider==='antigravity'){
+   send('login.open');
+   await until(()=>frames.some(e=>e.type==='terminal.output'&&e.text.includes('TEST LOGIN')),'test login PTY');
+   send('terminal.input',{terminal:'login',text:'login-canary\\never-log\r'});
+ }
+ await until(()=>frames.find(e=>e.type==='session.state'&&e.provider===provider&&e.loginReady),'provider');
+ const model=provider==='raon'?'raon-1-mini':'local-test';
+ await call('select',{model});
+ const deadlineAt=new Date(Date.now()+180000).toISOString();
+ await call('start',{model,deadlineAt});
+ renew=setInterval(()=>void call('check',{renew:true}).catch(()=>{}),2000);
+ send('file.read',{path:'starter.txt'},'read-1');
+ await until(()=>frames.find(e=>e.type==='file.content'&&e.text==='start\n'),'restore');
+ send('file.write',{path:'result.txt',text:'answer'},'write-1');
+ await until(()=>frames.find(e=>e.type==='file.saved'),'file edit');
+ send('terminal.open');
+ await until(()=>frames.find(e=>e.type==='terminal.opened'&&e.terminal==='bash'),'bash PTY');
+ send('terminal.input',{terminal:'bash',text:'printf PTY-%s ok > shell.txt; cat shell.txt; sleep 120 &\r'});
+ await until(()=>frames.some(e=>e.type==='terminal.output'&&e.terminal==='bash'&&e.text.includes('PTY-ok')),'bash result');
+ send('chat.send',{text:'read starter.txt',},'prompt-1');
+ await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
+ const before=browser;
+ browser.close();await once(before,'close');
+ await attach();
+ assert.ok(frames.filter(e=>e.type==='session.state').at(-1).messages.some(m=>m.text===(provider==='raon'?'LOCAL_RESPONSE\n\n변경한 파일 · generated.txt':'LOCAL_RESPONSE')));
+ const extra=connect('browser');
+ const left=once(browser,'close');const right=once(extra,'close');
+ await once(extra,'open');extra.send(JSON.stringify({type:'attach'}));
+ assert.equal((await left)[0],4409);assert.equal((await right)[0],4409);
+ await attach();
+ clearInterval(renew);
+ const paused=await until(()=>call('check').then(r=>r.suspendedAt),'control outage',15000);
+ assert.ok(paused>0);
+ await call('resume',{deadlineAt});
+ renew=setInterval(()=>void call('check',{renew:true}).catch(()=>{}),2000);
+ healthy=false;
+ await until(()=>call('check').then(r=>r.suspendedAt),'storage outage',20000);
+ healthy=true;
+ await call('resume',{deadlineAt});
+ await until(()=>receipts.length>=2,'30 second checkpoint',55000);
+ await call('freeze',{manual:false});
+ assert.equal((await call('save')).valid,true);
+ assert.equal((await call('flush')).complete,true);
+ const saved=receipts.at(-1);
+ for(const path of ['starter.txt','result.txt','shell.txt',...(provider==='raon'?['generated.txt']:[])])
+   assert.ok(saved.some(f=>f.path===path),path);
+ assert.ok(events.some(e=>e.type==='chat.send'));
+ assert.ok(events.some(e=>e.type==='chat.answer'));
+ const recorded=JSON.stringify(events)+[...objects.values()].join('');
+ assert.ok(!recorded.includes(collector)&&!recorded.includes('login-canary'));
+ await call('logout');
+ const leaks=readdirSync('/proc').filter(p=>/^\d+$/.test(p)).filter(pid=>{
+   try{const status=readFileSync('/proc/'+pid+'/status','utf8');return /^Uid:\s+1100[01]\s/m.test(status)&&!/^State:\s+Z/m.test(status)}catch{return false}
+ });
+ assert.equal(leaks.length,0);
+ console.log(JSON.stringify({provider,events:events.length,checkpoints:receipts.length,files:saved.length,liveChildren:leaks.length,ok:true}));
+}finally{
+ clearInterval(renew);browser?.terminate();
+ for(const child of children)child.kill('SIGKILL');
+ api.closeAllConnections();api.close();
+}

@@ -46,13 +46,6 @@ export const bestPracticeRanks = z.record(
   workspaceProblem,
   z.object({ rank: z.int().positive(), participants: z.int().positive() }),
 );
-export const practiceProjection = z.object({
-  axis: z.enum(['기술', '의도', '인지']),
-  gap: z.int().positive(),
-  points: z.int().nonnegative(),
-  rank: z.int().positive(),
-  next: z.int().positive().optional(),
-});
 export const reviewRound = z.object({
   feedback: axes(sentence).optional(),
   attemptId: z.uuid(),
@@ -76,7 +69,6 @@ export const writtenResult = z.discriminatedUnion('state', [
         participants: z.number(),
         skills: axes(z.number()),
         average: scores,
-        projection: practiceProjection.optional(),
         retryGain: axes(z.int().min(-100).max(100)).optional(),
       })
       .optional(),

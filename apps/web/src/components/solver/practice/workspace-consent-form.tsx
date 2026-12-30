@@ -45,7 +45,10 @@ export function WorkspaceConsentForm({
 
   return (
     <>
-      <p>RAON이 질문과 작업 파일을 참고해 답변하고 코드를 작성합니다.</p>
+      <p>
+        연결한 AI가 질문과 작업 파일을 참고해 답변하고 코드를 작성합니다. 로그인
+        전용 터미널의 입출력은 수집하지 않습니다.
+      </p>
       <section className="grid gap-3 rounded-panel bg-(--sand) p-5">
         <h2 className="label-head">어떤 기록을 남기나요?</h2>
         <p>

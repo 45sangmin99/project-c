@@ -17,7 +17,8 @@ import {
   workspaceTasks as tasks,
   workspaceTickets as tickets,
 } from '@project-c/database';
-import { and, count, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lte, sql } from 'drizzle-orm';
+import { admission } from './workspace-admission.js';
 import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
 import {
@@ -163,27 +164,19 @@ export class WorkspaceService {
           problemId,
           problemVersionId,
         );
-        if (this.config.maxActive !== undefined) {
-          // 여러 API 인스턴스에서도 새 응시의 정원 확인과 생성을 한 번에 처리한다.
-          // 자리를 비웠거나 태스크 회수가 끝나지 않은 응시도 포함한다.
-          await tx.execute(sql`select pg_advisory_xact_lock(1397770328, 1)`);
-          const [occupied] = await tx
-            .select({ total: count() })
-            .from(w)
-            .where(isNull(w.cleanedAt));
-          if (occupied.total >= this.config.maxActive)
-            fail(
-              'CAPACITY',
-              '지금 다른 응시 환경을 사용 중입니다. 잠시 후 다시 시도해 주세요.',
-              409,
-            );
-        }
+        const state = await admission(tx, this.config, true);
         const [created] = await tx
           .insert(w)
           .values({
             userId,
             problemId,
-            state: 'PREPARING',
+            state,
+            runtime: this.config.runtime,
+            runtimeId:
+              this.config.runtime === 'kubernetes'
+                ? this.config.runtimeId
+                : null,
+            wakeAt: state === 'QUEUED' ? null : new Date(),
             prepareUntil: hold ? new Date(Date.now() + holdWindow) : null,
             ...problem,
             consentAt: choice.acceptedAt,
@@ -246,16 +239,37 @@ export class WorkspaceService {
       )
       .orderBy(desc(w.createdAt))
       .limit(1);
-    return a ? attemptStatus(this.store.db, a) : null;
+    return a ? this.describe(a) : null;
   }
   async get(userId: string, id: string): Promise<WorkspaceStatus> {
     return this.describe(await this.store.owned(userId, id));
   }
   private async describe(a: Attempt): Promise<WorkspaceStatus> {
-    return {
-      ...(await attemptStatus(this.store.db, a)),
-      preparing: this.progress.find(a),
-    };
+    const view = await attemptStatus(this.store.db, a);
+    if (a.state === 'QUEUED') {
+      const [place] = await this.store.db
+        .select({ n: count() })
+        .from(w)
+        .where(
+          and(
+            eq(w.state, 'QUEUED'),
+            eq(w.runtimeId, this.config.runtimeId),
+            lte(w.queueOrder, a.queueOrder),
+          ),
+        );
+      return { ...view, queuePosition: Math.max(1, place.n) };
+    }
+    if (a.runtime === 'kubernetes' && a.state === 'PREPARING') {
+      const task = await this.store.task(a);
+      return {
+        ...view,
+        preparing: {
+          stage: task.stage ?? 'placing',
+          since: task.createdAt.toISOString(),
+        },
+      };
+    }
+    return { ...view, preparing: this.progress.find(a) };
   }
 
   async ticket(userId: string, id: string) {
@@ -326,19 +340,18 @@ export class WorkspaceService {
     body: WorkspaceStart,
   ): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
-    if (
-      a.model &&
-      (a.model !== body.model ||
-        (a.provider !== body.provider && a.provider !== 'antigravity'))
-    )
+    if (a.model && (a.model !== body.model || a.provider !== body.provider))
       fail('FIXED', '처음 선택한 AI와 모델로만 재개할 수 있습니다.');
-    if (a.state === 'RUNNING') return status(a);
+    if (a.state === 'RUNNING') return this.describe(a);
     if (a.state !== 'READY' || expired(a.prepareUntil))
       fail('NOT_READY', '시작 가능 시간을 확인해 주세요.');
     const check = await this.gateway.check(a);
     if (!check.loginReady)
-      fail('LOGIN_REQUIRED', '라온이 아직 준비되지 않았습니다.');
-    if (!check.models.includes(body.model))
+      fail('LOGIN_REQUIRED', 'AI 연결을 먼저 확인해 주세요.');
+    if (
+      (check.provider ?? 'raon') !== body.provider ||
+      !check.models.includes(body.model)
+    )
       fail('MODEL', '사용 가능한 도구를 선택해 주세요.');
     await this.gateway.command(a, 'select', { model: body.model }, 30000);
     const now = Date.now();
@@ -354,6 +367,7 @@ export class WorkspaceService {
         state: 'RUNNING',
         ...body,
         startedAt: a.startedAt ?? new Date(now),
+        systemCheckedAt: new Date(now),
         deadlineAt,
         prepareUntil: null,
         pausedAt: null,
@@ -377,7 +391,7 @@ export class WorkspaceService {
         },
         60000,
       );
-      return status(running);
+      return this.describe(running);
     } catch {
       const [recovering] = await this.store.db
         .update(w)
@@ -406,6 +420,7 @@ export class WorkspaceService {
         '기존 환경을 정리하고 있습니다. 잠시 후 재입장해 주세요.',
         503,
       );
+    const previous = await this.store.task(a);
     return this.store.db.transaction(async (tx) => {
       const [next] = await tx
         .update(w)
@@ -426,7 +441,7 @@ export class WorkspaceService {
       await tx.insert(tasks).values({
         attemptId: id,
         generation: next.generation,
-        ...this.config.settings(),
+        ...this.config.settings(previous, a.provider),
       });
       return status(next);
     });
@@ -441,6 +456,7 @@ export class WorkspaceService {
         { ...a, lease: null },
         {
           state: 'SAVING',
+          disconnectedAt: new Date(),
           wakeAt: new Date(),
           notice: '작업 파일과 대화를 저장하고 있습니다.',
         },

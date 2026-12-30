@@ -2,6 +2,8 @@ import { createPrivateKey } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { workspaceProblem } from '@project-c/contracts';
 import { z } from 'zod';
+import { podSettings } from './pod-spec.js';
+import type { Task } from './workspace-policy.js';
 import { fail } from './workspace-policy.js';
 
 const problem = z.object({
@@ -30,17 +32,44 @@ export class WorkspaceConfig {
       process.env.WEB_ORIGIN ??
       'http://127.0.0.1:3000',
   ).origin;
-  readonly maxActive = z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .parse(process.env.WORKSPACE_MAX_ACTIVE);
+  readonly runtime = z
+    .enum(['kubernetes', 'ecs'])
+    .parse(process.env.WORKSPACE_RUNTIME ?? 'ecs');
+  readonly runtimeId = z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+    .parse(process.env.WORKSPACE_RUNTIME_ID ?? 'local');
+  readonly role = z
+    .enum(['worker', 'relay', 'api', 'combined'])
+    .parse(
+      process.env.WORKSPACE_ROLE ??
+        (this.runtime === 'kubernetes' ? 'api' : 'combined'),
+    );
+  readonly production =
+    z
+      .enum(['dev', 'prod'])
+      .parse(process.env.WORKSPACE_ENVIRONMENT ?? 'dev') === 'prod';
+  readonly maxWaiting =
+    this.runtime === 'kubernetes' ? (this.production ? 50 : 5) : 0;
+  readonly maxActive =
+    this.runtime === 'kubernetes'
+      ? this.production
+        ? 100
+        : 10
+      : z.coerce
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .parse(process.env.WORKSPACE_MAX_ACTIVE);
   readonly redisUrl = process.env.WORKSPACE_REDIS_URL;
   readonly bucket = process.env.WORKSPACE_PRIVATE_BUCKET ?? '';
   readonly signingKey =
     process.env.WORKSPACE_SIGNING_KEY?.replaceAll('\\n', '\n') ?? '';
   readonly port = 8787;
+  readonly internalOrigin = process.env.WORKSPACE_INTERNAL_ORIGIN ?? '';
+  readonly internalCA =
+    process.env.WORKSPACE_INTERNAL_CA?.replaceAll('\\n', '\n') ?? '';
   readonly region = process.env.AWS_REGION ?? 'ap-northeast-2';
 
   ensureEnabled(): void {
@@ -48,7 +77,10 @@ export class WorkspaceConfig {
       fail('DISABLED', '개인 연습 환경 설정이 필요합니다.', 503);
     }
   }
-  settings(): z.infer<typeof launch> {
+  settings(
+    previous?: Task,
+    selected?: string | null,
+  ): z.infer<typeof launch> | { podSpec: z.infer<typeof podSettings> } {
     this.ensureEnabled();
     try {
       if (
@@ -60,6 +92,24 @@ export class WorkspaceConfig {
       }
     } catch {
       fail('CONFIG', '중계 서버의 ES256 서명 키가 올바르지 않습니다.', 503);
+    }
+    if (this.runtime === 'kubernetes') {
+      if (this.role === 'combined')
+        fail('CONFIG', 'Kubernetes에서는 프로세스를 분리해야 합니다.', 503);
+      const spec = podSettings.parse(
+        previous
+          ? previous.podSpec
+          : JSON.parse(process.env.WORKSPACE_POD_SPEC ?? '{}'),
+      );
+      if (spec.provider === 'choice' && selected)
+        spec.provider = z.enum(['antigravity', 'raon']).parse(selected);
+      if (
+        this.role === 'api' &&
+        spec.provider !== 'antigravity' &&
+        !process.env.RAON_API_KEY?.trim()
+      )
+        fail('CONFIG', '라온 연결 설정이 필요합니다.', 503);
+      return { podSpec: spec };
     }
     const parsed = launch.safeParse({
       cluster: process.env.WORKSPACE_CLUSTER,

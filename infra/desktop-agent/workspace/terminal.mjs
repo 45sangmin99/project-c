@@ -1,47 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node-pty';
+import { cli, cliOptions, environment } from './antigravity.mjs';
 import { root } from './files.mjs';
 import { failure } from './local-link.mjs';
 import { sensitive } from './privacy.mjs';
 
-function environment(name, home) {
-  const proxy = process.env.WORKSPACE_OUTBOUND_PROXY;
-  return {
-    ...(proxy
-      ? {
-          HTTPS_PROXY: proxy,
-          HTTP_PROXY: proxy,
-          https_proxy: proxy,
-          http_proxy: proxy,
-          NO_PROXY: 'localhost,127.0.0.1',
-          no_proxy: 'localhost,127.0.0.1',
-        }
-      : {}),
-    HOME: home,
-    USER: name,
-    LOGNAME: name,
-    TERM: 'xterm-256color',
-    LANG: 'C.UTF-8',
-    VIRTUAL_ENV: '/opt/python',
-    NPM_CONFIG_PREFIX: home + '/.local',
-    PYTHONUNBUFFERED: '1',
-  };
-}
 export const shellUid = 11001;
 const marker = '\x1b]777;';
 const end = '\x07';
 export class Terminals {
-  constructor(emit, record) {
+  constructor(emit, record, verify) {
     this.emit = emit;
     this.record = record;
-
+    this.verify = verify;
     this.handles = new Map();
     this.tail = '';
     this.recent = '';
   }
   open(name) {
     if (this.handles.has(name)) return;
-    if (name !== 'bash') throw failure('INPUT');
+    const login = name === 'login';
     const shell = {
       cwd: root,
       uid: shellUid,
@@ -53,10 +31,12 @@ export class Terminals {
       },
     };
     const pty = spawn(
-      '/bin/bash',
-      ['--noprofile', '--rcfile', '/opt/desktop/workspace/bashrc', '-i'],
+      login ? cli.executable : '/bin/bash',
+      login
+        ? cli.login
+        : ['--noprofile', '--rcfile', '/opt/desktop/workspace/bashrc', '-i'],
       {
-        ...shell,
+        ...(login ? cliOptions : shell),
         name: 'xterm-256color',
         cols: 92,
         rows: 24,
@@ -64,13 +44,20 @@ export class Terminals {
     );
     this.handles.set(name, pty);
     pty.onData((text) => {
-      this.output(text);
+      if (login) {
+        // 이 PTY의 양방향 바이트는 UI로만 흐른다. 히스토리, 로그, 작업 폴더에 저장하지 않는다.
+        this.emit({ type: 'terminal.output', terminal: name, text });
+      } else this.output(text);
     });
     pty.onExit(({ exitCode }) => {
       if (this.handles.get(name) !== pty) return;
       this.handles.delete(name);
-      this.finish(exitCode);
+      if (!login) this.finish(exitCode);
       this.emit({ type: 'terminal.exit', terminal: name, exitCode });
+      if (login)
+        void this.verify().catch(() =>
+          this.emit({ type: 'error', code: 'LOGIN_REQUIRED', retryable: true }),
+        );
     });
     this.emit({ type: 'terminal.opened', terminal: name });
   }
@@ -132,8 +119,7 @@ export class Terminals {
     }
   }
   logOutput(text) {
-    if (!text || !this.command || this.command.secret || sensitive(text))
-      return;
+    if (!text || !this.command || this.command.secret || sensitive(text)) return;
     this.record({
       type: 'terminal.output',
       source: 'terminal',

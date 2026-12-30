@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { getInvitePhase } from '@/components/invite/invite';
-import { isExtraMonitorAllowed } from '@/lib/extra-monitor';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { findInvite } from '@/lib/server/exams';
 import { requireLogin } from '@/lib/server/require-login';
@@ -42,7 +41,6 @@ export default async function PrepareAssessment({
         }}
         invite={invite}
         canProctor
-        allowsExtraMonitor={isExtraMonitorAllowed()}
         solveHref={href + '/assessment'}
       />
     </>

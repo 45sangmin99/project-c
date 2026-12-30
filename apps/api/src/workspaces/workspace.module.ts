@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { DatabaseModule } from '../database/database.module.js';
+import { IdentityModule } from '../identity/identity.module.js';
 import { CollectorController } from './collector.controller.js';
 import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
@@ -15,22 +17,39 @@ import { WorkspaceWorker } from './workspace-worker.js';
 import { WorkspaceController } from './workspace.controller.js';
 import { WorkspaceService } from './workspace.service.js';
 
+const shared = [
+  WorkspaceConfig,
+  WorkspaceStore,
+  WorkspaceStorage,
+  WorkspaceEvents,
+  TaskRuntime,
+  GatewayLink,
+];
+const worker = [WorkspaceLifecycle, WorkspaceSubmission, WorkspaceWorker];
+
 @Module({
   controllers: [WorkspaceController, CollectorController],
   providers: [
-    WorkspaceConfig,
-    WorkspaceStore,
-    WorkspaceStorage,
-    WorkspaceEvents,
+    ...shared,
     WorkspaceAnalysisService,
-    TaskRuntime,
-    PreparationProgress,
-    GatewayLink,
     WorkspaceService,
-    WorkspaceLifecycle,
-    WorkspaceSubmission,
-    WorkspaceWorker,
-    WorkspaceRelay,
+    PreparationProgress,
+    ...(process.env.WORKSPACE_RUNTIME === 'kubernetes'
+      ? []
+      : [...worker, WorkspaceRelay]),
   ],
 })
 export class WorkspaceModule {}
+
+// 별도 프로세스에는 응시 등록·자료 수집 HTTP 컨트롤러와 감독 기능을 올리지 않는다.
+@Module({
+  imports: [DatabaseModule],
+  providers: [...shared, PreparationProgress, ...worker],
+})
+export class WorkerModule {}
+
+@Module({
+  imports: [DatabaseModule, IdentityModule],
+  providers: [...shared, WorkspaceRelay],
+})
+export class RelayModule {}

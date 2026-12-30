@@ -1,0 +1,119 @@
+{
+  "environment": "dev",
+  "runtimeId": "offline-check",
+  "origin": "https://practice.example.test",
+  "bucket": "private-test",
+  "cluster": "local",
+  "images": {
+    "web": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "api": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worker": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "relay": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "services": {
+    "web": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    },
+    "api": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    },
+    "worker": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    },
+    "relay": {
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    }
+  },
+  "attempt": {
+    "provider": "choice",
+    "gateway": {
+      "image": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    },
+    "runner": {
+      "image": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    },
+    "sidecar": {
+      "image": "registry.example.test/sphinx@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "requests": {
+        "cpu": "100m",
+        "memory": "128Mi"
+      },
+      "limits": {
+        "cpu": "500m",
+        "memory": "512Mi"
+      }
+    }
+  },
+  "pool": {
+    "nodeRole": "offline-role",
+    "securityGroup": "sg-test",
+    "ami": "ami-test",
+    "subnets": [
+      "subnet-test1",
+      "subnet-test2"
+    ],
+    "instanceTypes": [
+      "m6i.large"
+    ],
+    "capacityTypes": [
+      "on-demand"
+    ],
+    "limits": {
+      "cpu": "4",
+      "memory": "8Gi"
+    },
+    "gvisorRelease": "release-20261230.0",
+    "gvisorSha512": "6cf891ee9207a05b1ee5807924c2d61b78f55f5379fb21f73480da0a39d07bb0b32ae2236e2e918fdaf8d97411452934fe79bd4a0875c57fe8b75494d2f6e1d0",
+    "compatibilityVerified": true
+  },
+  "vpc": "vpc-test",
+  "targetGroups": {
+    "web": "arn:aws:elasticloadbalancing:ap-northeast-2:000000000000:targetgroup/test-web/0000000000000000",
+    "api": "arn:aws:elasticloadbalancing:ap-northeast-2:000000000000:targetgroup/test-api/0000000000000000",
+    "relay": "arn:aws:elasticloadbalancing:ap-northeast-2:000000000000:targetgroup/test-relay/0000000000000000"
+  }
+}

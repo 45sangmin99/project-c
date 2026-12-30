@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: Sphinx
+    type: file
+    disableDeletion: true
+    options:
+      path: /etc/sphinx/dashboards

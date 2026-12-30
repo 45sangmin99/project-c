@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceChatLine, WorkspaceStatus } from '@project-c/contracts';
 import { AppIcon, Avatar } from '../desktop-art';
-import { APP_NAMES } from '../windows';
+import { PracticeTerminal } from './practice-terminal';
 import { getContacts } from '../solver';
 import { Button } from '../../ui/button';
 import { SlackPane } from '../conversations';
@@ -24,9 +24,10 @@ import styles from '../studio.module.css';
 
 import type { PracticeLink } from './use-practice-link';
 
-// 실행기가 확인하는 모델 값은 그대로 전송하고 화면에만 RAON을 표시한다.
-function toolLabel(model: string): string {
-  return model === '라온' ? APP_NAMES.orca : model;
+function assistant(personal: boolean) {
+  return personal
+    ? { icon: 'antigravity' as const, name: 'Antigravity' }
+    : { icon: 'orca' as const, name: 'RAON' };
 }
 
 interface AgentProps {
@@ -51,10 +52,58 @@ export function AgentWindow({
   onStart,
   disabled,
 }: AgentProps) {
-  const { current, connected } = link;
+  const { current, connected, send } = link;
+  const personal =
+    current.provider === 'antigravity' || attempt.provider === 'antigravity';
+  const { icon, name } = assistant(personal);
   const [attachment, setAttachment] = useState('');
 
   const ready = attempt.state === 'READY';
+  if (ready && current.provider === null)
+    return (
+      <section className="m-auto grid w-full max-w-md gap-4 p-6">
+        <h2 className="title-dialog">어떤 AI로 풀까요?</h2>
+        <p className="text-cell">
+          선택한 AI로 로그인과 모델 설정을 진행합니다. 문제를 시작하면 풀이
+          시간이 흐릅니다.
+        </p>
+        {(['antigravity', 'raon'] as const).map((provider) => {
+          const info = assistant(provider === 'antigravity');
+          return (
+            <button
+              key={provider}
+              disabled={!connected}
+              className="flex items-center gap-3 rounded-control border border-(--edge) p-4 text-left hover:bg-(--hover) focus-visible:outline-2"
+              onClick={() => send({ type: 'login.choose', data: { provider } })}
+            >
+              <AppIcon app={info.icon} size={32} />
+              <span className="min-w-0">
+                <strong>{info.name}</strong>
+                <span className="text-cell mt-1 block">
+                  {provider === 'antigravity'
+                    ? '내 Google 계정으로 연결'
+                    : '제공 모델 raon-1-mini 사용'}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </section>
+    );
+  if (personal && !current.loginReady)
+    return (
+      <>
+        <div className="shrink-0 bg-(--paper) p-5">
+          <h2 className="title-dialog">Antigravity에 로그인하세요</h2>
+          <p className="text-cell mt-2">
+            Google 승인 코드는 아래 로그인 터미널에만 붙여 넣으세요. 로그인
+            터미널은 풀이 기록에 포함되지 않습니다. AI 사용량은 본인 계정에서
+            차감됩니다.
+          </p>
+        </div>
+        <PracticeTerminal kind="login" link={link} live={connected} />
+      </>
+    );
   if (!ready)
     return (
       <PracticeOrca
@@ -69,74 +118,58 @@ export function AgentWindow({
     );
   const available = current.loginReady && current.models.includes(model);
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-auto rounded-[14px] bg-(--paper) px-5 py-6 text-(--text)">
-      <div className="m-auto w-full max-w-[460px] text-center [--radius-control:12px]">
-        <h2 className="text-[22px] font-bold tracking-tight [color:var(--text)]">
-          {attempt.model ? '이전 도구로 이어 풀기' : '어떤 도구로 시작할까요?'}
+    <section className="flex min-h-0 flex-1 overflow-auto bg-(--paper) px-6 py-5 text-(--text)">
+      <div className="m-auto grid w-full max-w-md gap-4">
+        <h2 className="title-dialog flex items-center gap-3">
+          <AppIcon app={icon} size={32} />
+          {name}으로 {attempt.model ? '이어 풀기' : '문제 풀기'}
         </h2>
-        <p className="mt-2 text-[14px] text-(--sub)">
-          어떤 도구를 선택해도 RAON이 답변하고 코드를 작성해요.
-        </p>
-        <fieldset
-          className="mt-6 grid grid-cols-3 gap-2.5"
-          disabled={!!attempt.model || !connected}
-        >
-          <legend className="sr-only">사용할 도구</legend>
-          {current.models.map((name) => (
-            <label
-              key={name}
-              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-[16px] border border-(--edge) bg-(--pale) px-1 py-4 text-[14px] font-semibold transition-colors hover:bg-(--hover) has-checked:border-(--accent) has-checked:bg-(--tint) has-checked:text-(--accent) has-checked:ring-1 has-checked:ring-(--accent) has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-disabled:cursor-default"
-            >
-              <input
-                className="sr-only"
-                type="radio"
-                name="practice-tool"
-                value={name}
-                checked={model === name}
-                onChange={() => onModel(name)}
-              />
-              <AppIcon
-                app={
-                  name === 'Codex'
-                    ? 'codex'
-                    : name === 'Claude Code'
-                      ? 'claude'
-                      : 'orca'
-                }
-                size={42}
-              />
-              {toolLabel(name)}
-            </label>
-          ))}
-        </fieldset>
-        {!available && (
-          <div
-            role="status"
-            className="my-3 rounded-[12px] bg-(--pale) p-4 text-[14px]"
-          >
-            <p className="[color:var(--text)]">
-              도구 목록을 확인하지 못했어요. 같은 작업 공간에 다시 연결해
-              주세요.
-            </p>
-            <Button className="mt-3" size="small" onClick={link.reconnect}>
-              다시 연결
-            </Button>
-          </div>
-        )}
-        <p className="mt-6 text-[13px] text-(--sub)">
+        <p className="text-cell">
           {attempt.model
-            ? '복구한 파일로 작업을 이어갑니다.'
-            : '문제를 시작하면 풀이 시간이 흐르고 도구를 변경할 수 없어요.'}
+            ? '저장한 파일과 처음 선택한 모델로 작업을 이어갑니다.'
+            : '문제 시작을 누르면 자료가 열리고 풀이 시간이 흐릅니다. 시작 후에는 AI와 모델을 바꿀 수 없습니다.'}
         </p>
-        <Button
-          className="mt-3 w-full"
-          size="large"
-          variant="primary"
-          onClick={onStart}
-          disabled={disabled || !connected || !available}
-        >
-          {attempt.model ? '풀이 재개' : '문제 시작'}
-        </Button>
+        <label className="label-field grid min-w-0 gap-2">
+          사용할 모델
+          <select
+            className="min-h-control w-full min-w-0 truncate rounded-control border border-(--edge) bg-(--paper) px-3 text-base"
+            disabled={!!attempt.model || !connected}
+            value={model}
+            onChange={(event) => onModel(event.target.value)}
+          >
+            {!current.models.length && <option value="">모델 확인 중</option>}
+            {current.models.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!available && (
+          <p className="text-cell" role="status">
+            모델을 확인할 수 없어요.{' '}
+            <button className="underline" onClick={link.reconnect}>
+              다시 연결
+            </button>
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            onClick={onStart}
+            disabled={disabled || !connected || !available}
+          >
+            {attempt.model ? '풀이 재개' : '문제 시작'}
+          </Button>
+          {personal && (
+            <Button
+              variant="subtle"
+              onClick={() => send({ type: 'login.logout' })}
+            >
+              로그아웃
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -152,7 +185,6 @@ type StaffProps = SidebarState & {
   readonly statement?: string;
   readonly openFile: (name: string) => void;
 };
-
 export function StaffWindow({
   link,
   staff,
@@ -335,7 +367,14 @@ export function StaffWindow({
   );
 }
 
-function Line({ line }: { readonly line: WorkspaceChatLine }) {
+function Line({
+  line,
+  personal,
+}: {
+  readonly line: WorkspaceChatLine;
+  readonly personal: boolean;
+}) {
+  const { icon, name } = assistant(personal);
   return line.role === 'user' ? (
     <article>
       <div className={styles.user + ' yl-question'}>{line.text}</div>
@@ -343,7 +382,7 @@ function Line({ line }: { readonly line: WorkspaceChatLine }) {
   ) : (
     <article>
       <div className={styles.speaker}>
-        <AppIcon app="orca" size={24} /> {APP_NAMES.orca}
+        <AppIcon app={icon} size={24} /> {name}
       </div>
       <p>{line.text}</p>
     </article>
@@ -370,6 +409,8 @@ function AgentChat({
   const [picker, setPicker] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const { current: c, send, connected } = link;
+  const personal = c.provider === 'antigravity';
+  const { icon, name } = assistant(personal);
   const previous = c.history.filter(
     (line) => line.role === 'agent' || line.role === 'user',
   );
@@ -414,15 +455,20 @@ function AgentChat({
       aria-label="풀이 대화"
     >
       <div className={styles.sessionBar + ' yl-heading'}>
-        <AppIcon app="orca" size={18} />
-        <h2>{APP_NAMES.orca}</h2>
+        <AppIcon app={icon} size={18} />
+        <h2>{name}</h2>
         <span aria-hidden="true" />
       </div>
-      <div className={styles.log} ref={area} role="log" aria-label="RAON 대화">
+      <div
+        className={styles.log}
+        ref={area}
+        role="log"
+        aria-label={name + ' 대화'}
+      >
         {!previous.length && !lines.length && !active && (
           <article className={styles.welcome}>
             <span className={styles.brand + ' yl-art'}>
-              <AppIcon app="orca" size={24} />
+              <AppIcon app={icon} size={24} />
             </span>
             <p>{request}</p>
             <p>
@@ -450,7 +496,7 @@ function AgentChat({
           </article>
         )}
         {previous.map((line, i) => (
-          <Line key={i} line={line} />
+          <Line personal={personal} key={i} line={line} />
         ))}
         {!!previous.length && (
           <p className="text-caption my-3 border-t border-divider pt-3">
@@ -458,7 +504,7 @@ function AgentChat({
           </p>
         )}
         {lines.map((line, i) => (
-          <Line key={i} line={line} />
+          <Line personal={personal} key={i} line={line} />
         ))}
         {!!c.progress.length && (
           <div className="text-cell my-2 grid gap-2">
@@ -470,7 +516,10 @@ function AgentChat({
           </div>
         )}
         {active && (
-          <Line line={{ role: 'agent', text: c.partial || '작업 중…' }} />
+          <Line
+            personal={personal}
+            line={{ role: 'agent', text: c.partial || '작업 중…' }}
+          />
         )}
         {c.permissions.map((item) => (
           <section
@@ -540,10 +589,10 @@ function AgentChat({
           </button>
         )}
         <textarea
-          aria-label="RAON에게 요청"
+          aria-label={name + '에게 요청'}
           rows={1}
           maxLength={16000}
-          placeholder="RAON에게 요청하기"
+          placeholder={name + '에게 요청하기'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -575,10 +624,8 @@ function AgentChat({
             <AtSign size={16} />
             <span>담당자</span>
           </button>
-          <small className="min-w-0 truncate" title="RAON이 답변합니다">
-            {c.model && toolLabel(c.model) !== APP_NAMES.orca
-              ? c.model + ' · ' + APP_NAMES.orca
-              : APP_NAMES.orca}
+          <small className="min-w-0 truncate" title={c.model}>
+            {c.model ?? name}
           </small>
           {active ? (
             <button

@@ -4,7 +4,7 @@ import {
   problemVersions as v,
   problemSecrets as secret,
 } from '@project-c/database';
-import type { WorkspaceStatus } from '@project-c/contracts';
+import { workspaceSections, type WorkspaceStatus } from '@project-c/contracts';
 import { and, eq } from 'drizzle-orm';
 import type { WorkspaceConfig } from '../workspaces/workspace-config.js';
 import { fail, status, type Attempt } from '../workspaces/workspace-policy.js';
@@ -69,19 +69,30 @@ export async function attemptStatus(
   a: Attempt,
 ): Promise<WorkspaceStatus> {
   const where = pinnedVersion(a);
-  if (!where) return status(a);
+  if (!where || !a.startedAt) return status(a);
   const [pinnedProblem] = await db
     .select({
       title: v.title,
       client: v.client,
       request: v.request,
       number: v.number,
+      rights: v.rights,
+      details: v.details,
     })
     .from(v)
     .where(where);
   if (!pinnedProblem)
     fail('UNAVAILABLE', '저장된 응시의 문제 버전을 확인할 수 없습니다.', 503);
-  return { ...status(a), pinnedProblem };
+  const { rights, details, ...brief } = pinnedProblem;
+  const sections =
+    rights === 'serve' ? workspaceSections.parse(details.sections ?? []) : [];
+  if (
+    rights === 'serve' &&
+    typeof details.statement === 'string' &&
+    details.statement
+  )
+    sections.unshift({ title: '문제 지문', items: [details.statement] });
+  return { ...status(a), pinnedProblem: { ...brief, sections } };
 }
 
 const normalize = (value: string) =>

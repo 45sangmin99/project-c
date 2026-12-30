@@ -6,8 +6,9 @@ import {
   workspaceTasks as t,
   workspaceTickets as tickets,
 } from '@project-c/database';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.module.js';
+import { collectorCredential } from './collector-credential.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import {
   type Attempt,
@@ -58,8 +59,28 @@ export class WorkspaceStore {
         .from(w)
         .where(and(eq(w.id, id), eq(w.userId, userId)))
         .for('update');
-      if (!a || !canConnect(a))
+      if (
+        !a ||
+        !canConnect(a) ||
+        a.runtime !== this.config.runtime ||
+        (a.runtime === 'kubernetes' && a.runtimeId !== this.config.runtimeId)
+      )
         fail('FORBIDDEN', '입장 가능한 응시가 아닙니다.', 403);
+      if (a.runtime === 'kubernetes') {
+        const [ready] = await tx
+          .select({ id: t.launchId })
+          .from(t)
+          .where(
+            and(
+              sameTask(a),
+              eq(t.taskId, required(a.taskId)),
+              isNull(t.closedAt),
+              eq(t.ready, true),
+              isNotNull(t.internalIp),
+            ),
+          );
+        if (!ready) fail('PREPARING', '작업 환경을 준비하고 있습니다.', 503);
+      }
       const result = await tx
         .delete(tickets)
         .where(
@@ -78,6 +99,8 @@ export class WorkspaceStore {
 
   // 실행기나 자식 셸에 전달하지 않는다. 회수 또는 세대 변경 시 이전 값은 무효다.
   collectorToken(a: Attempt): string {
+    if (a.runtime === 'kubernetes')
+      return collectorCredential(this.config.signingKey, a.id, a.generation);
     return createHmac('sha256', this.config.signingKey)
       .update(
         JSON.stringify(['collector', a.id, a.generation, required(a.taskId)]),
@@ -95,10 +118,35 @@ export class WorkspaceStore {
     const [a] = await this.db
       .select()
       .from(w)
-      .where(and(eq(w.id, id), eq(w.taskId, taskId), isNull(w.endedAt)))
+      .where(
+        and(
+          eq(w.id, id),
+          eq(w.taskId, taskId),
+          isNull(w.endedAt),
+          this.config.runtime === 'kubernetes'
+            ? and(
+                eq(w.runtimeId, this.config.runtimeId),
+                exists(
+                  this.db
+                    .select({ id: t.launchId })
+                    .from(t)
+                    .where(
+                      and(
+                        eq(t.attemptId, w.id),
+                        eq(t.generation, w.generation),
+                        eq(t.taskId, taskId),
+                        isNull(t.closedAt),
+                      ),
+                    ),
+                ),
+              )
+            : undefined,
+        ),
+      )
       .limit(1);
     if (
       !a ||
+      a.runtime !== this.config.runtime ||
       !timingSafeEqual(
         Buffer.from(auth.slice(7)),
         Buffer.from(this.collectorToken(a)),

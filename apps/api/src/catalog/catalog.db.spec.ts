@@ -419,7 +419,13 @@ test('승인부터 개인 실습, 구판 재접속, 버전별 리뷰와 공개�
   const old = workspaceStatus.parse(
     await (await request(a, attempts + '/' + attempt, 200)).json(),
   );
-  expect(old.pinnedProblem).toMatchObject({
+  expect(old.pinnedProblem).toBeUndefined();
+  expect(old.problemVersionId).toBe(one.versionId);
+  await db.update(w).set({ startedAt: new Date() }).where(eq(w.id, attempt));
+  const revealed = workspaceStatus.parse(
+    await (await request(a, attempts + '/' + attempt, 200)).json(),
+  );
+  expect(revealed.pinnedProblem).toMatchObject({
     number: 1,
     request: draft.request,
   });

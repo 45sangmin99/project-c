@@ -560,21 +560,15 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
     expect((await send(owner, files + '?path=index.ts')).status).toBe(200);
     expect((await send(other, files + '?path=index.ts')).status).toBe(403);
     vi.stubEnv('DEMO_MODE', 'true');
-    const demo = await (await send(owner, first)).json();
-    expect(demo).toMatchObject({ grade, ranking: { participants: 101 } });
-    expect(demo.ranking.retryGain).toBeUndefined();
-    const projection = demo.ranking.projection;
-    expect(projection.axis).toBe('인지');
-    expect(projection.gap).toBe(5);
-    expect(projection.rank).toBeLessThanOrEqual(demo.ranking.overall);
+    const single = await (await send(owner, first)).json();
+    expect(single.grade).toEqual(grade);
+    expect(single.ranking).toBeUndefined();
     expect(await (await send(owner, '/best-ranks')).json()).toEqual({
-      [problemId]: { rank: demo.ranking.overall, participants: 101 },
+      [problemId]: { rank: 1, participants: 1 },
     });
     expect(await (await send(other, '/best-ranks')).json()).toEqual({});
     expect((await send(null, '/best-ranks')).status).toBe(401);
-    expect(demo.ranking.average.인지).toBeGreaterThan(50);
-    expect(demo.ranking.average.인지).toBeLessThan(80);
-    expect(await (await send(owner, first)).json()).toEqual(demo);
+    expect(await (await send(owner, first)).json()).toEqual(single);
     vi.stubEnv('DEMO_MODE', 'false');
     grade.scores.인지 = 95;
     await send(other, await submit(other, 2), input);
