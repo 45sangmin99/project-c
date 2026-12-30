@@ -1,4 +1,5 @@
 'use client';
+import type { Coach } from '@project-c/contracts';
 import Link from 'next/link';
 import {
   IconCalendar,
@@ -7,6 +8,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { SkillRadar } from '@/components/report/skill-triangle';
+import { CoachGoal } from './coach-goal';
 import { type Plan, ongoing, submitted, destination } from './use-practice';
 import styles from './practice-trail.module.css';
 
@@ -24,11 +26,13 @@ function dayLabel(date: string) {
 }
 export function PracticeTrail({
   plan,
+  coach,
   today,
   onDate,
   clearGoal,
 }: {
   plan: Plan;
+  coach: Coach | null;
   today: string;
   onDate: (date: string) => void;
   clearGoal: () => void;
@@ -121,6 +125,7 @@ export function PracticeTrail({
             <IconArrowRight size={22} />
           </Link>
         )}
+        {coach && <CoachGoal coach={coach} />}
         <section className={styles.skills} aria-label="AI 활용 역량">
           <div className={styles.radar}>
             <SkillRadar scores={grade?.scores} />

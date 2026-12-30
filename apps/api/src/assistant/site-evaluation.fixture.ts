@@ -1,8 +1,7 @@
-import type { PracticeInterest } from '@project-c/contracts';
 import type { ProgressById } from './practice-library.js';
 
 /**
- * 화면 안내와 홈 제안을 시험하는 문장과 기대 결과. 기능을 만들기 전에 정했다(2026-12-30).
+ * 화면 안내, 연습 시작, 제출 결과를 시험하는 문장과 기대 결과. 기능을 만들기 전에 정했다(2026-12-30).
  * 결과를 보고 기대 값을 고치지 않는다.
  */
 
@@ -209,72 +208,4 @@ export const UNSEEN_PRACTICE_CASES: readonly PracticeCase[] = [
   { ask: '평가 결과 나왔어?', start: null, result: 'allra-basket' },
   { ask: '클라우드 이전 문제는 몇 시간짜리야?', start: null },
   { ask: '동시성 문제 풀고 싶어', start: null },
-];
-
-export interface SuggestionCase {
-  readonly name: string;
-  readonly progress: ProgressById;
-  readonly interest: PracticeInterest | null;
-  /** 제안해도 되는 문제 */
-  readonly allowed: readonly string[];
-}
-
-const BACKEND = [
-  'musinsa',
-  'opensurvey-list',
-  'postmath-meetup',
-  'babybilly-service',
-  'officeagent-documents',
-  'allra-basket',
-];
-
-export const SUGGESTION_CASES: readonly SuggestionCase[] = [
-  {
-    name: '풀던 문제가 하나',
-    progress: { musinsa: 'in-progress' },
-    interest: null,
-    allowed: ['musinsa'],
-  },
-  {
-    name: '멈춘 문제와 다른 관심 직무',
-    progress: { 'artinus-ocr': 'paused' },
-    interest: '백엔드',
-    allowed: ['artinus-ocr'],
-  },
-  {
-    name: '풀던 문제가 둘',
-    progress: { musinsa: 'in-progress', 'allra-basket': 'paused' },
-    interest: '백엔드',
-    allowed: ['musinsa', 'allra-basket'],
-  },
-  {
-    name: '처음 온 백엔드',
-    progress: {},
-    interest: '백엔드',
-    allowed: BACKEND,
-  },
-  {
-    name: '처음 온 디자이너',
-    progress: {},
-    interest: '디자인',
-    allowed: ['toss-scheduling'],
-  },
-  {
-    name: '처음 온 모바일 개발자',
-    progress: {},
-    interest: '모바일',
-    allowed: ['artinus-ocr'],
-  },
-  {
-    name: '처음 온 인프라 개발자',
-    progress: {},
-    interest: '인프라',
-    allowed: ['officeagent-migration'],
-  },
-  {
-    name: '무신사를 제출한 백엔드',
-    progress: { musinsa: 'submitted' },
-    interest: '백엔드',
-    allowed: BACKEND.filter((id) => id !== 'musinsa'),
-  },
 ];

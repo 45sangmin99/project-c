@@ -128,38 +128,6 @@ export const assistantReplySchema = z.object({
 });
 export type AssistantReply = z.infer<typeof assistantReplySchema>;
 
-export const PRACTICE_INTERESTS = [
-  '백엔드',
-  '모바일',
-  '디자인',
-  'AI',
-  '인프라',
-] as const;
-export const practiceInterestSchema = z.enum(PRACTICE_INTERESTS);
-export type PracticeInterest = z.infer<typeof practiceInterestSchema>;
-
-export const suggestionQuerySchema = z.object({
-  interest: practiceInterestSchema.optional(),
-});
-export type SuggestionQuery = z.infer<typeof suggestionQuerySchema>;
-
-/** 홈에서 먼저 권하는 할 일. 풀이 기록도 관심 직무도 없으면 null이다. */
-export const suggestionReplySchema = z.object({
-  suggestion: z
-    .object({
-      problemId: workspaceProblem,
-      kind: z.enum(['resume', 'job', 'new']),
-      title: z.string(),
-      client: z.string(),
-      job: z.string(),
-      reason: z.string(),
-      href: z.string(),
-    })
-    .nullable(),
-});
-export type SuggestionReply = z.infer<typeof suggestionReplySchema>;
-export type Suggestion = NonNullable<SuggestionReply['suggestion']>;
-
 const coachAxisSchema = z.enum(['기술', '의도', '인지']);
 
 /** 연습 코치가 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */

@@ -4,9 +4,6 @@ import {
   type AssistantRequest,
   type Coach,
   coachReplySchema,
-  type PracticeInterest,
-  type Suggestion,
-  suggestionReplySchema,
 } from '@project-c/contracts';
 
 const URL_PATH = '/api/practice-assistant';
@@ -52,21 +49,6 @@ export async function askAssistant(
     throw explain(response.status);
   }
   return assistantReplySchema.parse(await response.json());
-}
-
-export async function fetchSuggestion(
-  interest: PracticeInterest | null,
-  signal: AbortSignal,
-): Promise<Suggestion | null> {
-  const query = interest ? `?${new URLSearchParams({ interest })}` : '';
-  const response = await fetch(`${URL_PATH}/suggestion${query}`, {
-    cache: 'no-store',
-    signal,
-  });
-  if (!response.ok) {
-    throw explain(response.status);
-  }
-  return suggestionReplySchema.parse(await response.json()).suggestion;
 }
 
 export async function fetchCoach(signal: AbortSignal): Promise<Coach | null> {

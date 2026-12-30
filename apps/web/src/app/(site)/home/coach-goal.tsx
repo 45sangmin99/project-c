@@ -1,7 +1,7 @@
 import type { Coach } from '@project-c/contracts';
 import { IconArrowRight } from '@tabler/icons-react';
 import Link from 'next/link';
-import styles from './practice-overview.module.css';
+import styles from './coach-goal.module.css';
 
 type Outcome = NonNullable<Coach['last']>['outcome'];
 const OUTCOMES: Readonly<Record<Outcome, string>> = {
@@ -19,7 +19,7 @@ export function CoachGoal({
   coach: { goal, axis, fact, problem, action, isWaiting, last },
 }: CoachGoalProps) {
   return (
-    <div className={styles.body} aria-live="polite">
+    <section className={styles.coach} aria-label="연습 코치">
       {last && (
         <div className={styles.last}>
           <strong>{OUTCOMES[last.outcome]}</strong>
@@ -33,27 +33,27 @@ export function CoachGoal({
           )}
         </div>
       )}
-      <p>
-        <span>이번 목표</span> {axis}
+      <p className={styles.label}>
+        이번 목표 <span aria-hidden="true">·</span> {axis}
       </p>
-      <h3 className={styles.suggested}>{goal}</h3>
-      <p className={styles.reason}>{fact}</p>
-      <p className={styles.practice}>
-        {isWaiting ? (
-          '제출한 뒤 질문에 답하면 목표를 해냈는지 확인해 드려요.'
-        ) : (
-          <>
-            <strong>{problem.title}</strong>
-            {problem.reason}
-          </>
-        )}
-      </p>
-      <div className={styles.actions}>
-        <Link href={action.href} prefetch={false}>
+      <h3>{goal}</h3>
+      <p>{fact}</p>
+      <Link href={action.href} prefetch={false}>
+        <span>
+          {isWaiting ? (
+            '제출한 뒤 질문에 답하면 목표를 해냈는지 확인해 드려요.'
+          ) : (
+            <>
+              <strong>{problem.title}</strong>
+              {problem.reason}
+            </>
+          )}
+        </span>
+        <span className={styles.action}>
           {action.label}
-          <IconArrowRight size={17} />
-        </Link>
-      </div>
-    </div>
+          <IconArrowRight size={17} aria-hidden="true" />
+        </span>
+      </Link>
+    </section>
   );
 }

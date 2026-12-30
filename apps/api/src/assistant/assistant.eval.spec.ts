@@ -30,11 +30,9 @@ import {
   PRACTICE_PROGRESS,
   SITE_CASES,
   SITE_PROGRESS,
-  SUGGESTION_CASES,
   UNSEEN_PRACTICE_CASES,
   UNSEEN_SITE_CASES,
 } from './site-evaluation.fixture.js';
-import { chooseSuggestion, listCandidates } from './suggest-next.js';
 import {
   COACH_CASES,
   type CoachCase,
@@ -339,31 +337,6 @@ test.skipIf(!MODEL).each([
         shown: `"${testCase.ask}" → ${start ? `시작 ${start.problemId}` : results.length > 0 ? `결과 ${results.map(({ problemId }) => problemId).join(', ')}` : (page?.href ?? (problems.map(({ id }) => id).join(', ') || '없음'))} "${text}"`,
       };
     }),
-  1_200_000,
-);
-
-test.skipIf(!MODEL)(
-  '홈 제안',
-  () =>
-    measure(
-      '홈 제안',
-      SUGGESTION_CASES,
-      async ({ name, progress, interest, allowed }, choose) => {
-        const candidates = listCandidates(
-          { ...NO_HISTORY, practices, posts: POSTS, today: TODAY, progress },
-          interest,
-        );
-        const { problemId, reason } = await chooseSuggestion(
-          candidates,
-          TODAY,
-          choose,
-        );
-        return {
-          isRight: allowed.includes(problemId),
-          shown: `${name} → ${problemId} "${reason}"`,
-        };
-      },
-    ),
   1_200_000,
 );
 

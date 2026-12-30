@@ -1,11 +1,9 @@
 import {
   Body,
   Controller,
-  Get,
   Header,
   HttpCode,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -16,10 +14,6 @@ import {
   assistantRequestSchema,
   type CoachReply,
   coachReplySchema,
-  type SuggestionQuery,
-  suggestionQuerySchema,
-  type SuggestionReply,
-  suggestionReplySchema,
 } from '@project-c/contracts';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
@@ -44,21 +38,6 @@ export class AssistantController {
     @User() user: CurrentUser,
   ): Promise<AssistantReply> {
     return this.assistant.answer(user.id, request);
-  }
-
-  @Get('suggestion')
-  @Header('Cache-Control', 'private, no-store')
-  @ApiOperation({
-    summary: '홈에서 권할 문제 하나. 풀이 기록도 관심 직무도 없으면 null',
-  })
-  @ApiOkResponse({ standardSchema: suggestionReplySchema })
-  async suggest(
-    @Query({ schema: suggestionQuerySchema }) { interest }: SuggestionQuery,
-    @User() user: CurrentUser,
-  ): Promise<SuggestionReply> {
-    return {
-      suggestion: await this.assistant.suggest(user.id, interest ?? null),
-    };
   }
 
   @Post('coach')

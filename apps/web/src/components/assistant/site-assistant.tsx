@@ -82,8 +82,8 @@ export function SiteAssistant() {
     };
   }, [isAsking]);
 
-  // 첫 소개 화면에는 두지 않는다.
-  if (pathname === '/') {
+  // 소개 화면에는 두지 않는다. 내 홈에는 라온과 대화하는 자리가 이미 있다.
+  if (pathname === '/' || pathname === '/home') {
     return null;
   }
 
