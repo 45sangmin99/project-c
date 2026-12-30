@@ -264,14 +264,15 @@ const graded = {
   },
 };
 
-test('공고를 물었는데 모델이 문제 목록을 고르면 홈으로 안내하거나 공고를 찾는다', async () => {
+test('공고를 물었는데 모델이 문제 목록을 고르면 회사나 직무를 묻거나 공고를 찾는다', async () => {
   for (const text of ['채용 공고 보여줘', '공고 창 띄워줘', '채용공고 볼래']) {
-    const { page } = await runAssistant(
+    const reply = await runAssistant(
       data,
       ask(text),
       openPage('problems', null),
     );
-    expect(page?.href).toBe('/home');
+    expect(reply.page).toBeNull();
+    expect(reply.text).toContain('회사나 직무를 말해');
   }
   const found = await runAssistant(
     data,

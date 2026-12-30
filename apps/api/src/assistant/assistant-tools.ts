@@ -60,7 +60,7 @@ export const openPageSchema = z.strictObject({
     ])
     .describe(
       [
-        'home: 홈, 첫 화면. 달력, 채용 공고, 연습 기록과 연습 현황을 보는 곳',
+        'home: 홈, 첫 화면. 이번 주 연습 현황을 보는 곳',
         'problems: 전체 문제 목록',
         'activity: 내 활동. 풀이 기록과 리포트',
         'connections: AI 도구 연결. 계정 연결',
