@@ -4,7 +4,6 @@ import { appData } from './surface-data';
 
 const app: Surface = {
   today: '2027-12-30',
-  program: 'function render() { return ""; }',
   jobs: [
     {
       id: 'toss-scheduling',

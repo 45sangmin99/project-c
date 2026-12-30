@@ -11,7 +11,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@project-c/contracts": "*",
     "@project-c/database": "0.0.0",
@@ -29,7 +28,6 @@
     "oauth4webapi": "3.8.9",
     "onnxruntime-web": "^1.31.1",
     "qrcode.react": "^4.2.0",
-    "quickjs-emscripten-core": "0.32.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-rnd": "10.5.6",

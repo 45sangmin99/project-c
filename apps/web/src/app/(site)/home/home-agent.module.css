@@ -190,6 +190,23 @@
   font-weight: 540;
 }
 
+.answer {
+  margin-bottom: 8px;
+}
+
+.note {
+  margin: 0 0 10px auto;
+  width: fit-content;
+  max-width: 90%;
+  color: var(--muted);
+  font-size: var(--type-post);
+}
+
+.failure a {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
 .pending,
 .failure {
   color: var(--muted);
@@ -252,9 +269,12 @@
   box-shadow: 0 0 0 2px #62814120;
 }
 
-.composer input {
+.composer textarea {
   flex: 1;
   min-width: 0;
+  max-height: 128px;
+  field-sizing: content;
+  resize: none;
   padding: 0;
   border: none;
   outline: none;
@@ -264,7 +284,7 @@
   letter-spacing: inherit;
 }
 
-.composer input::placeholder {
+.composer textarea::placeholder {
   color: var(--muted);
 }
 
@@ -389,7 +409,7 @@
   }
 }
 
-.home :is(input, button, select) {
+.home :is(input, textarea, button, select) {
   font-family: inherit;
 }
 .suggestion,

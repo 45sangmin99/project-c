@@ -6,7 +6,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -16,14 +16,9 @@ import {
 } from 'react';
 import { IconButton } from '../ui/button';
 import { Icon } from '../ui/icon';
-import { askAssistant, AssistantFailure } from './api';
-import {
-  createUserTurn,
-  MAX_INPUT_LENGTH,
-  toRequest,
-  type Turn,
-} from './conversation';
+import { MAX_INPUT_LENGTH } from './conversation';
 import { ReplyCards } from './reply-cards';
+import { sendsOnEnter, useAssistant } from './use-assistant';
 
 const EXAMPLES = [
   '동시성 다루는 백엔드 과제 찾아줘',
@@ -32,24 +27,17 @@ const EXAMPLES = [
   '최근 제출 결과 보여줘',
   'AI 도구는 어떻게 연결해?',
 ];
-const SLOW_MS = 8_000;
 
 /** 문제를 찾고 사이트를 안내하는 대화창. 시험과 풀이 화면에는 두지 않는다. */
 export function SiteAssistant() {
-  const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const [input, setInput] = useState('');
-  const [turns, setTurns] = useState<readonly Turn[]>([]);
-  const [failure, setFailure] = useState<AssistantFailure | null>(null);
-  const [isAsking, setIsAsking] = useState(false);
-  const [isSlow, setIsSlow] = useState(false);
+  const { input, setInput, turns, failure, isAsking, isSlow, ask } =
+    useAssistant();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const lastQuestionRef = useRef<HTMLLIElement>(null);
-  const requestRef = useRef<AbortController | null>(null);
 
-  useEffect(() => () => requestRef.current?.abort(), []);
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -72,57 +60,12 @@ export function SiteAssistant() {
     // 답이 길어도 물어본 말과 답의 첫 줄부터 보이게 한다.
     lastQuestionRef.current?.scrollIntoView({ block: 'start' });
   }, [turns, isOpen]);
-  useEffect(() => {
-    if (!isAsking) {
-      return;
-    }
-    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-      setIsSlow(false);
-    };
-  }, [isAsking]);
-
-  // 소개 화면에는 두지 않는다. 내 홈에는 라온과 대화하는 자리가 이미 있다.
+  // 소개 화면에는 두지 않는다. 내 홈에는 도우미와 대화하는 자리가 따로 있다.
   if (pathname === '/' || pathname === '/home') {
     return null;
   }
 
   const lastQuestionIndex = turns.findLastIndex(({ role }) => role === 'user');
-
-  async function ask(text: string): Promise<void> {
-    if (isAsking || text.trim() === '') {
-      return;
-    }
-    const asked = [...turns, createUserTurn(text)];
-    const request = new AbortController();
-    requestRef.current = request;
-    setTurns(asked);
-    setInput('');
-    setFailure(null);
-    setIsAsking(true);
-    try {
-      const reply = await askAssistant(toRequest(asked), request.signal);
-      setTurns([...asked, { role: 'assistant', text: reply.text, reply }]);
-      if (reply.page?.shouldOpen) {
-        router.push(reply.page.href);
-      }
-    } catch (error) {
-      if (request.signal.aborted) {
-        return;
-      }
-      // 다시 보낼 수 있도록 물어본 말을 입력칸에 돌려놓는다.
-      setTurns(turns);
-      setInput(text);
-      setFailure(
-        error instanceof AssistantFailure
-          ? error
-          : new AssistantFailure('연결하지 못했어요. 다시 물어봐 주세요.'),
-      );
-    } finally {
-      setIsAsking(false);
-    }
-  }
 
   function submit(event: FormEvent): void {
     event.preventDefault();
@@ -130,12 +73,7 @@ export function SiteAssistant() {
   }
 
   function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>): void {
-    // 한글을 조합하는 중의 Enter는 글자를 확정하는 것이다.
-    if (
-      event.key === 'Enter' &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
+    if (sendsOnEnter(event)) {
       event.preventDefault();
       void ask(input);
     }
