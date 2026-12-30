@@ -45,12 +45,14 @@ export default async function SolvePage({
       problemId={problem.id}
       title={problem.title}
       client={problem.client}
-      request={problem.request}
+      request={practice?.publication ? '' : problem.request}
       sectionVersionId={practice?.publication?.versionId}
       sections={
-        practice?.statement
-          ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
-          : sections
+        practice?.publication
+          ? undefined
+          : practice?.statement
+            ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
+            : sections
       }
       versionId={
         practice?.publication &&

@@ -79,6 +79,7 @@ function Page({
 }
 
 const labels = {
+  QUEUED: '작업 공간을 기다리고 있어요',
   PREPARING: '작업 공간을 준비하고 있어요',
   SAVING: '작업을 보관하고 있어요',
   AWAY: '작업을 보관했어요',
@@ -86,6 +87,7 @@ const labels = {
   SUBMITTING: '제출 파일을 확인하고 있어요',
   ABANDONED: '응시가 종료됐습니다',
   INVALIDATED: '다시 응시할 수 있어요',
+  INCOMPLETE: '서술형 답안을 제출하지 않았어요',
 };
 
 export function PracticeWorkspace(props: PracticeProps) {
@@ -185,7 +187,7 @@ export function PracticeWorkspace(props: PracticeProps) {
     if (
       !id ||
       !state ||
-      ['SUBMITTED', 'ABANDONED', 'INVALIDATED'].includes(state)
+      ['SUBMITTED', 'ABANDONED', 'INVALIDATED', 'INCOMPLETE'].includes(state)
     )
       return;
     const abort = new AbortController();
@@ -226,7 +228,10 @@ export function PracticeWorkspace(props: PracticeProps) {
     // 로그인하려면 다른 탭을 열어야 하므로 푸는 동안만 창을 벗어났다고 알린다.
     allowLeaving(state !== 'RUNNING');
     // 응시가 끝나도 화면을 옮기지 않으므로 여기에서 카메라를 끈다.
-    if (state && ['SUBMITTED', 'ABANDONED', 'INVALIDATED'].includes(state)) {
+    if (
+      state &&
+      ['SUBMITTED', 'ABANDONED', 'INVALIDATED', 'INCOMPLETE'].includes(state)
+    ) {
       finishPractice(problemId).catch(reportError);
     }
     return () => allowLeaving(false);
@@ -301,9 +306,11 @@ export function PracticeWorkspace(props: PracticeProps) {
             ...attempt.pinnedProblem,
             // 이어 푸는 동안 공개 버전이 바뀌었으면 새 지문을 섞지 않는다.
             sections:
-              (attempt.problemVersionId ?? undefined) === props.sectionVersionId
+              attempt.pinnedProblem?.sections ??
+              ((attempt.problemVersionId ?? undefined) ===
+              props.sectionVersionId
                 ? props.sections
-                : undefined,
+                : undefined),
           }}
           attempt={attempt}
           adopt={adopt}
@@ -316,10 +323,36 @@ export function PracticeWorkspace(props: PracticeProps) {
   return (
     <Page
       title={labels[attempt.state]}
-      pending={['PREPARING', 'RECOVERING', 'SAVING', 'SUBMITTING'].includes(
-        attempt.state,
-      )}
+      pending={[
+        'QUEUED',
+        'PREPARING',
+        'RECOVERING',
+        'SAVING',
+        'SUBMITTING',
+      ].includes(attempt.state)}
     >
+      {attempt.state === 'QUEUED' && (
+        <>
+          <p role="status">
+            현재 대기 순서 {attempt.queuePosition ?? '확인 중'} · 대기 중에는
+            풀이 시간이 줄지 않습니다.
+          </p>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void api('/' + attempt.attemptId + '/abandon', workspaceStatus, {
+                confirm: true,
+              })
+                .then(adopt)
+                .catch((error) => setNotice(describe(error)))
+                .finally(() => setBusy(false));
+            }}
+          >
+            대기 취소
+          </Button>
+        </>
+      )}
       {attempt.state === 'PREPARING' && (
         <PreparingWorkspace attempt={attempt} offset={offset} />
       )}
@@ -327,6 +360,7 @@ export function PracticeWorkspace(props: PracticeProps) {
         {notice ||
           attempt.notice ||
           (attempt.state !== 'PREPARING' &&
+            attempt.state !== 'QUEUED' &&
             '개인 작업 폴더와 실행기가 준비되면 바탕화면이 열립니다.')}
       </p>
       {attempt.deadlineAt && !attempt.pausedAt && (

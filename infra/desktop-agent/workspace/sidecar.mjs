@@ -57,6 +57,9 @@ async function beat() {
     if (receipt.missing?.length)
       void journal.retryMissing(receipt.missing).catch(() => undefined);
     if (backup === current && current === 'ok') backup = 'unchanged';
+  } catch(error){
+    if(working) publish({storageUnavailable:true});
+    throw error;
   } finally {
     delivering = false;
   }
@@ -75,7 +78,8 @@ async function save(final) {
 }
 let initialization;
 async function init(data) {
-  token = data.token;
+  token = process.env.COLLECTOR_TOKEN;
+  if (!/^[\w-]{43}$/.test(token)) throw failure('AUTH');
   await access(root, constants.R_OK | constants.W_OK);
   await journal.open(data);
   files = new Snapshots(transport, journal, data.limit, (packet) =>
@@ -87,7 +91,7 @@ async function init(data) {
     restored = true;
   }
   ready = true;
-  await beat().catch(() => undefined);
+  try { await beat(); } catch (error) { ready=false; throw error; }
 }
 let drained = false;
 const publish = await listen(collectorSocket, async ({ method, data }) => {

@@ -1,6 +1,6 @@
 import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
-import { writtenReviews } from '@project-c/database';
-import { eq } from 'drizzle-orm';
+import { workspaces as w, writtenReviews } from '@project-c/database';
+import { and, eq, gt } from 'drizzle-orm';
 import {
   replayNotes,
   type AttemptReplay,
@@ -18,7 +18,6 @@ import {
   discuss,
 } from './written-review.js';
 import { usable } from './raon-feedback.js';
-import { randomUUID } from 'node:crypto';
 import { NoSuchKey } from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
 import {
@@ -38,40 +37,15 @@ import {
   type GradeRecord,
 } from './raon-feedback.js';
 import { WorkspaceEvents } from './workspace-events.js';
-import { type Attempt, fail, hash, required } from './workspace-policy.js';
+import {
+  type Attempt,
+  fail,
+  hash,
+  required,
+  disconnectWindow,
+} from './workspace-policy.js';
 import { submitted, WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore } from './workspace-store.js';
-
-function demoEnabled() {
-  // 현재 dev 배포에서만 기본으로 켜고, api.env에서 명시한 값이 있으면 우선한다.
-  return process.env.DEMO_MODE === undefined
-    ? process.env.WEB_ORIGIN === 'http://web-test:3000'
-    : process.env.DEMO_MODE === 'true';
-}
-
-function sampleGrade(root: string, demoId: string): GradeRecord {
-  // 화면마다 발급한 ID로 분석과 채팅에서 같은 임시 점수를 재현한다.
-  const bytes = Buffer.from(hash(root + demoId), 'hex');
-  const skills = ['설계', '검증', '리소스 활용', '소통'];
-  const high = skills.splice(bytes[0] % skills.length, 1)[0];
-  const low = skills.splice(bytes[1] % skills.length, 1)[0];
-  // 역질문과 산출물에 대한 평가 근거가 없으므로 양 극단은 프롬프트로 설명할 수 있는 역량만 쓴다.
-  const middle = [...skills, '이해도', '결과물']
-    .map((skill, i) => ({
-      skill,
-      order: bytes[2 + i],
-    }))
-    .sort((a, b) => a.order - b.order);
-  return gradeRecord.parse({
-    scores: {
-      [high]: 90 + (bytes[6] % 10),
-      [low]: 45 + (bytes[7] % 12),
-      ...Object.fromEntries(
-        middle.map(({ skill }, i) => [skill, 58 + 8 * i + (bytes[8 + i] % 8)]),
-      ),
-    },
-  });
-}
 
 @Injectable()
 export class WorkspaceAnalysisService {
@@ -86,7 +60,7 @@ export class WorkspaceAnalysisService {
   ) {}
 
   bestRanks(userId: string) {
-    return bestRanks(this.store.db, userId, demoEnabled());
+    return bestRanks(this.store.db, userId);
   }
 
   private async writtenAttempt(userId: string, id: string) {
@@ -97,6 +71,20 @@ export class WorkspaceAnalysisService {
       .select()
       .from(writtenReviews)
       .where(eq(writtenReviews.attemptId, id));
+    if (!saved && a.reviewSeenAt) {
+      const [seen] = await this.store.db
+        .update(w)
+        .set({ reviewSeenAt: new Date() })
+        .where(
+          and(
+            eq(w.id, a.id),
+            eq(w.state, 'SUBMITTED'),
+            gt(w.reviewSeenAt, new Date(Date.now() - disconnectWindow)),
+          ),
+        )
+        .returning({ id: w.id });
+      if (!seen) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
+    }
     return { a, saved };
   }
   private async withCoach<T>(id: string, run: (key: string) => Promise<T>) {
@@ -119,8 +107,7 @@ export class WorkspaceAnalysisService {
   ): Promise<WrittenResult> {
     const { a, saved } = await this.writtenAttempt(userId, id);
     const db = this.store.db;
-    if (saved)
-      return showReview(db, a, writtenGrade.parse(saved.report), demoEnabled());
+    if (saved) return showReview(db, a, writtenGrade.parse(saved.report));
     if (!input) return { state: 'written' };
     if (!usable(input.answer))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
@@ -160,10 +147,18 @@ export class WorkspaceAnalysisService {
           503,
         ),
       );
-      await db
-        .insert(writtenReviews)
-        .values({ attemptId: id, answer: input.answer, file, report })
-        .onConflictDoNothing();
+      await db.transaction(async (tx) => {
+        const [confirmed] = await tx
+          .update(w)
+          .set({ reviewSeenAt: null })
+          .where(and(eq(w.id, id), eq(w.state, 'SUBMITTED')))
+          .returning({ id: w.id });
+        if (!confirmed) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
+        await tx
+          .insert(writtenReviews)
+          .values({ attemptId: id, answer: input.answer, file, report })
+          .onConflictDoNothing();
+      });
       return this.written(userId, id);
     });
   }
@@ -241,11 +236,7 @@ export class WorkspaceAnalysisService {
     });
   }
 
-  private async submission(
-    userId: string,
-    id: string,
-    requestedDemoId?: string,
-  ) {
+  private async submission(userId: string, id: string) {
     const attempt = await this.store.owned(userId, id);
     if (
       attempt.state !== 'SUBMITTED' ||
@@ -255,14 +246,9 @@ export class WorkspaceAnalysisService {
       fail('PENDING', '제출이 확정된 뒤 분석을 볼 수 있습니다.');
     const root = submitted(attempt);
     const raw = await this.readObject(root + 'assessment.json');
-    if (raw === undefined && demoEnabled()) {
-      const demoId = requestedDemoId ?? randomUUID();
-      return { attempt, root, grade: sampleGrade(root, demoId), demoId };
-    }
     return {
       attempt,
       root,
-      demoId: undefined,
       grade: raw === undefined ? null : gradeRecord.parse(raw),
     };
   }
@@ -280,15 +266,8 @@ export class WorkspaceAnalysisService {
     userId: string,
     id: string,
     input: CoachingQuestion,
-    requestedDemoId?: string,
   ): Promise<CoachingAnswer> {
-    const { attempt, grade, demoId } = await this.submission(
-      userId,
-      id,
-      requestedDemoId,
-    );
-    if (requestedDemoId !== demoId)
-      fail('STALE', '점수가 바뀌었어요. 새로고침 후 다시 질문해 주세요.', 409);
+    const { attempt, grade } = await this.submission(userId, id);
     if (!grade) fail('PENDING', '채점이 끝나면 질문할 수 있어요.');
     if (!safeQuestion(input))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
@@ -311,7 +290,6 @@ export class WorkspaceAnalysisService {
         history,
         input,
         attempt.problemId,
-        Boolean(demoId),
       ).catch(() =>
         fail(
           'FEEDBACK_UNAVAILABLE',
@@ -328,14 +306,9 @@ export class WorkspaceAnalysisService {
     userId: string,
     id: string,
     generate: boolean,
-    requestedDemoId?: string,
   ): Promise<WorkspaceAnalysis> {
     // 응시와 제출 ID는 DB에서 가져온다. 사용자가 만든 파일은 objects/ 아래에만 저장된다.
-    const { attempt, root, grade, demoId } = await this.submission(
-      userId,
-      id,
-      requestedDemoId,
-    );
+    const { attempt, root, grade } = await this.submission(userId, id);
     if (!grade) return { state: 'pending' };
     const { scores } = grade;
     const targets = extremes(scores);
@@ -343,14 +316,11 @@ export class WorkspaceAnalysisService {
       return { state: 'balanced', scores };
 
     // 재채점으로 점수나 평가 근거가 바뀌면 기존 설명을 섞지 않는다.
-    const cacheKey = demoId
-      ? root + 'demo-' + demoId
-      : root + 'feedback-v2-' + hash(JSON.stringify(grade)) + '.json';
-    //  화면을 보는 사이 채점 결과가 도착하면 실제 점수부터 보여 준다.
-    if (requestedDemoId !== demoId) generate = false;
+    const cacheKey =
+      root + 'feedback-v2-' + hash(JSON.stringify(grade)) + '.json';
     const pending = this.running.get(cacheKey);
     if (generate && pending) return pending;
-    const work = this.resolve(attempt, grade, cacheKey, generate, demoId);
+    const work = this.resolve(attempt, grade, cacheKey, generate);
     if (!generate) return work;
     this.running.set(cacheKey, work);
     try {
@@ -374,11 +344,10 @@ export class WorkspaceAnalysisService {
     grade: GradeRecord,
     cacheKey: string,
     generate: boolean,
-    demoId?: string,
   ): Promise<WorkspaceAnalysis> {
     const { scores } = grade;
-    const view = demoId ? { scores, demoId } : { scores };
-    const cached = demoId ? undefined : await this.readObject(cacheKey);
+    const view = { scores };
+    const cached = await this.readObject(cacheKey);
     if (cached !== undefined)
       return {
         state: 'complete',
@@ -394,9 +363,8 @@ export class WorkspaceAnalysisService {
     const input = feedbackInput(grade, await this.events.history(attempt));
     if (!input) return { state: 'insufficient', ...view };
     try {
-      const feedback = await generateFeedback(key, input, Boolean(demoId));
-      if (!demoId)
-        await this.storage.put(cacheKey, Buffer.from(JSON.stringify(feedback)));
+      const feedback = await generateFeedback(key, input);
+      await this.storage.put(cacheKey, Buffer.from(JSON.stringify(feedback)));
       return { state: 'complete', ...view, feedback };
     } catch {
       // 모델의 오류 본문이나 프롬프트를 브라우저와 로그에 노출하지 않는다.

@@ -3,7 +3,7 @@ import { sensitive } from './privacy.mjs';
 import { validPath } from './files.mjs';
 
 export class Raon {
-  models = ['라온', 'Codex', 'Claude Code'];
+  models = ['raon-1-mini'];
   history = [];
   seen = new Set();
   active = null;
@@ -23,7 +23,7 @@ export class Raon {
     };
   }
   select(model) {
-    if (!this.models.includes(model)) throw failure('MODEL');
+    if (!this.models.includes(model)||(this.fixed&&this.fixed!==model)) throw failure('MODEL');
     this.fixed = model;
   }
   cancel(id) {

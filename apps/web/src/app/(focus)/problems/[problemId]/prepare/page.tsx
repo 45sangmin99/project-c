@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
-import { isExtraMonitorAllowed } from '@/lib/extra-monitor';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { requireLogin } from '@/lib/server/require-login';
@@ -41,7 +40,6 @@ export default async function PreparePage({
         }}
         solveHref={`/problems/${problem.id}/solve${toSearch({ attempt, version })}`}
         canProctor={canProctor}
-        allowsExtraMonitor={isExtraMonitorAllowed()}
         workspace={{
           versionId:
             typeof version === 'string' ? version : publication?.versionId,

@@ -289,9 +289,8 @@ export class WorkspaceController {
   getAnalysis(
     @User() u: CurrentUser,
     @Param('id', { schema: idSchema }) id: string,
-    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
   ) {
-    return this.analysis.read(u.id, id, false, demoId);
+    return this.analysis.read(u.id, id, false);
   }
 
   @Post(':id/analysis/chat')
@@ -301,9 +300,8 @@ export class WorkspaceController {
     @User() u: CurrentUser,
     @Param('id', { schema: idSchema }) id: string,
     @Body({ schema: coachingQuestion }) input: CoachingQuestion,
-    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
   ) {
-    return this.analysis.ask(u.id, id, input, demoId);
+    return this.analysis.ask(u.id, id, input);
   }
 
   @Post(':id/analysis')
@@ -313,9 +311,8 @@ export class WorkspaceController {
     @User() u: CurrentUser,
     @Param('id', { schema: idSchema }) id: string,
     @Body({ schema: z.strictObject({}) }) _body: Record<string, never>,
-    @Query('demoId', { schema: idSchema.optional() }) demoId?: string,
   ) {
-    return this.analysis.read(u.id, id, true, demoId);
+    return this.analysis.read(u.id, id, true);
   }
 
   @Get(':id/submission')

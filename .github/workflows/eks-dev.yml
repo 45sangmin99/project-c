@@ -1,0 +1,79 @@
+name: Shared development EKS
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "작업 (test/load는 환경 생성과 해당 실행의 임시 자원 회수를 함께 승인)"
+        type: choice
+        required: true
+        options: [status, start, test, load, release-services, release-attempts, relay, stop]
+      isolated:
+        description: "독립적인 임시 네트워크 점검 Namespace도 사용"
+        type: boolean
+        default: false
+      replicas:
+        description: "relay 작업의 중계 Pod 수"
+        type: choice
+        options: ['1','2']
+        default: '1'
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: sphinx-shared-dev-eks
+  cancel-in-progress: false
+jobs:
+  operate:
+    if: github.repository == '45sangmin99/project-c' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: [self-hosted, linux, x64, sphinx-eks-ops]
+    timeout-minutes: 135
+    environment: ${{ inputs.action == 'status' && 'eks-dev-read' || 'eks-dev' }}
+    env:
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      PGHOST: ${{ vars.EKS_DB_HOST }}
+      WORKSPACE_PRIVATE_BUCKET: ${{ vars.EKS_WORKSPACE_BUCKET }}
+      AWS_REGION: ap-northeast-2
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      SPHINX_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+      EKS_ACTION: ${{ inputs.action }}
+      RELAY_COUNT: ${{ inputs.replicas }}
+      ISOLATED: ${{ inputs.isolated }}
+      PGUSER: sphinx_dev_ops
+      PGDATABASE: sphinx_dev
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ssl/rds.pem
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare test transport before cloud access
+        if: inputs.action == 'test' || inputs.action == 'load'
+        run: npm ci -w @project-c/api --omit=dev --ignore-scripts --no-audit --no-fund
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.EKS_OPERATOR_ROLE }}
+          role-session-name: sphinx-${{ github.run_id }}
+          role-duration-seconds: ${{ inputs.action == 'status' && 900 || 9000 }}
+      - name: Inspect or operate dev only
+        env:
+          PGPASSWORD: ${{ secrets.EKS_OPS_PASSWORD }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          RUNTIME_STATE_BUCKET: ${{ vars.EKS_RUNTIME_STATE_BUCKET }}
+          EKS_RUNTIME_INPUTS: ${{ vars.EKS_RUNTIME_INPUTS }}
+          EKS_VALUES: ${{ vars.EKS_VALUES }}
+          EKS_CONTROLLERS: ${{ vars.EKS_CONTROLLERS }}
+          EKS_REPOSITORIES: ${{ vars.EKS_REPOSITORIES }}
+          RDS_ID: ${{ vars.EKS_DB_ID }}
+          RESULTS_BUCKET: ${{ vars.EKS_RESULTS_BUCKET }}
+          SCHEDULER_ROLE_ARN: ${{ vars.EKS_SCHEDULER_ROLE }}
+          SPHINX_CHECK: ${{ vars.EKS_CHECK }}
+          SPHINX_CHECK_SESSIONS: ${{ inputs.action == 'load' && secrets.EKS_LOAD_SESSIONS || inputs.action == 'test' && secrets.EKS_TEST_SESSIONS || '' }}
+        run: python3 infra/eks/ops/dev.py
+      - name: Confirm temporary cleanup after success, failure or cancellation
+        if: always() && (inputs.action == 'test' || inputs.action == 'load')
+        env:
+          PGPASSWORD: ${{ secrets.EKS_OPS_PASSWORD }}
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: python3 infra/eks/ops/runs.py --finished-here

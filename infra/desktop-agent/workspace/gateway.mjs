@@ -72,7 +72,18 @@ let browser = null,
   collectorParams;
 let inputChain = Promise.resolve();
 const waiting = [];
+let renewedAt=0;
+let suspendedAt;
+function suspend() {
+  if (!running||frozen||paused) return;
+  paused=true;
+  suspendedAt=Date.now();
+  void runner.call('pause').catch(()=>{browser?.close(1012,'RECONNECT')});
+}
+// Worker가 DB를 읽은 뒤에만 갱신한다. 통제 채널까지 끊기면 새 입력과 자식 프로세스를 함께 멈춘다.
+setInterval(()=>{if(Date.now()-renewedAt>=8000)suspend()},250);
 const sidecar = new LocalLink(collectorSocket, (frame) => {
+  if (frame.storageUnavailable) suspend();
   if (frame.browser) send(browser, frame.browser);
 });
 let events = Promise.resolve();
@@ -126,6 +137,7 @@ async function check() {
     collector: collectorReady,
     connected: browser?.readyState === WebSocket.OPEN,
     duplicateAt: lastDuplicate,
+    suspendedAt,
   };
 }
 async function control({ action, args = {}, collector }) {
@@ -134,6 +146,7 @@ async function control({ action, args = {}, collector }) {
       await initCollector(collector);
       return check();
     case 'check':
+      if(args.renew===true)renewedAt=Date.now();
       return check();
     case 'restart-collector':
       await initCollector(collectorParams);
@@ -147,6 +160,8 @@ async function control({ action, args = {}, collector }) {
       await sidecar.call('begin', {}, 60000);
       await runner.call('start', { ...args, limit });
       running = true;
+      renewedAt=Date.now();
+      suspendedAt=undefined;
       paused = false;
       frozen = false;
       return {};
@@ -159,6 +174,8 @@ async function control({ action, args = {}, collector }) {
       if (!args.preparation) await sidecar.call('continue');
       await runner.call('resume', args);
       running = !args.preparation;
+      renewedAt=Date.now();
+      suspendedAt=undefined;
       paused = false;
       frozen = false;
       return {};
@@ -249,7 +266,9 @@ async function attach(socket, initial) {
       .then(async () => {
         if (browser !== socket || frozen || paused) throw failure('STATE');
         const input = JSON.parse(raw.toString());
-        if (!running) throw failure('STATE');
+        const login=input.type?.startsWith('login.') ||
+          (['terminal.input','terminal.resize'].includes(input.type)&&input.data?.terminal==='login');
+        if (!running && !login) throw failure('STATE');
         await runner.call('input', input, 35000);
       })
       .catch((err) =>

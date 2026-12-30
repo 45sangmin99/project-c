@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 ARG NODE_IMAGE=node:24-bookworm
 ARG SLIM_IMAGE=node:24-bookworm-slim
+FROM scratch AS agy
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /opt/desktop
 COPY package.json package-lock.json ./
@@ -37,6 +38,19 @@ RUN groupadd -g 10000 sphinx && groupadd -g 12000 work && \
     chmod 0700 /home/agent /home/candidate && \
     install -d -m 2770 -g work /workspace && \
     node -e "require('node-pty')"
+COPY workspace/antigravity.mjs workspace/hooks.mjs workspace/hook-client.mjs workspace/hook-server.mjs workspace/hook-signal.mjs workspace/install-hooks.mjs ./workspace/
 COPY workspace/runner.mjs workspace/raon.mjs workspace/terminal.mjs workspace/files.mjs workspace/privacy.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
 RUN sed -i 's/\r$//' workspace/bashrc
 ENTRYPOINT ["node","workspace/runner.mjs"]
+
+# 공식 CLI를 별도로 확인한 경우에만 이 대상에 검증된 바이너리를 넣는다.
+FROM runner AS personal
+ARG AGY_SHA256
+RUN --mount=type=bind,from=agy,target=/mnt/cli,ro \
+    test -n "$AGY_SHA256" && \
+    echo "$AGY_SHA256  /mnt/cli/agy" | sha256sum -c - && \
+    install -D -o root -g root -m 0555 /mnt/cli/agy /opt/cli/bin/agy && \
+    node workspace/install-hooks.mjs
+ENV WORKSPACE_PROVIDER=antigravity
+
+FROM runner AS default-runner

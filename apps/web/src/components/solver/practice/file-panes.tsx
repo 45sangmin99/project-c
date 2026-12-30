@@ -185,6 +185,7 @@ export function Submission({
     >
       {children ?? (
         <SubmissionAnalysis
+          followUp={attempt.followUpPending}
           problemId={attempt.problemId}
           key={attempt.attemptId}
           attemptId={attempt.attemptId}

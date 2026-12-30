@@ -232,17 +232,9 @@ async function runCoaching(
   return JSON.parse(result.message.content);
 }
 
-function coachingInstructions(instructions: string, demo: boolean) {
-  return demo
-    ? instructions +
-        '\n점수는 무작위 시연값이다. 실제 성적이나 점수의 원인으로 설명하지 말고, 관찰된 요청을 기준으로 연습용 조언만 제공한다.'
-    : instructions;
-}
-
 export async function generateFeedback(
   key: string,
   input: FeedbackInput,
-  demo = false,
 ): Promise<WorkspaceFeedback> {
   const pointResponse = z
     .object({ quote: z.unknown().optional() })
@@ -250,14 +242,7 @@ export async function generateFeedback(
   const data = z
     .object({ strength: pointResponse, improvement: pointResponse })
     .passthrough()
-    .parse(
-      await runCoaching(
-        key,
-        input,
-        coachingInstructions(instruction, demo),
-        responseFormat(input),
-      ),
-    );
+    .parse(await runCoaching(key, input, instruction, responseFormat(input)));
   function point(role: 'strength' | 'improvement') {
     const { quote, ...rest } = data[role];
     return {
@@ -362,7 +347,6 @@ export async function answerQuestion(
   history: WorkspaceChatLine[],
   input: CoachingQuestion,
   problemId?: string,
-  demo = false,
 ): Promise<CoachingAnswer> {
   const { skill } = input;
   const insufficient = { state: 'insufficient', skill } as const;
@@ -414,14 +398,7 @@ export async function answerQuestion(
       action: z.string(),
       suggestion: z.string(),
     })
-    .parse(
-      await runCoaching(
-        key,
-        context,
-        coachingInstructions(CHAT_INSTRUCTION, demo),
-        format,
-      ),
-    );
+    .parse(await runCoaching(key, context, CHAT_INSTRUCTION, format));
   if (reply.source === 'none') return insufficient;
   if (!sources.includes(reply.source)) throw new Error('근거 불일치');
   const quote = promptExcerpt(prompts, reply);

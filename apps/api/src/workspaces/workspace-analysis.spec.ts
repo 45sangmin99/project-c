@@ -77,7 +77,6 @@ function answer(data: unknown = model, finish = 'stop') {
 }
 function setup(state = 'SUBMITTED', problemId = 'musinsa') {
   vi.stubEnv('RAON_API_KEY', 'fake-test-only');
-  vi.stubEnv('DEMO_MODE', 'false');
   const fetcher = vi.fn(async (_url: string, options: RequestInit) =>
     JSON.parse(String(options.body)).tools ? select() : answer(),
   );
@@ -342,69 +341,28 @@ const chatResult = {
   action: '공통 자료를 한 번 읽고 학과별로 나눠 보세요.',
   suggestion: '학과별 신청 통계는 공통 파일을 한 번만 읽고 집계해 줘.',
 };
-test('dev 새로고침은 예시 점수만 바꾸고 같은 화면의 분석과 질문은 같은 점수를 쓴다', async () => {
-  const { service, fetcher, history, put } = setup();
-  vi.stubEnv('DEMO_MODE', undefined);
+test('기존 dev 설정에도 실제 평가 전에는 점수와 질문을 제공하지 않는다', async () => {
+  const { service, grade, get, fetcher, history, put } = setup();
   vi.stubEnv('WEB_ORIGIN', 'http://web-test:3000');
-  const first = await service.read('owner', 'attempt', false);
-  const next = await service.read('owner', 'attempt', false);
-  if (
-    first.state !== 'available' ||
-    next.state !== 'available' ||
-    !first.demoId
-  )
-    throw new Error('예시 점수 없음');
-  expect(next.demoId).not.toEqual(first.demoId);
-  expect(new Set(Object.values(first.scores)).size).toBe(6);
-  expect(await service.read('owner', 'attempt', false, first.demoId)).toEqual(
-    first,
-  );
-  expect(history).not.toHaveBeenCalled();
-  expect(fetcher).not.toHaveBeenCalled();
-  const report = await service.read('owner', 'attempt', true, first.demoId);
-  expect(report).toMatchObject({ ...first, state: 'complete' });
-  const sent = JSON.parse(String(fetcher.mock.calls[1][1].body)).messages;
-  expect(JSON.parse(sent[3].content).scores).toEqual(first.scores);
-  expect(sent[0].content).toContain('무작위');
-  fetcher.mockResolvedValueOnce(select()).mockResolvedValueOnce(
-    answer({
-      ...chatResult,
-      source: 'P1',
-      quote: prompts[0].text,
-    }),
-  );
-  await service.ask('owner', 'attempt', middle, first.demoId);
-  const chat = JSON.parse(String(fetcher.mock.calls[3][1].body)).messages;
-  expect(JSON.parse(chat[3].content).score).toBe(first.scores[middle.skill]);
-  expect(put).not.toHaveBeenCalled();
-});
-
-test('예시 모드는 실제 성적, 저장소 오류, 소유권 검사를 우회하지 않는다', async () => {
-  const { service, grade, get, fetcher } = setup();
-  vi.stubEnv('WEB_ORIGIN', 'http://web-test:3000');
-  expect(await service.read('owner', 'attempt', false)).toEqual({
-    state: 'pending',
-  });
   vi.stubEnv('DEMO_MODE', 'true');
+  for (const generate of [false, true, false])
+    expect(await service.read('owner', 'attempt', generate)).toEqual({
+      state: 'pending',
+    });
+  await expect(service.ask('owner', 'attempt', middle)).rejects.toThrow();
   await expect(service.read('other', 'attempt', false)).rejects.toThrow();
   get.mockRejectedValueOnce(new Error('AccessDenied'));
   await expect(service.read('owner', 'attempt', false)).rejects.toThrow(
     'AccessDenied',
   );
-  vi.stubEnv('RAON_API_KEY', undefined);
-  const sample = await service.read('owner', 'attempt', false);
-  if (sample.state !== 'disabled' || !sample.demoId)
-    throw new Error('예시 점수 없음');
   grade();
-  vi.stubEnv('RAON_API_KEY', 'fake-test-only');
-  await expect(
-    service.ask('owner', 'attempt', middle, sample.demoId),
-  ).rejects.toThrow('점수가 바뀌었어요');
-  expect(await service.read('owner', 'attempt', true, sample.demoId)).toEqual({
+  expect(await service.read('owner', 'attempt', false)).toEqual({
     state: 'available',
     scores,
   });
   expect(fetcher).not.toHaveBeenCalled();
+  expect(history).not.toHaveBeenCalled();
+  expect(put).not.toHaveBeenCalled();
 });
 
 test('중간 점수의 질문은 해당 역량만 MCP로 전달하고 해당 프롬프트의 원문을 인용한다', async () => {

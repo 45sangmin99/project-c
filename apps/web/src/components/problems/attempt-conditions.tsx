@@ -4,7 +4,7 @@ import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
 const FACTS = [
-  { name: 'AI 도구', value: 'RAON' },
+  { name: 'AI 도구', value: '작업 공간에서 확인' },
   { name: '고객', value: 'AI가 고객 역할을 합니다' },
 ];
 
@@ -59,7 +59,7 @@ export function AttemptConditions({
         <BookmarkToggle />
       </div>
       <p className="text-caption mt-3.5">
-        준비하는 동안에는 시간이 흐르지 않습니다.
+        문제 시작을 누르면 풀이 시간이 흐릅니다.
       </p>
     </section>
   );

@@ -65,7 +65,7 @@ function Dialog({
           style={{ containerType: 'inline-size' }}
         >
           <div className="yl-bar flex h-11 items-center justify-center gap-2 text-cell">
-            <AppIcon app="orca" size={21} /> RAON
+            <AppIcon app="vsc" size={21} /> 작업 공간
           </div>
           <div className="grid max-h-[75dvh] gap-3 overflow-auto rounded-[14px] bg-(--soft) p-6 text-center shadow-[0_1px_3px_#1419371c] max-sm:p-4">
             <h2 id="work-prompt" className="title-dialog">
@@ -126,17 +126,25 @@ export function WorkDesktopView({
   });
   const submitting = useRef<{ key: string; body: string } | null>(null);
   const previous = useRef(attempt.state);
-  const time =
-    attempt.pausedAt && !ready ? Date.parse(attempt.pausedAt) : now + offset;
+  const stoppedAt = !ready
+    ? attempt.pausedAt
+      ? Date.parse(attempt.pausedAt)
+      : current.state === 'PAUSED'
+        ? current.pausedSince
+        : undefined
+    : undefined;
+  const isPaused = stoppedAt !== undefined;
+  const time = stoppedAt ?? now + offset;
   const until = ready ? attempt.prepareUntil : attempt.deadlineAt;
   const remaining = until ? Date.parse(until) - time : 0;
   const choosing =
     ready && remaining <= 0 && !attempt.extended && !attempt.model;
+  const personal =
+    current.provider === 'antigravity' || attempt.provider === 'antigravity';
   const model =
     attempt.model ??
     (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
-  const blocked =
-    !connected || busy || remaining <= 0 || (!ready && !!attempt.pausedAt);
+  const blocked = !connected || busy || remaining <= 0 || isPaused;
   const work = useWorkFiles(link, windows, !ready, blocked, () =>
     setModal('discard'),
   );
@@ -161,7 +169,6 @@ export function WorkDesktopView({
   };
 
   // 감독 연결이 끊겨 화면을 가려도 남은 시간을 보여 준다.
-  const isPaused = !!attempt.pausedAt && !ready;
   useEffect(() => {
     setDeadline(until && !isPaused ? Date.parse(until) - offset : null);
     return () => setDeadline(null);
@@ -244,7 +251,10 @@ export function WorkDesktopView({
         .requestFullscreen?.()
         .catch(() => setNotice('브라우저가 전체화면을 허용하지 않았습니다.'));
     }
-    void action('start', { provider: 'raon', model });
+    void action('start', {
+      provider: personal ? 'antigravity' : 'raon',
+      model,
+    });
   }
   function askSubmit() {
     setFlags({ stopActiveRun: false, confirmWarnings: false });
@@ -306,7 +316,7 @@ export function WorkDesktopView({
     <AgentWindow
       link={link}
       attempt={attempt}
-      request={problem.request}
+      request={ready ? '' : problem.request}
       windows={windows}
       work={work}
       model={model}
@@ -332,7 +342,12 @@ export function WorkDesktopView({
             onExit={() => setModal('exit')}
             onSubmit={start}
             onProblem={() => preparation.open('orca')}
-            practice={{ preparing: true, disabled: !canStart }}
+            practice={{
+              personal,
+              preparing: true,
+              disabled: !canStart,
+              notice: '로그인 준비 시간',
+            }}
             contents={{ orca: agent }}
           />
         ) : (
@@ -345,6 +360,7 @@ export function WorkDesktopView({
             onProblem={problemWindow}
             brief={problem}
             practice={{
+              personal,
               disabled: blocked,
               notice: !connected
                 ? '연결 중…'
@@ -391,6 +407,7 @@ export function WorkDesktopView({
                     shellOpen: current.terminals.includes('bash'),
                     terminal: (visible) => (
                       <PracticeTerminal
+                        kind="bash"
                         link={link}
                         live={visible && !blocked}
                       />
@@ -412,8 +429,6 @@ export function WorkDesktopView({
               ),
               github: <Repository {...shared} problem={project} />,
               kakao: <KakaoTalk problem={project} />,
-              codex: agent,
-              claude: agent,
             }}
           />
         )}
@@ -494,36 +509,36 @@ export function WorkDesktopView({
           <p>{notice}</p>
           <Button onClick={link.reconnect}>다시 연결</Button>
         </Dialog>
-      ) : !ready && attempt.pausedAt ? (
+      ) : isPaused ? (
         <Dialog heading="풀이 시간이 멈췄어요">
-          <p>{attempt.notice}</p>
+          <p>
+            {attempt.notice ||
+              '연결을 확인하고 있어요. 복구되면 남은 시간부터 이어서 풀 수 있어요.'}
+          </p>
         </Dialog>
       ) : null}
-      {!choosing &&
-        !link.blocked &&
-        !attempt.pausedAt &&
-        modal === 'discard' && (
-          <Dialog heading="저장하지 않은 내용을 닫을까요?" cancel={close}>
-            <p>편집기에서 변경한 내용이 사라집니다.</p>
-            <div className="flex flex-wrap gap-2">
-              {cancel}
-              <Button
-                onClick={() => {
-                  setModal(null);
-                  work.discard();
-                }}
-              >
-                변경 사항 버리기
-              </Button>
-            </div>
-          </Dialog>
-        )}
+      {!choosing && !link.blocked && !isPaused && modal === 'discard' && (
+        <Dialog heading="저장하지 않은 내용을 닫을까요?" cancel={close}>
+          <p>편집기에서 변경한 내용이 사라집니다.</p>
+          <div className="flex flex-wrap gap-2">
+            {cancel}
+            <Button
+              onClick={() => {
+                setModal(null);
+                work.discard();
+              }}
+            >
+              변경 사항 버리기
+            </Button>
+          </div>
+        </Dialog>
+      )}
       {!choosing && modal === 'exit' && (
         <Dialog heading="작업 공간에서 나갈까요?" cancel={close}>
           <p>
             {ready && !attempt.model
               ? '준비를 종료하면 새로 응시할 수 있습니다.'
-              : '임시로 나가면 저장한 파일과 대화를 보관합니다. 풀이 시간은 계속 흐릅니다.'}
+              : '파일과 대화를 저장하고 나갑니다. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'}
           </p>
           {dirty && <p>저장하지 않은 편집 내용은 보관되지 않습니다.</p>}
           <div className="flex flex-wrap gap-2">

@@ -37,7 +37,10 @@ export function PracticeEntry({
   const submissions = rows?.filter((row) => row.problemId === problemId) ?? [];
   const submitted = latest?.state === 'SUBMITTED' || submissions.length > 0;
   const active =
-    latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
+    latest &&
+    !['ABANDONED', 'INVALIDATED', 'INCOMPLETE', 'SUBMITTED'].includes(
+      latest.state,
+    );
   return (
     <>
       {canProctor && (

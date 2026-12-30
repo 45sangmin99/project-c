@@ -1,0 +1,60 @@
+name: Build private EKS images
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: "서비스와 응시 이미지를 따로 준비"
+        type: choice
+        options: [services, attempts]
+        required: true
+      personal:
+        description: "검증된 CLI 설치 파일을 응시 이미지에 포함"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  build:
+    if: github.repository == '45sangmin99/project-c' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    environment: eks-dev-images
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build and check services
+        if: inputs.group == 'services'
+        env:
+          API_ORIGIN: http://api:4000
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run typecheck
+          npm run test:apps
+          npm run build:apps
+          docker build --build-arg REVISION="$GITHUB_SHA" -t sphinx-web:release apps/web
+          docker build --build-arg REVISION="$GITHUB_SHA" -t sphinx-api:release -f apps/api/Dockerfile .
+      - name: Check workspace components
+        if: inputs.group == 'attempts'
+        run: |
+          cd infra/desktop-agent
+          npm ci --no-fund --no-audit
+          npm test
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.EKS_IMAGE_ROLE }}
+      - name: Publish immutable digests without rolling services
+        env:
+          GROUP: ${{ inputs.group }}
+          PERSONAL: ${{ inputs.personal }}
+          REPOSITORY: ${{ vars.EKS_ECR_REPOSITORY }}
+          CLI_OBJECT: ${{ vars.EKS_APPROVED_CLI_OBJECT }}
+          CLI_SHA: ${{ vars.EKS_APPROVED_CLI_SHA256 }}
+        run: bash infra/eks/ops/images.sh

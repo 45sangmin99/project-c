@@ -1,0 +1,43 @@
+{{- if .Values.monitoring.enabled }}
+{{- if ne .Release.Namespace "dev" }}{{ fail "PlayGround monitoring is for dev" }}{{ end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: sphinx-monitor}
+rules:
+  - {apiGroups: [""], resources: ["nodes"], verbs: ["list"]}
+  - {apiGroups: ["metrics.k8s.io"], resources: ["nodes"], verbs: ["list"]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: sphinx-monitor}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: sphinx-monitor}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "sphinx:monitor"}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: sphinx-monitor, namespace: dev}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments/status"]
+    resourceNames: ["web", "api", "relay", "worker"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sphinx-monitor, namespace: dev}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: sphinx-monitor}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "sphinx:monitor"}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: sphinx-monitor, namespace: {{ include "sphinx.attempts" . }}}
+rules:
+  - {apiGroups: ["batch"], resources: ["jobs"], verbs: ["list"]}
+  - {apiGroups: [""], resources: ["events"], verbs: ["list"]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: sphinx-monitor, namespace: {{ include "sphinx.attempts" . }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: sphinx-monitor}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: "sphinx:monitor"}]
+{{- end }}

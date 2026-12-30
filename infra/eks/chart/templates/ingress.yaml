@@ -1,0 +1,13 @@
+# Terraform owns the ALB, listeners, rules and target groups. The controller
+# only maintains target membership as service Pods roll.
+{{- range $role := list "web" "api" "relay" }}
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata: {name: {{ $role }}, namespace: {{ $.Release.Namespace }}}
+spec:
+  serviceRef: {name: {{ $role }}, port: {{ ternary 3000 4000 (eq $role "web") }}}
+  targetGroupARN: {{ index $.Values.targetGroups $role | quote }}
+  targetType: ip
+  vpcID: {{ $.Values.vpc | quote }}
+{{- end }}

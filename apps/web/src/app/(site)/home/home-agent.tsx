@@ -156,7 +156,6 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
           {!hasConversation && <Mascot typing={isAsking} />}
           {!hasConversation && surface ? (
             <PracticeSuggestion
-              examples={examples}
               plan={plan}
               name={name}
               onFocus={() => inputRef.current?.focus()}

@@ -1,0 +1,124 @@
+{{- $ns := .Release.Namespace -}}
+{{- range $role := list "web" "api" "worker" "relay" }}
+{{- $web := eq $role "web" -}}
+{{- $port := ternary 3000 4000 $web }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $role }}
+  namespace: {{ $ns }}
+  labels: {app.kubernetes.io/name: {{ $role }}}
+spec:
+  replicas: {{ index $.Values.replicas $role }}
+  progressDeadlineSeconds: 300
+  minReadySeconds: 8
+  revisionHistoryLimit: 4
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app.kubernetes.io/name: {{ $role }}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: {{ $role }}, sphinx.run/type: service}
+    spec:
+      serviceAccountName: {{ $role }}
+      automountServiceAccountToken: {{ eq $role "worker" }}
+      nodeSelector: {sphinx.run/pool: services}
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ ternary 150 60 (eq $role "worker") }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $role }}
+          image: {{ index $.Values.images $role | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources: {{ index $.Values.services $role | toJson }}
+          envFrom:
+            - secretRef: {name: {{ $role }}-env}
+          env:
+            - {name: PORT, value: {{ $port | quote }}}
+            - {name: AWS_REGION, value: {{ $.Values.region | quote }}}
+            - {name: WORKSPACES_ENABLED, value: "true"}
+            - {name: PROBLEM_CATALOG_ENABLED, value: "true"}
+            {{- if $web }}
+            - {name: AUTH_URL, value: {{ $.Values.origin | quote }}}
+            - {name: API_ORIGIN, value: "http://api:4000"}
+            {{- else }}
+            - {name: WORKSPACE_RUNTIME, value: kubernetes}
+            - {name: WORKSPACE_RUNTIME_ID, value: {{ $.Values.runtimeId | quote }}}
+            - {name: WORKSPACE_ROLE, value: {{ $role }}}
+            - {name: WORKSPACE_ENVIRONMENT, value: {{ $.Values.environment }}}
+            - {name: WORKSPACE_WEB_ORIGIN, value: {{ $.Values.origin | quote }}}
+            - {name: WEB_ORIGIN, value: "http://web:3000"}
+            - {name: WORKSPACE_PRIVATE_BUCKET, value: {{ required "bucket" $.Values.bucket | quote }}}
+            - {name: WORKSPACE_REQUIRE_FOLLOWUP, value: {{ $.Values.followUp | quote }}}
+            {{- if ne $role "relay" }}
+            {{- if and (eq $.Values.environment "dev") $.Values.sharedMaterialsBucket }}
+            - {name: WORKSPACE_SHARED_MATERIALS_BUCKET, value: {{ $.Values.sharedMaterialsBucket | quote }}}
+            {{- end }}
+            - name: WORKSPACE_POD_SPEC
+              value: {{ merge (dict "namespace" (include "sphinx.attempts" $)) $.Values.attempt | toJson | quote }}
+            {{- end }}
+            {{- if eq $role "worker" }}
+            - {name: WORKSPACE_INTERNAL_ORIGIN, value: "https://collector.{{ $ns }}.svc:4443"}
+            - name: WORKSPACE_INTERNAL_CA
+              valueFrom: {secretKeyRef: {name: collector-trust, key: ca.crt}}
+            {{- end }}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: {{ $port }}}
+            {{- if eq $role "api" }}
+            - {name: collector, containerPort: 4443}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: {{ ternary "/health.txt" "/readyz" $web }}, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: {{ ternary "/health.txt" "/livez" $web }}, port: http}
+            initialDelaySeconds: 40
+            periodSeconds: 15
+            timeoutSeconds: 4
+          {{- if eq $role "relay" }}
+          lifecycle:
+            preStop: {sleep: {seconds: 10}}
+          {{- end }}
+          {{- if eq $role "api" }}
+          volumeMounts:
+            - {name: tls, mountPath: /etc/sphinx/collector, readOnly: true}
+      volumes:
+        - name: tls
+          secret: {secretName: collector-tls, defaultMode: 288}
+          {{- end }}
+{{- if ne $role "worker" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $role }}
+  namespace: {{ $ns }}
+
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: {{ $role }}}
+  ports: [{name: http, port: {{ $port }}, targetPort: http}]
+{{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  namespace: {{ $ns }}
+spec:
+  selector: {app.kubernetes.io/name: api}
+  ports: [{name: https, port: 4443, targetPort: collector}]
