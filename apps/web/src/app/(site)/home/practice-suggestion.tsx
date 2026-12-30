@@ -9,13 +9,11 @@ export function PracticeSuggestion({
   plan,
   name,
   onFocus,
-  onHistory,
 }: {
   examples?: CompletedExample[];
   plan: Plan;
   name: string;
   onFocus: () => void;
-  onHistory: () => void;
 }) {
   const { current, goal } = plan;
   const resume = current && ongoing(current);
@@ -56,7 +54,7 @@ export function PracticeSuggestion({
         ? '‘' + current.title + '’부터 연습해 볼 수 있어요.'
         : goal
           ? plan.job
-            ? '지원 일정을 달력에 표시했어요.'
+            ? '지원 마감일을 오른쪽에 표시했어요.'
             : '아직 일치하는 공개 과제를 찾지 못했어요. 다른 기업이나 직무를 알려주시면 다시 찾아볼게요.'
           : '준비 중인 기업이나 직무를 알려주세요. 관련 과제를 찾아보고, 지원 마감일이 있으면 일정도 함께 보여드릴게요.';
   return (
@@ -68,9 +66,9 @@ export function PracticeSuggestion({
           이어 풀기 <IconArrowRight size={16} />
         </Link>
       ) : review ? (
-        <button type="button" onClick={onHistory}>
+        <Link href="/activity">
           연습 기록 보기 <IconArrowRight size={16} />
-        </button>
+        </Link>
       ) : (
         <button type="button" onClick={onFocus}>
           {goal ? '목표 변경하기' : '준비할 목표 알려주기'}{' '}
