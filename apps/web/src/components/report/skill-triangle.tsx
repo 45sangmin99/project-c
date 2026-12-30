@@ -21,7 +21,7 @@ function polygon(values: number | TriangleScores) {
     })
     .join(' ');
 }
-function Radar({
+export function SkillRadar({
   scores,
   users,
   showScores = true,
@@ -44,7 +44,9 @@ function Radar({
                   skill + ' ' + [scores[skill], users[skill]].join(', '),
               )
               .join('. ')
-          : axes.map((axis) => axis + ' ' + scores?.[axis] + '점').join(', ')
+          : scores
+            ? axes.map((axis) => axis + ' ' + scores[axis] + '점').join(', ')
+            : '기술, 의도, 인지 역량표. 아직 평가 점수가 없습니다.'
       }
     >
       {[100, 80, 60, 40, 20].map((v) => (
@@ -117,7 +119,7 @@ export function SkillTriangle({
 }) {
   return (
     <>
-      <Radar scores={scores} users={users} showScores={showScores} />
+      <SkillRadar scores={scores} users={users} showScores={showScores} />
       <div className={styles.legend}>
         <span>내 점수</span>
         {users && <span>사용자 평균</span>}

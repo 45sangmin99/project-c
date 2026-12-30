@@ -15,6 +15,7 @@ import {
   findIdentityUser,
   issueIdentitySession,
   listPracticeStates,
+  listSubmissionTimes,
   loadAttempt,
   openSqliteDatabase,
   revokeIdentitySession,
@@ -78,6 +79,8 @@ test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 �
     db = openSqliteDatabase(file);
     expect(await findIdentityUser(db, token)).toEqual(user);
     expect(await listPracticeStates(db, user.id)).toEqual({ '1001': 'paused' });
+    expect(await listSubmissionTimes(db, user.id)).toEqual({ '1001': 42 });
+    expect(await listSubmissionTimes(db, second.id)).toEqual({});
     expect(
       await loadAttempt(db, { ...submission, userId: second.id }),
     ).toBeNull();
