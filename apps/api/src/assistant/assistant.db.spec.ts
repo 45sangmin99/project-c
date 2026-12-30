@@ -331,7 +331,7 @@ async function submitPractice(
   });
 }
 
-test('본인이 마지막으로 제출한 평가만 보여 주고 점수를 모델에 보내지 않는다', async () => {
+test('결과만 물으면 본인이 마지막으로 제출한 평가를 보여 주고 모델에 보내지 않는다', async () => {
   vi.stubEnv('WORKSPACES_ENABLED', 'true');
   const other = await createMember(db);
   await submitPractice(member.id, 20, 41);

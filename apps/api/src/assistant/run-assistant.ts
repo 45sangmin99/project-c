@@ -8,12 +8,22 @@ import {
   openPageSchema,
   SITE_PAGES,
 } from './assistant-tools.js';
+import { scopeConversation } from './conversation-scope.js';
 import { findProblems, toChatMessages } from './find-problems.js';
-import type { ChooseTools, ToolCall, ToolDefinition } from './model-tools.js';
+import type { ChooseTools, ToolCall } from './model-tools.js';
+import {
+  asksToFind,
+  asksToStart,
+  chooseNextStep,
+  define,
+  leavesChoice,
+} from './next-step.js';
 import { createReply, offerStart, showResults } from './practice-actions.js';
 
 /** 화면을 고를 때 모델에게 보여 줄 문제 수 */
 const MAX_TITLES = 100;
+/** 부탁 고르기까지 합친 단계 수. 문제 찾기 안의 반복은 따로 센다. */
+const MAX_STEPS = 4;
 
 const declineSchema = z.strictObject({
   message: z
@@ -34,14 +44,6 @@ const showResultsSchema = z.strictObject({
     .describe('문제 하나를 말했으면 그 id. 아니면 null'),
 });
 
-function define(
-  name: string,
-  description: string,
-  schema: z.ZodType,
-): ToolDefinition {
-  const { $schema: _, ...parameters } = z.toJSONSchema(schema);
-  return { name, description, parameters };
-}
 const REQUEST_KINDS = [
   define(
     'find_problems',
@@ -60,7 +62,7 @@ const REQUEST_KINDS = [
   ),
   define(
     'show_results',
-    '제출한 문제의 점수와 피드백을 보여 준다. 결과, 점수, 평가, 피드백, 잘한 점, 부족한 점, 약점을 물을 때 쓴다.',
+    '제출한 문제의 점수와 피드백을 보여 준다. 결과, 점수, 평가, 피드백, 잘한 점, 부족한 점, 약점을 물을 때 쓴다. 지난 결과나 부족했던 점에 맞춰 문제를 골라 달라는 말에도 이것을 먼저 쓴다.',
     showResultsSchema,
   ),
   define(
@@ -176,9 +178,23 @@ function handle(
   }
 }
 
+/** 조건에 맞는 문제. 바로 시작할 수 있는 것이 있으면 그것만 고르게 한다. */
+function findStartable(
+  { practices }: AssistantData,
+  { problems }: AssistantReply,
+): string[] {
+  const matches = problems
+    .filter(({ fit }) => fit === 'match')
+    .map(({ id }) => id);
+  const ready = matches.filter((id) =>
+    practices.some((practice) => practice.id === id && practice.workspace),
+  );
+  return ready.length > 0 ? ready : matches;
+}
+
 /**
- * 어떤 부탁인지 먼저 고르고, 문제 찾기는 따로 처리한다.
- * 한 번에 모든 도구를 주면 문제 찾기의 정확도가 떨어졌다(docs/practice-assistant.md).
+ * 어떤 부탁인지 먼저 고르고, 결과를 보며 남은 일을 이어 간다.
+ * 문제 찾기는 따로 처리한다. 한 번에 모든 도구를 주면 정확도가 떨어졌다(docs/practice-assistant.md).
  */
 export async function runAssistant(
   data: AssistantData,
@@ -193,14 +209,67 @@ export async function runAssistant(
       chooseTools,
     );
   }
+  const userText = request.messages.at(-1)?.text ?? '';
+  const scoped = scopeConversation(data, request);
   const [call] = await chooseTools(
-    [{ role: 'system', content: instruct(data) }, ...toChatMessages(request)],
+    [
+      { role: 'system', content: instruct(data) },
+      ...toChatMessages(scoped.request),
+    ],
     REQUEST_KINDS,
   );
-  const reply = handle(data, call, request.messages.at(-1)?.text ?? '');
-  if (reply) {
-    return reply;
+  const first =
+    call.function.name === 'start_practice' && leavesChoice(userText)
+      ? null
+      : handle(data, call, userText);
+  let reply =
+    first ?? (await findProblems(scoped.data, scoped.request, chooseTools));
+  // 같은 도구는 한 부탁에서 한 번만 쓴다.
+  let hasFound = first === null;
+  for (let step = 2; step <= MAX_STEPS; step++) {
+    const canFind =
+      !hasFound && reply.results.length > 0 && asksToFind(userText);
+    const startable = asksToStart(userText) ? findStartable(data, reply) : [];
+    if (!canFind && startable.length === 0) {
+      break;
+    }
+    try {
+      const next = await chooseNextStep(
+        userText,
+        reply,
+        canFind,
+        startable,
+        chooseTools,
+      );
+      if (next.kind === 'finish') {
+        break;
+      }
+      if (next.kind === 'find') {
+        const found = await findProblems(
+          data,
+          { messages: [{ role: 'user', text: next.need }] },
+          chooseTools,
+        );
+        hasFound = true;
+        reply = { ...found, results: reply.results };
+        continue;
+      }
+      const practice = data.practices.find(({ id }) => id === next.problemId);
+      if (practice) {
+        const offer = offerStart(data, practice, false);
+        reply = {
+          ...offer,
+          results: reply.results,
+          jobs: reply.jobs,
+          // 바로 시작할 수 없으면 찾은 문제를 함께 보여 준다.
+          problems: offer.start ? [] : reply.problems,
+        };
+      }
+      break;
+    } catch {
+      // 이어 가지 못해도 앞에서 찾은 것은 보여 준다.
+      break;
+    }
   }
-  // 고르지 못했으면 문제를 찾아 본다.
-  return findProblems(data, request, chooseTools);
+  return reply;
 }

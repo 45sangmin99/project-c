@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import type { AssistantRequest } from '@project-c/contracts';
 import { POSTS } from '@project-c/contracts/hiring-posts';
 import {
   matchesPractice,
@@ -34,6 +35,14 @@ import {
   UNSEEN_SITE_CASES,
 } from './site-evaluation.fixture.js';
 import {
+  CHAIN_CASES,
+  CHAIN_SUBMITTED,
+  FOLLOW_UP_CASES,
+  SHOWN_BEFORE,
+  UNSEEN_CHAIN_CASES,
+  UNSEEN_FOLLOW_UP_CASES,
+} from './chain-evaluation.fixture.js';
+import {
   COACH_CASES,
   type CoachCase,
   UNSEEN_COACH_CASES,
@@ -68,6 +77,15 @@ const GRADED: SubmittedPractice = {
     next: '다음',
   },
 };
+
+const EARLIER_TALK: AssistantRequest['messages'] = [
+  { role: 'user', text: '백엔드 문제 추천해줘' },
+  {
+    role: 'assistant',
+    text: '조건에 맞는 문제를 3개 찾았어요.',
+    problemIds: [...SHOWN_BEFORE],
+  },
+];
 
 let practices: readonly Practice[];
 
@@ -335,6 +353,60 @@ test.skipIf(!MODEL).each([
             ? results.some(({ problemId }) => problemId === testCase.result)
             : results.length === 0),
         shown: `"${testCase.ask}" → ${start ? `시작 ${start.problemId}` : results.length > 0 ? `결과 ${results.map(({ problemId }) => problemId).join(', ')}` : (page?.href ?? (problems.map(({ id }) => id).join(', ') || '없음'))} "${text}"`,
+      };
+    }),
+  1_200_000,
+);
+
+test.skipIf(!MODEL).each([
+  { name: '이어지는 부탁', cases: CHAIN_CASES, isFollowUp: false },
+  {
+    name: '이어지는 부탁 · 새 문장',
+    cases: UNSEEN_CHAIN_CASES,
+    isFollowUp: false,
+  },
+  { name: '이어지는 대화', cases: FOLLOW_UP_CASES, isFollowUp: true },
+  {
+    name: '이어지는 대화 · 새 문장',
+    cases: UNSEEN_FOLLOW_UP_CASES,
+    isFollowUp: true,
+  },
+])(
+  '$name',
+  ({ name, cases, isFollowUp }) =>
+    measure(name, cases, async ({ ask, starts, problems = [] }, choose) => {
+      const reply = await runAssistant(
+        {
+          practices: practices.map((practice) => ({
+            ...practice,
+            workspace: { versionId: null, minutes: 180 },
+          })),
+          posts: POSTS,
+          today: TODAY,
+          progress: { 'allra-basket': 'submitted' },
+          active: null,
+          submitted: [CHAIN_SUBMITTED],
+          graded: [],
+        },
+        {
+          messages: [
+            ...(isFollowUp ? EARLIER_TALK : []),
+            { role: 'user', text: ask },
+          ],
+        },
+        choose,
+      );
+      const started = reply.start?.problemId ?? null;
+      const found = reply.problems
+        .filter(({ fit }) => fit === 'match')
+        .map(({ id }) => id);
+      return {
+        isRight: starts
+          ? started !== null && starts.includes(started)
+          : started === null &&
+            found.length > 0 === problems.length > 0 &&
+            found.every((id) => problems.includes(id)),
+        shown: `"${ask}" → ${started ? `시작 ${started}` : found.join(', ') || '없음'} "${reply.text}"`,
       };
     }),
   1_200_000,

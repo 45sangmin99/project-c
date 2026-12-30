@@ -27,6 +27,7 @@ import { ReplyCards } from './reply-cards';
 
 const EXAMPLES = [
   '동시성 다루는 백엔드 과제 찾아줘',
+  '모바일 문제 하나 골라서 시작해줘',
   '하던 문제 열어줘',
   '최근 제출 결과 보여줘',
   'AI 도구는 어떻게 연결해?',

@@ -241,3 +241,151 @@ test('열어 달라고 할 때만 바로 열고, 물어보면 버튼만 보여 �
     });
   }
 });
+
+const matched = [
+  'answer',
+  {
+    jobUrls: [],
+    problems: [
+      { id: 'course', fit: 'match', reason: '맞아요.' },
+      { id: 'meetup', fit: 'match', reason: '맞아요.' },
+    ],
+    message: '',
+  },
+] as const;
+const graded = {
+  problemId: 'course',
+  submittedAt: new Date('2026-12-29T00:00:00Z'),
+  grade: {
+    scores: { 기술: 81, 의도: 72, 인지: 43 },
+    feedback: { 기술: '가', 의도: '나', 인지: '실패 상황을 설명해 보세요.' },
+    summary: '실패 처리가 빠졌어요.',
+    next: '다음',
+  },
+};
+
+test('찾아서 시작해 달라고 하면 찾은 문제로 시작 카드까지 이어 간다', async () => {
+  const model = script(['find_problems', {}], matched, [
+    'start_practice',
+    { problemId: 'course' },
+  ]);
+  const reply = await runAssistant(
+    { ...data, practices: ready },
+    ask('백엔드 문제 골라서 시작해줘'),
+    model.choose,
+  );
+
+  expect(reply.start?.problemId).toBe('course');
+  expect(reply.problems).toEqual([]);
+  expect(model.seen[2]).toEqual(['start_practice', 'finish']);
+});
+
+test('시작하자고 하지 않았거나 맞는 문제가 없으면 더 묻지 않는다', async () => {
+  const asked = script(['find_problems', {}], matched);
+  const reply = await runAssistant(
+    data,
+    ask('백엔드 문제 추천해줘'),
+    asked.choose,
+  );
+  expect(reply.start).toBeNull();
+  expect(reply.problems).toHaveLength(2);
+  expect(asked.seen).toHaveLength(2);
+
+  const none = script(
+    ['find_problems', {}],
+    ['answer', { jobUrls: [], problems: [], message: '없어요.' }],
+  );
+  expect(
+    await runAssistant(data, ask('회계 문제 있으면 시작해줘'), none.choose),
+  ).toMatchObject({ text: '없어요.', start: null, problems: [] });
+  expect(none.seen).toHaveLength(2);
+});
+
+test('문제를 정하지 않고 시작하자고 하면 모델이 고른 문제로 바로 시작하지 않고 먼저 찾는다', async () => {
+  const model = script(['start_practice', { problemId: 'course' }], matched, [
+    'start_practice',
+    { problemId: 'meetup' },
+  ]);
+  await runAssistant(data, ask('모바일 문제 있으면 시작할래'), model.choose);
+
+  expect(model.seen[1]).toContain('search_problems');
+});
+
+test('제출 결과를 보고 부족했던 부분의 문제를 찾는다. 점수는 모델에 보내지 않는다', async () => {
+  const sent: unknown[] = [];
+  const model = script(
+    ['show_results', { problemId: null }],
+    ['find_problems', { need: '실패 처리를 연습할 문제' }],
+    recommend,
+    ['finish', {}],
+  );
+  const reply = await runAssistant(
+    { ...data, submitted: [graded] },
+    ask('부족했던 부분 연습할 문제 찾아줘'),
+    (messages, tools) => {
+      sent.push(messages);
+      return model.choose(messages, tools);
+    },
+  );
+
+  expect(reply.results.map(({ problemId }) => problemId)).toEqual(['course']);
+  expect(reply.problems.map(({ id }) => id)).toEqual(['meetup']);
+  expect(JSON.stringify(sent[1])).toContain('실패 처리가 빠졌어요.');
+  expect(JSON.stringify(sent[2])).toContain('실패 처리를 연습할 문제');
+  expect(JSON.stringify(sent)).not.toMatch(/81|72|43/);
+});
+
+test('찾은 문제 가운데 바로 시작할 수 있는 것만 고르게 한다', async () => {
+  let offered = '';
+  const model = script(['find_problems', {}], matched, [
+    'start_practice',
+    { problemId: 'course' },
+  ]);
+  await runAssistant(
+    { ...data, practices: ready },
+    ask('백엔드 문제 골라서 시작해줘'),
+    (messages, tools) => {
+      offered = JSON.stringify(tools);
+      return model.choose(messages, tools);
+    },
+  );
+
+  // ready에서 작업 공간이 있는 문제는 course뿐이다.
+  expect(offered).toContain('course');
+  expect(offered).not.toContain('meetup');
+});
+
+test('이어 가다 실패하면 그때까지 찾은 것을 보여 준다', async () => {
+  const model = script(['find_problems', {}], matched, [
+    'start_practice',
+    { problemId: 'made-up' },
+  ]);
+  const reply = await runAssistant(
+    { ...data, practices: ready },
+    ask('백엔드 문제 골라서 시작해줘'),
+    model.choose,
+  );
+
+  expect(reply.start).toBeNull();
+  expect(reply.problems).toHaveLength(2);
+});
+
+test('다른 문제를 푸는 중이면 찾은 문제와 함께 풀던 문제를 알린다', async () => {
+  const model = script(['find_problems', {}], matched, [
+    'start_practice',
+    { problemId: 'course' },
+  ]);
+  const reply = await runAssistant(
+    {
+      ...data,
+      practices: ready,
+      active: { attemptId: 'attempt-1', problemId: 'meetup' },
+    },
+    ask('백엔드 문제 골라서 시작해줘'),
+    model.choose,
+  );
+
+  expect(reply.start).toBeNull();
+  expect(reply.text).toContain('한 번에 한 문제만');
+  expect(reply.problems).toHaveLength(2);
+});
