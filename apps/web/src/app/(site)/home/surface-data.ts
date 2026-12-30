@@ -1,4 +1,4 @@
-import type { Surface, HomeRow, AppState } from './home-schema';
+import type { Surface, HomeRow } from './home-schema';
 
 function problem(row: HomeRow) {
   const { id, problemId, title, client, role, brief, duration, submitted } =
@@ -30,8 +30,11 @@ function shift(month: string, step: number) {
   return first.toISOString().slice(0, 7);
 }
 
-// 전달하는 것은 읽기 전용 데이터의 직렬화 사본이다. 사용자 식별자, 답안, 토큰, 외부 URL은 포함하지 않는다.
-export function appData(app: Surface, state: AppState) {
+/** 달력에 그릴 날짜별 공고와 연습 기록 */
+export function appData(
+  app: Surface,
+  state: { readonly month?: string; readonly date?: string },
+) {
   const problems = app.problems.map(problem);
   const attempts = problems.filter((p) => p.state !== '미응시');
   const jobs = app.jobs.map(
@@ -62,7 +65,7 @@ export function appData(app: Surface, state: AppState) {
   );
   const today = app.today;
   const month =
-    typeof state.month === 'string' &&
+    state.month !== undefined &&
     /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(state.month)
       ? state.month
       : today.slice(0, 7);

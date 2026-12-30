@@ -43,16 +43,12 @@ export const recordsFilterSchema = z.strictObject({
   thisWeek: z.boolean().optional(),
   problemId: id.optional(),
 });
-export const programSchema = z.string().trim().min(20).max(24000);
-export const homeResponseSchema = z.strictObject({
+export const surfaceSchema = z.strictObject({
   today: z.iso.date(),
-  program: z.union([programSchema, z.literal('')]),
   jobs: z.array(homeRowSchema),
   problems: z.array(homeRowSchema),
 });
-export type Surface = z.infer<typeof homeResponseSchema>;
-export type AppState = Record<string, unknown>;
-export type Interaction = { code: string; value: string; checked: boolean };
+export type Surface = z.infer<typeof surfaceSchema>;
 
 export const windowTitles = {
   calendar: '달력',
@@ -60,68 +56,23 @@ export const windowTitles = {
   history: '연습 기록',
   analysis: '연습 현황',
   problems: '문제 찾기',
-  custom: '라온',
 } as const;
-const kinds = z.enum([
-  'calendar',
-  'jobs',
-  'history',
-  'analysis',
-  'problems',
-  'custom',
-]);
 const length = z.number().positive().max(65536);
 const coordinate = z.number().min(-65536).max(65536);
-export const desktopSchema = z.strictObject({ width: length, height: length });
-export const windowInfoSchema = z.strictObject({
-  kind: kinds,
-  title: z.string().trim().min(1).max(60),
+const desktopSchema = z.strictObject({ width: length, height: length });
+/** 열린 창. 새로 고쳐도 남도록 탭에 저장한다. */
+export const paneSchema = z.strictObject({
+  kind: z.enum(['calendar', 'jobs', 'history', 'analysis', 'problems']),
   box: desktopSchema.extend({ x: coordinate, y: coordinate }),
   date: z.iso.date().optional(),
   query: z.string().max(100).optional(),
   role: z.string().max(100).optional(),
 });
-export const placementSchema = z.strictObject({
-  position: z
-    .enum([
-      'top-left',
-      'top',
-      'top-right',
-      'left',
-      'center',
-      'right',
-      'bottom-left',
-      'bottom',
-      'bottom-right',
-    ])
-    .optional(),
-  size: z
-    .enum(['small', 'medium', 'large', 'half', 'full', 'larger', 'smaller'])
-    .optional(),
-  x: coordinate.optional(),
-  y: coordinate.optional(),
-  dx: coordinate.optional(),
-  dy: coordinate.optional(),
-  width: length.optional(),
-  height: length.optional(),
-});
-export const changeSchema = z.strictObject({
-  target: z.enum([...kinds.options, 'active']),
-  action: z.enum(['open', 'update', 'close', 'focus']),
-  ...placementSchema.shape,
-  date: z.iso.date().optional(),
-  companyOrRole: z.string().trim().max(100).optional(),
-});
 export const goalSchema = z
   .strictObject({ company: term.optional(), role: term.optional() })
   .refine((goal) => Boolean(goal.company || goal.role));
 export type Goal = z.infer<typeof goalSchema>;
-export const workspaceResponseSchema = homeResponseSchema.extend({
-  changes: z.array(changeSchema).max(12),
-  goal: goalSchema.optional(),
-  title: z.string().trim().min(1).max(60).optional(),
-});
-export type WindowInfo = z.infer<typeof windowInfoSchema>;
-export type WindowChange = z.infer<typeof changeSchema>;
+export const goalReplySchema = z.strictObject({ goal: goalSchema.nullable() });
 export type Desktop = z.infer<typeof desktopSchema>;
-export type Box = WindowInfo['box'];
+export type Pane = z.infer<typeof paneSchema>;
+export type Box = Pane['box'];

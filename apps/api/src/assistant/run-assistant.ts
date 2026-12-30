@@ -99,7 +99,16 @@ function instruct({ practices, progress }: AssistantData): string {
   ].join('\n');
 }
 
-/** 고른 부탁을 처리한다. 형식이 틀렸거나 목록에 없는 문제면 null이다. */
+/** 회사나 직무 없이 공고를 보여 달라는 말. "채용 공고 보여줘", "공고 창 띄워줘" */
+const ALL_POSTINGS =
+  /^\s*(전체\s*)?(채용\s*)?공고(를|들|\s|창|목록|화면)*(좀\s*)?(보|볼|열|띄)/;
+
+/** 공고를 물었는지. 모델은 공고를 보여 달라고 해도 문제 목록을 열려고 한다. */
+function asksForPostings(userText: string): boolean {
+  return /공고/.test(userText) && !/문제|과제/.test(userText);
+}
+
+/** 고른 부탁을 처리한다. 형식이 틀렸거나, 목록에 없는 문제거나, 찾아야 할 부탁이면 null이다. */
 function handle(
   data: AssistantData,
   { function: { name, arguments: text } }: ToolCall,
@@ -140,7 +149,16 @@ function handle(
       if (!opened) {
         return null;
       }
-      const { page, problemId, message } = opened;
+      const { problemId } = opened;
+      let { page, message } = opened;
+      if (page === 'problems' && asksForPostings(userText)) {
+        if (!ALL_POSTINGS.test(userText)) {
+          return null;
+        }
+        // 전체 공고는 홈에 있다.
+        page = 'home';
+        message = '';
+      }
       if (page !== 'problem' && page !== 'solve' && page !== 'result') {
         const { label, href } = SITE_PAGES[page];
         return createReply(
