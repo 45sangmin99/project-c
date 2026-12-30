@@ -226,6 +226,30 @@ test('재응시 중에도 본인이 같은 문제에 제출한 마지막 결과�
   expect((await send(user, latest + '?state=RUNNING')).status).toBe(400);
 });
 
+test('재도전한 문제는 본인 제출만 회차별로 반환한다', async () => {
+  const user = await agreed();
+  const ids: string[] = [];
+  for (let round = 1; round <= 2; round++) {
+    const id = await created(user);
+    ids.push(id);
+    await db
+      .update(workspaces)
+      .set({
+        state: 'SUBMITTED',
+        submissionId: randomUUID(),
+        endedAt: new Date(),
+      })
+      .where(eq(workspaces.id, id));
+  }
+  await created(user);
+  expect(await (await send(user, '/history')).json()).toMatchObject([
+    { attemptId: ids[1], problemId, round: 2, reviewed: false },
+    { attemptId: ids[0], problemId, round: 1, reviewed: false },
+  ]);
+  expect(await (await send(await agreed(), '/history')).json()).toEqual([]);
+  expect((await send(null, '/history')).status).toBe(401);
+});
+
 test('같은 회원의 동시 요청과 재시도는 실행 요청 한 개만 등록한다', async () => {
   const user = await agreed();
   const ids = await Promise.all(

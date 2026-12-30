@@ -1,3 +1,4 @@
+import { completedExamples } from '@/lib/server/replays/assigned';
 import { SiteFooter } from '@/components/site-footer';
 import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
@@ -17,7 +18,12 @@ export default async function PersonalHome() {
   if (getIdentityConfig() && !user) redirect('/login');
   if (user)
     return (
-      <HomeAgent owner={user.id} name={user.name} footer={<SiteFooter />} />
+      <HomeAgent
+        examples={await completedExamples(user.id)}
+        owner={user.id}
+        name={user.name}
+        footer={<SiteFooter />}
+      />
     );
   const problems = (await listProblems()).map(
     ({ id, title, client, job, hasFollowUp }) => ({

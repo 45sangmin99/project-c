@@ -16,6 +16,7 @@ const behavior = {
   인지: '조건에 따라 결과가 어떻게 달라지는지 설명한 답안',
 };
 interface ReportProps {
+  readonly review?: { attemptId: string; problemId: string };
   readonly retryHref?: string;
   readonly scores: SkillScores;
   readonly ranking?: {
@@ -40,6 +41,7 @@ export function CoachingReport({
   ranking,
   feedback,
   retryHref,
+  review,
   progress,
 }: ReportProps) {
   const focus = axes.reduce((a, b) => (scores[a] < scores[b] ? a : b));
@@ -129,6 +131,26 @@ export function CoachingReport({
                 </p>
               )}
             </>
+          )}
+          {review && (
+            <a
+              href={
+                '/problems/' +
+                review.problemId +
+                '/review?attempt=' +
+                review.attemptId
+              }
+              className="mt-4 mr-2 inline-flex items-center rounded-control bg-blue-hover px-4 py-2 text-sm font-semibold text-on-fill"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('review:' + review.attemptId, 'open');
+                } catch {
+                  /* 저장소 없이도 제출 기록을 연다. */
+                }
+              }}
+            >
+              리뷰 보기
+            </a>
           )}
           {retryHref && (
             <Link

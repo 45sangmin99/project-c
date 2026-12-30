@@ -119,6 +119,12 @@ export class WorkspaceController {
     return this.service.withdraw(u.id);
   }
 
+  @Get('history')
+  @Header('Cache-Control', 'private, no-store')
+  history(@User() u: CurrentUser) {
+    return this.service.history(u.id);
+  }
+
   @Get('latest/:problem')
   async latest(
     @User() u: CurrentUser,
@@ -227,6 +233,25 @@ export class WorkspaceController {
     return this.service.submit(u.id, id, body, key);
   }
 
+  @Get(':id/analysis/replay')
+  @Header('Cache-Control', 'private, no-store')
+  replay(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return this.analysis.replay(u.id, id);
+  }
+  @Post(':id/analysis/replay')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async replayNotes(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: z.strictObject({}) }) _body: Record<string, never>,
+  ) {
+    const { notes } = await this.analysis.replay(u.id, id, true);
+    return { notes };
+  }
   @Get(':id/analysis/written')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

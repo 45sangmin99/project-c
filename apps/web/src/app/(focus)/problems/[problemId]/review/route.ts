@@ -1,0 +1,87 @@
+import { assignedCases } from '@/lib/server/replays/assigned';
+import { resolveReplay } from '@/lib/server/replays/catalog';
+import { notFound } from 'next/navigation';
+import { z } from 'zod';
+import {
+  attemptReplay,
+  workspaceStatus,
+  workspaceFile,
+  workspaceProblem,
+} from '@project-c/contracts';
+import { requireLogin } from '@/lib/server/require-login';
+import { fetchApi } from '@/lib/server/api';
+import { getProblem } from '@/lib/practice-catalog';
+import { renderReplay } from '@/components/solver/replay/render';
+import { personalReplay } from '@/components/solver/replay/personal';
+
+export async function GET(
+  request: Request,
+  { params }: RouteContext<'/problems/[problemId]/review'>,
+) {
+  const { problemId } = await params;
+  const search = new URL(request.url).searchParams;
+  const caseId = search.get('case');
+  if (caseId !== null) {
+    if (!workspaceProblem.safeParse(problemId).success || search.has('attempt'))
+      notFound();
+    const user = await requireLogin(
+      '/problems/' + problemId + '/review?case=' + encodeURIComponent(caseId),
+    );
+    if (!user) notFound();
+    const item = (await assignedCases(user.id)).find(
+      (row) => row.problemId === problemId && row.id === caseId,
+    );
+    if (!item) notFound();
+    const task = await getProblem(problemId);
+    if (!task) notFound();
+    const replay = await resolveReplay(item).catch(() => null);
+    if (!replay)
+      return new Response(
+        '공개 풀이를 불러오지 못했어요. 잠시 후 새로고침해 주세요.',
+        {
+          status: 503,
+          headers: {
+            'Cache-Control': 'private, no-store',
+            'Content-Type': 'text/plain; charset=utf-8',
+          },
+        },
+      );
+    return renderReplay({
+      ...replay,
+      owner: user.name,
+      exit: '/home',
+      problem: {
+        title: task.title,
+        request: task.request,
+        sections: task.practice?.sections ?? [],
+      },
+    });
+  }
+  const id = z.uuid().safeParse(search.get('attempt'));
+  if (!id.success || !workspaceProblem.safeParse(problemId).success) notFound();
+  const user = await requireLogin(
+    '/problems/' + problemId + '/review?attempt=' + id.data,
+  );
+  if (!user) notFound();
+  const base = '/v1/attempts/' + id.data;
+  const response = await fetchApi(base);
+  if (!response.ok) notFound();
+  const status = workspaceStatus.parse(await response.json());
+  if (status.problemId !== problemId || status.state !== 'SUBMITTED')
+    notFound();
+  const result = await fetchApi(base + '/analysis/replay');
+  if (!result.ok) notFound();
+  const replay = attemptReplay.parse(await result.json());
+  if (replay.problemId !== problemId) notFound();
+  const task = status.pinnedProblem ?? (await getProblem(problemId));
+  if (!task) notFound();
+  const file = await fetchApi(
+    base + '/submission?path=' + encodeURIComponent(replay.file),
+  ).catch(() => null);
+  const text = file?.ok ? workspaceFile.parse(await file.json()).text : null;
+  const sections = 'practice' in task ? (task.practice?.sections ?? []) : [];
+  return renderReplay({
+    ...personalReplay(id.data, replay, text),
+    problem: { title: task.title, request: task.request, sections },
+  });
+}

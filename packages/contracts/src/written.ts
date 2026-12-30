@@ -64,3 +64,45 @@ export const writtenResult = z.discriminatedUnion('state', [
   }),
 ]);
 export type WrittenResult = z.infer<typeof writtenResult>;
+
+export const replayNotes = z
+  .object({
+    notes: z
+      .array(
+        z
+          .object({
+            turn: z.int().positive(),
+            mark: z.enum(['!!', '!', '?!', '??']),
+            title: z.string().trim().min(1).max(70),
+            review: z.string().trim().min(1).max(320),
+            retry: z.string().max(320),
+          })
+          .strict(),
+      )
+      .max(6),
+  })
+  .strict();
+export type ReplayNotes = z.infer<typeof replayNotes>;
+export const attemptReplay = z.object({
+  problemId: workspaceProblem,
+  provider: z.string().nullable(),
+  model: z.string().nullable(),
+  partial: z.boolean(),
+  turns: z.array(z.object({ prompt: z.string(), reply: z.string() })),
+  answer: z.string(),
+  file: workspacePath,
+  grade: writtenGrade,
+  notes: replayNotes.shape.notes,
+});
+export type AttemptReplay = z.infer<typeof attemptReplay>;
+
+export const practiceHistory = z.array(
+  z.strictObject({
+    attemptId: z.uuid(),
+    problemId: workspaceProblem,
+    submittedAt: z.iso.datetime(),
+    round: z.int().positive(),
+    reviewed: z.boolean(),
+  }),
+);
+export type PracticeHistory = z.infer<typeof practiceHistory>;

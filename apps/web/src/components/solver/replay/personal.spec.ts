@@ -1,0 +1,55 @@
+import { test, expect } from 'vitest';
+import { personalReplay } from './personal';
+import type { AttemptReplay } from '@project-c/contracts';
+
+const replay: AttemptReplay = {
+  problemId: 'musinsa',
+  provider: 'antigravity',
+  model: 'Claude Sonnet',
+  partial: false,
+  turns: [
+    { prompt: '첫 요청', reply: '첫 답변' },
+    { prompt: '두 번째 요청', reply: '' },
+  ],
+  notes: [
+    {
+      turn: 2,
+      mark: '?!',
+      title: '검증 추가',
+      review: '실패 여부를 확인해요.',
+      retry: '경계를 확인해 줘.',
+    },
+  ],
+  answer: '직접 작성한 설명',
+  file: 'app.py',
+  grade: {
+    scores: { 기술: 67, 의도: 71, 인지: 89 },
+    feedback: { 기술: '기술 조언', 의도: '의도 조언', 인지: '인지 조언' },
+    summary: '요약',
+    next: '다음 행동',
+  },
+};
+test('제출자의 실제 평가와 대화만 연결하고 서술형 답안은 마지막에 표시한다', () => {
+  const data = personalReplay('one', replay, 'print(1)');
+  expect(data.icon).toBe('claude.svg');
+  expect(data.steps).toHaveLength(3);
+  expect(data.steps[0]).toMatchObject({
+    prompt: '첫 요청',
+    replies: ['첫 답변'],
+  });
+  expect(data.steps[1]).toMatchObject({
+    mark: '?!',
+    retry: '경계를 확인해 줘.',
+  });
+  expect(data.steps[1]).not.toHaveProperty('gain');
+  expect(data.steps[2]).toMatchObject({
+    prompt: replay.answer,
+    review: '인지 조언',
+  });
+  expect(data.exit).toBe('/problems/musinsa/solve?attempt=one');
+});
+test('AI 기록이 없는 제출에는 서술형 답안만 남긴다', () => {
+  const data = personalReplay('two', { ...replay, turns: [], notes: [] }, null);
+  expect(data.steps).toHaveLength(1);
+  expect(data.steps[0].prompt).toBe(replay.answer);
+});

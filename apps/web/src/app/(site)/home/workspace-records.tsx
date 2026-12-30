@@ -1,6 +1,11 @@
 'use client';
 
 import {
+  useHistory,
+  submittedDay,
+} from '@/components/solver/practice/use-history';
+import type { CompletedExample } from '@/lib/server/replays/assigned';
+import {
   IconArrowUpRight,
   IconChevronRight,
   IconSearch,
@@ -11,6 +16,7 @@ import type { HomeRow, Surface } from './home-schema';
 import styles from './workspace-records.module.css';
 
 type RecordsProps = {
+  examples?: CompletedExample[];
   kind: 'history' | 'analysis' | 'jobs' | 'problems';
   surface: Surface;
   query?: string;
@@ -123,13 +129,23 @@ function Job({ row, today }: { row: HomeRow; today: string }) {
   );
 }
 
-function Problem({ row, history }: { row: HomeRow; history: boolean }) {
+function Problem({
+  row,
+  history,
+  href,
+  round,
+}: {
+  row: HomeRow;
+  history: boolean;
+  href?: string;
+  round?: number;
+}) {
   const status = STATUSES.find((s) => s.state === row.state);
   const resume = row.state === 'paused' || row.state === 'in-progress';
   const path = '/problems/' + (row.problemId ?? row.id);
   const suffix = history ? (resume ? '/solve' : '/result') : '';
   return (
-    <a className={styles.entry} href={path + suffix}>
+    <a className={styles.entry} href={href ?? path + suffix}>
       <div className={styles.copy}>
         <div className={styles.meta}>
           {history && status && (
@@ -139,6 +155,7 @@ function Problem({ row, history }: { row: HomeRow; history: boolean }) {
             </>
           )}
           <b>{row.client}</b>
+          {round && <span>{round}회차</span>}
           {history ? row.submitted?.replaceAll('-', '.') : row.role}
           {!history && row.duration && <span>{row.duration}분</span>}
         </div>
@@ -159,6 +176,7 @@ function normalize(text: string) {
 }
 
 export function WorkspaceRecords({
+  examples = [],
   kind,
   surface,
   query = '',
@@ -169,7 +187,25 @@ export function WorkspaceRecords({
   const term = query;
   const jobs = kind === 'jobs';
   const practice = kind === 'analysis' || kind === 'history';
-  const source = jobs ? surface.jobs : surface.problems;
+  const fetchHistory =
+    kind === 'history' && surface.problems.some((p) => p.workspace);
+  const { rows: attempts, failed } = useHistory(fetchHistory);
+  const byId = new Map(surface.problems.map((p) => [p.problemId ?? p.id, p]));
+  const saved = new Map(attempts?.map((a) => [a.attemptId, a]));
+  const historyRows: HomeRow[] = (attempts ?? []).flatMap((a) => {
+    const p = byId.get(a.problemId);
+    if (!p?.workspace) return [];
+    return [
+      {
+        ...p,
+        id: a.attemptId,
+        problemId: a.problemId,
+        submitted: submittedDay(a),
+        state: a.reviewed ? 'completed' : 'submitted',
+      },
+    ];
+  });
+  const source = jobs ? surface.jobs : [...historyRows, ...surface.problems];
   const rows = source.filter((row) => {
     if (practice && (!row.state || row.state === 'new')) return false;
     if (!date) return true;
@@ -193,6 +229,16 @@ export function WorkspaceRecords({
       fields.some((field) => field && normalize(field).includes(token)),
     );
   });
+  const completed =
+    kind === 'history' && !date
+      ? examples.filter(
+          (e) =>
+            (!role || role === e.role) &&
+            tokens.every((t) =>
+              normalize(e.client + e.title + e.role).includes(t),
+            ),
+        )
+      : [];
   if (kind === 'history') {
     visible.sort((a, b) =>
       (b.submitted ?? '9999').localeCompare(a.submitted ?? '9999'),
@@ -246,7 +292,22 @@ export function WorkspaceRecords({
             )}
           </div>
         )}
-        {!visible.length ? (
+        {completed.map((e) => (
+          <a key={e.href} className={styles.entry} href={e.href}>
+            <div className={styles.copy}>
+              <div className={styles.meta}>
+                완료 <b>{e.client}</b>공개 풀이 재구성 · {e.score} / {e.maximum}
+              </div>
+              <strong>{e.title}</strong>
+            </div>
+            <span className={styles.action}>리뷰 보기</span>
+            <Icon icon={IconChevronRight} size={15} />
+          </a>
+        ))}
+        {failed && <p role="status">제출 기록을 불러오지 못했어요.</p>}
+        {fetchHistory && !attempts && !failed ? (
+          <p role="status">제출 기록을 불러오는 중이에요.</p>
+        ) : !visible.length && !completed.length && !failed ? (
           <div className={styles.empty} role="status">
             {term || role
               ? '검색 결과가 없어요.'
@@ -278,7 +339,17 @@ export function WorkspaceRecords({
             jobs ? (
               <Job key={row.id} row={row} today={surface.today} />
             ) : (
-              <Problem key={row.id} row={row} history={kind === 'history'} />
+              <Problem
+                key={row.id}
+                row={row}
+                round={saved.get(row.id)?.round}
+                href={
+                  saved.has(row.id)
+                    ? '/problems/' + row.problemId + '/solve?attempt=' + row.id
+                    : undefined
+                }
+                history={kind === 'history'}
+              />
             ),
           )
         )}

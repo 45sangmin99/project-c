@@ -6,6 +6,13 @@ const root = path.join(import.meta.dirname, '../..');
 const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
+  outputFileTracingIncludes: {
+    '/problems/*/review': [
+      './.local/prototype-a/work.html',
+      './src/components/solver/replay/review.js',
+      './src/components/solver/replay/review.css',
+    ],
+  },
   turbopack: {
     root,
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } },

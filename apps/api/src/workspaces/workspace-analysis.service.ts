@@ -1,6 +1,9 @@
+import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
 import { writtenReviews } from '@project-c/database';
 import { eq } from 'drizzle-orm';
 import {
+  replayNotes,
+  type AttemptReplay,
   writtenGrade,
   writtenFile,
   type WrittenInput,
@@ -163,6 +166,46 @@ export class WorkspaceAnalysisService {
         .onConflictDoNothing();
       return this.written(userId, id);
     });
+  }
+  async replay(
+    userId: string,
+    id: string,
+    generate = false,
+  ): Promise<AttemptReplay> {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    if (!saved) fail('PENDING', '평가를 마친 뒤 리뷰를 열 수 있어요.');
+    const grade = writtenGrade.parse(saved.report);
+    const history = await this.events.conversation(a);
+    const { turns, partial } = pairTurns(history.lines);
+    const input = coachingTurns(turns);
+    const cacheKey =
+      submitted(a) +
+      'replay-v1-' +
+      hash(JSON.stringify([grade, input])) +
+      '.json';
+    const cached = input.length ? await this.readObject(cacheKey) : undefined;
+    let notes = cached ? replayNotes.parse(cached).notes : [];
+    if (generate && !cached && input.length) {
+      notes = await this.withCoach(id, async (key) => {
+        const result = await annotate(key, input, grade);
+        await this.storage.put(
+          cacheKey,
+          Buffer.from(JSON.stringify({ notes: result })),
+        );
+        return result;
+      });
+    }
+    return {
+      turns,
+      partial: !!a.logsIncomplete || partial || history.partial,
+      notes,
+      grade,
+      problemId: a.problemId,
+      file: saved.file,
+      answer: saved.answer,
+      provider: a.provider,
+      model: a.model,
+    };
   }
   async writtenChat(userId: string, id: string, input: WrittenQuestion) {
     const { a, saved } = await this.writtenAttempt(userId, id);

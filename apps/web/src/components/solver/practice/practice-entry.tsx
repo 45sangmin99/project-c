@@ -1,4 +1,5 @@
 'use client';
+import { useHistory, attemptHref, submittedDay } from './use-history';
 import { useEffect, useState } from 'react';
 import {
   type WorkspaceStatus,
@@ -32,7 +33,9 @@ export function PracticeEntry({
     return () => abort.abort();
   }, [problemId]);
   const url = '/problems/' + problemId + '/solve';
-  const submitted = latest?.state === 'SUBMITTED';
+  const { rows } = useHistory(true);
+  const submissions = rows?.filter((row) => row.problemId === problemId) ?? [];
+  const submitted = latest?.state === 'SUBMITTED' || submissions.length > 0;
   const active =
     latest && !['ABANDONED', 'INVALIDATED', 'SUBMITTED'].includes(latest.state);
   return (
@@ -70,13 +73,31 @@ export function PracticeEntry({
             진행 중인 {latest.pinnedProblem.number}판을 그대로 이어 풉니다.
           </p>
         )}
-      {submitted && (
-        <ButtonLink
-          href={'/problems/' + problemId + '/result'}
-          prefetch={false}
-        >
-          제출 결과 보기
-        </ButtonLink>
+      {submissions.length > 1 ? (
+        <details className="w-full text-cell">
+          <summary className="cursor-pointer">
+            제출 결과 보기 · {submissions.length}회
+          </summary>
+          {submissions.map((row) => (
+            <a
+              key={row.attemptId}
+              className="block py-2 underline"
+              href={attemptHref(row)}
+            >
+              {row.round}회차 · {submittedDay(row)} ·{' '}
+              {row.reviewed ? '평가 완료' : '제출'}
+            </a>
+          ))}
+        </details>
+      ) : (
+        submitted && (
+          <ButtonLink
+            href={'/problems/' + problemId + '/result'}
+            prefetch={false}
+          >
+            제출 결과 보기
+          </ButtonLink>
+        )
       )}
     </>
   );
