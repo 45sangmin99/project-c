@@ -95,3 +95,14 @@ export const attemptReplay = z.object({
   notes: replayNotes.shape.notes,
 });
 export type AttemptReplay = z.infer<typeof attemptReplay>;
+
+export const practiceHistory = z.array(
+  z.strictObject({
+    attemptId: z.uuid(),
+    problemId: workspaceProblem,
+    submittedAt: z.iso.datetime(),
+    round: z.int().positive(),
+    reviewed: z.boolean(),
+  }),
+);
+export type PracticeHistory = z.infer<typeof practiceHistory>;

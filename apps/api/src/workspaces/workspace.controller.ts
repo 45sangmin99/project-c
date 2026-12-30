@@ -119,6 +119,12 @@ export class WorkspaceController {
     return this.service.withdraw(u.id);
   }
 
+  @Get('history')
+  @Header('Cache-Control', 'private, no-store')
+  history(@User() u: CurrentUser) {
+    return this.service.history(u.id);
+  }
+
   @Get('latest/:problem')
   async latest(
     @User() u: CurrentUser,

@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
   workspaceConsentVersion,
+  type PracticeHistory,
   type WorkspaceConsent,
   type WorkspaceCreate,
   type WorkspaceStart,
@@ -202,6 +203,30 @@ export class WorkspaceService {
         .values({ userId, ...request, attemptId: result.attemptId, result });
       return result;
     });
+  }
+  async history(userId: string): Promise<PracticeHistory> {
+    // 한 문제를 다시 풀어도 이전 제출의 파일과 평가는 응시 ID에 남는다.
+    const rows = await this.store.db
+      .select({
+        attemptId: w.id,
+        problemId: w.problemId,
+        submittedAt: sql<Date>`coalesce(${w.endedAt}, ${w.createdAt})`.mapWith(
+          w.createdAt,
+        ),
+        round:
+          sql<number>`row_number() over (partition by ${w.problemId} order by ${w.createdAt}, ${w.id})`.mapWith(
+            Number,
+          ),
+        reviewed: sql<boolean>`${writtenReviews.attemptId} is not null`,
+      })
+      .from(w)
+      .leftJoin(writtenReviews, eq(writtenReviews.attemptId, w.id))
+      .where(and(eq(w.userId, userId), eq(w.state, 'SUBMITTED')))
+      .orderBy(desc(w.createdAt), desc(w.id));
+    return rows.map((row) => ({
+      ...row,
+      submittedAt: row.submittedAt.toISOString(),
+    }));
   }
   async latest(
     userId: string,
