@@ -8,6 +8,7 @@ import {
   IconRotate,
   IconX,
 } from '@tabler/icons-react';
+import { useProblemNavigation } from '@/components/problems/musinsa-flow';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -358,6 +359,7 @@ interface ProblemRowProps {
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
+  const onNavigate = useProblemNavigation(href);
   const { client, job, timeLimitMinutes, publication, best, state } = problem;
   return (
     <tr className={styles.row}>
@@ -370,7 +372,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         <span className={styles.mobileClient}>
           {client} · {problem.basis}
         </span>
-        <Link href={href} className={styles.link}>
+        <Link href={href} onNavigate={onNavigate} className={styles.link}>
           {problem.title}
         </Link>
         <p className={styles.description} title={problem.request}>
