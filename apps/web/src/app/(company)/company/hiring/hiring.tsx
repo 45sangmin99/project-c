@@ -1,6 +1,12 @@
 'use client';
 
 import type { BatchMemo } from './agent-tools';
+import {
+  ScreeningSplit,
+  createSplitPreview,
+  matchesSplit,
+  type SplitPreview,
+} from './screening-split';
 import { mailDraft, mailRecipients } from './agent-mail';
 import { HiringAgent, MailEditor } from './hiring-agent';
 import { ApplicantImport } from './applicant-import';
@@ -172,12 +178,18 @@ export function Hiring({
   const [threshold, setThreshold] = useState('');
 
   const [action, setAction] = useState<SelectionAction>();
+  const [splitPreview, setSplitPreview] = useState<SplitPreview>();
+  const [splitLetters, setSplitLetters] = useState<SplitPreview>();
+  const splitSnapshots = useRef(
+    new WeakMap<SplitPreview['split'], SplitPreview>(),
+  );
   const [stagePreview, setStagePreview] = useState<{
     people: Person[];
     to: string;
     memo?: BatchMemo;
     remainingMemo?: BatchMemo;
     remaining?: Person[];
+    afterMoveMail?: { subject: string; body: string };
     rejection?: { subject: string; body: string };
   }>();
   const [letter, setLetter] = useState<{
@@ -517,6 +529,72 @@ export function Hiring({
   const reviewable = target;
   const candidateInvite = byInvite.get(candidate?.inviteId ?? '');
 
+  async function confirmSplit() {
+    const plan = splitPreview;
+    if (!plan || !job || job.id !== plan.jobId || busy || pending || !canMove)
+      return;
+    setSplitPreview(undefined);
+    if (!matchesSplit(plan, pool) || !job.stages.includes('면접')) {
+      notify({
+        tone: 'info',
+        text: '지원자 정보가 변경되었습니다. 다시 확인해 주세요.',
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await fetch(applicantsUrl, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sphinx-Request': 'hiring',
+        },
+        body: JSON.stringify({
+          from: '서류',
+          to: '면접 및 AI 평가',
+          interview: targets(plan.interview),
+          assessment: targets(plan.assessment),
+          remaining: targets([...plan.review, ...plan.rest]),
+        }),
+      });
+      if (!response.ok) {
+        notify({
+          tone: 'info',
+          text:
+            response.status === 409
+              ? '지원자 정보가 변경되었습니다. 새로고침 후 다시 확인해 주세요.'
+              : '전형을 변경하지 못했어요. 공고와 기업 소속을 확인해 주세요.',
+        });
+        return;
+      }
+      anchor.current = null;
+      check(new Set());
+      setThreshold('');
+      filterBy('');
+      setQ('');
+      hide();
+      if (
+        plan.split.interviewMail ||
+        (plan.split.rejectionMail && plan.rest.length)
+      )
+        setSplitLetters(plan);
+      notify({
+        tone: 'success',
+        text:
+          '면접 ' +
+          plan.interview.length +
+          '명 · AI 평가 ' +
+          plan.assessment.length +
+          '명 이동 완료',
+      });
+      start(() => router.refresh());
+    } catch {
+      notify({ tone: 'info', text: '새로고침 후 이동 여부를 확인하세요.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirmStage() {
     if (!stagePreview || !job || !manages(job) || job.closed || busy || pending)
       return;
@@ -560,7 +638,7 @@ export function Hiring({
       });
       return;
     }
-    if (to !== '합격') return changeStage(rows, to);
+    if (to !== '합격') return changeStage(rows, to, stagePreview);
     const person = rows[0];
     if (
       rows.length === 1 &&
@@ -612,6 +690,7 @@ export function Hiring({
     if (index < 0 || list.some((p) => p.jobId !== job.id || p.stage !== from))
       return [];
     return boardStages.filter((to, i) => {
+      if (from === '서류' && to === '면접') return i > index;
       if (i === index || i > index + 1) return false;
       if (from === '서류' && to === 'AI 평가' && canMove) return true;
       if (
@@ -640,17 +719,23 @@ export function Hiring({
       .filter((to) => boardStages.indexOf(to) < from)
       .reverse();
   }
-  async function changeStage(list: Person[], to: string) {
+  async function changeStage(
+    list: Person[],
+    to: string,
+    preview?: typeof stagePreview,
+  ) {
     if (!job || !destinations(list).includes(to)) return;
     const first = list[0];
     if (first.stage === '서류' && to === 'AI 평가' && canMove)
-      return move(list);
+      return move(list, undefined, undefined, preview);
     const interviewPair =
       (first.stage === '면접' && to === 'AI 평가') ||
       (first.stage === 'AI 평가' && to === '면접');
     // Clearing the interview selection preserves the completed assessment.
     const ok =
-      interviewPair && list.every((p) => sent.get(p.id)?.state === '채점 완료')
+      (first.stage === '서류' && to === '면접') ||
+      (interviewPair &&
+        list.every((p) => sent.get(p.id)?.state === '채점 완료'))
         ? await save({
             type: 'batch',
             operation: 'interview',
@@ -670,6 +755,12 @@ export function Hiring({
               note: '',
             });
     if (ok) {
+      if (preview?.afterMoveMail)
+        setLetter({
+          jobId: job.id,
+          draft: preview.afterMoveMail,
+          recipients: list,
+        });
       check(new Set());
       anchor.current = null;
       filterBy('');
@@ -715,6 +806,12 @@ export function Hiring({
         });
         return;
       }
+      if (preview?.afterMoveMail && job)
+        setLetter({
+          jobId: job.id,
+          draft: preview.afterMoveMail,
+          recipients: group,
+        });
       if (preview?.rejection && preview.remaining && job)
         setLetter({
           jobId: job.id,
@@ -1555,6 +1652,35 @@ export function Hiring({
                     return;
                   }
                   if (!manages(job) || job.closed || busy || pending) return;
+                  if (batch?.split) {
+                    if (
+                      operation !== 'move' ||
+                      !canMove ||
+                      !job.stages.includes('면접')
+                    )
+                      return warn(
+                        '현재 공고에서는 면접과 AI 평가로 이동할 수 없어요.',
+                      );
+                    const plan =
+                      splitSnapshots.current.get(batch.split) ??
+                      createSplitPreview(
+                        job.id,
+                        pool,
+                        batch.split,
+                        batch.details,
+                      );
+                    if (
+                      !plan ||
+                      plan.jobId !== job.id ||
+                      !matchesSplit(plan, pool)
+                    )
+                      return warn(
+                        '서류 전형 명단이 바뀌었어요. 다시 확인해 주세요.',
+                      );
+                    splitSnapshots.current.set(batch.split, plan);
+                    setSplitPreview(plan);
+                    return;
+                  }
                   if (operation === 'accept') {
                     if (
                       rows.length !== 1 ||
@@ -1595,6 +1721,7 @@ export function Hiring({
                     setStagePreview({
                       people: rows,
                       to,
+                      afterMoveMail: batch?.afterMoveMail,
                       memo: batch?.batchMemo,
                       remainingMemo: batch?.remainingMemo,
                       remaining,
@@ -1918,12 +2045,70 @@ export function Hiring({
           </>
         )}
       </div>
+      {splitPreview && job?.id === splitPreview.jobId && manages(job) && (
+        <Dialog
+          title="면접 및 AI 평가 이동 확인"
+          close={() => setSplitPreview(undefined)}
+        >
+          <ScreeningSplit
+            plan={splitPreview}
+            close={() => setSplitPreview(undefined)}
+            confirm={() => void confirmSplit()}
+            disabled={busy || pending || !canMove}
+          />
+        </Dialog>
+      )}
+      {splitLetters && job?.id === splitLetters.jobId && manages(job) && (
+        <Dialog title="전형 안내 메일" close={() => setSplitLetters(undefined)}>
+          {[
+            {
+              title: '면접 안내',
+              purpose: '면접',
+              enabled: splitLetters.split.interviewMail,
+              recipients: splitLetters.interview,
+            },
+            {
+              title: '서류 탈락 안내',
+              purpose: '서류탈락',
+              enabled: splitLetters.split.rejectionMail,
+              recipients: splitLetters.rest,
+            },
+          ].map(({ title, purpose, enabled, recipients }) => {
+            if (!enabled || !recipients.length) return null;
+            const { addresses } = mailRecipients(recipients);
+            return (
+              <section key={purpose} className={s.basicReview}>
+                <h3>
+                  {title} · {recipients.length}명
+                </h3>
+                <MailEditor
+                  recipientCount={recipients.length}
+                  addresses={addresses}
+                  initial={mailDraft(
+                    job.title,
+                    recipients,
+                    {
+                      people: pool,
+                      selected: new Set(),
+                      entries: sent,
+                      state: status,
+                    },
+                    purpose,
+                  )}
+                  summary={'유효한 수신 주소 ' + addresses.length + '개'}
+                />
+              </section>
+            );
+          })}
+        </Dialog>
+      )}
       {letter && job?.id === letter.jobId && manages(job) && (
-        <Dialog title="서류 전형 결과 메일" close={() => setLetter(undefined)}>
+        <Dialog title="전형 안내 메일" close={() => setLetter(undefined)}>
           <MailEditor
+            recipientCount={letter.recipients.length}
             initial={letter.draft}
             addresses={mailRecipients(letter.recipients).addresses}
-            summary={`대상 ${letter.recipients.length}명 · 유효한 수신 주소 ${mailRecipients(letter.recipients).addresses.length}개 · 미발송`}
+            summary={`대상 ${letter.recipients.length}명 · 유효한 수신 주소 ${mailRecipients(letter.recipients).addresses.length}개`}
           />
         </Dialog>
       )}
@@ -1950,6 +2135,12 @@ export function Hiring({
                   stagePreview.to +
                   '로 이동합니다.'}
             </p>
+            {stagePreview.afterMoveMail && (
+              <p>
+                이동이 완료되면 같은 {stagePreview.people.length}명에게 보낼
+                안내 메일 초안을 엽니다.
+              </p>
+            )}
             {stagePreview.memo && (
               <p>
                 이 중 <strong>{stagePreview.memo.personIds.length}명</strong>의
@@ -1966,9 +2157,10 @@ export function Hiring({
             {stagePreview.rejection && stagePreview.remaining && (
               <p>
                 서류에 남는 <strong>{stagePreview.remaining.length}명</strong>의
-                탈락 메일 초안을 엽니다. 유효한 수신 주소는{' '}
-                {mailRecipients(stagePreview.remaining).addresses.length}개이며
-                자동 발송되지 않습니다.
+                탈락 메일 초안을 엽니다.{' '}
+                {mailRecipients(stagePreview.remaining).addresses.length
+                  ? '발송 전 수신 주소를 확인해 주세요.'
+                  : '초안을 확인한 뒤 모의 발송할 수 있어요.'}
               </p>
             )}
             {!!stagePreview.remaining?.length && (

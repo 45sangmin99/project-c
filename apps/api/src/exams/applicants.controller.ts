@@ -64,7 +64,7 @@ const memoGroup = z.strictObject({
   personIds,
   text: z.string().trim().min(1).max(1000),
 });
-const move = z
+const assessmentMove = z
   .strictObject({
     from: z.literal('서류'),
     to: z.literal('AI 평가'),
@@ -87,6 +87,107 @@ const move = z
         message: '서류에 남는 메모 대상과 이동 명단이 겹칩니다.',
       });
   });
+
+const versionedApplicants = z
+  .array(
+    z.strictObject({
+      id: z.uuid().toLowerCase(),
+      revision: z.int().nonnegative(),
+    }),
+  )
+  .max(5000);
+const splitMove = z
+  .strictObject({
+    from: z.literal('서류'),
+    to: z.literal('면접 및 AI 평가'),
+    interview: versionedApplicants.min(1),
+    assessment: versionedApplicants.min(1),
+    remaining: versionedApplicants,
+  })
+  .refine(({ interview, assessment, remaining }) => {
+    const snapshot = [...interview, ...assessment, ...remaining];
+    return new Set(snapshot.map((p) => p.id)).size === snapshot.length;
+  }, '대상 명단이 중복됩니다.');
+const move = z.discriminatedUnion('to', [assessmentMove, splitMove]);
+
+// 공고 잠금 이후 서류 전형 전체를 비교한다. 잔류자도 검토·메일 대상이므로 변경되면 일괄 취소한다.
+async function splitScreening(
+  tx: Tx,
+  jobId: string,
+  authorId: string,
+  input: z.infer<typeof splitMove>,
+) {
+  const snapshot = new Map(
+    [...input.interview, ...input.assessment, ...input.remaining].map((p) => [
+      p.id,
+      p.revision,
+    ]),
+  );
+  const interview = new Set(input.interview.map((p) => p.id));
+  const scope = and(eq(people.jobId, jobId), eq(people.stage, '서류'));
+  const current = await tx
+    .select({
+      id: people.id,
+      revision: people.revision,
+      invite: people.inviteId,
+      trial: trials.personId,
+      entry: hiringEntries.personId,
+    })
+    .from(people)
+    .leftJoin(trials, eq(trials.personId, people.id))
+    .leftJoin(hiringEntries, eq(hiringEntries.personId, people.id))
+    .where(scope)
+    .orderBy(people.id)
+    .limit(snapshot.size + 1)
+    .for('update', { of: people });
+  if (
+    current.length !== snapshot.size ||
+    current.some(
+      (p) =>
+        snapshot.get(p.id) !== p.revision ||
+        (interview.has(p.id) && (p.invite || p.trial || p.entry)),
+    )
+  ) {
+    throw new ConflictException(
+      '서류 명단이나 평가 연결이 변경됐습니다. 다시 확인해 주세요.',
+    );
+  }
+  const ids = [...interview, ...input.assessment.map((p) => p.id)];
+  const changed = await tx
+    .update(people)
+    .set({
+      stage: sql`case when ${inArray(people.id, [...interview])} then '면접' else 'AI 평가' end`,
+      revision: sql`${people.revision}+1`,
+    })
+    .where(and(scope, inArray(people.id, ids)))
+    .returning({ personId: people.id, stage: people.stage });
+  if (changed.length !== ids.length) throw new ConflictException();
+  await tx.insert(events).values(
+    changed.map(({ personId, stage }) => ({
+      personId,
+      authorId,
+      message: '서류 → ' + stage,
+    })),
+  );
+  return { moved: changed.length };
+}
+
+function snapshotSchema(minItems: number) {
+  return {
+    type: 'array',
+    minItems,
+    maxItems: 5000,
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['id', 'revision'],
+      properties: {
+        id: { type: 'string', format: 'uuid' },
+        revision: { type: 'integer', minimum: 0 },
+      },
+    },
+  };
+}
 
 function memoSchema(description: string) {
   return {
@@ -550,28 +651,45 @@ export class ApplicantsController {
   @Patch()
   @ApiHeader(marker)
   @ApiOperation({
-    summary: '기업 구성원 · 선택한 서류 지원자를 AI 평가로 이동',
+    summary:
+      '기업 구성원 · 서류 지원자를 AI 평가 또는 면접과 AI 평가로 분리 이동',
     description:
-      '초대 메일은 발송하지 않음. 이동자와 서류 잔류자에게 지정한 메모를 중복 없이 추가하며 이동과 메모를 함께 저장하거나 취소합니다.',
+      '초대 메일은 발송하지 않음. AI 평가 이동 시 지정한 메모를 함께 저장합니다. 분리 이동 시 서류 전체 명단과 버전을 확인하고 면접·AI 평가 이동을 함께 저장하거나 취소합니다.',
   })
   @ApiBody({
     schema: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['from', 'to', 'personIds'],
-      properties: {
-        from: { type: 'string', enum: ['서류'] },
-        to: { type: 'string', enum: ['AI 평가'] },
-        personIds: {
-          type: 'array',
-          minItems: 1,
-          maxItems: 5000,
-          uniqueItems: true,
-          items: { type: 'string', format: 'uuid' },
+      oneOf: [
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['from', 'to', 'personIds'],
+          properties: {
+            from: { type: 'string', enum: ['서류'] },
+            to: { type: 'string', enum: ['AI 평가'] },
+            personIds: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 5000,
+              uniqueItems: true,
+              items: { type: 'string', format: 'uuid' },
+            },
+            memo: memoSchema('이동 대상 중 메모를 추가할 지원자'),
+            remainingMemo: memoSchema('이동하지 않고 서류에 남는 메모 대상'),
+          },
         },
-        memo: memoSchema('이동 대상 중 메모를 추가할 지원자'),
-        remainingMemo: memoSchema('이동하지 않고 서류에 남는 메모 대상'),
-      },
+        {
+          type: 'object',
+          additionalProperties: false,
+          required: ['from', 'to', 'interview', 'assessment', 'remaining'],
+          properties: {
+            from: { type: 'string', enum: ['서류'] },
+            to: { type: 'string', enum: ['면접 및 AI 평가'] },
+            interview: snapshotSchema(1),
+            assessment: snapshotSchema(1),
+            remaining: snapshotSchema(0),
+          },
+        },
+      ],
     },
   })
   @ApiResponse({
@@ -593,6 +711,16 @@ export class ApplicantsController {
     if (mark !== 'hiring') throw new ForbiddenException();
     return this.db.transaction(async (tx) => {
       const job = await access(tx, scope, user.id, true);
+      if (input.to === '면접 및 AI 평가') {
+        if (
+          job.stages[0] !== input.from ||
+          job.stages[1] !== 'AI 평가' ||
+          job.stages.indexOf('면접') < 2
+        ) {
+          throw new ConflictException('면접과 AI 평가 전형을 확인해 주세요.');
+        }
+        return splitScreening(tx, scope.jobId, user.id, input);
+      }
       if (job.stages[0] !== input.from || job.stages[1] !== input.to)
         throw new ConflictException();
       if (input.memo)

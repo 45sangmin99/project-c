@@ -151,6 +151,21 @@ export async function saveRound(
         message = '불합격 취소 · ' + stage;
         break;
       case 'interview':
+        // 서류에서 바로 면접으로 선발할 때는 평가 배정이나 결과를 생성하지 않는다.
+        if (rows.every((p) => p.stage === '서류')) {
+          const direct = new Set(a.interviews ?? ids);
+          if (
+            !job.stages.includes('서류') ||
+            job.stages.indexOf('면접') <= job.stages.indexOf('서류') ||
+            rows.some((p) => p.invite || p.trial || p.state) ||
+            direct.size !== ids.length ||
+            ids.some((id) => !direct.has(id))
+          )
+            return conflict();
+          stage = '면접';
+          message = '서류에서 면접으로 이동';
+          break;
+        }
         if (
           rows.some(
             (p) =>

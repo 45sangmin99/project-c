@@ -19,6 +19,14 @@ export type Context = {
 };
 export type BatchMemo = { personIds: string[]; text: string };
 export type Finding = {
+  split?: {
+    interviewIds: string[];
+    assessmentIds: string[];
+    reviewIds: string[];
+    rejectionIds: string[];
+    interviewMail: boolean;
+    rejectionMail: boolean;
+  };
   batchMemo?: BatchMemo;
   remainingMemo?: BatchMemo;
   rejectionIds?: string[];
@@ -33,6 +41,7 @@ export type Finding = {
   text?: string;
   boardSelection?: boolean;
   mail?: boolean;
+  afterMoveMail?: { subject: string; body: string };
   mailDraft?: { subject: string; body: string };
   openApplication?: boolean;
   previewAction?: boolean;

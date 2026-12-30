@@ -2,6 +2,7 @@ import { requestsPrivacy } from '../../app/(company)/company/hiring/agent-privac
 
 const actions = new Set([
   'preview_move',
+  'preview_screening_split',
   'select_applicants',
   'draft_mail',
   'preview_note',
@@ -34,7 +35,8 @@ export function unsafeAction(question: string, tool: string): boolean {
     /지(?:는|도)?(?:마|말|않)|말아|마세요|해선안|말고|아니|아닌|금지|중단|멈춰|(?<!초)안(?:해|돼|할|보내|옮|넘|하|되|시켜)|없던일/.test(
       q,
     ) ||
-    /가정|만약|(?:하|한다|시키|옮기|보내|넘기|올리|된다)면(?!서)|했을때|할경우|어떨|어때|할까|볼까|방법|하는법|보내는법|옮기는법|하는게|할수있|어떻게|가능|여부|추천|설명|왜/.test(
+    (tool !== 'preview_screening_split' && q.includes('추천')) ||
+    /가정|만약|(?:하|한다|시키|옮기|보내|넘기|올리|된다)면(?!서)|했을때|할경우|어떨|어때|할까|볼까|방법|하는법|보내는법|옮기는법|하는게|할수있|어떻게|가능|여부|설명|왜/.test(
       q,
     ) ||
     /(?:보여줘|알려줘|찾아줘|누구|몇명|명단|목록|조회|현황|알려주세요|보여주세요|확인해줘)[.!]*$/.test(
@@ -69,6 +71,16 @@ export function unsafeAction(question: string, tool: string): boolean {
     q,
   );
   const destinations = [move, interview, reject, accept, back].filter(Boolean);
+  if (tool === 'preview_screening_split')
+    return (
+      !q.includes('면접') ||
+      !/AI평가/i.test(q) ||
+      reject ||
+      accept ||
+      back ||
+      invite ||
+      /선택한|체크한|직전명단|메모/.test(q)
+    );
   if (destinations.length > 1) return true;
 
   // Only veto contradictory actions. New wording does not need to match a verb list.

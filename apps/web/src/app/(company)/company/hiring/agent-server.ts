@@ -67,7 +67,10 @@ export async function runBoardAgent(
   }
   if (!('result' in output)) throw Error('invalid tool response');
   const { result, revisions, remainingRevisions = [] } = output;
-  const rest = result.remainingMemo?.personIds ?? result.rejectionIds ?? [];
+  const split = result.split;
+  const rest = split
+    ? [...split.reviewIds, ...split.rejectionIds]
+    : (result.rejectionIds ?? result.remainingMemo?.personIds ?? []);
   if (revisions || result.previewAction || rest.length) {
     const board = new Map(
       ctx.people
@@ -76,6 +79,17 @@ export async function runBoardAgent(
     );
     if (
       !revisions ||
+      (split &&
+        (!split.interviewIds.length ||
+          !split.assessmentIds.length ||
+          result.ids.length !==
+            split.interviewIds.length + split.assessmentIds.length ||
+          [...split.interviewIds, ...split.assessmentIds].some(
+            (id, i) => result.ids[i] !== id,
+          ) ||
+          result.ids.length + rest.length !==
+            ctx.people.filter((p) => p.jobId === job.id && p.stage === '서류')
+              .length)) ||
       rest.length !== remainingRevisions.length ||
       new Set([...rest, ...result.ids]).size !==
         rest.length + result.ids.length ||

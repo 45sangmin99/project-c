@@ -26,7 +26,15 @@ type Props = Context & {
     people: Applicant[],
     text?: string,
     destination?: string,
-    batch?: Pick<Finding, 'batchMemo' | 'remainingMemo' | 'rejectionIds'>,
+    batch?: Pick<
+      Finding,
+      | 'batchMemo'
+      | 'remainingMemo'
+      | 'rejectionIds'
+      | 'afterMoveMail'
+      | 'split'
+      | 'details'
+    >,
   ) => void;
   applyScore?: (score: number) => void;
 };
@@ -70,25 +78,46 @@ export function MailEditor({
   initial,
   summary,
   addresses,
+  recipientCount = 0,
 }: {
   initial: { subject: string; body: string };
   summary: string;
   addresses: string[];
+  recipientCount?: number;
 }) {
   const [subject, setSubject] = useState(initial.subject);
   const [body, setBody] = useState(initial.body);
+  const simulate = recipientCount > 0 && !addresses.length;
+  const [status, setStatus] = useState<'draft' | 'sending' | 'done'>('draft');
+  useEffect(() => {
+    if (status !== 'sending') return;
+    const timer = window.setTimeout(() => setStatus('done'), 1500);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+  const count = recipientCount.toLocaleString('ko-KR') + '명';
   const href = composeLink(addresses, subject, body);
   return (
     <section className={s.result}>
-      <p>{summary}</p>
+      <p role="status">
+        {simulate
+          ? status === 'done'
+            ? `${count}에게 모의 발송을 완료했어요.`
+            : `모의 발송 · 대상 ${count}`
+          : summary}
+      </p>
       <div className={s.mailEditor}>
         <label>
           제목
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <input
+            readOnly={status !== 'draft'}
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
         </label>
         <label>
           본문
           <textarea
+            readOnly={status !== 'draft'}
             rows={7}
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -96,6 +125,20 @@ export function MailEditor({
         </label>
       </div>
       <div className={s.mailActions}>
+        {simulate && (
+          <button
+            type="button"
+            className={s.simulate}
+            disabled={status !== 'draft' || !subject.trim() || !body.trim()}
+            onClick={() => setStatus('sending')}
+          >
+            {status === 'draft'
+              ? `${count}에게 모의 발송`
+              : status === 'sending'
+                ? '모의 발송 중…'
+                : '✓ 모의 발송 완료'}
+          </button>
+        )}
         {href && (
           <a href={href} className={s.apply}>
             메일 앱에서 작성
@@ -235,6 +278,46 @@ export function HiringAgent(props: Props) {
         </section>
       );
     const rows = ids.flatMap((id) => byId.get(id) ?? []);
+    if (result.split && !result.anonymous) {
+      const { interviewIds, assessmentIds, reviewIds } = result.split;
+      const current =
+        rows.length === ids.length && rows.every((p) => p.stage === '서류');
+      return (
+        <section className={s.result} key={index}>
+          <p>{summary}</p>
+          {reviewIds.map((id) => {
+            const p = byId.get(id);
+            const detail = details.find((d) => d.id === id);
+            return (
+              p && (
+                <button
+                  key={id}
+                  className={s.person}
+                  onClick={() => review(p, reviewIds, true)}
+                >
+                  <b>{p.name}</b>
+                  <span>{detail?.label}</span>
+                  {detail?.evidence && (
+                    <span className={s.evidence}>{detail.evidence}</span>
+                  )}
+                </button>
+              )
+            );
+          })}
+          {manage && result.previewAction && current && (
+            <button
+              className={s.apply}
+              onClick={() =>
+                execute('move', rows, undefined, undefined, result)
+              }
+            >
+              면접 {interviewIds.length}명 · AI 평가 {assessmentIds.length}명
+              이동 확인
+            </button>
+          )}
+        </section>
+      );
+    }
     if (result.openApplication && !result.anonymous && ids.length === 1)
       return (
         <section className={s.result} key={index}>
@@ -258,6 +341,7 @@ export function HiringAgent(props: Props) {
           key={index}
           initial={result.mailDraft}
           summary={summary}
+          recipientCount={manage ? rows.length : 0}
           addresses={manage ? mailRecipients(rows).addresses : []}
         />
       );

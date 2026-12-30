@@ -387,3 +387,167 @@ it.each(commands)('$id · $question', async ({ id, question, tool, args }) => {
   if (id === 'action6') expect(r.remainingMemo?.personIds).toHaveLength(780);
   if (id === 'action7') expect(r.rejectionIds).toHaveLength(780);
 });
+
+const interviewQuestion =
+  '서류 지원자 상위 30명은 바로 면접 진행하고, 메일도 보내자.';
+const splitQuestion =
+  interviewQuestion +
+  '\n그리고 100등까지는 AI 평가 전형 진행하고.\n남은 사람들 중에 눈에 띄는 사람 두 명 정도만 이야기하고 나머지에겐 탈락메일 보내자.';
+function splitFixture() {
+  const { board, input, people, signal } = fixture();
+  input.question = splitQuestion;
+  const read = vi.fn(async (path: RequestInfo | URL) => {
+    if (String(path).endsWith('/search'))
+      return Response.json({
+        matches: people.slice(99, 104).map((p) => p.id),
+        missing: [],
+        next: null,
+      });
+    const i = people.findIndex((p) => String(path).endsWith(p.id));
+    expect(i).toBeGreaterThanOrEqual(100);
+    return Response.json({
+      applicationText: '신청 시간이 ' + i + '초에서 42초로 줄었습니다.',
+    });
+  });
+
+  return { board: { ...board, read }, input, people, signal };
+}
+
+const chooseSplit = async () => ({
+  name: 'preview_screening_split',
+  arguments: {
+    interviewThrough: 30,
+    assessmentThrough: 100,
+    reviewCount: 2,
+    interviewMail: true,
+    rejectionMail: true,
+  },
+});
+
+it('서류 순위를 한 번만 계산하고 검토 대상은 탈락 메일에서 제외한다', async () => {
+  const { board, input, signal } = splitFixture();
+  const response = await hiringMcp(input, board, 'test', signal, chooseSplit);
+  if (!('result' in response) || !response.result.split)
+    throw Error('missing split');
+  const { interviewIds, assessmentIds, reviewIds, rejectionIds } =
+    response.result.split;
+  expect(
+    [interviewIds, assessmentIds, reviewIds, rejectionIds].map(
+      (ids) => ids.length,
+    ),
+  ).toEqual([30, 70, 2, 1178]);
+  expect(
+    new Set([...interviewIds, ...assessmentIds, ...reviewIds, ...rejectionIds])
+      .size,
+  ).toBe(1280);
+  expect(response.result.details.map((row) => row.id)).toEqual(reviewIds);
+  expect(response.revisions).toHaveLength(100);
+  expect(response.remainingRevisions).toHaveLength(1180);
+});
+it('근거 누락, 권한 부족, 취소 또는 단일 도구 오선택 시 일부만 진행하지 않는다', async () => {
+  const { board, input, signal } = splitFixture();
+  for (const response of [
+    await hiringMcp(
+      input,
+      { ...board, read: vi.fn().mockRejectedValue(Error()) },
+      'test',
+      signal,
+      chooseSplit,
+    ),
+    await hiringMcp(
+      input,
+      { ...board, manage: false },
+      'test',
+      signal,
+      chooseSplit,
+    ),
+    await hiringMcp(
+      { ...input, question: input.question + ' 취소' },
+      board,
+      'test',
+      signal,
+      chooseSplit,
+    ),
+    await hiringMcp(input, board, 'test', signal, async () => ({
+      name: 'preview_interview',
+      arguments: { source: 'all', top: 30 },
+    })),
+  ])
+    expect(response).toMatchObject({
+      result: { ids: [], step: { action: 'none' } },
+    });
+});
+it('서류에서 면접으로 직행할 상위 30명과 이동 후 안내 메일을 함께 준비한다', async () => {
+  const { board, input, signal } = fixture();
+  const response = await hiringMcp(
+    { ...input, question: interviewQuestion },
+    board,
+    'test',
+    signal,
+    async () => ({
+      name: 'preview_interview',
+      arguments: { source: 'all', top: 30, thenMail: true },
+    }),
+  );
+  expect(response).toMatchObject({
+    result: {
+      step: { action: 'interview' },
+      destination: '면접',
+      ids: expect.arrayContaining([board.ctx.people[0].id]),
+      afterMoveMail: { subject: expect.stringContaining('면접') },
+    },
+  });
+  if ('result' in response) expect(response.result.ids).toHaveLength(30);
+});
+it('AI평가 상위 쉰 명에게 메일 보내자는 채점 완료한 AI 총점 상위 50명의 초안만 연다', async () => {
+  const { board, input, people, signal } = fixture();
+  input.question = 'AI평가 상위 쉰 명에게 메일 보내자.';
+  input.selected = [people[100].id];
+  const { developerResult, task, weights, skills, caseGroups } =
+    await import('../../../scripts/hiring/developer-results');
+  for (const [i, p] of people.slice(0, 82).entries()) {
+    p.stage = i === 81 ? '면접' : 'AI 평가';
+    p.screeningScore = 100 - i;
+    p.email = 'candidate' + i + '@example.com';
+    board.ctx.entries.set(p.id, {
+      personId: p.id,
+      roundId: 'round',
+      state: i === 80 ? '미응시' : '채점 완료',
+      start: '',
+      end: '',
+      reminded: false,
+      report: {
+        ...developerResult(0),
+        task,
+        weights,
+        skills: [...skills],
+        question: '',
+        idealCandidate: '',
+        caseGroups: caseGroups.map((g) => ({ ...g, cases: [...g.cases] })),
+        total: i,
+      },
+    });
+  }
+  const choose = async () => ({
+    name: 'draft_mail',
+    arguments: { source: 'all', top: 50 },
+  });
+  const response = await hiringMcp(input, board, 'test', signal, choose);
+  if (!('result' in response)) throw Error('unexpected delegation');
+  const r = response.result;
+  expect(r.ids).toEqual(
+    people
+      .slice(30, 80)
+      .reverse()
+      .map((p) => p.id),
+  );
+  expect(r.summary).toBe('AI 평가 상위 50명 · 수신 주소 50개');
+  expect(r.mailDraft).toBeDefined();
+  expect(r.step).toMatchObject({
+    action: 'none',
+    metric: 'AI',
+    stage: 'AI 평가',
+  });
+  expect(r.previewAction).toBeFalsy();
+  expect(board.read).not.toHaveBeenCalled();
+});

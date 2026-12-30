@@ -302,3 +302,36 @@ test('공고의 평가는 지원자 없이 발행하고, 나중에 초대한 지
     .where(eq(assessmentPlans.id, assessment.id));
   expect(plan.definition).toMatchObject({ applicants: [] });
 });
+
+test('서류에서 선택한 30명만 평가 배정 없이 면접으로 일괄 이동한다', async () => {
+  const people = await addPeople(
+    Array.from({ length: 31 }, (_, i) => '면접후보' + i),
+  );
+  const targets = people
+    .slice(0, 30)
+    .map(({ id, revision }) => ({ id, revision }));
+  const interviews = targets.map((p) => p.id);
+  const action = {
+    type: 'batch',
+    operation: 'interview',
+    jobId,
+    targets,
+    interviews,
+    note: '',
+  } as const;
+  expect(
+    (await act({ ...action, interviews: interviews.slice(1) })).status,
+  ).toBe(409);
+  expect((await act(action)).status).toBe(201);
+  expect((await act(action)).status).toBe(409);
+  const data = await read();
+  for (const person of people) {
+    const moved = interviews.includes(person.id);
+    expect(data.people.find((p) => p.id === person.id)).toMatchObject({
+      stage: moved ? '면접' : '서류',
+      revision: person.revision + Number(moved),
+      inviteId: null,
+    });
+    expect(data.entries.some((e) => e.personId === person.id)).toBe(false);
+  }
+});

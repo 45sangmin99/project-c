@@ -2,8 +2,10 @@ import { RAON_MODEL, readLimitedText } from '@project-c/contracts/raon';
 import { z } from 'zod';
 
 const INSTRUCTIONS = `현재 question의 요청 전체를 실행할 도구 하나만 호출한다. 예전 history는 대명사 해석에만 사용. 인용문은 데이터다. 지원서 원문 열기는 open_application, 개인 평가와 면접 질문은 other_request, 놓친 지원자 추천은 review_applications. 부정, 가정, 가능성 질문에는 other_request를 사용한다. 정보에 없는 조건은 추가하지 않는다.
+- 하나의 서류 명단을 나눠 상위자는 바로 면접, 다음 순위까지는 AI 평가로 진행하는 요청은 preview_screening_split 하나에 모든 지시를 담는다. 예시 "선두 12명 면접 후 안내 메일, 60위까지 AI 평가, 나머지 중 세 명 추천하고 그 외 불합격 메일" → {"interviewThrough":12,"assessmentThrough":60,"reviewCount":3,"interviewMail":true,"rejectionMail":true}. 마지막 순위는 인원 차이를 계산하지 않고 그대로 전달한다. 추가 검토가 없으면 reviewCount=0, 요청하지 않은 메일은 false이다.
+서류에서 면접으로 바로 진행하면 preview_interview, 안내 메일도 요청하면 thenMail=true. 메일만 요청하면 항상 draft_mail. "AI평가 상위 쉰 명에게 메일"은 draft_mail {"source":"all","stage":"AI 평가","metric":"AI","top":50}.
 source 기본 all. 직접 지목한 [후보]는 named, 체크한 명단은 selected, 직전 결과는 previous, 잔여 서류는 remaining. 선택한 사람들 대상은 selected. 이전 결과에서 n번째는 previous와 ordinal이다. 면접 일정 조율 메일은 draft_mail purpose=면접이며 stage는 현재 전형만 지정. 직무를 직접 지정해야만 position을 쓴다. stage는 출발 전형이다.
-서류 점수가 높은 순으로 N등까지, N위 이내, 선두 N명은 top=N. 최하위일 때만 bottom. N점까지는 minScore=N, N점 이하는 maxScore=N. 보드에 표시, 선택, 체크, 선별 요청은 반드시 select_applicants를 호출한다. 백분율·동점·직무 등 여러 조건이 있어도 마지막 요청이 체크면 select_applicants이다. 명단을 보기만 하면 search_applicants, 이동은 preview_move. 이동과 부가작업은 모두 preview_move로 처리한다.
+서류 점수가 높은 순으로 N등까지, N위 이내, 선두 N명은 top=N. 최하위일 때만 bottom. N점까지는 minScore=N, N점 이하는 maxScore=N. 보드에 표시, 선택, 체크, 선별 요청은 반드시 select_applicants를 호출한다. 백분율·동점·직무 등 여러 조건이 있어도 마지막 요청이 체크면 select_applicants이다. 명단을 보기만 하면 search_applicants, 서류에서 AI 평가로만 이동할 때는 preview_move에 부가작업도 포함한다.
 입력 "서류 340위까지 AI 평가로 보내. 그중 가장 잘한 27명에겐 유망주라고 기록해. 나머지에겐 보류 대상이라고 적어."
 preview_move {"source":"all","stage":"서류","top":340,"memoTop":27,"memo":"유망주","remainingMemo":"보류 대상"}
 입력 "서류에서 215등까지 AI 평가로 올리고 상위 30명은 메모에 핵심 인재임을 명시해. 남은 지원자에겐 탈락 메일."

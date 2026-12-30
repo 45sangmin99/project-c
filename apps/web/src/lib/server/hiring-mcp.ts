@@ -1,3 +1,4 @@
+import { splitSchema, planScreeningSplit } from './hiring-split';
 import { rankWindow } from './hiring-window';
 import { planBatch } from '../../app/(company)/company/hiring/agent-batch';
 import { verifiedFilter } from './hiring-filters';
@@ -55,7 +56,9 @@ const filters = {
   bottom: amount
     .optional()
     .describe('서류 점수 하위 인원. 낮은 순 N명. top과 함께 사용하지 않는다'),
-  top: amount.optional().describe('서류 점수 상위 인원. 500등까지는 500'),
+  top: amount
+    .optional()
+    .describe('지정한 점수 기준 상위 인원. 500등까지는 500'),
   metric: z.enum(['AI', '서류']).optional(),
   state: z.string().max(32).optional(),
   minScore: score.optional(),
@@ -81,7 +84,10 @@ const tools = {
     '이미 AI 평가 단계인 지원자 시험 초대 또는 배정',
     z.strictObject(filters),
   ],
-  preview_interview: ['면접 전형으로 이동', z.strictObject(filters)],
+  preview_interview: [
+    '서류 또는 채점 완료된 AI 평가에서 면접으로 이동',
+    z.strictObject({ ...filters, thenMail: z.boolean().optional() }),
+  ],
   preview_accept: ['한 지원자의 최종 합격 확정 준비', z.strictObject(filters)],
   preview_reject: ['불합격 처리 준비. 메일과 별도', z.strictObject(filters)],
   preview_return: [
@@ -89,6 +95,10 @@ const tools = {
     z.strictObject(filters),
   ],
   export_csv: ['지원자 명단 CSV 다운로드 준비', z.strictObject(filters)],
+  preview_screening_split: [
+    '서류 순위 구간별로 면접 직행과 AI 평가를 동시에 배정하고 나머지에서 재검토 대상과 탈락 메일 대상을 분리한다. 전체 작업을 한 번에 확인한다.',
+    splitSchema,
+  ],
   search_applicants: [
     '읽기 전용. 지원자 명단이나 인원수만 질문할 때 사용. 보드 체크 요청은 select_applicants를 사용한다.',
     z.strictObject({ ...filters, countOnly: z.boolean().optional() }),
@@ -117,6 +127,7 @@ const tools = {
       remainingCount: amount
         .optional()
         .describe('요청에 명시한 잔여 인원수만 지정. 추정이나 계산 금지'),
+      thenMail: z.boolean().optional(),
       rejectionDraft: z.boolean().optional(),
     }),
   ],
@@ -200,6 +211,13 @@ export async function hiringMcp(
     return value;
   }
   const prompt = mask(input.question);
+  const compact = prompt.toLowerCase().replace(/\s/g, '');
+  const ranks = Array.from(
+    compact.replaceAll(',', '').matchAll(/(\d+)(?:명|등|위)/g),
+    (m) => Number(m[1]),
+  );
+  const splitScope =
+    compact.includes('면접') && compact.includes('ai평가') && ranks.length >= 2;
   const named = ctx.people.filter((p) => aliases.has(p.name));
   const anonymous = input.anonymous || requestsPrivacy(input.question);
   const modelInput = {
@@ -227,6 +245,7 @@ export async function hiringMcp(
       return { delegate: true };
     const change =
       name in boardActions ||
+      name === 'preview_screening_split' ||
       name === 'preview_move' ||
       name === 'select_applicants' ||
       name === 'clear_selection' ||
@@ -247,6 +266,42 @@ export async function hiringMcp(
           details: [],
         },
       };
+    if (name === 'preview_screening_split') {
+      if (
+        !manage ||
+        anonymous ||
+        job.closed ||
+        named.length ||
+        modelInput.positions.length
+      )
+        return message(
+          '현재 권한이나 범위로는 공고 전체의 서류 전형을 나눌 수 없어요.',
+        );
+      const splitArgs = splitSchema.parse(args);
+      if (
+        !ranks.includes(splitArgs.interviewThrough) ||
+        !ranks.includes(splitArgs.assessmentThrough) ||
+        (splitArgs.rejectionMail && !/탈락|불합격/.test(prompt)) ||
+        (!splitArgs.rejectionMail &&
+          /(?:탈락|불합격)(?:안내)?메일/.test(compact)) ||
+        (splitArgs.reviewCount === 0 && /눈에띄|추천|추가검토/.test(compact)) ||
+        ((splitArgs.rejectionMail || splitArgs.interviewMail) &&
+          !/메일|email|전자우편/i.test(prompt))
+      )
+        return message(
+          '순위와 메일 요청을 확인해 주세요. 변경된 내용은 없어요.',
+        );
+      const plan = await planScreeningSplit(splitArgs, ctx, job, url, signal);
+      if (typeof plan === 'string') return message(plan);
+      const { split } = plan;
+      return {
+        result: plan,
+        revisions: plan.ids.map((id) => byId.get(id)!.revision),
+        remainingRevisions: [...split.reviewIds, ...split.rejectionIds].map(
+          (id) => byId.get(id)!.revision,
+        ),
+      };
+    }
     if (!('source' in args)) throw Error('missing scope');
     const resolve = (list: string[]) => list.map((id) => byId.get(id)!);
     const people =
@@ -395,7 +450,19 @@ export async function hiringMcp(
       (filter.top && filter.bottom && !verified.take)
     )
       return message('점수와 순위 범위를 확인해 주세요.');
-    if (name === 'preview_move') {
+    if (
+      name === 'draft_mail' &&
+      verified.take &&
+      compact.startsWith('ai평가') &&
+      verified.metric === 'AI'
+    )
+      verified.stage = 'AI 평가';
+    if (
+      name === 'preview_move' ||
+      (name === 'preview_interview' &&
+        compact.startsWith('서류') &&
+        !compact.includes('ai평가'))
+    ) {
       verified.stage = '서류';
       verified.metric = '서류';
     }
@@ -455,15 +522,27 @@ export async function hiringMcp(
         )
       )
         return message('AI 평가 단계의 초대 전 지원자를 확인해 주세요.');
-      if (
-        action === 'interview' &&
-        targets.some(
+      if (action === 'interview') {
+        const direct =
+          compact.includes('서류') &&
+          targets.every(
+            (p) =>
+              p.stage === '서류' &&
+              !p.inviteId &&
+              !ctx.entries.has(p.id) &&
+              p.screeningScore != null,
+          );
+        const assessed = targets.every(
           (p) =>
-            p.stage !== 'AI 평가' ||
-            ctx.entries.get(p.id)?.state !== '채점 완료',
-        )
-      )
-        return message('AI 평가 채점이 끝난 지원자를 선택해 주세요.');
+            p.stage === 'AI 평가' &&
+            ctx.entries.get(p.id)?.state === '채점 완료',
+        );
+        if ((!direct && !assessed) || !job.stages.includes('면접'))
+          return message(
+            '평가 배정 전 서류 지원자 또는 AI 평가 채점이 끝난 지원자를 같은 전형에서 선택해 주세요.',
+          );
+        result.destination = '면접';
+      }
       if (action === 'accept' && ids.length !== 1)
         return message('최종 합격은 지원자 한 명씩 확인해 주세요.');
       if (action === 'note') {
@@ -498,10 +577,13 @@ export async function hiringMcp(
         job.title,
         targets,
         ctx,
-        'purpose' in args ? args.purpose : undefined,
+        ('purpose' in args ? args.purpose : undefined) ??
+          (limit ? '일반' : undefined),
       );
       result.summary =
-        '대상 ' +
+        (limit && verified.stage === 'AI 평가' && verified.metric === 'AI'
+          ? 'AI 평가 ' + (verified.order === 'low' ? '하위 ' : '상위 ')
+          : '대상 ') +
         ids.length +
         '명 · 수신 주소 ' +
         mailRecipients(targets).addresses.length +
@@ -605,6 +687,19 @@ export async function hiringMcp(
             ' · 나머지 ' + rest.length + '명 메모 “' + move.remainingMemo + '”';
       }
     }
+    if (
+      (name === 'preview_interview' || name === 'preview_move') &&
+      /메일|email|전자우편/i.test(prompt) &&
+      !/탈락|불합격|나머지|남은/.test(prompt) &&
+      (('thenMail' in args && args.thenMail) || name === 'preview_interview')
+    ) {
+      result.afterMoveMail = mailDraft(
+        job.title,
+        targets,
+        ctx,
+        name === 'preview_interview' ? '면접' : 'AI평가',
+      );
+    }
     const restIds = result.remainingMemo?.personIds ?? result.rejectionIds;
     return {
       result,
@@ -644,10 +739,20 @@ export async function hiringMcp(
         function: { name, description, parameters: inputSchema },
       }),
     );
-    const offered = catalog.filter(
-      (t) => !unsafeAction(input.question, t.function.name),
-    );
+    const offered = catalog
+      .filter((t) =>
+        splitScope
+          ? ['preview_screening_split', 'other_request'].includes(
+              t.function.name,
+            )
+          : t.function.name !== 'preview_screening_split',
+      )
+      .filter((t) => !unsafeAction(input.question, t.function.name));
     let call = await choose(key, signal, offered, modelInput);
+    if (splitScope !== (call.name === 'preview_screening_split'))
+      return message(
+        '전형별 대상을 모두 확인하지 못했어요. 변경된 내용은 없어요.',
+      );
     // A read-only search cannot check rows. Let the model resolve a conflict,
     // with a no-action option and no access to stage changes.
     if (
@@ -671,6 +776,7 @@ export async function hiringMcp(
     if (
       modelInput.positions.length === 1 &&
       call.name !== 'other_request' &&
+      call.name !== 'preview_screening_split' &&
       call.name !== 'clear_selection'
     )
       fields.position = modelInput.positions[0];
@@ -755,7 +861,15 @@ export async function hiringMcp(
         delete fields.remainingCount;
     }
 
-    const args = tools[call.name as Name][1].parse(fields);
+    const parsed = tools[call.name as Name][1].safeParse(fields);
+    if (!parsed.success) {
+      if (splitScope)
+        return message(
+          '전형별 순위와 인원을 확인해 주세요. 변경된 내용은 없어요.',
+        );
+      throw parsed.error;
+    }
+    const args = parsed.data;
     const response = await client.callTool(
       { name: call.name, arguments: args },
       undefined,

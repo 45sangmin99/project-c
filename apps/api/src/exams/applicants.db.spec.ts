@@ -842,3 +842,123 @@ test('이동자와 서류 잔류자의 메모를 분리하고 각 그룹에서 �
       .sort(),
   ).toEqual([second, fourth].sort());
 });
+
+test('서류 1280명을 면접 30명, AI 평가 70명과 잔류 1180명으로 원자적으로 나눈다', async () => {
+  const { id } = (await (
+    await send(root, {
+      type: 'open',
+      title: '분리 이동',
+      description: '',
+      examId: null,
+    })
+  ).json()) as { id: string };
+  const path = url.replace(jobId, id);
+  const group = await db
+    .insert(applications)
+    .values(
+      Array.from({ length: 1280 }, (_, i) => ({
+        jobId: id,
+        stage: '서류',
+        name: '지원자' + i,
+        screeningScore: 100 - Math.floor(i / 16),
+      })),
+    )
+    .returning({ id: applications.id, revision: applications.revision });
+  const input = {
+    from: '서류',
+    to: '면접 및 AI 평가',
+    interview: group.slice(0, 30),
+    assessment: group.slice(30, 100),
+    remaining: group.slice(100),
+  };
+  const patch = (changes: object = {}, cookie = owner) =>
+    send(path, { ...input, ...changes }, cookie, 'PATCH');
+  const read = () =>
+    db
+      .select({
+        id: applications.id,
+        revision: applications.revision,
+        stage: applications.stage,
+        invite: applications.inviteId,
+      })
+      .from(applications)
+      .where(eq(applications.jobId, id));
+  const history = () =>
+    db
+      .select({
+        personId: hiringEvents.personId,
+        message: hiringEvents.message,
+      })
+      .from(hiringEvents)
+      .where(
+        inArray(
+          hiringEvents.personId,
+          group.map((p) => p.id),
+        ),
+      );
+  expect((await patch({}, other)).status).toBe(404);
+  expect((await patch({ interview: [] })).status).toBe(400);
+  expect((await patch({ assessment: [] })).status).toBe(400);
+  expect((await patch({ assessment: [group[0]] })).status).toBe(400);
+  expect((await patch({ remaining: group.slice(101) })).status).toBe(409);
+  expect(
+    (
+      await patch({
+        remaining: [
+          ...group.slice(101),
+          { id: crypto.randomUUID(), revision: 0 },
+        ],
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await patch({
+        remaining: [...group.slice(101), { ...group[100], revision: 1 }],
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await patch({
+        assessment: [...group.slice(31, 100), { ...group[30], revision: 1 }],
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await read()).every((p) => p.stage === '서류' && p.revision === 0),
+  ).toBe(true);
+  expect(await history()).toEqual([]);
+  const response = await patch({}, reviewer);
+  expect(await response.json()).toEqual({ moved: 100 });
+  expect((await patch()).status).toBe(409);
+  const targets = new Map([
+    ...input.interview.map((p) => [p.id, '면접'] as const),
+    ...input.assessment.map((p) => [p.id, 'AI 평가'] as const),
+  ]);
+  const after = await read();
+  expect(after).toHaveLength(1280);
+  for (const row of after) {
+    expect(row.stage).toBe(targets.get(row.id) ?? '서류');
+    expect(row.revision).toBe(targets.has(row.id) ? 1 : 0);
+    expect(row.invite).toBeNull();
+  }
+  const events = await history();
+  expect(events).toHaveLength(100);
+  expect(new Map(events.map((e) => [e.personId, e.message]))).toEqual(
+    new Map(
+      [...targets].map(([personId, stage]) => [personId, '서류 → ' + stage]),
+    ),
+  );
+  expect(
+    await db
+      .select({ id: hiringEntries.personId })
+      .from(hiringEntries)
+      .where(
+        inArray(
+          hiringEntries.personId,
+          group.map((p) => p.id),
+        ),
+      ),
+  ).toEqual([]);
+});
