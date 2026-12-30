@@ -5,12 +5,14 @@ import {
   IconChevronRight,
   IconPlayerPlayFilled,
 } from '@tabler/icons-react';
+import { PRACTICE_INTERESTS, type Suggestion } from '@project-c/contracts';
 import Link from 'next/link';
 import { sampleAttempts } from '@/app/sample-attempts';
 import { useEffect, useState } from 'react';
 import { practiceStates } from '@/components/solver/practice-record';
 import { lastPractice } from '@/components/solver/practice-activity';
 import { SkillOverview } from './skill-overview';
+import { useSuggestion } from './use-suggestion';
 import type { CatalogEntry } from '@/lib/practice-catalog';
 import styles from './practice-overview.module.css';
 
@@ -18,6 +20,12 @@ type Problem = Pick<
   CatalogEntry,
   'id' | 'title' | 'client' | 'job' | 'hasFollowUp'
 >;
+
+const KIND_LABELS: Readonly<Record<Suggestion['kind'], string>> = {
+  resume: '풀던 문제',
+  job: '공고 준비',
+  new: '새 문제',
+};
 
 const sample = sampleAttempts.find((attempt) => attempt.state === 'paused');
 
@@ -73,35 +81,89 @@ export function PracticeOverview({
       window.removeEventListener('pageshow', refresh);
     };
   }, [owner, problems]);
-  const pending = data?.pending ?? [];
-  const position = index % Math.max(pending.length, 1);
-  const problem = pending[position];
+  const { state, interest, chooseInterest } = useSuggestion(
+    owner,
+    data ? data.pending.map(({ id, label }) => id + label).join() : null,
+  );
+  const suggestion = state?.status === 'ready' ? state.suggestion : null;
+  // 권하는 문제를 맨 앞에 두고, 풀던 나머지 문제는 넘겨 볼 수 있게 한다.
+  const pending = (data?.pending ?? []).filter(
+    ({ id }) => id !== suggestion?.problemId,
+  );
+  const count = pending.length + (suggestion ? 1 : 0);
+  const position = index % Math.max(count, 1);
+  const isSuggested = suggestion !== null && position === 0;
+  const problem = pending[suggestion ? position - 1 : position];
+  const needsInterest =
+    state?.status === 'ready' && !suggestion && pending.length === 0;
+  const isChoosing = state?.status === 'loading' && pending.length === 0;
   return (
     <div className={styles.overview}>
       <section className={styles.resume}>
         <div className={styles.heading}>
-          <h2>이어서 풀기</h2>
-          {pending.length > 1 && (
+          <h2>{state ? '지금 할 일' : '이어서 풀기'}</h2>
+          {count > 1 && (
             <div className={styles.nav}>
               <button
                 aria-label="이전 풀이"
-                onClick={() =>
-                  setIndex((position + pending.length - 1) % pending.length)
-                }
+                onClick={() => setIndex((position + count - 1) % count)}
               >
                 <IconChevronLeft size={17} />
               </button>
-              {position + 1} / {pending.length}
+              {position + 1} / {count}
               <button
                 aria-label="다음 풀이"
-                onClick={() => setIndex((position + 1) % pending.length)}
+                onClick={() => setIndex((position + 1) % count)}
               >
                 <IconChevronRight size={17} />
               </button>
             </div>
           )}
         </div>
-        {data && !problem && sample ? (
+        {isSuggested ? (
+          <div className={styles.body} aria-live="polite">
+            <p>
+              <span>{KIND_LABELS[suggestion.kind]}</span>
+              {suggestion.client} · {suggestion.job}
+            </p>
+            <h3 className={styles.suggested}>{suggestion.title}</h3>
+            <p className={styles.reason}>{suggestion.reason}</p>
+            <div className={styles.actions}>
+              <Link href={suggestion.href} prefetch={false}>
+                {suggestion.kind === 'resume' && (
+                  <IconPlayerPlayFilled size={14} />
+                )}
+                {suggestion.kind === 'resume' ? '이어서 풀기' : '문제 보기'}
+                {suggestion.kind !== 'resume' && <IconArrowRight size={17} />}
+              </Link>
+              {suggestion.kind !== 'resume' && interest && (
+                <button type="button" onClick={() => chooseInterest(null)}>
+                  {interest} 말고 다른 직무
+                </button>
+              )}
+            </div>
+          </div>
+        ) : needsInterest ? (
+          <div className={styles.body}>
+            <h3>어떤 직무를 준비하세요?</h3>
+            <p>고르면 지금 풀기 좋은 문제를 골라 드려요.</p>
+            <div className={styles.interests}>
+              {PRACTICE_INTERESTS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => chooseInterest(option)}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : isChoosing ? (
+          <div className={styles.body}>
+            <p role="status">지금 할 일을 고르고 있어요…</p>
+          </div>
+        ) : data && !problem && sample ? (
           <div className={styles.body}>
             <p>
               <span>일시 정지</span> {sample.date} · 실무 문제

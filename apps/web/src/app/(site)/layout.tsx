@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SiteAssistant } from '@/components/assistant/site-assistant';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { sampleAccount, sampleAlerts } from '../sample-account';
@@ -18,6 +19,7 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
       <FooterSlot>
         <SiteFooter />
       </FooterSlot>
+      <SiteAssistant />
     </>
   );
 }

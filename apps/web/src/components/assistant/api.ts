@@ -1,0 +1,68 @@
+import {
+  type AssistantReply,
+  assistantReplySchema,
+  type AssistantRequest,
+  type PracticeInterest,
+  type Suggestion,
+  suggestionReplySchema,
+} from '@project-c/contracts';
+
+const URL_PATH = '/api/practice-assistant';
+
+/** 화면에 그대로 보여 줄 수 있는 실패 */
+export class AssistantFailure extends Error {
+  constructor(
+    message: string,
+    readonly needsLogin = false,
+  ) {
+    super(message);
+  }
+}
+
+function explain(status: number): AssistantFailure {
+  switch (status) {
+    case 401:
+      return new AssistantFailure('로그인하면 물어볼 수 있어요.', true);
+    case 429:
+      return new AssistantFailure('질문이 많아요. 잠시 후 다시 물어봐 주세요.');
+    case 503:
+      return new AssistantFailure('지금은 도우미를 쓸 수 없어요.');
+    case 504:
+      return new AssistantFailure(
+        '답변이 늦어져 멈췄어요. 다시 물어봐 주세요.',
+      );
+    default:
+      return new AssistantFailure('답변을 받지 못했어요. 다시 물어봐 주세요.');
+  }
+}
+
+export async function askAssistant(
+  request: AssistantRequest,
+  signal: AbortSignal,
+): Promise<AssistantReply> {
+  const response = await fetch(URL_PATH, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) {
+    throw explain(response.status);
+  }
+  return assistantReplySchema.parse(await response.json());
+}
+
+export async function fetchSuggestion(
+  interest: PracticeInterest | null,
+  signal: AbortSignal,
+): Promise<Suggestion | null> {
+  const query = interest ? `?${new URLSearchParams({ interest })}` : '';
+  const response = await fetch(`${URL_PATH}/suggestion${query}`, {
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) {
+    throw explain(response.status);
+  }
+  return suggestionReplySchema.parse(await response.json()).suggestion;
+}

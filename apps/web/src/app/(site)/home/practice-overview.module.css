@@ -119,6 +119,49 @@
     gap: 14px;
   }
 }
+.body .suggested {
+  margin-bottom: 8px;
+}
+.body .reason {
+  margin-bottom: 20px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--body);
+  word-break: keep-all;
+}
+.actions,
+.interests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: auto;
+}
+.actions button {
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.actions button:hover {
+  color: var(--ink);
+}
+.interests {
+  gap: 8px;
+  padding-top: 18px;
+}
+.interests button {
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  padding: 9px 15px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.interests button:hover {
+  border-color: var(--control-border-hover);
+  background: var(--soft);
+}
 .timing {
   width: 100%;
   margin: 0 0 22px;
