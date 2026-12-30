@@ -8,7 +8,7 @@ interface ProctoredPracticeLinkProps {
   readonly query?: Readonly<Record<string, string>>;
 }
 
-/** 감독 연습은 장치 설정을 위해 준비 화면을 먼저 연다. */
+/** 실전 모의평가는 감독 장치 설정을 위해 준비 화면을 먼저 연다. */
 export function ProctoredPracticeLink({
   problemId,
   query,
@@ -17,11 +17,11 @@ export function ProctoredPracticeLink({
   return (
     <ButtonLink
       href={`/problems/${problemId}/prepare?${search}`}
-      variant={problemId === 'musinsa' ? 'secondary' : 'primary'}
+      variant="primary"
       size="large"
       prefetch={false}
     >
-      {problemId === 'musinsa' ? '감독 켜고 연습하기' : '실전 모의평가 시작하기'}
+      실전 모의평가 시작하기
       <Icon icon={IconArrowRight} size={17} />
     </ButtonLink>
   );

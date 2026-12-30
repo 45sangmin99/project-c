@@ -97,13 +97,7 @@ type WorkDesktopViewProps = Omit<Props, 'adopt'> & {
     | { readonly adopt: Props['adopt']; readonly local?: never }
     | {
         readonly adopt?: never;
-        readonly local: {
-          onSubmit: () => void;
-          onExit: () => void;
-          onStart?: (model: string) => void;
-          isMockExam?: boolean;
-          samplePrompt?: string;
-        };
+        readonly local: { onSubmit: () => void; onExit: () => void };
       }
   );
 
@@ -118,8 +112,7 @@ export function WorkDesktopView({
 }: WorkDesktopViewProps) {
   const ready = attempt.state === 'READY';
   const preparation = useWindows('orca');
-  const initialApp = local?.samplePrompt ? 'orca' : 'vsc';
-  const windows = useWindows(initialApp);
+  const windows = useWindows('vsc');
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
   const [now, setNow] = useState(() => Date.now());
@@ -144,13 +137,8 @@ export function WorkDesktopView({
     (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
   const blocked =
     !connected || busy || remaining <= 0 || (!ready && !!attempt.pausedAt);
-  const work = useWorkFiles(
-    link,
-    windows,
-    !ready,
-    blocked,
-    () => setModal('discard'),
-    initialApp,
+  const work = useWorkFiles(link, windows, !ready, blocked, () =>
+    setModal('discard'),
   );
   const { dirty, draft, shared, statement } = work;
   const project = {
@@ -251,15 +239,6 @@ export function WorkDesktopView({
   }
   function start() {
     if (!canStart) return;
-    if (local) {
-      if (local.isMockExam) {
-        windows.open('vsc');
-        windows.open('orca');
-        windows.toggleTiles();
-      }
-      local.onStart?.(model);
-      return;
-    }
     if (!document.fullscreenElement) {
       void document.documentElement
         .requestFullscreen?.()
@@ -332,7 +311,6 @@ export function WorkDesktopView({
       work={work}
       model={model}
       onModel={setSelected}
-      samplePrompt={local?.samplePrompt}
       onStart={start}
       disabled={ready ? !canStart : blocked}
     />
@@ -367,7 +345,7 @@ export function WorkDesktopView({
             onProblem={problemWindow}
             brief={problem}
             practice={{
-              disabled: blocked || (!!local?.isMockExam && !!current.active),
+              disabled: blocked,
               notice: !connected
                 ? '연결 중…'
                 : dirty

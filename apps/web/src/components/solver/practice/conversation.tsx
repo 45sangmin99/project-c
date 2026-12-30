@@ -37,7 +37,6 @@ interface AgentProps {
   readonly attempt: WorkspaceStatus;
   readonly model: string;
   readonly onModel: (value: string) => void;
-  readonly samplePrompt?: string;
   readonly onStart: () => void;
   readonly disabled: boolean;
 }
@@ -49,7 +48,6 @@ export function AgentWindow({
   attempt,
   model,
   onModel,
-  samplePrompt,
   onStart,
   disabled,
 }: AgentProps) {
@@ -65,7 +63,6 @@ export function AgentWindow({
         onAttach={() => setAttachment(work.draft.path)}
       >
         <AgentChat
-          samplePrompt={model === '라온' ? samplePrompt : undefined}
           {...{ link, windows, work, request, attachment, setAttachment }}
         />
       </PracticeOrca>
@@ -78,9 +75,7 @@ export function AgentWindow({
           {attempt.model ? '이전 도구로 이어 풀기' : '어떤 도구로 시작할까요?'}
         </h2>
         <p className="mt-2 text-[14px] text-(--sub)">
-          {samplePrompt
-            ? '시연 모드 · RAON을 선택하면 Tab으로 예시 프롬프트를 입력할 수 있어요. 대화와 평가는 예시로 진행돼요.'
-            : '어떤 도구를 선택해도 RAON이 답변하고 코드를 작성해요.'}
+          어떤 도구를 선택해도 RAON이 답변하고 코드를 작성해요.
         </p>
         <fieldset
           className="mt-6 grid grid-cols-3 gap-2.5"
@@ -356,7 +351,6 @@ function Line({ line }: { readonly line: WorkspaceChatLine }) {
 }
 
 interface ChatProps {
-  readonly samplePrompt?: string;
   readonly link: PracticeLink;
   readonly windows: Windows;
   readonly work: WorkFiles;
@@ -365,7 +359,6 @@ interface ChatProps {
   readonly setAttachment: (path: string) => void;
 }
 function AgentChat({
-  samplePrompt,
   link,
   windows,
   work,
@@ -381,10 +374,6 @@ function AgentChat({
     (line) => line.role === 'agent' || line.role === 'user',
   );
   const { active, messages: lines } = c;
-  const suggestion =
-    !draft && !attachment && !picker && !active && connected
-      ? samplePrompt
-      : undefined;
   useEffect(() => {
     const node = area.current;
     if (node && (lines.length || previous.length || active))
@@ -426,10 +415,7 @@ function AgentChat({
     >
       <div className={styles.sessionBar + ' yl-heading'}>
         <AppIcon app="orca" size={18} />
-        <h2>
-          {APP_NAMES.orca}
-          {samplePrompt && ' · 시연'}
-        </h2>
+        <h2>{APP_NAMES.orca}</h2>
         <span aria-hidden="true" />
       </div>
       <div className={styles.log} ref={area} role="log" aria-label="RAON 대화">
@@ -557,33 +543,10 @@ function AgentChat({
           aria-label="RAON에게 요청"
           rows={1}
           maxLength={16000}
-          placeholder={
-            suggestion ? 'Tab으로 예시 프롬프트 채우기' : 'RAON에게 요청하기'
-          }
-          aria-keyshortcuts={suggestion ? 'Tab' : undefined}
-          style={
-            samplePrompt && draft.includes('\n')
-              ? { height: 'min(22dvh, 154px)' }
-              : undefined
-          }
+          placeholder="RAON에게 요청하기"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            // 시연 화면의 비어 있는 입력창에서만 예시를 채운다. 전송은 별도다.
-            if (
-              suggestion &&
-              e.key === 'Tab' &&
-              !e.shiftKey &&
-              !e.altKey &&
-              !e.ctrlKey &&
-              !e.metaKey &&
-              !e.repeat &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              setDraft(suggestion);
-              return;
-            }
             if (e.key === 'Escape') setPicker(false);
             if (
               e.key === 'Enter' &&

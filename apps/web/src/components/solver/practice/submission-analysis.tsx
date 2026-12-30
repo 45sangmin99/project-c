@@ -98,9 +98,7 @@ export function SubmissionAnalysis({
 
 export function WrittenForm({
   onSubmit,
-  demo = false,
 }: {
-  readonly demo?: boolean;
   readonly onSubmit: (input: WrittenInput) => Promise<void>;
 }) {
   const [answer, setAnswer] = useState('');
@@ -146,15 +144,9 @@ export function WrittenForm({
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
-            {demo
-              ? '시연용 답변은 저장되지 않으며 예시 점수가 표시돼요.'
-              : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
+            제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.
           </span>
-          <Button
-            variant={demo ? 'primary' : 'secondary'}
-            disabled={busy || !answer.trim()}
-            type="submit"
-          >
+          <Button disabled={busy || !answer.trim()} type="submit">
             {busy ? '평가 중…' : '제출하고 결과 보기'}
           </Button>
         </div>

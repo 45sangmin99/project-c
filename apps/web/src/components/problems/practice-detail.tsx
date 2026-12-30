@@ -188,29 +188,6 @@ export function PracticeDetail({
             ))}
           </dl>
           <div className="grid gap-2">
-            {id === 'musinsa' && (
-              <>
-                <p
-                  id="practice-demo-note"
-                  className="text-caption text-center text-muted"
-                >
-                  모의평가와 감독 연습은
-                  <br />
-                  RAON 예시 답변과 고정 점수로 진행해요.
-                  <br />
-                  실제 응시 기록에는 남지 않아요.
-                </p>
-                <ButtonLink
-                  href="/demo/practice"
-                  aria-describedby="practice-demo-note"
-                  prefetch={false}
-                  variant="primary"
-                  size="large"
-                >
-                  실전 모의평가 시작하기
-                </ButtonLink>
-              </>
-            )}
             {workspace ? (
               <PracticeEntry
                 problemId={id}
