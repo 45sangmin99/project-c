@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./hiring-posts": {
+      "types": "./dist/hiring-posts.d.ts",
+      "default": "./dist/hiring-posts.js"
+    },
+    "./practice-review": {
+      "types": "./dist/practice-review.d.ts",
+      "default": "./dist/practice-review.js"
+    },
     "./raon": {
       "types": "./dist/raon.d.ts",
       "default": "./dist/raon.js"

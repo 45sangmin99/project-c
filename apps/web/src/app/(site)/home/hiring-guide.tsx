@@ -8,7 +8,7 @@ import {
 } from '@tabler/icons-react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/icon';
-import type { HiringPost } from './hiring-posts';
+import type { HiringPost } from '@project-c/contracts/hiring-posts';
 import styles from './hiring-guide.module.css';
 
 type Theme = NonNullable<HiringPost['banner']>['theme'];

@@ -1,7 +1,6 @@
 import { parse, type HTMLElement } from 'node-html-parser';
+import { TOSS_CHALLENGE } from '@project-c/contracts/practice-review';
 import type { PracticeManifest } from './practice-catalog';
-
-export const TOSS_CHALLENGE = 'https://toss.im/career/designer-challenge-2026';
 
 function readText(element: HTMLElement | null): string {
   return element?.text.trim().replace(/\s+/g, ' ') ?? '';
