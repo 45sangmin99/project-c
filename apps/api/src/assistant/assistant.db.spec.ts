@@ -245,13 +245,11 @@ test('DB에 공개한 문제를 함께 추천하고, 목록에서 뺀 문제는 
   };
   await add('db-metrics', true);
   await add('musinsa', false);
-  await db
-    .insert(problemTraits)
-    .values({
-      problemId: 'db-metrics',
-      job: '시스템 설계',
-      deliverable: '문서',
-    });
+  await db.insert(problemTraits).values({
+    problemId: 'db-metrics',
+    job: '시스템 설계',
+    deliverable: '문서',
+  });
   const [{ id: tagId }] = await db
     .insert(tags)
     .values({ kind: 'topic', name: '지표 분석', aliases: ['대시보드'] })
