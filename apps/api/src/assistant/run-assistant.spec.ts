@@ -264,6 +264,31 @@ const graded = {
   },
 };
 
+test('공고를 물었는데 모델이 문제 목록을 고르면 홈으로 안내하거나 공고를 찾는다', async () => {
+  for (const text of ['채용 공고 보여줘', '공고 창 띄워줘', '채용공고 볼래']) {
+    const { page } = await runAssistant(
+      data,
+      ask(text),
+      openPage('problems', null),
+    );
+    expect(page?.href).toBe('/home');
+  }
+  const found = await runAssistant(
+    data,
+    ask('무신사 공고 보여줘'),
+    openPage('problems', null),
+  );
+  expect(found.page).toBeNull();
+  expect(found.problems.map(({ id }) => id)).toEqual(['meetup']);
+
+  const { page } = await runAssistant(
+    data,
+    ask('공고랑 연결된 문제 목록 열어줘'),
+    openPage('problems', null),
+  );
+  expect(page?.href).toBe('/problems');
+});
+
 test('찾아서 시작해 달라고 하면 찾은 문제로 시작 카드까지 이어 간다', async () => {
   const model = script(['find_problems', {}], matched, [
     'start_practice',
