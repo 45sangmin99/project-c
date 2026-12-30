@@ -24,6 +24,7 @@ const data: AssistantData = {
   progress: {},
   active: null,
   submitted: [],
+  graded: [],
   practices: [practice('course'), practice('meetup')],
   posts: [],
 };

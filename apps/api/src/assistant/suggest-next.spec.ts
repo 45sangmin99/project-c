@@ -51,6 +51,7 @@ const data: AssistantData = {
   progress: {},
   active: null,
   submitted: [],
+  graded: [],
   practices: [
     practice('api', '백엔드'),
     practice('queue', '백엔드'),

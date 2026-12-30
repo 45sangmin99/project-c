@@ -159,3 +159,43 @@ export const suggestionReplySchema = z.object({
 });
 export type SuggestionReply = z.infer<typeof suggestionReplySchema>;
 export type Suggestion = NonNullable<SuggestionReply['suggestion']>;
+
+const coachAxisSchema = z.enum(['기술', '의도', '인지']);
+
+/** 연습 코치가 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */
+export const coachReplySchema = z.object({
+  coach: z
+    .object({
+      goal: z.string(),
+      axis: coachAxisSchema,
+      /** 서버가 점수에서 센 사실 */
+      fact: z.string(),
+      problem: z.object({
+        id: workspaceProblem,
+        title: z.string(),
+        client: z.string(),
+        job: z.string(),
+        reason: z.string(),
+      }),
+      action: z.object({ label: z.string(), href: z.string() }),
+      /** 권한 문제를 제출했지만 평가를 받지 않아 목표를 확인하지 못했다. */
+      isWaiting: z.boolean(),
+      /** 마지막 평가로 지난 목표를 확인한 결과 */
+      last: z
+        .object({
+          goal: z.string(),
+          /** 해냈거나, 한 번 더 하거나, 두 번 해내지 못해 바꿨다. */
+          outcome: z.enum(['achieved', 'kept', 'changed']),
+          evidence: z.string().nullable(),
+          from: z.int(),
+          to: z.int(),
+          /** 문제가 다르면 점수를 그대로 비교하기 어렵다. */
+          isSameProblem: z.boolean(),
+        })
+        .nullable(),
+      achievedCount: z.int().nonnegative(),
+    })
+    .nullable(),
+});
+export type CoachReply = z.infer<typeof coachReplySchema>;
+export type Coach = NonNullable<CoachReply['coach']>;

@@ -56,6 +56,13 @@ export interface SubmittedPractice {
   readonly grade: WrittenGrade | null;
 }
 
+/** 평가까지 받은 제출 */
+export interface GradedPractice {
+  readonly attemptId: string;
+  readonly problemId: string;
+  readonly grade: WrittenGrade;
+}
+
 /** 한 회원의 풀이 기록 */
 export interface PracticeHistory {
   readonly progress: ProgressById;
@@ -66,6 +73,8 @@ export interface PracticeHistory {
   } | null;
   /** 문제마다 하나씩, 최근에 제출한 것이 앞에 온다. */
   readonly submitted: readonly SubmittedPractice[];
+  /** 평가받은 제출 전부. 최근에 제출한 것이 뒤에 온다. */
+  readonly graded: readonly GradedPractice[];
 }
 
 const workspaceProblemsSchema = z.record(
@@ -203,13 +212,20 @@ export class PracticeLibrary {
     const active = attempts.find(({ endedAt }) => endedAt === null);
     // 같은 문제를 여러 번 제출했으면 마지막 것이 남는다.
     const latest = new Map<string, SubmittedPractice>();
-    for (const { problemId, state, createdAt, endedAt, report } of attempts) {
-      if (state === 'SUBMITTED') {
-        latest.set(problemId, {
-          problemId,
-          submittedAt: endedAt ?? createdAt,
-          grade: writtenGrade.safeParse(report).data ?? null,
-        });
+    const graded: GradedPractice[] = [];
+    for (const attempt of attempts) {
+      if (attempt.state !== 'SUBMITTED') {
+        continue;
+      }
+      const { id: attemptId, problemId, createdAt, endedAt, report } = attempt;
+      const grade = writtenGrade.safeParse(report).data ?? null;
+      latest.set(problemId, {
+        problemId,
+        submittedAt: endedAt ?? createdAt,
+        grade,
+      });
+      if (grade) {
+        graded.push({ attemptId, problemId, grade });
       }
     }
     return {
@@ -228,6 +244,7 @@ export class PracticeLibrary {
       submitted: [...latest.values()].toSorted(
         (a, b) => b.submittedAt.getTime() - a.submittedAt.getTime(),
       ),
+      graded,
     };
   }
 

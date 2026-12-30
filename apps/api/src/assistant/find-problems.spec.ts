@@ -9,6 +9,7 @@ const data: AssistantData = {
   progress: { course: 'submitted' },
   active: null,
   submitted: [],
+  graded: [],
   practices: [
     {
       id: 'course',

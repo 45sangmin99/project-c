@@ -10,12 +10,14 @@ import {
 import type {
   AssistantReply,
   AssistantRequest,
+  Coach,
   PracticeInterest,
   Suggestion,
 } from '@project-c/contracts';
 import { POSTS } from '@project-c/contracts/hiring-posts';
 import { hideQueryValues } from '../database/query-error.js';
 import type { AssistantData } from './assistant-tools.js';
+import { CoachService } from './coach.service.js';
 import { PracticeLibrary } from './practice-library.js';
 import {
   createToolChooser,
@@ -60,7 +62,15 @@ export class AssistantService {
     }
   >();
 
-  constructor(private readonly library: PracticeLibrary) {}
+  constructor(
+    private readonly library: PracticeLibrary,
+    private readonly coaching: CoachService,
+  ) {}
+
+  /** 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */
+  async coach(userId: string): Promise<Coach | null> {
+    return this.coaching.coach(userId, await this.readData(userId));
+  }
 
   async answer(
     userId: string,
@@ -88,6 +98,10 @@ export class AssistantService {
     const candidates = listCandidates(data, interest);
     if (candidates.length === 0) {
       return null;
+    }
+    // 평가받은 회원에게는 코치의 목표를 보여 주므로 모델을 부르지 않는다.
+    if (data.graded.length > 0) {
+      return toSuggestion(candidates[0], candidates[0].reason);
     }
     const situation = JSON.stringify([
       data.today,

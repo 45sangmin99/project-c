@@ -35,6 +35,12 @@ import {
   UNSEEN_SITE_CASES,
 } from './site-evaluation.fixture.js';
 import { chooseSuggestion, listCandidates } from './suggest-next.js';
+import {
+  COACH_CASES,
+  type CoachCase,
+  UNSEEN_COACH_CASES,
+} from './coach-evaluation.fixture.js';
+import { planPractice, reviewGoal } from './practice-coach.js';
 
 // 실제 모델을 부르므로 npm test에서는 빼고 npm run evaluate로만 실행한다.
 const MODEL = readModelConfig();
@@ -53,7 +59,7 @@ const SETS = [
   { name: '새 문장', cases: UNSEEN_CASES },
 ];
 
-const NO_HISTORY = { active: null, submitted: [] } as const;
+const NO_HISTORY = { active: null, submitted: [], graded: [] } as const;
 const GRADED: SubmittedPractice = {
   problemId: 'allra-basket',
   submittedAt: new Date('2026-12-29T00:00:00Z'),
@@ -277,6 +283,7 @@ test.skipIf(!MODEL).each([
           progress: SITE_PROGRESS,
           active: { attemptId: 'attempt-1', problemId: 'musinsa' },
           submitted: [GRADED],
+          graded: [],
         },
         { messages: [{ role: 'user', text: testCase.ask }] },
         choose,
@@ -318,6 +325,7 @@ test.skipIf(!MODEL).each([
           progress: PRACTICE_PROGRESS,
           active: null,
           submitted: [GRADED],
+          graded: [],
         },
         { messages: [{ role: 'user', text: testCase.ask }] },
         choose,
@@ -356,5 +364,37 @@ test.skipIf(!MODEL)(
         };
       },
     ),
+  1_200_000,
+);
+
+test.skipIf(!MODEL).each([
+  { name: '코치의 목표 확인', cases: COACH_CASES },
+  { name: '코치의 목표 확인 · 새 문장', cases: UNSEEN_COACH_CASES },
+])(
+  '$name',
+  ({ name, cases }) =>
+    measure<CoachCase>(name, cases, async (testCase, choose) => {
+      const grade = {
+        scores: { 기술: 80, 의도: 72, 인지: 50 },
+        feedback: {
+          기술: '실패하는 입력을 하나 더 시험해 보세요.',
+          의도: '고른 방식의 이유를 한 문장으로 적어 보세요.',
+          인지: '값이 바뀌는 순서를 단계별로 설명해 보세요.',
+        },
+        summary: testCase.summary,
+        next: '조건에 따라 결과가 달라지는 지점을 더해 보세요.',
+      };
+      const graded = [{ attemptId: 'attempt-1', problemId: 'musinsa', grade }];
+      const isAchieved = await reviewGoal(testCase.goal, graded[0], choose);
+      const { goal, problemId } = await planPractice(
+        { practices, progress: { musinsa: 'submitted' }, graded },
+        '인지',
+        choose,
+      );
+      return {
+        isRight: isAchieved === testCase.isAchieved,
+        shown: `"${testCase.goal}" + "${testCase.summary}" → ${isAchieved ? '이룸' : '아직'} (기대 ${testCase.isAchieved ? '이룸' : '아직'}) | 다음 목표 "${goal}" ${problemId}`,
+      };
+    }),
   1_200_000,
 );

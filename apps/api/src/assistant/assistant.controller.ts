@@ -14,6 +14,8 @@ import {
   assistantReplySchema,
   type AssistantRequest,
   assistantRequestSchema,
+  type CoachReply,
+  coachReplySchema,
   type SuggestionQuery,
   suggestionQuerySchema,
   type SuggestionReply,
@@ -57,5 +59,17 @@ export class AssistantController {
     return {
       suggestion: await this.assistant.suggest(user.id, interest ?? null),
     };
+  }
+
+  @Post('coach')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary:
+      '새 평가가 있으면 지난 목표를 확인하고 다음 목표를 정한다. 평가받은 제출이 없으면 null',
+  })
+  @ApiOkResponse({ standardSchema: coachReplySchema })
+  async coach(@User() user: CurrentUser): Promise<CoachReply> {
+    return { coach: await this.assistant.coach(user.id) };
   }
 }

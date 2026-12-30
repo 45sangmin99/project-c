@@ -6,8 +6,9 @@
 |---|---|---|
 | 대화창: 문제와 공고 찾기, 연습 시작, 제출 결과, 이용 안내, 화면 열기 | 사이트 화면의 오른쪽 아래. 소개 화면과 풀이, 시험 화면에는 없다 | `POST /api/practice-assistant` |
 | 지금 할 일 | 내 홈의 첫 번째 칸 | `GET /api/practice-assistant/suggestion` |
+| 연습 코치 | 평가받은 뒤 내 홈의 첫 번째 칸 | `POST /api/practice-assistant/coach` |
 
-형식은 [practice-assistant.ts](../packages/contracts/src/practice-assistant.ts)에 있고, 둘 다 로그인해야 한다.
+형식은 [practice-assistant.ts](../packages/contracts/src/practice-assistant.ts)에 있고, 모두 로그인해야 한다.
 
 ## 대화창
 
@@ -59,6 +60,23 @@
 - 풀이 상태, 직무, 날짜가 그대로면 모델을 다시 부르지 않는다. 결과는 서버의 메모리에 둔다.
 - 모델이 실패하거나 8초를 넘기면 첫 번째 후보와 정해 둔 이유를 보여 준다.
 
+## 연습 코치
+
+평가를 보고 다음 연습의 목표를 하나 정하고, 다음 평가에서 해냈는지 확인해 목표를 바꾼다. 채점은 하지 않고 저장된 서술형 평가만 읽는다. 로직은 [practice-coach.ts](../apps/api/src/assistant/practice-coach.ts), 저장은 [coach.service.ts](../apps/api/src/assistant/coach.service.ts)에 있다.
+
+1. 홈을 열 때 마지막 평가가 지난번에 본 것과 같으면 저장한 목표를 그대로 보여 준다. 제출하는 순간이 아니라 **평가를 받은 뒤 홈을 열 때** 움직인다.
+2. 새 평가가 있으면 모델이 그 요약만 보고 지난 목표를 했는지 가린다. 해냈으면 다음 목표를 정한다. 아니면 한 번 더 두고, 두 번째에도 해내지 못하면 목표를 바꾼다.
+3. 목표는 모델이 최근 평가 3개를 읽고 쓴다. 어느 역량인지와 "3번 가운데 2번" 같은 말은 서버가 점수에서 센다. 문제를 권하는 이유도 서버가 아는 사실로 쓴다.
+
+- 목표는 `practice_goals`에 저장한다. 회원마다 끝나지 않은 목표는 하나다. 표가 없으면 API의 준비 검사가 503을 돌려주므로 **배포 전에 마이그레이션 `0022_practice_goals`를 적용한다.** 방법은 [로그인 문서](desktop-identity.md#기업-평가와-rds)에 있다.
+- 모델에는 평가의 요약, 조언, 다음에 더할 내용과 목표, 문제의 제목을 보낸다. 점수, 답안, 대화, 회원 정보는 보내지 않는다.
+- 모델이 실패하면 저장된 목표나 마지막 평가의 조언을 보여 주고, 1분 뒤부터 다시 시도한다.
+- 점수의 변화는 코치의 효과를 증명하지 않는다. 문제가 다르면 참고만 하라고 함께 적는다.
+
+## 지금 할 일을 정하는 순서
+
+풀던 문제, 코치의 목표, 새 문제 순서다. 평가받은 회원에게 새 문제는 코치가 권한다.
+
 ## 모델 바꾸기
 
 기본은 Raon이고 `RAON_API_KEY`를 쓴다. OpenAI의 채팅 형식(`/v1/chat/completions`)과 도구 호출을 지원하는 모델이면 API 서버의 설정만 바꾼다.
@@ -87,7 +105,7 @@
 npm run evaluate -w @project-c/api
 ```
 
-시험 문장과 기대 결과는 [evaluation.fixture.ts](../apps/api/src/assistant/evaluation.fixture.ts)와 [site-evaluation.fixture.ts](../apps/api/src/assistant/site-evaluation.fixture.ts)에 있다. 키가 없으면 지금 검색만 잰다. 기본 문장은 고칠 때 보았고, 새 문장은 결과에 맞춰 고치지 않는다.
+시험 문장과 기대 결과는 [evaluation.fixture.ts](../apps/api/src/assistant/evaluation.fixture.ts), [site-evaluation.fixture.ts](../apps/api/src/assistant/site-evaluation.fixture.ts), [coach-evaluation.fixture.ts](../apps/api/src/assistant/coach-evaluation.fixture.ts)에 있다. 키가 없으면 지금 검색만 잰다. 기본 문장은 고칠 때 보았고, 새 문장은 결과에 맞춰 고치지 않는다.
 
 2026-12-30, 공개 문제 11개, Raon으로 잰 값이다.
 
@@ -104,8 +122,10 @@ npm run evaluate -w @project-c/api
 | 화면 안내 | 29/30 | 9/10 | 0.5초 / 9.1초 |
 | 연습 시작과 제출 결과 | 12/12 | 8/8 | 0.3초 / 2.7초 |
 | 지금 할 일 | 8/8 | | 0.4초 / 0.8초 |
+| 코치의 목표 확인 | 22/24 | 5/6 | 1.7초 / 6.9초 |
 
 - 문제 찾기는 추천한 문제가 모두 조건에 맞아야 성공이다. 빠뜨린 문제는 세지 않는다. 같은 코드도 실행마다 틀리는 문장이 달라진다.
 - 화면 안내의 새 문장은 고치는 동안 네 번 쟀다(10, 8, 9, 9/10).
+- 코치는 목표를 했는지 가리는 것만 채점한다. 틀린 것 가운데 하나는 목표의 형식 검사에 걸린 것이고(그 검사는 없앴다), 나머지는 해냈는데 아직이라고 본 것이다. 목표가 알맞은지는 재지 않는다. 평가 문장은 직접 지어낸 것이라 실제 평가와 다를 수 있다.
 - 지금 할 일은 고른 문제만 채점한다. 이유가 자연스러운지는 재지 않는다. 풀던 문제 세 경우는 모델을 부르지 않는다.
 - 문제를 새로 공개하면 `PROBLEM_TRAITS`에 특징을 한 줄 더한다. 결과를 보고 기대 값을 바꾸지 않는다.

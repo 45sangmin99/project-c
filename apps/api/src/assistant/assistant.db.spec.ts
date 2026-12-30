@@ -8,6 +8,7 @@ import { practiceReviews } from '@project-c/contracts/practice-review';
 import {
   attemptSnapshots,
   type Database,
+  practiceGoals,
   problems,
   problemVersions,
   workspaces,
@@ -360,46 +361,48 @@ function choose(name: string, input: unknown): Response {
   });
 }
 
+async function submitPractice(
+  userId: string,
+  day: number,
+  score: number,
+  summary = '요약',
+): Promise<void> {
+  const at = new Date(Date.UTC(2026, 11, day));
+  const [{ id }] = await db
+    .insert(workspaces)
+    .values({
+      userId,
+      problemId: 'musinsa',
+      state: 'SUBMITTED',
+      createdAt: at,
+      endedAt: at,
+      consentVersion: 'test',
+      consentAt: at,
+      training: false,
+      durationSeconds: 60,
+      submissionLimit: 1,
+      materialsKey: 'test',
+    })
+    .returning({ id: workspaces.id });
+  await db.insert(writtenReviews).values({
+    attemptId: id,
+    answer: '비공개 답안',
+    file: 'main.ts',
+    report: {
+      scores: { 기술: score, 의도: score, 인지: 13 },
+      feedback: { 기술: '가', 의도: '나', 인지: '다' },
+      summary,
+      next: '다음',
+    },
+  });
+}
+
 test('본인이 마지막으로 제출한 평가만 보여 주고 점수를 모델에 보내지 않는다', async () => {
   vi.stubEnv('WORKSPACES_ENABLED', 'true');
   const other = await createMember(db);
-  const submit = async (
-    userId: string,
-    day: number,
-    score: number,
-  ): Promise<void> => {
-    const at = new Date(Date.UTC(2026, 11, day));
-    const [{ id }] = await db
-      .insert(workspaces)
-      .values({
-        userId,
-        problemId: 'musinsa',
-        state: 'SUBMITTED',
-        createdAt: at,
-        endedAt: at,
-        consentVersion: 'test',
-        consentAt: at,
-        training: false,
-        durationSeconds: 60,
-        submissionLimit: 1,
-        materialsKey: 'test',
-      })
-      .returning({ id: workspaces.id });
-    await db.insert(writtenReviews).values({
-      attemptId: id,
-      answer: '비공개 답안',
-      file: 'main.ts',
-      report: {
-        scores: { 기술: score, 의도: score, 인지: 13 },
-        feedback: { 기술: '가', 의도: '나', 인지: '다' },
-        summary: '요약',
-        next: '다음',
-      },
-    });
-  };
-  await submit(member.id, 20, 41);
-  await submit(member.id, 21, 67);
-  await submit(other.id, 22, 99);
+  await submitPractice(member.id, 20, 41);
+  await submitPractice(member.id, 21, 67);
+  await submitPractice(other.id, 22, 99);
 
   raonReply = () => choose('show_results', { problemId: null });
   expect((await ask()).results).toMatchObject([
@@ -430,5 +433,115 @@ test('등록된 문제만 시작을 묻고, 묻는 것만으로 연습을 만들
   expect((await ask()).start).toBeNull();
   expect(
     await db.select().from(workspaces).where(eq(workspaces.userId, member.id)),
+  ).toEqual([]);
+});
+
+test('코치는 새 평가가 나올 때만 목표를 확인하고, 이루면 다음 목표로 넘어간다', async () => {
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  const coach = async (cookie = member.cookie): Promise<unknown> => {
+    const response = await realFetch(`${url}/coach`, {
+      method: 'POST',
+      headers: { cookie },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  const model = (goal: string, isAchieved: boolean) => (): Response =>
+    raonBodies.at(-1)?.includes('review_goal')
+      ? choose('review_goal', { action: '설명하기', isAchieved })
+      : choose('set_goal', {
+          goal,
+          problemId: 'allra-basket',
+        });
+  expect((await realFetch(`${url}/coach`, { method: 'POST' })).status).toBe(
+    401,
+  );
+  expect(await coach()).toEqual({ coach: null });
+  expect(raonBodies).toEqual([]);
+
+  await submitPractice(member.id, 20, 70);
+  raonReply = model('실패 상황 하나 설명하기', false);
+  // 요청이 겹쳐도 목표는 하나만 만든다.
+  await Promise.all([coach(), coach()]);
+  expect(await coach()).toMatchObject({
+    coach: {
+      goal: '실패 상황 하나 설명하기',
+      axis: '인지',
+      last: null,
+      achievedCount: 0,
+    },
+  });
+  expect(raonBodies).toHaveLength(1);
+  expect(raonBodies.join()).not.toMatch(/비공개 답안/);
+  expect(raonBodies.join()).not.toContain(member.id);
+
+  // 이루지 못하면 목표를 그대로 둔다.
+  await submitPractice(member.id, 21, 70, '실패 상황은 아직 빠져 있어요.');
+  raonReply = model('다른 목표를 하나 정하기', false);
+  expect(await coach()).toMatchObject({
+    coach: {
+      goal: '실패 상황 하나 설명하기',
+      last: { outcome: 'kept', from: 13, to: 13, isSameProblem: true },
+    },
+  });
+
+  await submitPractice(member.id, 22, 70, '실패 상황을 순서대로 설명했어요.');
+  raonReply = model('경계값 하나를 골라 확인하기', true);
+  expect(await coach()).toMatchObject({
+    coach: {
+      goal: '경계값 하나를 골라 확인하기',
+      last: {
+        goal: '실패 상황 하나 설명하기',
+        outcome: 'achieved',
+        evidence: '실패 상황을 순서대로 설명했어요.',
+      },
+      achievedCount: 1,
+    },
+  });
+  expect(
+    await db
+      .select()
+      .from(practiceGoals)
+      .where(eq(practiceGoals.userId, member.id)),
+  ).toHaveLength(2);
+
+  // 두 번 확인해도 해내지 못하면 목표를 바꾼다.
+  await submitPractice(member.id, 23, 70, '경계값은 다루지 않았어요.');
+  raonReply = model('쓰지 않는 목표를 하나 정하기', false);
+  expect(await coach()).toMatchObject({ coach: { last: { outcome: 'kept' } } });
+  await submitPractice(member.id, 24, 70, '경계값은 이번에도 빠졌어요.');
+  raonReply = model('작은 목표를 새로 정하기', false);
+  expect(await coach()).toMatchObject({
+    coach: {
+      goal: '작은 목표를 새로 정하기',
+      last: { goal: '경계값 하나를 골라 확인하기', outcome: 'changed' },
+      achievedCount: 1,
+    },
+  });
+
+  // 다른 회원에게는 보이지 않는다.
+  expect(await coach((await createMember(db)).cookie)).toEqual({ coach: null });
+});
+
+test('코치의 모델이 실패하면 마지막 평가의 조언을 보여 주고 저장하지 않는다', async () => {
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  await submitPractice(member.id, 20, 70);
+  raonReply = () => new Response(null, { status: 500 });
+  for (let time = 0; time < 2; time++) {
+    const response = await realFetch(`${url}/coach`, {
+      method: 'POST',
+      headers: { cookie: member.cookie },
+    });
+    expect(await response.json()).toMatchObject({
+      coach: { goal: '다', axis: '인지', last: null },
+    });
+  }
+  // 실패한 뒤 바로 다시 부르지 않는다.
+  expect(raonBodies).toHaveLength(1);
+  expect(
+    await db
+      .select()
+      .from(practiceGoals)
+      .where(eq(practiceGoals.userId, member.id)),
   ).toEqual([]);
 });
