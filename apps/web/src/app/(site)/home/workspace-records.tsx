@@ -1,5 +1,7 @@
 'use client';
 
+import { useProblemNavigation } from '@/components/problems/musinsa-flow';
+import Link from 'next/link';
 import {
   useHistory,
   submittedDay,
@@ -144,8 +146,15 @@ function Problem({
   const resume = row.state === 'paused' || row.state === 'in-progress';
   const path = '/problems/' + (row.problemId ?? row.id);
   const suffix = history ? (resume ? '/solve' : '/result') : '';
+  const target = href ?? path + suffix;
+  const onNavigate = useProblemNavigation(target);
   return (
-    <a className={styles.entry} href={href ?? path + suffix}>
+    <Link
+      prefetch={false}
+      className={styles.entry}
+      href={target}
+      onNavigate={onNavigate}
+    >
       <div className={styles.copy}>
         <div className={styles.meta}>
           {history && status && (
@@ -167,7 +176,7 @@ function Problem({
         </span>
       )}
       <Icon icon={IconChevronRight} size={15} />
-    </a>
+    </Link>
   );
 }
 
