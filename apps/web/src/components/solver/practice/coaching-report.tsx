@@ -16,7 +16,6 @@ const behavior = {
   인지: '조건에 따라 결과가 어떻게 달라지는지 설명한 답안',
 };
 interface ReportProps {
-  readonly showStrengths?: boolean;
   readonly retryHref?: string;
   readonly scores: SkillScores;
   readonly ranking?: {
@@ -37,7 +36,6 @@ interface ReportProps {
 }
 
 export function CoachingReport({
-  showStrengths = false,
   scores,
   ranking,
   feedback,
@@ -90,19 +88,8 @@ export function CoachingReport({
       <div className={styles.coach} aria-live="polite">
         <h2>
           <Sparkles size={21} aria-hidden />
-          {showStrengths ? '풀이 피드백' : '보완할 점'}
+          보완할 점
         </h2>
-        {showStrengths &&
-          axes
-            .filter((axis) => axis !== focus)
-            .map((axis) => (
-              <div className={styles.observation} key={axis}>
-                <h3>
-                  {axis} <b>{scores[axis]}점</b>
-                </h3>
-                <p>{feedback[axis]}</p>
-              </div>
-            ))}
 
         <div className={styles.observation}>
           <h3>

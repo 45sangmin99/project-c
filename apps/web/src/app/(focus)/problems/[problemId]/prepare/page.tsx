@@ -5,7 +5,6 @@ import { AttemptPreparation } from '@/components/attempt/attempt-preparation';
 import { BrandBar } from '@/components/brand-bar';
 import { isExtraMonitorAllowed } from '@/lib/extra-monitor';
 import { isProctoringEnabled } from '@/lib/proctoring-enabled';
-import { createRehearsalHref, hasRehearsal } from '@/lib/rehearsal';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { requireLogin } from '@/lib/server/require-login';
 
@@ -30,7 +29,6 @@ export default async function PreparePage({
   if (!hasWorkspace || !canProctor) redirect('/problems/' + problem.id);
   const search = toSearch({ invite: token, attempt, version, proctoring });
   await requireLogin(`/problems/${problem.id}/prepare${search}`);
-  const isRehearsal = hasRehearsal(problem.id);
   return (
     <>
       <BrandBar />
@@ -41,17 +39,13 @@ export default async function PreparePage({
           timeLimitMinutes:
             publication?.timeLimitMinutes ?? problem.timeLimitMinutes,
         }}
-        solveHref={
-          isRehearsal
-            ? createRehearsalHref(problem.id)
-            : `/problems/${problem.id}/solve${toSearch({ attempt, version })}`
-        }
+        solveHref={`/problems/${problem.id}/solve${toSearch({ attempt, version })}`}
         canProctor={canProctor}
         allowsExtraMonitor={isExtraMonitorAllowed()}
         workspace={{
           versionId:
             typeof version === 'string' ? version : publication?.versionId,
-          shouldCreateEarly: !isRehearsal && typeof attempt !== 'string',
+          isResuming: typeof attempt === 'string',
         }}
         startsProctored={proctoring === 'on'}
       />

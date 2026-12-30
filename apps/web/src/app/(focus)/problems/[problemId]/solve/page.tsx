@@ -3,9 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
-import { shouldRehearse } from '@/lib/rehearsal';
 import { requireLogin } from '@/lib/server/require-login';
-import { Rehearsal } from '../../../demo/practice/rehearsal';
 
 export const metadata: Metadata = { title: '문제 풀이' };
 
@@ -39,9 +37,6 @@ export default async function SolvePage({
         이 환경에서는 웹 로그인이 필요합니다.
       </main>
     );
-  if (shouldRehearse(problem.id, query.rehearsal)) {
-    return <Rehearsal isProctored />;
-  }
   const practice = problem.practice;
   const sections = practice?.sections ?? [];
   return (

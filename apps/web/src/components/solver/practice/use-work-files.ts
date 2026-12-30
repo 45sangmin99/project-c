@@ -17,7 +17,6 @@ export function useWorkFiles(
   running: boolean,
   blocked: boolean,
   confirmDiscard: () => void,
-  initialApp: 'orca' | 'vsc' = 'vsc',
 ) {
   const { files, opened, saved, send, connected } = link;
   const [tabs, setTabs] = useState<string[]>([]);
@@ -55,8 +54,8 @@ export function useWorkFiles(
   useEffect(() => {
     if (!connected || !running || !statement || !initial.current) return;
     initial.current = false;
-    read(statement, initialApp);
-  }, [connected, running, statement, read, initialApp]);
+    read(statement);
+  }, [connected, running, statement, read]);
 
   useEffect(() => {
     if (!opened) return;

@@ -64,11 +64,11 @@ interface AttemptPreparationProps {
   readonly canProctor: boolean;
   /** 시연하느라 모니터가 두 대 이상이어도 막지 않는지 */
   readonly allowsExtraMonitor: boolean;
-  /** 가상 환경이나 그 시연 화면에서 풀 때만 넣는다. 제한 시간은 그 화면이 잰다. */
+  /** 가상 환경에서 풀 때만 넣는다. 준비하는 동안 미리 만들고, 제한 시간은 그 화면이 잰다. */
   readonly workspace?: {
     readonly versionId: string | undefined;
-    /** 준비하는 동안 미리 만들지. 풀던 응시를 이어 가거나 시연하면 만들지 않는다. */
-    readonly shouldCreateEarly: boolean;
+    /** 풀던 응시를 이어 가면 미리 만들지 않는다. */
+    readonly isResuming: boolean;
   };
   /** 연습에서 감독을 켠 채로 여는지 */
   readonly startsProctored?: boolean;
@@ -99,7 +99,7 @@ export function AttemptPreparation({
   const earlyWorkspace = useEarlyWorkspace({
     problemId: problem.id,
     versionId: workspace?.versionId,
-    isEnabled: hasConsented && workspace?.shouldCreateEarly === true,
+    isEnabled: hasConsented && workspace?.isResuming === false,
   });
   const [scope, setScope] = useState<ProctoringScope>(
     !canProctor
