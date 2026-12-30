@@ -78,6 +78,22 @@ test('같은 직무의 안 푼 문제를 먼저 두고, 마지막 문제를 다�
   ]);
 });
 
+test('바로 시작할 수 있는 문제가 있으면 그것만 권한다', () => {
+  const only = (...ids: string[]) =>
+    listCoachCandidates({
+      ...data,
+      practices: data.practices.map((item) => ({
+        ...item,
+        workspace: ids.includes(item.id) ? item.workspace : null,
+      })),
+    }).map(({ id }) => id);
+
+  // 마지막에 푼 문제만 시작할 수 있으면 다시 풀기를 권한다.
+  expect(only('course')).toEqual(['course']);
+  expect(only('design')).toEqual(['design']);
+  expect(only()).toEqual(['meetup', 'design', 'course']);
+});
+
 const answer =
   (name: string, input: object): ChooseTools =>
   async () => [

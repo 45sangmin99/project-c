@@ -26,6 +26,7 @@ import {
   readModelConfig,
 } from './model-tools.js';
 import { runAssistant } from './run-assistant.js';
+import { TAG_CASES } from './tag-evaluation.fixture.js';
 import {
   PRACTICE_CASES,
   PRACTICE_PROGRESS,
@@ -283,6 +284,35 @@ async function measure<T>(
   );
   expect(times).toHaveLength(cases.length);
 }
+
+/** 배포 서버에는 외부 원문이 없다. 지문 없이 태그로 찾는지 잰다. */
+test.skipIf(!MODEL)(
+  '지문 없이 찾기',
+  () =>
+    measure('지문 없이 찾기', TAG_CASES, async ({ ask, allowed }, choose) => {
+      const { problems } = await runAssistant(
+        {
+          ...NO_HISTORY,
+          practices: practices.map((practice) => ({ ...practice, text: '' })),
+          posts: POSTS,
+          today: TODAY,
+          progress: {},
+        },
+        { messages: [{ role: 'user', text: ask }] },
+        choose,
+      );
+      const found = problems
+        .filter(({ fit }) => fit === 'match')
+        .map(({ id }) => id);
+      return {
+        isRight:
+          found.length > 0 === allowed.length > 0 &&
+          found.every((id) => allowed.includes(id)),
+        shown: `"${ask}" → ${found.join(', ') || '없음'} / 기대 ${allowed.join(', ') || '없음'}`,
+      };
+    }),
+  1_200_000,
+);
 
 test.skipIf(!MODEL).each([
   { name: '화면 안내', cases: SITE_CASES },

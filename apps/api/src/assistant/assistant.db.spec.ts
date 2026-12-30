@@ -10,6 +10,9 @@ import {
   type Database,
   practiceGoals,
   problems,
+  problemTags,
+  problemTraits,
+  tags,
   problemVersions,
   workspaces,
   writtenReviews,
@@ -125,6 +128,7 @@ beforeEach(async () => {
   vi.stubEnv('RAON_API_KEY', 'fake-test-only');
   vi.stubEnv('PROBLEM_CATALOG_ENABLED', 'false');
   vi.stubEnv('WORKSPACES_ENABLED', 'false');
+  vi.stubEnv('WORKSPACE_PROBLEMS', '{}');
 });
 
 function send(body: unknown, cookie = member.cookie): Promise<Response> {
@@ -241,12 +245,36 @@ test('DB에 공개한 문제를 함께 추천하고, 목록에서 뺀 문제는 
   };
   await add('db-metrics', true);
   await add('musinsa', false);
+  await db
+    .insert(problemTraits)
+    .values({
+      problemId: 'db-metrics',
+      job: '시스템 설계',
+      deliverable: '문서',
+    });
+  const [{ id: tagId }] = await db
+    .insert(tags)
+    .values({ kind: 'topic', name: '지표 분석', aliases: ['대시보드'] })
+    .returning({ id: tags.id });
+  await db.insert(problemTags).values({ problemId: 'db-metrics', tagId });
   vi.stubEnv('PROBLEM_CATALOG_ENABLED', 'true');
 
   raonReply = () => answer('db-metrics');
   expect((await ask()).problems).toMatchObject([
     { title: 'DB 문제 db-metrics', timeLimitMinutes: 60 },
   ]);
+  // DB에 저장한 태그의 다른 이름으로도 찾는다.
+  raonBodies = [];
+  raonReply = () =>
+    raonBodies.length === 1
+      ? choose('search_problems', { words: ['대시보드'] })
+      : answer('db-metrics');
+  await send({
+    messages: [{ role: 'user', text: '맞는 문제' }],
+    posting: '대시보드를 만듭니다.',
+  });
+  expect(raonBodies[1]).toContain('지표 분석');
+  expect(raonBodies[1]).toContain('\\\"problemIds\\\":[\\\"db-metrics\\\"]');
 
   raonReply = () => answer('musinsa');
   expect((await send(question)).status).toBe(502);

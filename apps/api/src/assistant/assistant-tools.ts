@@ -1,6 +1,7 @@
 import type { JobStatus, PracticeProgress } from '@project-c/contracts';
 import type { HiringPost } from '@project-c/contracts/hiring-posts';
 import { z } from 'zod';
+import { checkConditions, describeTraits } from './problem-traits.js';
 import type {
   Practice,
   PracticeHistory,
@@ -164,14 +165,35 @@ export function searchProblems(
   const candidates = input.onlyNew
     ? practices.filter(({ id }) => getProgress(progress, id) === 'not-started')
     : practices;
-  const found = rank(candidates, input.words, toSearchText).slice(
-    0,
-    MAX_RESULTS,
-  );
+  // 태그로 알아들은 말은 어느 문제가 그 조건을 채우는지 서버가 확정한다.
+  const checked = checkConditions(practices, input.words).map((condition) => ({
+    ...condition,
+    problemIds: condition.problemIds.filter((id) =>
+      candidates.some((practice) => practice.id === id),
+    ),
+  }));
+  const untagged = candidates
+    .filter(({ traits }) => !traits)
+    .map(({ id }) => id);
+  const countMet = ({ id }: Practice): number =>
+    checked.filter(({ problemIds }) => problemIds.includes(id)).length;
+  const searched = rank(candidates, input.words, toSearchText);
+  const found = [
+    ...new Set([
+      ...candidates.filter((practice) => countMet(practice) > 0),
+      ...searched,
+    ]),
+  ]
+    .toSorted((a, b) => countMet(b) - countMet(a))
+    .slice(0, MAX_RESULTS);
   const missing = input.words.filter(
-    (word) => rank(candidates, [word], toSearchText).length === 0,
+    (word) =>
+      rank(candidates, [word], toSearchText).length === 0 &&
+      !checked.some((condition) => condition.word === word),
   );
   return {
+    ...(checked.length > 0 && { checked }),
+    ...(checked.length > 0 && untagged.length > 0 && { untagged }),
     // 모델이 한글 표기로만 찾고 없다고 답하는 일이 많아 다시 찾게 한다.
     ...(missing.length > 0 && {
       notFound: missing,
@@ -186,6 +208,7 @@ export function searchProblems(
       keywords: practice.keywords,
       timeLimitMinutes: practice.timeLimitMinutes,
       progress: getProgress(progress, practice.id),
+      ...(practice.traits && describeTraits(practice.traits)),
       // 문제마다 지문을 다시 읽으러 오지 않게 함께 준다.
       text: practice.text.slice(0, MAX_TEXT_LENGTH),
     })),

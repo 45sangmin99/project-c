@@ -42,24 +42,32 @@ export function findWeakAxis(graded: readonly GradedPractice[]): {
   };
 }
 
-/** 다음에 연습할 문제. 같은 직무의 안 푼 문제를 먼저 두고, 마지막 문제를 다시 푸는 것도 넣는다. */
+/**
+ * 다음에 연습할 문제. 같은 직무의 안 푼 문제를 먼저 두고, 마지막 문제를 다시 푸는 것도 넣는다.
+ * 바로 시작할 수 있는 문제가 있으면 그것만 권한다.
+ */
 export function listCoachCandidates({
   practices,
   progress,
   graded,
 }: Pick<AssistantData, 'practices' | 'progress' | 'graded'>): Practice[] {
   const last = practices.find(({ id }) => id === graded.at(-1)?.problemId);
-  const fresh = practices.filter(
-    ({ id }) => getProgress(progress, id) === 'not-started',
-  );
-  const startable = fresh.filter(({ workspace }) => workspace !== null);
-  const ordered = (startable.length > 0 ? startable : fresh).toSorted(
-    (a, b) => Number(b.job === last?.job) - Number(a.job === last?.job),
-  );
-  return [
-    ...ordered.slice(0, last ? MAX_CANDIDATES - 1 : MAX_CANDIDATES),
-    ...(last ? [last] : []),
-  ];
+  const fresh = practices
+    .filter(({ id }) => getProgress(progress, id) === 'not-started')
+    .toSorted(
+      (a, b) => Number(b.job === last?.job) - Number(a.job === last?.job),
+    );
+  const all = [...fresh, ...(last ? [last] : [])];
+  const startable = all.filter(({ workspace }) => workspace !== null);
+  const usable = startable.length > 0 ? startable : all;
+  return last && usable.includes(last)
+    ? [
+        ...usable
+          .filter((practice) => practice !== last)
+          .slice(0, MAX_CANDIDATES - 1),
+        last,
+      ]
+    : usable.slice(0, MAX_CANDIDATES);
 }
 
 const reviewSchema = z.strictObject({

@@ -11,7 +11,10 @@ import {
 } from '@project-c/contracts/practice-review';
 import {
   type Database,
+  DEFAULT_PROBLEM_TRAITS,
   listPracticeStates,
+  type ProblemTraits,
+  readProblemTraits,
   workspaces,
   writtenReviews,
 } from '@project-c/database';
@@ -39,6 +42,8 @@ export interface Practice {
   readonly timeLimitMinutes: number | null;
   /** 공개된 지문 */
   readonly text: string;
+  /** 조건으로 찾을 때 쓰는 태그. 아직 적지 않은 문제는 없다. */
+  readonly traits?: ProblemTraits;
   /** 사이트에서 바로 연습할 수 있으면 그 설정, 아니면 null이다. */
   readonly workspace: {
     readonly versionId: string | null;
@@ -159,12 +164,19 @@ export class PracticeLibrary {
   async list(): Promise<readonly Practice[]> {
     // 웹도 이 설정이 꺼져 있으면 DB의 문제를 보여 주지 않는다.
     const isPublished = process.env.PROBLEM_CATALOG_ENABLED === 'true';
-    const [{ problems, migrated }, texts]: [
+    const [{ problems, migrated }, texts, saved]: [
       PublishedList,
       ReadonlyMap<string, string>,
+      ReadonlyMap<string, ProblemTraits>,
     ] = isPublished
-      ? await Promise.all([listPublished(this.db), readPublishedTexts(this.db)])
-      : [{ problems: [], migrated: [] }, new Map()];
+      ? await Promise.all([
+          listPublished(this.db),
+          readPublishedTexts(this.db),
+          readProblemTraits(this.db),
+        ])
+      : [{ problems: [], migrated: [] }, new Map(), new Map()];
+    const findTraits = (id: string): ProblemTraits | undefined =>
+      saved.get(id) ?? DEFAULT_PROBLEM_TRAITS.get(id);
     const hidden = new Set([...migrated, ...problems.map(({ id }) => id)]);
     // 파일을 읽지 못하면 있는 문제를 없다고 답하게 되므로 오류를 그대로 올린다.
     const files = [...practiceReviews.keys()].every((id) => hidden.has(id))
@@ -176,6 +188,7 @@ export class PracticeLibrary {
         .filter(({ id }) => !hidden.has(id))
         .map((practice): Practice => ({
           ...practice,
+          traits: findTraits(practice.id),
           workspace: Object.hasOwn(settings, practice.id)
             ? {
                 versionId: null,
@@ -193,6 +206,7 @@ export class PracticeLibrary {
         keywords: problem.keywords,
         timeLimitMinutes: problem.timeLimitMinutes,
         text: texts.get(problem.id) ?? '',
+        traits: findTraits(problem.id),
         workspace: problem.workspace
           ? {
               versionId: problem.versionId,

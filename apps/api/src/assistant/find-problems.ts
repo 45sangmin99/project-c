@@ -95,6 +95,7 @@ function instruct(today: string): string {
     '도구로 확인한 공고와 문제만 말한다. 확인하지 않은 전형, 마감일, 기술, 난이도를 지어내지 않는다.',
     '회사나 공고를 말하면 search_jobs로 먼저 확인하고, 그 직무에 맞는 문제를 search_problems로 찾는다. 공고에 linkedProblemId가 있으면 그 문제를 먼저 본다. 마감된 공고는 마감됐다고 알린다.',
     '검색에 나왔다고 맞는 문제는 아니다. 요청한 직무, 기술, 제출 형식을 모두 채우는지 text에서 확인한다.',
+    'checked는 서버가 확인한 조건이다. problemIds에 있는 문제는 그 조건을 채우고, 없는 문제는 채우지 못한다. untagged에 있는 문제만 아직 확인하지 않은 것이다. text가 비어 있으면 languages, topics, deliverable로 확인한다.',
     '조건을 모두 채운 문제만 fit을 match로 한다. 그런 문제가 없으면 없다고 말하고, 도움이 될 때만 가장 가까운 문제 하나를 close로 보여 준다. match가 하나라도 있으면 close는 넣지 않는다.',
     '이미 제출한 문제는 사용자가 다시 풀겠다고 할 때만 추천한다.',
     '문제의 풀이, 정답, 설계 방법은 알려 주지 않는다. 문제 찾기와 관계없는 부탁은 할 수 없다고 짧게 답한다.',
@@ -282,7 +283,10 @@ export async function findProblems(
   chooseTools: ChooseTools,
 ): Promise<AssistantReply> {
   const messages: ChatMessage[] = [
-    { role: 'system', content: instruct(data.today) },
+    {
+      role: 'system',
+      content: instruct(data.today),
+    },
     ...toChatMessages(request),
   ];
   for (let step = 1; step <= MAX_STEPS; step++) {
