@@ -162,6 +162,13 @@
       "when": 1798636173577,
       "tag": "0022_practice_goals",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798647519278,
+      "tag": "0023_problem_tags",
+      "breakpoints": true
     }
   ]
 }
