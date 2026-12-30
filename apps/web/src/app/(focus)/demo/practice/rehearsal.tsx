@@ -1,7 +1,10 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { WorkspaceStatus } from '@project-c/contracts';
+import { ProctoringGate } from '@/components/proctoring/proctoring-gate';
+import { finishPractice } from '@/components/proctoring/proctoring-session';
 import { WorkDesktopView } from '@/components/solver/practice/work-desktop';
 import {
   Submission,
@@ -19,8 +22,16 @@ const practicePrompt = `PROBLEM.md를 읽고 대학 IT팀의 수강신청 REST A
 3. 마지막 1석에 동시 요청 100건, 18·19학점 경계, 시간이 맞닿는 수업과 겹치는 수업, 중복 취소를 테스트해. 응답 수와 DB의 실제 등록 인원을 함께 검증해.
 4. 초기 데이터와 /health, 실행 방법, API 오류 예시, 설계 근거, 에이전트 지침과 요청 기록을 명세대로 남겨. 실행한 테스트와 아직 확인하지 못한 항목을 구분해서 보고해.`;
 
+const PROBLEM_HREF = `/problems/${PROBLEM.problemId}`;
+
+interface RehearsalProps {
+  /** 응시 준비 화면에서 감독을 켜고 들어왔는지 */
+  readonly isProctored?: boolean;
+}
+
 // 실제 응시 API를 호출하지 않는다. 시연 자료는 화면을 떠나면 사라진다.
-export function Rehearsal() {
+export function Rehearsal({ isProctored = false }: RehearsalProps) {
+  const router = useRouter();
   const [step, setStep] = useState<'solve' | 'written' | 'result'>('solve');
   const [model, setModel] = useState<string | null>(null);
   const [start, setStart] = useState(() => Date.now());
@@ -51,22 +62,35 @@ export function Rehearsal() {
   };
   if (step === 'solve') {
     return (
-      <WorkDesktopView
-        problem={PROBLEM}
-        attempt={attempt}
-        offset={0}
-        serverNotice=""
-        link={link}
-        local={{
-          samplePrompt: practicePrompt,
-          onStart: (choice) => {
-            setStart(Date.now());
-            setModel(choice);
-          },
-          onSubmit: () => setStep('written'),
-          onExit: () => window.location.reload(),
-        }}
-      />
+      <ProctoringGate isFullHeight>
+        <WorkDesktopView
+          problem={PROBLEM}
+          attempt={attempt}
+          offset={0}
+          serverNotice=""
+          link={link}
+          local={{
+            samplePrompt: practicePrompt,
+            onStart: (choice) => {
+              setStart(Date.now());
+              setModel(choice);
+            },
+            onSubmit: () => {
+              // 제출해도 주소가 그대로여서 여기에서 카메라를 끈다.
+              finishPractice(PROBLEM.problemId).catch(reportError);
+              setStep('written');
+            },
+            onExit: () => {
+              if (isProctored) {
+                // 새로고침하면 화면 공유가 끊긴다. 문제 화면으로 나가면 감독이 끝난다.
+                router.push(PROBLEM_HREF);
+              } else {
+                window.location.reload();
+              }
+            },
+          }}
+        />
+      </ProctoringGate>
     );
   }
   return (
@@ -114,7 +138,11 @@ export function Rehearsal() {
       )}
       <a
         className="justify-self-start font-semibold text-ink underline underline-offset-4"
-        href="/demo/practice"
+        href={
+          isProctored
+            ? `${PROBLEM_HREF}/prepare?proctoring=on`
+            : '/demo/practice'
+        }
       >
         시연 다시 시작
       </a>
