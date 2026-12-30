@@ -142,12 +142,15 @@ export function SiteAssistant() {
   }
 
   return (
-    <div className="fixed right-6 bottom-6 z-(--z-header) max-md:right-4 max-md:bottom-4">
+    <div
+      data-site-assistant=""
+      className="sticky bottom-6 z-(--z-header) mr-6 mb-6 self-end max-md:mr-4 max-md:mb-4 max-md:bottom-4"
+    >
       {isOpen && (
         <section
           role="dialog"
           aria-label="도우미"
-          className="absolute right-0 bottom-0 flex h-[min(620px,calc(100dvh-110px))] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden rounded-window border border-line bg-surface shadow-dialog"
+          className="absolute right-0 bottom-0 flex h-[min(620px,calc(100dvh-240px))] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden rounded-window border border-line bg-surface shadow-dialog"
         >
           <header className="flex items-center justify-between border-b border-line py-2.5 pr-2.5 pl-5">
             <h2 className="title-panel text-ink">도우미</h2>

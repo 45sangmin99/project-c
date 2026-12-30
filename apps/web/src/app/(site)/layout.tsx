@@ -15,11 +15,9 @@ export default function SiteLayout({ children }: SiteLayoutProps) {
   return (
     <>
       <SiteHeader account={sampleAccount} alerts={sampleAlerts} />
-      {children}
-      <FooterSlot>
-        <SiteFooter />
+      <FooterSlot footer={<SiteFooter />} assistant={<SiteAssistant />}>
+        {children}
       </FooterSlot>
-      <SiteAssistant />
     </>
   );
 }

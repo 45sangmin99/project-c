@@ -3,8 +3,30 @@
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-// 홈은 페이지에서 직접 푸터 위치를 정한다.
-export function FooterSlot({ children }: { readonly children: ReactNode }) {
+export function FooterSlot({
+  children,
+  footer,
+  assistant,
+}: {
+  readonly children: ReactNode;
+  readonly footer: ReactNode;
+  readonly assistant: ReactNode;
+}) {
   const path = usePathname();
-  return path === '/' || path === '/home' ? null : children;
+  if (path === '/' || path === '/home') return children;
+
+  const content = (
+    <>
+      {children}
+      {assistant}
+      {footer}
+    </>
+  );
+  return /^\/problems\/[^/]+\/result$/.test(path) ? (
+    <div data-result-shell="" className="contents">
+      {content}
+    </div>
+  ) : (
+    content
+  );
 }

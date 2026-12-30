@@ -105,7 +105,10 @@
   }
 }
 
-.header:has(~ main:is([data-agent-home], [data-practice-result])) {
+.header:has(
+  ~ main[data-agent-home],
+  ~ [data-result-shell] [data-practice-result]
+) {
   --nav-ink: #40513b;
   --ink: #34412f;
   --blue: #e67e22;
@@ -116,7 +119,10 @@
   --line: #e8e4d8;
   background: #fffcf5;
 }
-.header:has(~ main:is([data-agent-home], [data-practice-result]))
+.header:has(
+    ~ main[data-agent-home],
+    ~ [data-result-shell] [data-practice-result]
+  )
   .nav
   a[aria-current] {
   align-self: center;
@@ -126,12 +132,20 @@
   box-shadow: none;
 }
 
-.header:has(~ main:is([data-agent-home], [data-practice-result])) .bar {
+.header:has(
+    ~ main[data-agent-home],
+    ~ [data-result-shell] [data-practice-result]
+  )
+  .bar {
   max-width: none;
   padding-inline: 24px;
 }
 @media (max-width: 1040px) {
-  .header:has(~ main:is([data-agent-home], [data-practice-result])) .bar {
+  .header:has(
+      ~ main[data-agent-home],
+      ~ [data-result-shell] [data-practice-result]
+    )
+    .bar {
     padding-inline: 16px;
   }
 }
