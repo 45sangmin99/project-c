@@ -12,11 +12,9 @@ import {
 } from '@nestjs/common';
 import {
   problemRating,
-  publicSummary,
   publicProblem,
   workspaceProblem,
   type ProblemRating,
-  type PublicSummary,
   type PublicProblem,
 } from '@project-c/contracts';
 import {
@@ -26,54 +24,19 @@ import {
   problemRatings as r,
   workspaces as w,
 } from '@project-c/database';
-import { and, asc, desc, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DATABASE } from '../database/database.module.js';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
-
-const versionJoin = and(
-  eq(v.id, p.currentVersionId),
-  eq(v.problemId, p.id),
-  eq(v.state, 'PUBLISHED'),
-);
-const summary = () => ({
-  id: p.id,
-  versionId: v.id,
-  number: v.number,
-  source: p.source,
-  audience: v.audience,
-  title: v.title,
-  client: v.client,
-  job: v.job,
-  difficulty: v.difficulty,
-  request: v.request,
-  timeLimitMinutes: sql<number>`${v.durationSeconds} / 60`,
-  sourceUrl: v.sourceUrl,
-  keywords: sql<string[]>`coalesce(${v.details}->'keywords','[]'::jsonb)`,
-  hasFollowUp: sql<boolean>`coalesce((${v.details}->>'hasFollowUp')::boolean,false)`,
-  workspace: sql<boolean>`${v.materialsKey} is not null and ${process.env.WORKSPACES_ENABLED === 'true'}::boolean`,
-});
-
-function averages(db: Database) {
-  return db
-    .select({
-      versionId: w.problemVersionId,
-      score: sql<number>`round(avg(${r.stars}),1)`.mapWith(Number).as('rating'),
-      total: sql<number>`count(*)`.mapWith(Number).as('rating_count'),
-    })
-    .from(r)
-    .innerJoin(w, and(eq(w.id, r.attemptId), eq(w.state, 'SUBMITTED')))
-    .where(isNotNull(w.problemVersionId))
-    .groupBy(w.problemVersionId)
-    .as('ratings');
-}
-function scores(stats: ReturnType<typeof averages>) {
-  return {
-    averageRating: stats.score,
-    ratingCount: sql<number>`coalesce(${stats.total},0)`.mapWith(Number),
-  };
-}
+import {
+  averages,
+  listPublished,
+  type PublishedList,
+  scores,
+  summary,
+  versionJoin,
+} from './published-problems.js';
 
 @Controller('practice-problems')
 export class CatalogController {
@@ -81,28 +44,8 @@ export class CatalogController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(): Promise<{ problems: PublicSummary[]; migrated: string[] }> {
-    const stats = averages(this.db);
-    const [rows, registered] = await Promise.all([
-      this.db
-        .select({ ...summary(), ...scores(stats) })
-        .from(p)
-        .innerJoin(v, versionJoin)
-        .leftJoin(stats, eq(stats.versionId, v.id))
-        .where(eq(p.listed, true))
-        .orderBy(asc(p.position), asc(p.createdAt), asc(p.id))
-        .limit(10000),
-      this.db
-        .select({ id: p.id })
-        .from(p)
-        .where(and(ne(p.source, '회원 출제'), isNotNull(p.currentVersionId)))
-        .orderBy(asc(p.position))
-        .limit(10000),
-    ]);
-    return {
-      problems: rows.map((row) => publicSummary.parse(row)),
-      migrated: registered.map((row) => row.id),
-    };
+  list(): Promise<PublishedList> {
+    return listPublished(this.db);
   }
 
   @Get(':problem')

@@ -7,7 +7,7 @@ import terminal from './musinsa-terminal.svg';
 import musinsa from './musinsa-banner.module.css';
 import { useState } from 'react';
 import { Icon } from '@/components/ui/icon';
-import { MUKIES, POSTS } from './hiring-posts';
+import { MUKIES, POSTS } from '@project-c/contracts/hiring-posts';
 import { JobCarousel, type JobCarouselOptions } from './job-carousel';
 import { UpstageArt } from './upstage-art';
 import styles from './hiring-board.module.css';

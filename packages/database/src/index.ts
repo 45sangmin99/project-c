@@ -5,3 +5,4 @@ export { createInviteToken } from './invite-token.js';
 export * from './identity.js';
 export * from './attempts.js';
 export * from './sqlite.js';
+export * from './problem-tags.js';

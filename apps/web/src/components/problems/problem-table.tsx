@@ -9,7 +9,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import Link from 'next/link';
-import type { PracticeReview } from '@/lib/practice-review';
+import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
 import { practiceStates } from '../solver/practice-record';
 import { useEffect, useState } from 'react';

@@ -42,7 +42,7 @@ problems/
 4. 답변을 받아야 하는 질문은 그 절에 `collectAnswers: true`를 지정하고 `items`에 질문을 순서대로 적는다. `submissionLinks`는 링크의 이름과 명시된 선택 여부, 금지 도메인을 담는다. 형식이 지정되면 `collectAnswers`에 `format`, `optional`, `maxLength`를 지정한다. 단일·복수 선택은 `single`·`multiple`로 구분하고 `intro`에 질문, `items`에 보기를 적는다. 형식 검사와 정답 판정을 구분한다. 토스는 세 질문과 결과물 URL을 받고 구글 드라이브를 제외한다. 링크 제출을 별도 텍스트 파일 작성으로 바꾸지 않는다. PDF, 엑셀, ZIP 등 실제 파일을 받는 과제는 `acceptFiles: true`로 첨부를 연다. 브라우저의 IndexedDB에 원본 바이트를 저장하고 초안과 결과는 해당 파일을 참조한다.
 5. 제공할 텍스트 자료가 있으면 `"files": "files.json"`을 선언하고 같은 폴더에 `[{"path":"data/input.csv","editable":false,"text":"id,name\n"}]` 형식으로 넣는다. 공식 입력 링크는 해당 절의 항목 하나를 `[자료 이름](https://...)`으로 쓴다. `parsePracticeLink`가 허용한 주소만 열린다. 원본 저장소 ZIP은 지문 밖에 둔다. 응시자 자료만 필요한 경우 `/problems/<id>/inputs.json`에 저장소와 커밋, 폴더, 허용한 경로와 SHA-256을 명시한다. 파일을 내려받을 때 경로와 해시를 모두 확인한 뒤 ZIP을 만든다. 참가자 해설과 정답을 포함하지 않는다.
 6. 공식 제출 경로를 확인한 경우에만 `deliverables`로 검사한다. 제출할 파일을 미리 생성하지 않는다. 이전 `starters`와 `criteria`는 사용하지 않는다. `paths` 중 하나가 있으면 해당 조건을 충족하며 끝이 /인 경로는 폴더 아래를 검사한다. `exclude`와 빈 파일은 건너뛴다. `implementation.allowed`, `directory`, `requiresBuild`는 허용 언어, 소스 폴더와 빌드 설정을 확인한다. 형식 검사로 기능 구현 여부를 판정하지 않는다.
-7. `apps/web/src/lib/practice-review.ts`에 검토한 ID, 추천 대상, 근거 분류만 넣고 `index.json`에 한 번 등록한다. `npm run test:apps`를 실행한다. 목록, 상세, 풀이, 제출, 결과를 차례로 열어 공식 질문의 문구와 순서가 일치하고 추가 조건이 생기지 않았는지 확인한다. 빈 값과 금지된 링크, 초안 복원, 원문 서버 연결 실패도 확인한다.
+7. `packages/contracts/src/practice-review.ts`에 검토한 ID, 추천 대상, 근거 분류만 넣고 `index.json`에 한 번 등록한다. `npm run prepare`와 `npm run test:apps`를 실행한다. 목록, 상세, 풀이, 제출, 결과를 차례로 열어 공식 질문의 문구와 순서가 일치하고 추가 조건이 생기지 않았는지 확인한다. 빈 값과 금지된 링크, 초안 복원, 원문 서버 연결 실패도 확인한다.
 
 ## S3로 옮기기
 

@@ -17,6 +17,7 @@ import styles from './home-agent.module.css';
 import { HomeSurface } from './home-surface';
 import { useWorkspace } from './use-workspace';
 import { PracticeSuggestion } from './practice-suggestion';
+import { useCoach } from './use-coach';
 import { usePractice } from './use-practice';
 import { PracticeTrail } from './practice-trail';
 import { WorkspaceWindow } from './workspace-window';
@@ -118,6 +119,9 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
     interact,
   } = useWorkspace(owner);
   const plan = usePractice(surface, owner, goal);
+  const coach = useCoach(
+    surface?.problems.map(({ id, state }) => id + state).join(),
+  );
   const input = useRef<HTMLInputElement>(null);
   function openDate(date: string) {
     apply({ action: 'open', target: 'calendar', date });
@@ -262,6 +266,7 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
           {surface && (
             <PracticeTrail
               plan={plan}
+              coach={coach}
               today={surface.today}
               onDate={openDate}
               clearGoal={() => updateGoal(undefined)}

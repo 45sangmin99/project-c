@@ -2,7 +2,7 @@ import { IconBriefcase, IconChevronRight } from '@tabler/icons-react';
 import Image from 'next/image';
 import { Dialog } from '../ui/dialog';
 import { useEffect, useState } from 'react';
-import { POSTS, type HiringPost } from '@/app/(site)/home/hiring-posts';
+import { POSTS, type HiringPost } from '@project-c/contracts/hiring-posts';
 import { Icon } from '../ui/icon';
 
 const KOREAN_DATE = new Intl.DateTimeFormat('sv-SE', {

@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { POSTS, type HiringPost } from '../../app/(site)/home/hiring-posts';
+import { POSTS, type HiringPost } from '@project-c/contracts/hiring-posts';
 import {
   recordsFilterSchema,
   homeRowSchema,

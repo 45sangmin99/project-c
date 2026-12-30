@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
-import { practiceReviews } from './practice-review';
+import { practiceReviews } from '@project-c/contracts/practice-review';
 import {
   getProblem,
   getProblemWithStatement,
