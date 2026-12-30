@@ -1,5 +1,6 @@
 'use client';
 
+import type { CompletedExample } from '@/lib/server/replays/assigned';
 import {
   IconArrowUp,
   IconBriefcase,
@@ -33,6 +34,7 @@ const SHORTCUTS = [
 ] as const;
 
 interface HomeAgentProps {
+  readonly examples?: CompletedExample[];
   readonly owner: string;
   readonly name: string;
   readonly footer: ReactNode;
@@ -96,7 +98,7 @@ function Mascot({ typing }: { readonly typing: boolean }) {
   );
 }
 
-export function HomeAgent({ owner, name, footer }: HomeAgentProps) {
+export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
   const [draft, setDraft] = useState('');
   const {
     goal,
@@ -149,6 +151,7 @@ export function HomeAgent({ owner, name, footer }: HomeAgentProps) {
           {!hasConversation && <Mascot typing={isLoading} />}
           {!hasConversation && surface ? (
             <PracticeSuggestion
+              examples={examples}
               plan={plan}
               name={name}
               onFocus={() => input.current?.focus()}
@@ -308,6 +311,7 @@ export function HomeAgent({ owner, name, footer }: HomeAgentProps) {
                     />
                   ) : (
                     <WorkspaceRecords
+                      examples={examples}
                       kind={kind}
                       surface={surface}
                       date={date}

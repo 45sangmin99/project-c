@@ -123,39 +123,54 @@ export class WorkspaceEvents {
     );
   }
   async history(a: Attempt): Promise<WorkspaceChatLine[]> {
+    return (await this.conversation(a, true)).lines.slice(-100);
+  }
+  async conversation(a: Attempt, recent = false) {
+    const limit = recent ? 40 : 200;
     const rows = await this.store.db
       .select({ key: b.objectKey })
       .from(b)
       .where(eq(b.attemptId, a.id))
       .orderBy(desc(b.firstSequence))
-      .limit(40);
+      .limit(limit + 1);
     const lines: WorkspaceChatLine[] = [];
-    const records = await Promise.all(
-      rows.reverse().map((row) => this.storage.readBatch(row.key)),
-    );
-    for (const batch of records) {
-      for (const event of batch.events) {
-        const { text, requestId } = event.content;
-        if (typeof text !== 'string') continue;
-        const role =
-          event.type === 'chat.send'
-            ? 'user'
-            : event.type === 'chat.answer'
-              ? 'agent'
-              : event.type === 'staff.send'
-                ? 'me'
-                : event.type === 'staff.message'
-                  ? 'staff'
-                  : null;
-        if (role)
-          lines.push({
-            role,
-            text,
-            requestId: typeof requestId === 'string' ? requestId : undefined,
-          });
+    let partial = rows.length > limit;
+    const selected = rows.slice(0, limit).reverse();
+    let length = 0;
+    for (let i = 0; i < selected.length; i += 8) {
+      const records = await Promise.all(
+        selected.slice(i, i + 8).map((row) => this.storage.readBatch(row.key)),
+      );
+      for (const batch of records) {
+        for (const event of batch.events) {
+          const { text, requestId } = event.content;
+          if (typeof text !== 'string') {
+            if (event.type === 'chat.send' || event.type === 'chat.answer')
+              partial = true;
+            continue;
+          }
+          const role =
+            event.type === 'chat.send'
+              ? 'user'
+              : event.type === 'chat.answer'
+                ? 'agent'
+                : event.type === 'staff.send'
+                  ? 'me'
+                  : event.type === 'staff.message'
+                    ? 'staff'
+                    : null;
+          if (role && !recent && (length += text.length) > 2000000)
+            return { lines, partial: true };
+          if (role)
+            lines.push({
+              role,
+              text,
+              requestId: typeof requestId === 'string' ? requestId : undefined,
+            });
+        }
       }
     }
-    return lines.slice(-100);
+    return { lines, partial };
   }
   async gaps(a: Attempt): Promise<[number, number][]> {
     const rows = await this.store.db

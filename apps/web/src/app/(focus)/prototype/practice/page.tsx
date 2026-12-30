@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { PracticeDemo } from './practice-demo';
@@ -9,5 +10,9 @@ export default async function PracticeDemoPage() {
     notFound();
   }
   await connection();
-  return <PracticeDemo />;
+  const hasReplay = await access('.local/review-m12.json').then(
+    () => true,
+    () => false,
+  );
+  return <PracticeDemo hasReplay={hasReplay} />;
 }

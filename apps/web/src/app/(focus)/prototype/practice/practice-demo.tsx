@@ -18,7 +18,7 @@ function advance(step: 'written' | 'result') {
   window.scrollTo(0, 0);
 }
 
-export function PracticeDemo() {
+export function PracticeDemo({ hasReplay }: { readonly hasReplay: boolean }) {
   const step = useSearchParams().get('step');
   const { link, documents } = useDemoLink();
   const [selected, setSelected] = useState('');
@@ -68,6 +68,14 @@ export function PracticeDemo() {
         <WrittenForm onSubmit={async () => advance('result')} />
       ) : (
         <>
+          {hasReplay && (
+            <a
+              className="text-blue-hover underline"
+              href="/prototype/practice/review"
+            >
+              무신사 풀이 리뷰 · M12 재현
+            </a>
+          )}
           <CoachingReport
             retryHref="/prototype/practice"
             scores={{ 기술: 92, 의도: 84, 인지: 72 }}

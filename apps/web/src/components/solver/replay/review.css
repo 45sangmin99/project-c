@@ -1,0 +1,181 @@
+.result {
+  font-size: 13px;
+  color: #c4cfe1;
+}
+.result b {
+  color: white;
+}
+.transport {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.transport button {
+  min-width: 92px;
+  height: 40px;
+  border-radius: 10px;
+  background: #293a55;
+  color: #f2f6fc;
+  font-size: 15px;
+  font-weight: 600;
+  justify-content: center;
+}
+.transport #next {
+  background: #e7eefb;
+  color: #192942;
+}
+.transport button:hover:enabled {
+  filter: brightness(1.08);
+}
+.transport button:disabled {
+  opacity: 0.4;
+}
+.verdict {
+  color: white;
+  font-weight: 750;
+}
+#aiThread > * {
+  flex: none;
+}
+#comment {
+  padding: 25px 20px;
+  line-height: 1.7;
+  word-break: keep-all;
+  font-size: 15px;
+}
+.verdict {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+}
+#comment h2 {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  line-height: 1.4;
+  margin: 16px 0 10px;
+}
+#comment h3 {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+#leftContent.files {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.files .fileTree {
+  position: relative;
+  overflow: auto;
+  flex: 0 0 23%;
+  margin: 0;
+}
+.files .fileLine {
+  padding-left: 9px;
+}
+.path {
+  font: 12px/1.45 monospace;
+  overflow-wrap: anywhere;
+  color: #566581;
+}
+.source {
+  overflow: auto;
+  position: relative;
+  flex: 1;
+  font: 13px/1.7 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.source span {
+  display: block;
+  padding-left: 34px;
+  position: relative;
+  min-height: 22px;
+}
+.source i {
+  position: absolute;
+  left: 0;
+  font-style: normal;
+  color: #8390a3;
+}
+.source .lit {
+  background: #def1e3;
+  color: #1c5741;
+}
+@media (max-width: 850px) {
+  .result {
+    display: none;
+  }
+  .worktop h1 {
+    margin-right: auto;
+  }
+}
+#aiThread .response .reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin: 0 0 12px;
+  color: #dae4f3;
+}
+.gain {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.gain {
+  margin-bottom: 16px;
+  color: #127057;
+  line-height: 1.3;
+  gap: 6px 10px;
+}
+.gain strong {
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+.gain span {
+  font-size: 13px;
+}
+#comment .better {
+  margin: 20px 0 12px;
+  padding: 15px 16px;
+  border-radius: 12px;
+  background: #eaf6ef;
+  color: #154b37;
+}
+#comment .better h3 {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+}
+#aiThread .reply:empty {
+  display: none;
+}
+#aiThread .userMsg {
+  max-height: none;
+}
+#work.stepping :focus-visible {
+  outline: none;
+}
+.written-question {
+  color: #d5dfef;
+  border-top: 1px solid #354050;
+  padding-top: 18px;
+  line-height: 1.7;
+}
+#comment p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#work[aria-busy='true'] .slack .bar::after {
+  content: '주요 장면 분석 중…';
+  font-size: 12px;
+  font-weight: 500;
+  color: #61728c;
+  margin-left: auto;
+}

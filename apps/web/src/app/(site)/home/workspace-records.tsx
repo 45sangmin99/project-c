@@ -1,5 +1,6 @@
 'use client';
 
+import type { CompletedExample } from '@/lib/server/replays/assigned';
 import {
   IconArrowUpRight,
   IconChevronRight,
@@ -11,6 +12,7 @@ import type { HomeRow, Surface } from './home-schema';
 import styles from './workspace-records.module.css';
 
 type RecordsProps = {
+  examples?: CompletedExample[];
   kind: 'history' | 'analysis' | 'jobs' | 'problems';
   surface: Surface;
   query?: string;
@@ -159,6 +161,7 @@ function normalize(text: string) {
 }
 
 export function WorkspaceRecords({
+  examples = [],
   kind,
   surface,
   query = '',
@@ -193,6 +196,16 @@ export function WorkspaceRecords({
       fields.some((field) => field && normalize(field).includes(token)),
     );
   });
+  const completed =
+    kind === 'history' && !date
+      ? examples.filter(
+          (e) =>
+            (!role || role === e.role) &&
+            tokens.every((t) =>
+              normalize(e.client + e.title + e.role).includes(t),
+            ),
+        )
+      : [];
   if (kind === 'history') {
     visible.sort((a, b) =>
       (b.submitted ?? '9999').localeCompare(a.submitted ?? '9999'),
@@ -246,7 +259,19 @@ export function WorkspaceRecords({
             )}
           </div>
         )}
-        {!visible.length ? (
+        {completed.map((e) => (
+          <a key={e.href} className={styles.entry} href={e.href}>
+            <div className={styles.copy}>
+              <div className={styles.meta}>
+                완료 <b>{e.client}</b>공개 풀이 재구성 · {e.score} / {e.maximum}
+              </div>
+              <strong>{e.title}</strong>
+            </div>
+            <span className={styles.action}>리뷰 보기</span>
+            <Icon icon={IconChevronRight} size={15} />
+          </a>
+        ))}
+        {!visible.length && !completed.length ? (
           <div className={styles.empty} role="status">
             {term || role
               ? '검색 결과가 없어요.'

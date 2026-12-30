@@ -67,6 +67,7 @@ export function SubmissionAnalysis({
     return (
       <>
         <CoachingReport
+          review={{ attemptId, problemId }}
           retryHref={'/problems/' + problemId}
           scores={grade.scores}
           ranking={ranking}
