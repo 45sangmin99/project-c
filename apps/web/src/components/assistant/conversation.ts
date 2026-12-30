@@ -1,0 +1,53 @@
+import type { AssistantReply, AssistantRequest } from '@project-c/contracts';
+
+/** 서버가 한 번에 받는 대화 수와 말의 길이 */
+const MAX_MESSAGES = 9;
+const MAX_TEXT_LENGTH = 1000;
+export const MAX_INPUT_LENGTH = 8000;
+
+export type Turn =
+  | {
+      readonly role: 'user';
+      readonly text: string;
+      /** 붙여넣은 공고. 길어서 화면에는 글자 수만 보여 준다. */
+      readonly posting?: string;
+    }
+  | {
+      readonly role: 'assistant';
+      readonly text: string;
+      readonly reply: AssistantReply;
+    };
+
+/** 긴 글은 붙여넣은 채용 공고로 본다. */
+export function createUserTurn(input: string): Turn {
+  const text = input.trim();
+  return text.length > MAX_TEXT_LENGTH
+    ? {
+        role: 'user',
+        text: '이 공고에 맞는 문제를 찾아 줘',
+        posting: text.slice(0, MAX_INPUT_LENGTH),
+      }
+    : { role: 'user', text };
+}
+
+export function toRequest(turns: readonly Turn[]): AssistantRequest {
+  const last = turns.at(-1);
+  return {
+    messages: turns.slice(-MAX_MESSAGES).map((turn) =>
+      turn.role === 'user'
+        ? { role: 'user', text: turn.text }
+        : {
+            role: 'assistant',
+            text: turn.text,
+            // 방금 보여 준 문제를 "그거"라고 말해도 알아듣게 한다.
+            problemIds: [
+              ...turn.reply.problems.map(({ id }) => id),
+              ...turn.reply.results.map(({ problemId }) => problemId),
+              ...(turn.reply.start ? [turn.reply.start.problemId] : []),
+            ],
+            jobUrls: turn.reply.jobs.map(({ url }) => url),
+          },
+    ),
+    ...(last?.role === 'user' && last.posting && { posting: last.posting }),
+  };
+}

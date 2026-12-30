@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { practiceReviews } from './practice-review';
+import { practiceReviews } from '@project-c/contracts/practice-review';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
   createStudio,

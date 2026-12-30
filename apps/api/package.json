@@ -8,7 +8,8 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit && tsc -p load",
-    "test": "vitest run --exclude '**/*.db.spec.ts'",
+    "test": "vitest run --exclude '**/*.db.spec.ts' --exclude '**/*.eval.spec.ts'",
+    "evaluate": "node --env-file-if-exists=.env.local ../../node_modules/vitest/vitest.mjs run eval.spec --silent=false --reporter=verbose",
     "test:db": "vitest run db.spec",
     "load": "node load/run.ts"
   },

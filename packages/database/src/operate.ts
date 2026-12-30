@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { createDatabase, type Database } from './client.js';
 import { createInviteToken } from './invite-token.js';
+import { addDefaultProblemTraits } from './problem-tags.js';
 import {
   insertSampleCompany,
   SAMPLE_ORGANIZATION_ID,
@@ -38,7 +39,8 @@ const USAGE = `사용법
   remove-reviewer <회원 ID> [기업 ID] 담당자에서 뺀다
   add-admin <회원 ID>                 서비스 관리자로 정한다. 기업의 지원자는 볼 수 없다
   remove-admin <회원 ID>              관리자에서 뺀다
-  add-invite <지원자 이름> [시험 ID]  초대를 만든다. 시험을 빼면 지금 응시할 수 있는 예시 시험이다`;
+  add-invite <지원자 이름> [시험 ID]  초대를 만든다. 시험을 빼면 지금 응시할 수 있는 예시 시험이다
+  add-problem-tags                   공개 문제의 언어와 주제 태그를 넣는다. 이미 적은 문제는 고치지 않는다`;
 
 async function run(
   db: Database,
@@ -95,6 +97,12 @@ async function run(
       const token = createInviteToken();
       await db.insert(examInvites).values({ examId, applicantName, token });
       return console.log(`${applicantName}  /invite/${token}`);
+    }
+    case 'add-problem-tags': {
+      const { added, missing } = await addDefaultProblemTraits(db);
+      return console.log(
+        `태그를 넣은 문제 ${added.length}개${missing.length > 0 ? `, DB에 없어 건너뛴 문제 ${missing.length}개` : ''}`,
+      );
     }
     default:
       console.log(USAGE);

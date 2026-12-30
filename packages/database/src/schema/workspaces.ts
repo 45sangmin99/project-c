@@ -219,3 +219,50 @@ export const writtenReviews = pgTable('workspace_written_reviews', {
   file: text().notNull(),
   report: jsonb().notNull(),
 });
+
+/** 연습 코치가 평가를 보고 정한 목표. 회원마다 끝나지 않은 목표는 하나다. */
+export const practiceGoals = pgTable(
+  'practice_goals',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: member(),
+    axis: text({ enum: ['기술', '의도', '인지'] }).notNull(),
+    goal: text().notNull(),
+    // 파일로 된 문제는 problems에 없어 외래 키를 걸 수 없다.
+    problemId: text('problem_id').notNull(),
+    /** 목표를 정할 때 본 마지막 평가 */
+    basedOn: uuid('based_on')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    startScore: integer('start_score').notNull(),
+    createdAt: instant('created_at').notNull().defaultNow(),
+    /** 목표를 이뤘는지 마지막으로 확인한 평가 */
+    checkedOn: uuid('checked_on').references(() => workspaces.id, {
+      onDelete: 'cascade',
+    }),
+    checks: integer().notNull().default(0),
+    endScore: integer('end_score'),
+    /** 이뤘는지 볼 때 근거로 삼은 평가 문장 */
+    evidence: text(),
+    isAchieved: boolean('is_achieved'),
+    closedAt: instant('closed_at'),
+  },
+  (g) => [
+    uniqueIndex('practice_goals_open_member')
+      .on(g.userId)
+      .where(sql`${g.closedAt} is null`),
+    index('practice_goals_history').on(g.userId, g.createdAt),
+    check(
+      'practice_goals_axis_check',
+      sql`${g.axis} in ('기술','의도','인지')`,
+    ),
+    check(
+      'practice_goals_close_check',
+      sql`(${g.closedAt} is null) = (${g.isAchieved} is null)`,
+    ),
+    check(
+      'practice_goals_score_check',
+      sql`${g.startScore} between 0 and 100 and (${g.endScore} is null or ${g.endScore} between 0 and 100)`,
+    ),
+  ],
+);

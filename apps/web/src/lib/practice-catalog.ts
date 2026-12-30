@@ -9,8 +9,14 @@ import {
   type PublicSummary,
 } from '@project-c/contracts';
 import { z } from 'zod';
-import { practiceReviews, type PracticeReview } from './practice-review';
-import { getTossStatement, TOSS_CHALLENGE } from './toss-statement';
+import {
+  isListedPractice,
+  matchesPractice,
+  practiceReviews,
+  TOSS_CHALLENGE,
+  type PracticeReview,
+} from '@project-c/contracts/practice-review';
+import { getTossStatement } from './toss-statement';
 import { getGitHubStatement } from './github-statement';
 import { isPracticeSource } from './practice-source';
 import { findSampleProblem } from '../app/sample-problems';
@@ -315,37 +321,16 @@ export async function listProblems(query = ''): Promise<CatalogEntry[]> {
       if (row) return { item: publishedSummary(row), keywords: row.keywords };
       if (migrated.has(id)) return undefined;
       const manifest = await readManifest(id);
-      if (
-        manifest.review.basis !== '기업 공개 과제' ||
-        (!manifest.originalMarkdown && manifest.sourceUrl !== TOSS_CHALLENGE)
-      )
-        return undefined;
+      if (!isListedPractice(manifest.review, manifest)) return undefined;
       return {
         item: summarize(id, manifest),
         keywords: manifest.keywords ?? [],
       };
     }),
   );
-  const words = query.trim().toLowerCase().split(/\s+/);
   return entries
     .filter((entry) => entry !== undefined)
-    .filter(({ item, keywords }) => {
-      const { id, title, client, job, request, audience, basis } = item;
-      const terms = [
-        id,
-        title,
-        client,
-        job,
-        request,
-        audience,
-        basis,
-        ...keywords,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .replace(/\s/g, '');
-      return words.every((word) => terms.includes(word));
-    })
+    .filter(({ item, keywords }) => matchesPractice(query, item, keywords))
     .map(({ item }) => item);
 }
 

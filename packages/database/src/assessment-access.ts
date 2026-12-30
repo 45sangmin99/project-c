@@ -17,12 +17,31 @@ import {
   memberships,
   openings,
   organizations,
+  practiceGoals,
+  problemTags,
+  problemTraits,
   proctoringAccessLogs,
+  tags,
 } from './schema/index.js';
 
 // 마이그레이션과 API 준비 검사가 같은 권한 목록을 쓴다. 수정은 실제로 쓰는 컬럼에만 허용한다.
 const ACCESS = [
   { table: writtenReviews, actions: ['SELECT', 'INSERT'], updates: [] },
+  { table: tags, actions: ['SELECT'], updates: [] },
+  { table: problemTags, actions: ['SELECT'], updates: [] },
+  { table: problemTraits, actions: ['SELECT'], updates: [] },
+  {
+    table: practiceGoals,
+    actions: ['SELECT', 'INSERT'],
+    updates: [
+      practiceGoals.checkedOn,
+      practiceGoals.checks,
+      practiceGoals.endScore,
+      practiceGoals.evidence,
+      practiceGoals.isAchieved,
+      practiceGoals.closedAt,
+    ],
+  },
   {
     table: openings,
     actions: ['SELECT', 'INSERT'],
