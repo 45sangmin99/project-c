@@ -1,4 +1,5 @@
 import { SiteFooter } from '@/components/site-footer';
+import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/server/identity';
 import { getIdentityConfig } from '@/lib/server/identity-config';
@@ -10,6 +11,8 @@ import { FeaturedJobs, HiringBoard } from './hiring-board';
 export const metadata = { title: '내 홈' };
 
 export default async function PersonalHome() {
+  // 인증 설정은 배포 시 주입되므로 빌드 중 비로그인 홈을 고정하지 않는다.
+  await connection();
   const user = await currentUser();
   if (getIdentityConfig() && !user) redirect('/login');
   if (user)
