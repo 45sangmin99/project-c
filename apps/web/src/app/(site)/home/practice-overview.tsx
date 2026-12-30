@@ -12,6 +12,8 @@ import { useEffect, useState } from 'react';
 import { practiceStates } from '@/components/solver/practice-record';
 import { lastPractice } from '@/components/solver/practice-activity';
 import { SkillOverview } from './skill-overview';
+import { CoachGoal } from './coach-goal';
+import { useCoach } from './use-coach';
 import { useSuggestion } from './use-suggestion';
 import type { CatalogEntry } from '@/lib/practice-catalog';
 import styles from './practice-overview.module.css';
@@ -81,22 +83,32 @@ export function PracticeOverview({
       window.removeEventListener('pageshow', refresh);
     };
   }, [owner, problems]);
-  const { state, interest, chooseInterest } = useSuggestion(
-    owner,
-    data ? data.pending.map(({ id, label }) => id + label).join() : null,
-  );
-  const suggestion = state?.status === 'ready' ? state.suggestion : null;
-  // 권하는 문제를 맨 앞에 두고, 풀던 나머지 문제는 넘겨 볼 수 있게 한다.
+  const situation = data
+    ? data.pending.map(({ id, label }) => id + label).join()
+    : null;
+  const { state, interest, chooseInterest } = useSuggestion(owner, situation);
+  const coaching = useCoach(owner, situation);
+  const coach = coaching?.status === 'ready' ? coaching.coach : null;
+  const offered = state?.status === 'ready' ? state.suggestion : null;
+  // 코치의 목표가 있으면 새 문제는 코치가 권한다. 풀던 문제는 그보다 먼저 보여 준다.
+  const suggestion =
+    offered && (offered.kind === 'resume' || !coach) ? offered : null;
   const pending = (data?.pending ?? []).filter(
     ({ id }) => id !== suggestion?.problemId,
   );
-  const count = pending.length + (suggestion ? 1 : 0);
+  const items = [
+    ...(suggestion ? (['suggestion'] as const) : []),
+    ...(coach ? (['coach'] as const) : []),
+    ...pending,
+  ];
+  const count = items.length;
   const position = index % Math.max(count, 1);
-  const isSuggested = suggestion !== null && position === 0;
-  const problem = pending[suggestion ? position - 1 : position];
-  const needsInterest =
-    state?.status === 'ready' && !suggestion && pending.length === 0;
-  const isChoosing = state?.status === 'loading' && pending.length === 0;
+  const item = items[position];
+  const problem = typeof item === 'object' ? item : undefined;
+  const isChoosing =
+    (state?.status === 'loading' || coaching?.status === 'loading') &&
+    pending.length === 0;
+  const needsInterest = state?.status === 'ready' && count === 0;
   return (
     <div className={styles.overview}>
       <section className={styles.resume}>
@@ -120,7 +132,13 @@ export function PracticeOverview({
             </div>
           )}
         </div>
-        {isSuggested ? (
+        {isChoosing ? (
+          <div className={styles.body}>
+            <p role="status">지금 할 일을 고르고 있어요…</p>
+          </div>
+        ) : item === 'coach' && coach ? (
+          <CoachGoal coach={coach} />
+        ) : item === 'suggestion' && suggestion ? (
           <div className={styles.body} aria-live="polite">
             <p>
               <span>{KIND_LABELS[suggestion.kind]}</span>
@@ -158,10 +176,6 @@ export function PracticeOverview({
                 </button>
               ))}
             </div>
-          </div>
-        ) : isChoosing ? (
-          <div className={styles.body}>
-            <p role="status">지금 할 일을 고르고 있어요…</p>
           </div>
         ) : data && !problem && sample ? (
           <div className={styles.body}>

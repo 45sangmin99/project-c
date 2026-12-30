@@ -129,6 +129,32 @@
   color: var(--body);
   word-break: keep-all;
 }
+.body .last {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.body .last strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.body .practice {
+  display: block;
+  margin-bottom: 20px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.practice strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 650;
+}
 .actions,
 .interests {
   display: flex;

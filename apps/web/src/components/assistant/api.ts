@@ -2,6 +2,8 @@ import {
   type AssistantReply,
   assistantReplySchema,
   type AssistantRequest,
+  type Coach,
+  coachReplySchema,
   type PracticeInterest,
   type Suggestion,
   suggestionReplySchema,
@@ -65,4 +67,12 @@ export async function fetchSuggestion(
     throw explain(response.status);
   }
   return suggestionReplySchema.parse(await response.json()).suggestion;
+}
+
+export async function fetchCoach(signal: AbortSignal): Promise<Coach | null> {
+  const response = await fetch(`${URL_PATH}/coach`, { method: 'POST', signal });
+  if (!response.ok) {
+    throw explain(response.status);
+  }
+  return coachReplySchema.parse(await response.json()).coach;
 }
