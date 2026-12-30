@@ -9,6 +9,7 @@ import { CoachingMarkdown } from './coaching-markdown';
 
 interface AgentProps {
   readonly repeated: boolean;
+  readonly testQuestion?: string;
   readonly unavailable?: string;
   readonly ask: (
     question: CoachingQuestion,
@@ -20,14 +21,19 @@ interface Turn {
   readonly answer?: CoachingAnswer;
   readonly error?: string;
 }
-export function CoachingAgent({ repeated, ask, unavailable }: AgentProps) {
+export function CoachingAgent({
+  repeated,
+  ask,
+  unavailable,
+  testQuestion = '어떤 테스트를 더 해볼까요?',
+}: AgentProps) {
   const questions = [
     {
       question: repeated
         ? '지난번과 비교해 어떤 점이 달라졌나요?'
         : '제 설명에서 빠진 부분이 있나요?',
     },
-    { question: '어떤 테스트를 더 해볼까요?' },
+    { question: testQuestion },
     { question: '제가 이 방식을 고른 이유가 잘 드러나나요?' },
   ];
   const [turns, setTurns] = useState<Turn[]>([]);

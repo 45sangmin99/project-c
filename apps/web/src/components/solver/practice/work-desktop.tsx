@@ -101,6 +101,7 @@ type WorkDesktopViewProps = Omit<Props, 'adopt'> & {
           onSubmit: () => void;
           onExit: () => void;
           onStart?: (model: string) => void;
+          isMockExam?: boolean;
           samplePrompt?: string;
         };
       }
@@ -251,6 +252,11 @@ export function WorkDesktopView({
   function start() {
     if (!canStart) return;
     if (local) {
+      if (local.isMockExam) {
+        windows.open('vsc');
+        windows.open('orca');
+        windows.toggleTiles();
+      }
       local.onStart?.(model);
       return;
     }
@@ -361,7 +367,7 @@ export function WorkDesktopView({
             onProblem={problemWindow}
             brief={problem}
             practice={{
-              disabled: blocked,
+              disabled: blocked || (!!local?.isMockExam && !!current.active),
               notice: !connected
                 ? '연결 중…'
                 : dirty

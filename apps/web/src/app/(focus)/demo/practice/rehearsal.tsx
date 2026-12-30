@@ -29,6 +29,27 @@ interface RehearsalProps {
   readonly isProctored?: boolean;
 }
 
+function coachingReply(question: string, isMockExam: boolean): string {
+  if (
+    isMockExam &&
+    /다음|추천/.test(question) &&
+    /테스트|문제|과제|연습|평가|시험/.test(question)
+  ) {
+    return `다음 테스트로 **올라 마켓의 장바구니 주문과 결제 이력**을 추천해요.
+
+이번 풀이에서 마지막 한 자리를 지키는 방법은 잘 설계했어요. 다음엔 기다리던 요청이 왜 실패하는지 설명하는 연습을 해보세요.
+
+**재고가 1개인 상품을 두 명이 동시에 주문하면 어떻게 될까요?** 결제 성공 기록이 한 건만 남고 재고가 0개가 되는지 확인하세요. 그 주문을 취소하면 재고가 정확히 1개로 돌아오는지도 확인해 보세요.`;
+  }
+  if (/테스트|검증|기술/.test(question)) {
+    return '정원이 한 자리 남은 강좌에 학생 100명이 동시에 신청하도록 해 보세요. 성공 응답과 실제 등록 증가량이 모두 한 건인지 확인하세요.';
+  }
+  if (/설계|의도|방식/.test(question)) {
+    return '두 요청이 마지막 한 자리를 동시에 읽을 수 있으므로 강좌 행을 먼저 잠갔어요. 이 선택이 왜 정원 초과를 막는지 설명해 보세요.';
+  }
+  return '먼저 강좌 행을 잠근 요청이 30번째 학생을 등록합니다. 다음 요청은 잠금을 얻은 뒤 현재 인원 30명과 정원 30명을 다시 비교해요. 남은 자리가 없어 새 신청을 추가하지 않습니다. 답변에는 확인한 값과 그 값에 따라 달라진 동작을 함께 적어 보세요.';
+}
+
 // 실제 응시 API를 호출하지 않는다. 시연 자료는 화면을 떠나면 사라진다.
 export function Rehearsal({ isProctored = false }: RehearsalProps) {
   const router = useRouter();
@@ -36,7 +57,8 @@ export function Rehearsal({ isProctored = false }: RehearsalProps) {
   const [model, setModel] = useState<string | null>(null);
   const [start, setStart] = useState(() => Date.now());
   const [selected, setSelected] = useState('');
-  const { link, documents } = useDemoLink(model);
+  const isMockExam = !isProctored;
+  const { link, documents } = useDemoLink(model, isMockExam);
   const ready = model === null;
   const attempt: WorkspaceStatus = {
     attemptId: '00000000-0000-4000-8000-000000000002',
@@ -70,6 +92,7 @@ export function Rehearsal({ isProctored = false }: RehearsalProps) {
           serverNotice=""
           link={link}
           local={{
+            isMockExam,
             samplePrompt: practicePrompt,
             onStart: (choice) => {
               setStart(Date.now());
@@ -126,13 +149,16 @@ export function Rehearsal({ isProctored = false }: RehearsalProps) {
           />
           <CoachingAgent
             repeated={false}
-            ask={async ({ question }) => ({
-              reply: /테스트|검증|기술/.test(question)
-                ? '정원이 한 자리 남은 강좌에 학생 100명이 동시에 신청하도록 해 보세요. 성공 응답과 실제 등록 증가량이 모두 한 건인지 확인하세요.'
-                : /설계|의도|방식/.test(question)
-                  ? '두 요청이 마지막 한 자리를 동시에 읽을 수 있으므로 강좌 행을 먼저 잠갔어요. 이 선택이 왜 정원 초과를 막는지 설명해 보세요.'
-                  : '먼저 강좌 행을 잠근 요청이 30번째 학생을 등록합니다. 다음 요청은 잠금을 얻은 뒤 현재 인원 30명과 정원 30명을 다시 비교해요. 남은 자리가 없어 새 신청을 추가하지 않습니다. 답변에는 확인한 값과 그 값에 따라 달라진 동작을 함께 적어 보세요.',
-            })}
+            testQuestion={isMockExam ? '다음 테스트 추천해줘' : undefined}
+            ask={async ({ question }, signal) => {
+              if (isMockExam) {
+                await new Promise((resolve) =>
+                  window.setTimeout(resolve, 3000),
+                );
+                signal.throwIfAborted();
+              }
+              return { reply: coachingReply(question, isMockExam) };
+            }}
           />
         </>
       )}

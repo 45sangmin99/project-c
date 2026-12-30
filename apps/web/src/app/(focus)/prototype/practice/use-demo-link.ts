@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { WorkspaceInput } from '@project-c/contracts';
 import type {
   FileData,
@@ -47,7 +47,27 @@ COMMIT;`,
   },
 ];
 
-export function useDemoLink(model?: string | null): {
+const REHEARSAL_DELAY_MS = 5000;
+
+function rehearsalFiles(prompt: string): FileData[] {
+  return [
+    ...INITIAL_FILES.slice(1),
+    {
+      path: 'docs/REQUIREMENTS.md',
+      text: '같은 강좌의 잔여석을 둘 이상의 요청이 동시에 읽지 않도록 강좌 행을 먼저 잠급니다. 잠금을 얻은 뒤 등록된 인원을 다시 세고 정원과 비교합니다.',
+    },
+    {
+      path: 'README.md',
+      text: '정원이 한 자리 남은 강좌에 서로 다른 학생 100명이 신청했을 때 성공 응답과 등록 인원 증가량이 모두 1인지 확인합니다. 이 시연에서는 실제 부하 테스트를 실행하지 않습니다.',
+    },
+    { path: 'prompts/request.md', text: prompt },
+  ];
+}
+
+export function useDemoLink(
+  model?: string | null,
+  isMockExam = false,
+): {
   link: PracticeLink;
   documents: FileData[];
 } {
@@ -73,6 +93,59 @@ export function useDemoLink(model?: string | null): {
     shellTail: '',
     messages: [],
   });
+  const reply = useCallback(
+    (prompt: string) => {
+      if (rehearsal) {
+        // 생성 중 사용자가 직접 저장한 파일은 덮어쓰지 않는다.
+        const examples = rehearsalFiles(prompt);
+        setDocuments((items) => [
+          ...items,
+          ...examples.filter(
+            (example) => !items.some((item) => item.path === example.path),
+          ),
+        ]);
+      }
+      setCurrent((session) => ({
+        ...session,
+        active: null,
+        partial: '',
+        messages: [
+          ...session.messages,
+          {
+            role: 'agent',
+            text: rehearsal
+              ? '시연용 풀이 예시를 작업 폴더에 준비했어요. enroll.sql에서 강좌 행을 먼저 잠그고 최신 등록 인원을 확인합니다. 설계 근거는 docs/REQUIREMENTS.md, 테스트 계획은 README.md에서 확인하세요.'
+              : 'enroll.sql에서 강좌 행을 먼저 잠그고 남은 자리를 확인해요. 동시에 요청 100개를 보내서 실제 등록 건수가 한 건인지 확인해 보세요.',
+          },
+        ],
+      }));
+    },
+    [rehearsal],
+  );
+  const { active, messages } = current;
+  useEffect(() => {
+    if (!active) return;
+    const prompt = messages.at(-1)?.text ?? '';
+    const writing = window.setTimeout(() => {
+      setCurrent((session) => ({
+        ...session,
+        partial: 'enroll.sql에 정원 확인과 신청 처리를 작성하고 있어요…',
+      }));
+    }, 1600);
+    const planning = window.setTimeout(() => {
+      setCurrent((session) => ({
+        ...session,
+        partial: '동시 신청 테스트 계획을 README.md에 정리하고 있어요…',
+      }));
+    }, 3400);
+    const finish = window.setTimeout(() => reply(prompt), REHEARSAL_DELAY_MS);
+    return () => {
+      window.clearTimeout(writing);
+      window.clearTimeout(planning);
+      window.clearTimeout(finish);
+    };
+  }, [active, messages, reply]);
+
   const files = useMemo(
     () =>
       documents.map(({ path, text }) => ({
@@ -105,40 +178,30 @@ export function useDemoLink(model?: string | null): {
           );
           break;
         case 'chat.send':
-          if (rehearsal) {
-            // 시연 파일은 브라우저 메모리에서 생성하며 기존 작업은 덮어쓰지 않는다.
-            const examples = [
-              ...INITIAL_FILES.slice(1),
-              {
-                path: 'docs/REQUIREMENTS.md',
-                text: '같은 강좌의 잔여석을 둘 이상의 요청이 동시에 읽지 않도록 강좌 행을 먼저 잠급니다. 잠금을 얻은 뒤 등록된 인원을 다시 세고 정원과 비교합니다.',
-              },
-              {
-                path: 'README.md',
-                text: '정원이 한 자리 남은 강좌에 서로 다른 학생 100명이 신청했을 때 성공 응답과 등록 인원 증가량이 모두 1인지 확인합니다. 이 시연에서는 실제 부하 테스트를 실행하지 않습니다.',
-              },
-              { path: 'prompts/request.md', text: event.data.text },
-            ];
-            setDocuments((items) => [
-              ...items,
-              ...examples.filter(
-                (example) => !items.some((item) => item.path === example.path),
-              ),
-            ]);
-          }
+          if (active) return false;
           setCurrent((session) => ({
             ...session,
+            active: isMockExam ? event.requestId : null,
+            partial: isMockExam
+              ? 'PROBLEM.md에서 수강신청 조건을 확인하고 있어요…'
+              : '',
+            interrupted: false,
             messages: [
               ...session.messages,
               { role: 'user', text: event.data.text },
-              {
-                role: 'agent',
-                text: rehearsal
-                  ? '시연용 풀이 예시를 작업 폴더에 준비했어요. enroll.sql에서 강좌 행을 먼저 잠그고 최신 등록 인원을 확인합니다. 설계 근거는 docs/REQUIREMENTS.md, 테스트 계획은 README.md에서 확인하세요.'
-                  : 'enroll.sql에서 강좌 행을 먼저 잠그고 남은 자리를 확인해요. 동시에 요청 100개를 보내서 실제 등록 건수가 한 건인지 확인해 보세요.',
-              },
             ],
           }));
+          if (!isMockExam) reply(event.data.text);
+          break;
+        case 'chat.cancel':
+          if (active === event.requestId) {
+            setCurrent((session) => ({
+              ...session,
+              active: null,
+              partial: '',
+              interrupted: true,
+            }));
+          }
           break;
         case 'staff.send':
           setCurrent((session) => ({
@@ -156,7 +219,7 @@ export function useDemoLink(model?: string | null): {
       }
       return true;
     },
-    [documents, rehearsal],
+    [documents, isMockExam, active, reply],
   );
 
   return {
