@@ -104,3 +104,32 @@
     height: auto;
   }
 }
+
+.header:has(~ main[data-agent-home]) {
+  --nav-ink: #40513b;
+  --ink: #34412f;
+  --blue: #e67e22;
+  --blue-hover: #40513b;
+  --avatar-bg: #e67e22;
+  --body: #211708;
+  --avatar-radius: 50%;
+  --line: #e8e4d8;
+  background: #fffcf5;
+}
+.header:has(~ main[data-agent-home]) .nav a[aria-current] {
+  align-self: center;
+  border-radius: 10px;
+  padding-inline: 16px;
+  background: #fbe9d4;
+  box-shadow: none;
+}
+
+.header:has(~ main[data-agent-home]) .bar {
+  max-width: none;
+  padding-inline: 24px;
+}
+@media (max-width: 1040px) {
+  .header:has(~ main[data-agent-home]) .bar {
+    padding-inline: 16px;
+  }
+}

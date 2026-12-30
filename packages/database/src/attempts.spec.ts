@@ -6,6 +6,7 @@ import {
   createDatabase,
   identityUsers,
   listPracticeStates,
+  listSubmissionTimes,
   loadAttempt,
   saveAttempt,
 } from './index.js';
@@ -39,6 +40,8 @@ test('같은 문제라도 계정별로 격리하고 현재 초안을 먼저 표�
       answers: null,
     };
     await saveAttempt(db, { ...submission, value, state: 'submitted' });
+    expect(await listSubmissionTimes(db, first.id)).toEqual({ abc: 42 });
+    expect(await listSubmissionTimes(db, other.id)).toEqual({});
     const answer = {
       ...submission,
       expectedSubmittedAt: 42,

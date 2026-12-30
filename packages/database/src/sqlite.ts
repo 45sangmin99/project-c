@@ -225,6 +225,13 @@ export function openSqliteDatabase(path: string) {
       }
       return Object.fromEntries(Object.entries(value));
     },
+    submissionTimes(userId: string) {
+      return db
+        .prepare(
+          `SELECT key,json_extract(value,'$.submittedAt') AS stamp FROM attempt_snapshots WHERE user_id=? AND state IN ('completed','submitted')`,
+        )
+        .all(userId);
+    },
     states(userId: string): { key: string; state: PracticeState }[] {
       return db
         .prepare(
