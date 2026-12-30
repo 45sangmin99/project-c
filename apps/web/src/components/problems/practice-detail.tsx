@@ -1,11 +1,21 @@
 'use client';
 
+import {
+  IconBriefcase,
+  IconBuilding,
+  IconCalendarEvent,
+  IconClipboardList,
+  IconClock,
+  IconInfoCircle,
+} from '@tabler/icons-react';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
+import { Icon } from '../ui/icon';
+import { BackLink } from '../ui/layout';
 import { getSubmissionFields } from '../solver/submission-fields';
 import { ExamResources } from './exam-resources';
 import { ExamDetail } from './exam-detail';
@@ -13,6 +23,7 @@ import { VersionReviews } from './version-reviews';
 import { practiceExams } from './practice-exams';
 
 import { PracticeEntry } from '../solver/practice/practice-entry';
+import styles from './practice-detail.module.css';
 
 export interface PracticeDetailProps {
   readonly id: string;
@@ -79,137 +90,165 @@ export function PracticeDetail({
     ['내 최고 점수', submitted || completed ? '채점 기록 없음' : '기록 없음'],
   ];
   return (
-    <main className="container pt-8 pb-16">
-      <div className="grid grid-cols-[minmax(0,1fr)_340px] grid-rows-[auto_1fr] items-start gap-x-18 gap-y-8 max-lg:grid-cols-1 max-lg:grid-rows-none">
-        <header className="min-w-0 break-keep">
-          <div className="flex items-center gap-3">
-            {exam?.logo && (
-              <Image
-                src={exam.logo}
-                alt=""
-                width={52}
-                height={52}
-                unoptimized
-                className="rounded-lg"
-              />
-            )}
-            <p className="label-field text-ink">{practice.client}</p>
-          </div>
-          <h1 className="sphinx-title mt-2 mb-5 wrap-anywhere">
-            {practice.title}
-          </h1>
-          <dl className="flex flex-wrap gap-x-8 gap-y-2 text-cell">
-            {[
-              [id === 'musinsa' ? '과제 분야' : '직무', practice.job],
-              ...(exam ? [[exam.dateLabel ?? '출제 시기', exam.date]] : []),
-            ].map(([label, value]) => (
-              <div key={label} className="flex gap-3">
-                <dt className="text-muted">{label}</dt>
-                <dd className="font-semibold text-ink">{value}</dd>
+    <main className={styles.page}>
+      <div className="container">
+        <nav className={styles.back} aria-label="상위 페이지">
+          <BackLink href="/problems">문제 목록</BackLink>
+        </nav>
+        <div className={styles.layout}>
+          <header className={styles.intro}>
+            <div className={styles.company}>
+              {exam?.logo && (
+                <Image
+                  src={exam.logo}
+                  alt=""
+                  width={38}
+                  height={38}
+                  unoptimized
+                />
+              )}
+              <strong>{practice.client}</strong>
+              <span>{practice.review.basis}</span>
+            </div>
+            <h1>{practice.title}</h1>
+            <p className={styles.request}>{practice.request}</p>
+            <dl className={styles.meta}>
+              <div>
+                <dt>
+                  <Icon icon={IconBriefcase} size={16} />
+                  {id === 'musinsa' ? '과제 분야' : '직무'}
+                </dt>
+                <dd>{practice.job}</dd>
               </div>
-            ))}
-          </dl>
-          {practice.publication?.statement && (
-            <details className="mt-7 border-t border-divider pt-5">
-              <summary className="title-section cursor-pointer">
-                {practice.publication.number}판 문제 지문
-              </summary>
-              <div className="text-reading mt-4 whitespace-pre-wrap wrap-anywhere">
-                {practice.publication.statement}
-              </div>
-            </details>
-          )}
-          {practice.publication?.source === '회원 출제' && (
-            <section className="mt-7 grid gap-3 text-reading wrap-anywhere">
-              <h2 className="title-section">업무 요청</h2>
-              <p className="whitespace-pre-line">{practice.request}</p>
-              {practice.sections.map((section) => (
-                <div key={section.title} className="whitespace-pre-line">
-                  {section.items.join('\n')}
+              {exam && (
+                <div>
+                  <dt>
+                    <Icon icon={IconCalendarEvent} size={16} />
+                    {exam.dateLabel ?? '출제 시기'}
+                  </dt>
+                  <dd>{exam.date}</dd>
+                </div>
+              )}
+            </dl>
+          </header>
+          <aside className={styles.entry} aria-labelledby="entry-title">
+            <h2 id="entry-title">응시 정보</h2>
+            <dl className={styles.conditions}>
+              {conditions.map(([label, value]) => (
+                <div
+                  key={label}
+                  className={label === '제한 시간' ? styles.time : undefined}
+                >
+                  <dt>
+                    {label === '제한 시간' && (
+                      <Icon icon={IconClock} size={17} />
+                    )}
+                    {label}
+                  </dt>
+                  <dd>{value}</dd>
                 </div>
               ))}
-              {practice.publication.attachments.length > 0 && (
-                <>
-                  <h2 className="title-part mt-4">시작 파일</h2>
-                  <ul className="grid gap-1 text-cell">
-                    {practice.publication.attachments.map((file) => (
-                      <li key={file.path}>
-                        {file.path} ·{' '}
-                        {Math.ceil(file.size / 1024).toLocaleString('ko-KR')} KB
-                      </li>
-                    ))}
-                  </ul>
-                </>
+            </dl>
+            <div className={styles.actions}>
+              {workspace ? (
+                <PracticeEntry
+                  problemId={id}
+                  versionId={practice.publication?.versionId}
+                  canProctor={canProctor}
+                />
+              ) : pendingAnswers ? (
+                <ButtonLink href={href + '/questions'}>
+                  제출 후 질문에 답하기
+                </ButtonLink>
+              ) : (
+                <p role="status" className={styles.notice}>
+                  <Icon icon={IconInfoCircle} size={17} />
+                  지금은 온라인 응시 환경을 열 수 없습니다.
+                </p>
               )}
-              <p className="text-cell text-muted">
-                문제를 시작하면 작업 폴더에 지문과 자료가 열려요. 추가 조건은
-                담당자에게 직접 물어보세요.
-              </p>
-            </section>
-          )}
-          {[exam?.posting, exam?.assignment].map(
-            (section) =>
-              section && (
-                <section
-                  key={section.title}
-                  className="mt-8 border-t border-divider pt-6"
-                >
-                  <h2 className="title-section">{section.title}</h2>
-                  <dl className="mt-5 grid gap-3 text-cell leading-relaxed">
-                    {section.details.map(([label, value]) => (
-                      <div
-                        key={label}
-                        className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-3 max-sm:grid-cols-[4rem_1fr]"
-                      >
-                        <dt className="text-muted">{label}</dt>
-                        <dd className="text-ink wrap-anywhere">{value}</dd>
-                      </div>
-                    ))}
-                  </dl>
+              {(completed || submitted) && (
+                <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
+              )}
+            </div>
+          </aside>
+          <div className={styles.content}>
+            <article className={styles.info}>
+              {practice.publication?.statement && (
+                <details className={styles.statement}>
+                  <summary className="title-section cursor-pointer">
+                    {practice.publication.number}판 문제 지문
+                  </summary>
+                  <div className="text-reading mt-4 whitespace-pre-wrap wrap-anywhere">
+                    {practice.publication.statement}
+                  </div>
+                </details>
+              )}
+              {practice.publication?.source === '회원 출제' && (
+                <section className="grid gap-3 text-reading wrap-anywhere">
+                  <h2 className="title-section">업무 요청</h2>
+                  {practice.sections.map((section) => (
+                    <div key={section.title} className="whitespace-pre-line">
+                      {section.items.join('\n')}
+                    </div>
+                  ))}
+                  {practice.publication.attachments.length > 0 && (
+                    <>
+                      <h2 className="title-part mt-4">시작 파일</h2>
+                      <ul className="grid gap-1 text-cell">
+                        {practice.publication.attachments.map((file) => (
+                          <li key={file.path}>
+                            {file.path} ·{' '}
+                            {Math.ceil(file.size / 1024).toLocaleString(
+                              'ko-KR',
+                            )}{' '}
+                            KB
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <p className="text-cell text-muted">
+                    문제를 시작하면 작업 폴더에 지문과 자료가 열려요. 추가
+                    조건은 담당자에게 직접 물어보세요.
+                  </p>
                 </section>
-              ),
-          )}
-          {exam && practice.sourceUrl && (
-            <ExamResources id={id} source={practice.sourceUrl} />
-          )}
-        </header>
-        <aside className="rounded-panel border border-divider bg-(--paper) p-6 lg:sticky lg:top-[calc(var(--header)+1px+1.5rem)] lg:col-start-2 lg:row-span-2">
-          <dl className="mb-5 grid gap-4 text-cell">
-            {conditions.map(([label, value]) => (
-              <div
-                key={label}
-                className="flex justify-between gap-4 last:border-t last:border-line last:pt-4"
-              >
-                <dt className="shrink-0 text-muted">{label}</dt>
-                <dd className="text-right font-semibold break-keep wrap-anywhere text-ink">
-                  {value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <div className="grid gap-2">
-            {workspace ? (
-              <PracticeEntry
-                problemId={id}
-                versionId={practice.publication?.versionId}
-                canProctor={canProctor}
-              />
-            ) : pendingAnswers ? (
-              <ButtonLink href={href + '/questions'}>
-                제출 후 질문에 답하기
-              </ButtonLink>
-            ) : (
-              <p role="status">지금은 온라인 응시 환경을 열 수 없습니다.</p>
+              )}
+              {[exam?.assignment, exam?.posting].map(
+                (section) =>
+                  section && (
+                    <section key={section.title}>
+                      <h2>
+                        <Icon
+                          icon={
+                            section === exam?.posting
+                              ? IconBuilding
+                              : IconClipboardList
+                          }
+                          size={21}
+                        />
+                        {section.title}
+                      </h2>
+                      <dl className={styles.facts}>
+                        {section.details.map(([label, value]) => (
+                          <div key={label}>
+                            <dt>{label}</dt>
+                            <dd>{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  ),
+              )}
+              {exam && practice.sourceUrl && (
+                <ExamResources id={id} source={practice.sourceUrl} />
+              )}
+            </article>
+            {workspace && practice.publication && (
+              <VersionReviews problem={practice.publication} />
             )}
-            {(completed || submitted) && (
-              <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
-            )}
+            <ExamDetail reviews={exam?.reviews ?? []} />
           </div>
-        </aside>
-        {workspace && practice.publication && (
-          <VersionReviews problem={practice.publication} />
-        )}
-        <ExamDetail reviews={exam?.reviews ?? []} />
+        </div>
       </div>
     </main>
   );
