@@ -8,7 +8,7 @@ import musinsa from './musinsa-banner.module.css';
 import { useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { MUKIES, POSTS } from './hiring-posts';
-import { JobCarousel } from './job-carousel';
+import { JobCarousel, type JobCarouselOptions } from './job-carousel';
 import { UpstageArt } from './upstage-art';
 import styles from './hiring-board.module.css';
 
@@ -161,9 +161,10 @@ function MusinsaBanner() {
   );
 }
 
-export function FeaturedJobs() {
+export function FeaturedJobs(options: JobCarouselOptions) {
   return (
     <JobCarousel
+      {...options}
       slides={FEATURES.map(({ post, banner }) => ({
         label: post.company,
         content:

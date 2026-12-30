@@ -1,41 +1,29 @@
-import { IconSearch } from '@tabler/icons-react';
+import { IconCornerDownLeft, IconSearch } from '@tabler/icons-react';
 import Form from 'next/form';
 import { Icon } from '../ui/icon';
+import styles from './problem-list.module.css';
 
-interface ProblemSearchProps {
-  /** 지금 보고 있는 결과의 검색어. 검색하지 않았으면 빈 문자열이다. */
-  readonly query: string;
-}
-
-/** 검색어를 주소에 담아 문제 목록을 다시 연다. */
-export function ProblemSearch({ query }: ProblemSearchProps) {
+/** 검색어를 주소에 담아 목록과 검색 결과를 오갈 수 있게 한다. */
+export function ProblemSearch({ query }: { readonly query: string }) {
   return (
     <Form
       key={query}
       action="/problems"
       role="search"
-      className="flex items-center gap-2 rounded-[15px] border border-control-border bg-(--paper) p-1.5 ps-4 focus-within:border-(--input-focus) focus-within:shadow-(--shadow-focus) max-md:ps-3"
+      className={styles.search}
     >
-      <label htmlFor="problem-query" className="visually-hidden">
-        출제처, 직무, 문제 검색
-      </label>
-      <Icon icon={IconSearch} size={21} className="text-muted" />
+      <Icon icon={IconSearch} size={21} />
       <input
-        id="problem-query"
         type="search"
         name="q"
+        aria-label="출제처, 직무, 문제 검색"
         defaultValue={query}
         placeholder="출제처, 직무, 문제 검색"
         autoComplete="off"
         enterKeyHint="search"
-        className="min-w-0 flex-1 border-0 bg-transparent font-sans text-[0.9375rem] text-ink outline-none placeholder:text-muted focus-visible:outline-none max-md:text-[0.875rem]"
-        required
       />
-      <button
-        type="submit"
-        className="label-button min-h-11 shrink-0 rounded-control bg-ink px-5 font-bold text-on-fill hover:bg-blue-hover max-md:px-3"
-      >
-        검색
+      <button type="submit">
+        검색 <Icon icon={IconCornerDownLeft} size={15} />
       </button>
     </Form>
   );

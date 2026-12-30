@@ -97,3 +97,70 @@
     transition: none;
   }
 }
+
+/* 배경은 화면 끝까지 채우고 공고 본문과 조작 버튼만 안쪽에 맞춘다. */
+.carousel[data-wide] {
+  --gap: 0px;
+  --edge: max(1.8%, 50% - 720px);
+  --banner-art-right: max(4%, 50% - 680px);
+  margin: 0;
+}
+.carousel[data-wide] .track,
+.carousel[data-wide] .slide > * {
+  border-radius: 0;
+}
+.carousel[data-wide] .previous {
+  left: var(--edge);
+}
+.carousel[data-wide] .next {
+  right: var(--edge);
+}
+.playback {
+  position: absolute;
+  right: var(--edge, 18px);
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 76px;
+  height: 32px;
+  border-radius: 20px;
+  color: white;
+  background: #131722a8;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.playback:hover {
+  background: #131722db;
+}
+@media (min-width: 681px) {
+  .carousel[data-wide] .slide > * {
+    padding-inline: max(60px, 7.5%, 50% - 620px);
+  }
+}
+@media (max-width: 680px) {
+  .carousel[data-wide] .slide > * {
+    padding-bottom: 52px;
+  }
+  .carousel[data-wide] .previous,
+  .carousel[data-wide] .next,
+  .carousel[data-wide] .playback {
+    top: auto;
+    bottom: 11px;
+    height: 30px;
+    translate: none;
+  }
+  .carousel[data-wide] .previous {
+    left: 18px;
+  }
+  .carousel[data-wide] .next {
+    right: auto;
+    left: 56px;
+  }
+  .carousel[data-wide] .playback {
+    right: auto;
+    left: 94px;
+  }
+}

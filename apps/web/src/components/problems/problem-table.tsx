@@ -1,6 +1,13 @@
 'use client';
 
-import { IconRotate } from '@tabler/icons-react';
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconFilter,
+  IconRotate,
+  IconX,
+} from '@tabler/icons-react';
 import Link from 'next/link';
 import type { PracticeReview } from '@/lib/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -9,12 +16,11 @@ import { useEffect, useState } from 'react';
 import { bestPracticeRanks } from '@project-c/contracts';
 import type { z } from 'zod';
 import { api } from '../solver/practice/api';
-import type { AttemptState } from '../attempt/attempt-status';
-import { TextButton } from '../ui/button';
-import { DataTable } from '../ui/data-table';
+import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
+import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { EmptyState } from '../ui/layout';
-import { SelectMenu } from '../ui/select-menu';
+import styles from './problem-list.module.css';
 
 const PROGRESS_OPTIONS = [
   { value: 'not-started', label: '응시 전' },
@@ -52,10 +58,11 @@ function toProgress(state: AttemptState): Progress {
 
 type BestRanks = z.infer<typeof bestPracticeRanks>;
 interface ProblemTableProps {
+  readonly query: string;
   readonly problems: readonly CatalogEntry[];
 }
 
-export function ProblemTable({ problems }: ProblemTableProps) {
+export function ProblemTable({ problems, query }: ProblemTableProps) {
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -151,167 +158,262 @@ export function ProblemTable({ problems }: ProblemTableProps) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <SelectMenu
-          label="대상"
-          options={audiences}
-          value={audience}
-          onChange={setAudience}
-        />
-        <SelectMenu label="직무" options={jobs} value={job} onChange={setJob} />
-        <SelectMenu
-          label="출처"
-          options={sources}
-          value={basis}
-          onChange={setBasis}
-        />
-        <SelectMenu
-          label="상태"
-          options={PROGRESS_OPTIONS}
-          value={progress}
-          onChange={setProgress}
-        />
-        {hasTimed && (
-          <SelectMenu
-            label="제한 시간"
-            options={TIME_OPTIONS}
-            value={timeLimit}
-            onChange={setTimeLimit}
-          />
-        )}
-        {hasFilter && (
-          <span className="ms-2">
-            <TextButton onClick={resetFilters}>
-              <Icon icon={IconRotate} size={15} />
-              필터 초기화
-            </TextButton>
-          </span>
-        )}
-      </div>
-
-      <div className="mt-5 mb-2.5 flex items-center justify-between gap-3">
-        <p role="status" className="text-cell text-muted">
-          총 {visibleProblems.length}문제
-        </p>
-        {hasTimed && (
-          <select
-            aria-label="정렬"
-            className="label-button min-h-control-sm rounded-control border border-control-border bg-surface px-2 font-sans text-body hover:border-control-border-hover"
-            value={sort}
-            onChange={(event) =>
-              setSort(
-                SORT_OPTIONS.find((label) => label === event.target.value) ??
-                  '등록순',
-              )
-            }
+      <div className={styles.heading}>
+        <h1 id="problem-list-title">문제 목록</h1>
+        <span role="status" aria-live="polite">
+          총 {visibleProblems.length.toLocaleString('ko-KR')}문제
+        </span>
+        {query && (
+          <Link
+            href="/problems"
+            className={styles.query}
+            aria-label="검색어 지우고 전체 문제 보기"
           >
-            {SORT_OPTIONS.map((label) => (
-              <option key={label}>{label}</option>
-            ))}
-          </select>
+            <span>“{query}”</span>
+            <Icon icon={IconX} size={14} />
+          </Link>
         )}
       </div>
-
-      {visibleProblems.length === 0 ? (
+      {problems.length > 0 && (
+        <div className={styles.toolbar}>
+          <div className={styles.filters} role="group" aria-label="문제 필터">
+            <Icon icon={IconFilter} size={18} className={styles.funnel} />
+            <Filter
+              label="대상"
+              options={audiences}
+              value={audience}
+              onChange={setAudience}
+            />
+            <Filter label="직무" options={jobs} value={job} onChange={setJob} />
+            <Filter
+              label="출처"
+              options={sources}
+              value={basis}
+              onChange={setBasis}
+            />
+            <Filter
+              label="상태"
+              options={PROGRESS_OPTIONS}
+              value={progress}
+              onChange={setProgress}
+            />
+            {hasTimed && (
+              <Filter
+                label="제한 시간"
+                options={TIME_OPTIONS}
+                value={timeLimit}
+                onChange={setTimeLimit}
+              />
+            )}
+            {hasFilter && (
+              <button
+                type="button"
+                className={styles.reset}
+                onClick={resetFilters}
+                aria-label="필터 초기화"
+              >
+                <Icon icon={IconRotate} size={15} /> 초기화
+              </button>
+            )}
+          </div>
+          {hasTimed && (
+            <label className={styles.sort}>
+              정렬 기준
+              <span className={styles.choice}>
+                {sort} <Icon icon={IconChevronDown} size={15} />
+                <select
+                  aria-label="정렬"
+                  value={sort}
+                  onChange={(event) =>
+                    setSort(
+                      SORT_OPTIONS.find(
+                        (label) => label === event.target.value,
+                      ) ?? '등록순',
+                    )
+                  }
+                >
+                  {SORT_OPTIONS.map((label) => (
+                    <option key={label}>{label}</option>
+                  ))}
+                </select>
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+      {!problems.length ? (
+        <EmptyState
+          title="맞는 문제가 없어요"
+          description="다른 출제처나 직무로 검색해 보세요."
+          action={<ButtonLink href="/problems">전체 문제 보기</ButtonLink>}
+        />
+      ) : !visibleProblems.length ? (
         <EmptyState
           title="조건에 맞는 문제가 없어요"
           description="필터를 바꾸거나 초기화해 보세요."
         />
       ) : (
-        <DataTable caption="문제 목록">
+        <table className={styles.table}>
+          <caption className="visually-hidden">문제 목록</caption>
           <thead>
             <tr>
-              <th scope="col" className="max-md:hidden">
+              <th scope="col" className={styles.number}>
+                순번
+              </th>
+              <th scope="col" className={styles.company}>
                 출제처
               </th>
-              <th scope="col" className="w-full">
-                문제
-              </th>
-              <th scope="col" className="max-lg:hidden">
+              <th scope="col">문제</th>
+              <th scope="col" className={styles.job}>
                 대상과 직무
               </th>
-              <th scope="col" className="whitespace-nowrap">
+              <th scope="col" className={styles.rank}>
                 최고 순위
+              </th>
+              <th scope="col" className={styles.status}>
+                상태
+              </th>
+              <th scope="col" className={styles.arrow}>
+                <span className="visually-hidden">상세 보기</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {visibleProblems.map((problem) => (
-              <ProblemRow key={problem.id} problem={problem} />
+            {visibleProblems.map((problem, index) => (
+              <ProblemRow
+                key={problem.id}
+                problem={problem}
+                position={index + 1}
+              />
             ))}
           </tbody>
-        </DataTable>
+        </table>
       )}
     </>
   );
 }
 
+interface FilterProps<Value extends string> {
+  readonly label: string;
+  readonly options: readonly {
+    readonly value: Value;
+    readonly label: string;
+  }[];
+  readonly value: Value | null;
+  readonly onChange: (value: Value | null) => void;
+}
+
+/** 선택한 필터는 값을 바꾸는 영역과 해제 버튼이 서로 겹치지 않게 둔다. */
+function Filter<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: FilterProps<Value>) {
+  const selected = options.find((item) => item.value === value);
+  return (
+    <div className={styles.filter} data-selected={!!selected}>
+      <label className={styles.choice}>
+        <span>{selected?.label ?? label}</span>
+        {!selected && <Icon icon={IconChevronDown} size={14} />}
+        <select
+          aria-label={label}
+          value={value ?? ''}
+          onChange={(event) =>
+            onChange(
+              options.find((item) => item.value === event.target.value)
+                ?.value ?? null,
+            )
+          }
+        >
+          <option value="">전체 {label}</option>
+          {options.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {selected && (
+        <button
+          type="button"
+          aria-label={`${label} ${selected.label} 필터 해제`}
+          onClick={() => onChange(null)}
+        >
+          <Icon icon={IconX} size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 interface ProblemRowProps {
+  readonly position: number;
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
   };
 }
 
-/** 링크가 행 전체를 덮어 어디를 눌러도 문제로 이동한다. */
-function ProblemRow({ problem }: ProblemRowProps) {
-  const { client, job, timeLimitMinutes } = problem;
+/** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
+function ProblemRow({ problem, position }: ProblemRowProps) {
+  const { client, job, timeLimitMinutes, publication, best, state } = problem;
   return (
-    <tr className="relative hover:bg-row-hover">
-      <td className="whitespace-nowrap font-semibold text-ink max-md:hidden">
-        {client}
-        <p className="text-caption mt-1 font-normal text-muted">
-          {problem.basis}
-        </p>
+    <tr className={styles.row}>
+      <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
+      <td className={styles.company}>
+        <strong>{client}</strong>
+        <small>{problem.basis}</small>
       </td>
-      <td>
-        <div className="py-2 whitespace-normal">
-          <p className="text-caption mb-1 text-blue-hover md:hidden">
-            {client} · {problem.audience} · {problem.basis}
-          </p>
-          <Link
-            href={`/problems/${problem.id}`}
-            className="label-row text-ink after:absolute after:inset-0"
-          >
-            {problem.title}
-          </Link>
-          <p className="text-cell mt-1 text-muted max-md:hidden">
-            <span className="lg:hidden">{problem.audience} · </span>
-            {problem.request}
-          </p>
+      <td className={styles.problem}>
+        <span className={styles.mobileClient}>
+          {client} · {problem.basis}
+        </span>
+        <Link href={`/problems/${problem.id}`} className={styles.link}>
+          {problem.title}
+        </Link>
+        <p className={styles.description} title={problem.request}>
+          {problem.request}
+        </p>
+        <div className={styles.details}>
+          <span className={styles.mobileJob}>
+            {job} · {problem.audience}
+          </span>
           {timeLimitMinutes !== null && (
-            <p className="text-caption mt-1 text-muted">
-              제한 시간 {timeLimitMinutes}분
-              {problem.publication?.workspace && ' · 개인 실습'}
-              {problem.publication?.ratingCount
-                ? ` · ${problem.publication.number}판 평점 ${problem.publication.averageRating} (${problem.publication.ratingCount}개)`
-                : null}
-            </p>
+            <span>
+              <Icon icon={IconClock} size={13} /> 제한 시간 {timeLimitMinutes}분
+            </span>
           )}
+          {publication?.workspace && <span>개인 실습</span>}
+          {publication?.ratingCount ? (
+            <span>
+              {publication.number}판 평점 {publication.averageRating} (
+              {publication.ratingCount}개)
+            </span>
+          ) : null}
         </div>
       </td>
-      <td className="max-lg:hidden">
-        {problem.audience}
-        <p className="text-caption mt-1 text-muted">{job}</p>
+      <td className={styles.job}>
+        {job}
+        <small>{problem.audience}</small>
       </td>
-      <td className="whitespace-nowrap text-center tabular-nums">
-        {problem.best ? (
-          <span
-            aria-label={`${problem.best.participants}명 중 ${problem.best.rank}등`}
-          >
-            <strong className="font-semibold text-ink">
-              {problem.best.rank.toLocaleString('ko-KR')}등
-            </strong>
-            <span className="text-caption text-muted">
-              {' '}
-              / {problem.best.participants.toLocaleString('ko-KR')}명
-            </span>
+      <td className={styles.rank}>
+        {best ? (
+          <span aria-label={`${best.participants}명 중 ${best.rank}등`}>
+            <strong>{best.rank.toLocaleString('ko-KR')}등</strong>
+            <small> / {best.participants.toLocaleString('ko-KR')}명</small>
           </span>
         ) : (
-          <span className="text-muted" aria-label="순위 없음">
+          <span className={styles.noRank} aria-label="순위 없음">
             —
           </span>
         )}
+      </td>
+      <td className={styles.status} data-state={state}>
+        <AttemptStatus state={state} />
+      </td>
+      <td className={styles.arrow}>
+        <Icon icon={IconChevronRight} size={17} />
       </td>
     </tr>
   );

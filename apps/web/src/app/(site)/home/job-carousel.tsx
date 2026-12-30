@@ -1,7 +1,12 @@
 'use client';
 
-import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconPlayerPauseFilled,
+  IconPlayerPlayFilled,
+} from '@tabler/icons-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './job-carousel.module.css';
 
 type Slide = {
@@ -9,12 +14,38 @@ type Slide = {
   readonly content: ReactNode;
 };
 
-export function JobCarousel({ slides }: { readonly slides: readonly Slide[] }) {
+export interface JobCarouselOptions {
+  readonly fullWidth?: boolean;
+  readonly autoPlayMs?: number;
+}
+
+export function JobCarousel({
+  slides,
+  fullWidth,
+  autoPlayMs,
+}: JobCarouselOptions & { readonly slides: readonly Slide[] }) {
   const [position, setPosition] = useState(0);
   const [offset, setOffset] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; start: number } | null>(null);
   const count = slides.length;
   const active = ((position % count) + count) % count;
+
+  // 수동으로 넘긴 뒤에도 새 공고를 한 주기 동안 읽을 수 있게 한다.
+  useEffect(() => {
+    if (!autoPlayMs || paused || count < 2) return;
+    const timer = window.setInterval(() => {
+      if (
+        document.hidden ||
+        drag.current ||
+        track.current?.matches(':focus-within')
+      )
+        return;
+      setPosition(position + 1);
+    }, autoPlayMs);
+    return () => window.clearInterval(timer);
+  }, [autoPlayMs, count, paused, position]);
 
   function move(step: number) {
     setPosition((index) => index + step);
@@ -27,6 +58,7 @@ export function JobCarousel({ slides }: { readonly slides: readonly Slide[] }) {
   return (
     <section
       className={styles.carousel}
+      data-wide={fullWidth || undefined}
       aria-label="추천 채용공고"
       aria-roledescription="캐러셀"
       onKeyDown={(event) => {
@@ -41,6 +73,7 @@ export function JobCarousel({ slides }: { readonly slides: readonly Slide[] }) {
       }}
     >
       <div
+        ref={track}
         className={styles.track}
         onPointerDown={(event) => {
           if (
@@ -116,7 +149,29 @@ export function JobCarousel({ slides }: { readonly slides: readonly Slide[] }) {
       >
         <IconChevronRight />
       </button>
-      <span className="visually-hidden" aria-live="polite">
+      {autoPlayMs && (
+        <button
+          type="button"
+          className={styles.playback}
+          aria-label={
+            paused ? '채용공고 자동 재생' : '채용공고 자동 재생 일시정지'
+          }
+          onClick={() => setPaused((value) => !value)}
+        >
+          <span aria-hidden="true">
+            {active + 1} / {count}
+          </span>
+          {paused ? (
+            <IconPlayerPlayFilled size={14} />
+          ) : (
+            <IconPlayerPauseFilled size={14} />
+          )}
+        </button>
+      )}
+      <span
+        className="visually-hidden"
+        aria-live={autoPlayMs && !paused ? 'off' : 'polite'}
+      >
         {slides[active].label}
       </span>
     </section>

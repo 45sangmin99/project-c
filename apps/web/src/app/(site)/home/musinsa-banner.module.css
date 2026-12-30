@@ -82,7 +82,7 @@
 }
 .scene {
   position: absolute;
-  right: 3%;
+  right: var(--banner-art-right, 3%);
   width: min(54%, 680px);
   height: 95%;
   pointer-events: none;

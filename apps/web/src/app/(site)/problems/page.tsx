@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { ProblemSearch } from '@/components/problems/problem-search';
 import { ProblemTable } from '@/components/problems/problem-table';
-import { ButtonLink, TextLink } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/layout';
 import { listProblems } from '@/lib/practice-catalog';
+import { FeaturedJobs } from '../home/hiring-board';
+import styles from '@/components/problems/problem-list.module.css';
 
 export const metadata: Metadata = { title: '실무 문제' };
 
@@ -14,28 +14,14 @@ export default async function ProblemsPage({
   const query = typeof q === 'string' ? q.trim() : '';
   const problems = await listProblems(query);
   return (
-    <main className="container pt-6 pb-18">
-      <h1 className="visually-hidden">실무 문제</h1>
-      <div className="flex justify-end">
+    <main className={styles.page}>
+      <FeaturedJobs fullWidth autoPlayMs={10_000} />
+      <div className="container">
         <ProblemSearch query={query} />
+        <section className={styles.sheet} aria-labelledby="problem-list-title">
+          <ProblemTable key={query} problems={problems} query={query} />
+        </section>
       </div>
-      <section className="mt-5" aria-label="문제 목록">
-        {query && (
-          <div className="mb-5 flex flex-wrap items-center gap-5">
-            <h2 className="title-list">‘{query}’ 검색 결과</h2>
-            <TextLink href="/problems">전체 문제 보기</TextLink>
-          </div>
-        )}
-        {problems.length ? (
-          <ProblemTable key={query} problems={problems} />
-        ) : (
-          <EmptyState
-            title="맞는 문제가 없어요"
-            description="다른 출제처나 직무로 검색해 보세요."
-            action={<ButtonLink href="/problems">전체 문제 보기</ButtonLink>}
-          />
-        )}
-      </section>
     </main>
   );
 }
