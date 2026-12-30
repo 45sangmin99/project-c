@@ -11,11 +11,14 @@ import type {
   AssistantReply,
   AssistantRequest,
   Coach,
+  GreetingReply,
+  GreetingRequest,
 } from '@project-c/contracts';
 import { POSTS } from '@project-c/contracts/hiring-posts';
 import { hideQueryValues } from '../database/query-error.js';
 import type { AssistantData } from './assistant-tools.js';
 import { CoachService } from './coach.service.js';
+import { chooseGreeting, findSituation } from './greeting.js';
 import { PracticeLibrary } from './practice-library.js';
 import {
   createToolChooser,
@@ -47,6 +50,21 @@ export class AssistantService {
   /** 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */
   async coach(userId: string): Promise<Coach | null> {
     return this.coaching.coach(userId, await this.readData(userId));
+  }
+
+  /** 묻지 않아도 먼저 건넬 말. 규칙으로 정하고, 새 평가가 있을 때만 코치가 목표를 정한다. */
+  async greet(
+    userId: string,
+    request: GreetingRequest,
+  ): Promise<GreetingReply> {
+    const data = await this.readData(userId);
+    const situation = findSituation(data, request);
+    // 내 홈의 연습 코치와 같은 문제를 권한다.
+    const coach =
+      situation.kind === 'review' && request.excluded.length === 0
+        ? await this.coaching.coach(userId, data)
+        : null;
+    return chooseGreeting(data, situation, coach);
   }
 
   async answer(

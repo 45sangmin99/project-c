@@ -18,6 +18,34 @@ export type Turn =
       readonly reply: AssistantReply;
     };
 
+/** 서버에 묻지 않고 화면이 만든 답 */
+export function createReplyTurn(
+  text: string,
+  parts: Partial<AssistantReply> = {},
+): Turn {
+  return {
+    role: 'assistant',
+    text,
+    reply: {
+      text,
+      page: null,
+      start: null,
+      results: [],
+      jobs: [],
+      problems: [],
+      ...parts,
+    },
+  };
+}
+
+/** 아직 사용자가 말하지 않았으면 먼저 건네는 말을 바꾼다. */
+export function replaceOpening(
+  turns: readonly Turn[],
+  opening: Turn,
+): readonly Turn[] {
+  return turns.some(({ role }) => role === 'user') ? turns : [opening];
+}
+
 /** 긴 글은 붙여넣은 채용 공고로 본다. */
 export function createUserTurn(input: string): Turn {
   const text = input.trim();

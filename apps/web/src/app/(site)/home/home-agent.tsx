@@ -1,6 +1,6 @@
 'use client';
 
-import type { AssistantReply } from '@project-c/contracts';
+import type { AssistantReply, GreetingReply } from '@project-c/contracts';
 import type { CompletedExample } from '@/lib/server/replays/assigned';
 import { IconArrowUp, IconRefresh } from '@tabler/icons-react';
 import Link from 'next/link';
@@ -11,7 +11,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MAX_INPUT_LENGTH } from '@/components/assistant/conversation';
+import {
+  createReplyTurn,
+  MAX_INPUT_LENGTH,
+} from '@/components/assistant/conversation';
 import { ReplyCards } from '@/components/assistant/reply-cards';
 import {
   sendsOnEnter,
@@ -20,7 +23,8 @@ import {
 import { Icon } from '@/components/ui/icon';
 import styles from './home-agent.module.css';
 import { useHome } from './use-home';
-import { PracticeSuggestion } from './practice-suggestion';
+import { GreetingChoices } from './greeting-choices';
+import { useGreeting } from './use-greeting';
 import { useCoach } from './use-coach';
 import { usePractice } from './use-practice';
 import { PracticeTrail } from './practice-trail';
@@ -51,6 +55,20 @@ function adaptReply(
   return hasGoalNote && isTextOnly ? null : reply;
 }
 
+/** 아직 권할 것이 없으면 완료한 풀이를 돌아보게 한다. */
+function addExample(
+  greeting: GreetingReply | null,
+  example: CompletedExample | undefined,
+): GreetingReply | null {
+  return greeting?.kind === 'ask' && example
+    ? {
+        ...greeting,
+        text: `${example.client} 풀이를 돌아볼까요? ${example.title} · 자체 채점 ${example.score} / ${example.maximum}`,
+        link: { label: '평가 결과 보기', href: example.href },
+      }
+    : greeting;
+}
+
 function describeGoal({ company, role }: Goal): string {
   return [company, role].filter(Boolean).join(' ');
 }
@@ -58,8 +76,17 @@ function describeGoal({ company, role }: Goal): string {
 export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
   const { goal, updateGoal, detectGoal, surface, error, retry } =
     useHome(owner);
-  const { input, setInput, turns, failure, isAsking, isSlow, ask } =
-    useAssistant();
+  const {
+    input,
+    setInput,
+    turns,
+    failure,
+    isAsking,
+    isSlow,
+    ask,
+    open,
+    answerLocally,
+  } = useAssistant();
   /** 몇 번째 말에서 목표를 정했는지 */
   const [goalNotes, setGoalNotes] = useState<Readonly<Record<number, string>>>(
     {},
@@ -71,9 +98,27 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const lastQuestionRef = useRef<HTMLParagraphElement>(null);
-  const hasConversation = turns.length > 0;
+  const hasConversation = turns.some(({ role }) => role === 'user');
+  const opening = useGreeting({
+    owner,
+    today: surface?.today,
+    goal,
+    isTalking: hasConversation,
+  });
+  const greeting = addExample(opening.greeting, examples?.[0]);
+  const greetingText = greeting?.text;
+  const suggested = greeting?.problem;
   const lastQuestionIndex = turns.findLastIndex(({ role }) => role === 'user');
 
+  useEffect(() => {
+    if (greetingText) {
+      open(
+        createReplyTurn(greetingText, {
+          problems: suggested ? [suggested] : [],
+        }),
+      );
+    }
+  }, [greetingText, suggested, open]);
   useEffect(() => {
     // 답이 길어도 물어본 말과 답의 첫 줄부터 보이게 한다.
     const feed = feedRef.current;
@@ -108,16 +153,7 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
         {hasConversation && <Mascot typing={isAsking} />}
         <div ref={feedRef} className={styles.feed}>
           {!hasConversation && <Mascot typing={isAsking} />}
-          {!hasConversation && surface ? (
-            <PracticeSuggestion
-              examples={examples}
-              plan={plan}
-              name={name}
-              onFocus={() => inputRef.current?.focus()}
-            />
-          ) : (
-            <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
-          )}
+          <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
           <div role="log" aria-label="대화 기록" className={styles.messages}>
             {turns.map((turn, index) => {
               if (turn.role === 'assistant') {
@@ -152,7 +188,31 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
               );
             })}
           </div>
-          {(isAsking || (!surface && !error)) && (
+          {!hasConversation && greeting && (
+            <GreetingChoices
+              greeting={greeting}
+              onStart={() =>
+                answerLocally(
+                  '이 문제로 시작할래요',
+                  createReplyTurn('이 문제로 연습을 시작할까요?', {
+                    start: greeting.start,
+                  }),
+                )
+              }
+              onJob={(role) => updateGoal({ role })}
+              onSkip={opening.skip}
+              onQuiet={() => {
+                opening.stayQuiet();
+                answerLocally(
+                  '오늘은 괜찮아요',
+                  createReplyTurn(
+                    '알겠어요. 오늘은 먼저 권하지 않을게요. 필요할 때 말해 주세요.',
+                  ),
+                );
+              }}
+            />
+          )}
+          {(isAsking || (!hasConversation && !greeting && !error)) && (
             <p role="status" className={styles.pending}>
               {!isAsking
                 ? '내 홈을 불러오고 있어요.'

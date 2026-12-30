@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import {
   type AssistantReply,
   assistantReplySchema,
+  greetingReplySchema,
 } from '@project-c/contracts';
 import { practiceReviews } from '@project-c/contracts/practice-review';
 import {
@@ -504,4 +505,31 @@ test('코치의 모델이 실패하면 마지막 평가의 조언을 보여 주�
       .from(practiceGoals)
       .where(eq(practiceGoals.userId, member.id)),
   ).toEqual([]);
+});
+
+test('먼저 건네는 말은 모델 없이 본인의 기록과 목표로 정한다', async () => {
+  const greet = (body: object, cookie = member.cookie): Promise<Response> =>
+    realFetch(`${url}/greeting`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie,
+      },
+      body: JSON.stringify(body),
+    });
+  const goal = { role: '백엔드' };
+  vi.stubEnv('RAON_API_KEY', '');
+
+  expect((await greet({ goal: null, excluded: [] }, '')).status).toBe(401);
+  expect((await greet({ goal: {} })).status).toBe(400);
+
+  const first = greetingReplySchema.parse(
+    await (await greet({ goal, excluded: [] })).json(),
+  );
+  expect(first.kind).toBe('goal');
+  const next = greetingReplySchema.parse(
+    await (await greet({ goal, excluded: [first.problem?.id] })).json(),
+  );
+  expect(next.problem?.id).not.toBe(first.problem?.id);
+  expect(raonBodies).toEqual([]);
 });
