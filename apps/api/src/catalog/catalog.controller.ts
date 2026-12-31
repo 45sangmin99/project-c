@@ -25,7 +25,7 @@ import {
   problemRatings as r,
   workspaces as w,
 } from '@project-c/database';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DATABASE } from '../database/database.module.js';
 import type { CurrentUser } from '../identity/access-token.js';
@@ -64,6 +64,28 @@ export class CatalogController {
     @Param('version', { schema: z.uuid() }) version: string,
   ) {
     return this.readDetails(id, version);
+  }
+
+  // 공개 목록을 거치지 않고 본인 홈에서 기존 작업 공간으로 복귀할 때 쓴다.
+  @Get('mine/resume')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(UserGuard)
+  async unlistedAttempt(@User() user: CurrentUser) {
+    const [attempt] = await this.db
+      .select({ id: p.id, attemptId: w.id, title: v.title, client: v.client })
+      .from(w)
+      .innerJoin(p, eq(p.id, w.problemId))
+      .innerJoin(v, and(eq(v.id, w.problemVersionId), versionJoin))
+      .where(
+        and(
+          eq(w.userId, user.id),
+          isNull(w.endedAt),
+          eq(p.listed, false),
+          like(p.id, 'rastra-%'),
+        ),
+      )
+      .limit(1);
+    return { attempt: attempt ?? null };
   }
 
   // 공개가 끝난 생성 문제는 기존 응시자의 풀이와 결과 화면에서만 읽는다.

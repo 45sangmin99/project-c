@@ -26,7 +26,7 @@ export default async function SolvePage({
   if (typeof query.invite === 'string')
     redirect('/invite/' + encodeURIComponent(query.invite));
   const problem = await getProblem(problemId, false, {
-    forAttempt: query.preview === undefined,
+    forAttempt: typeof query.attempt === 'string',
   });
   if (!problem) notFound();
   const preview = isFreePractice(query);

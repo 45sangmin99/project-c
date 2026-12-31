@@ -3,6 +3,7 @@ import { z } from 'zod';
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 export const homeRowSchema = z.object({
   id,
+  attemptId: z.uuid().optional(),
   workspace: z.boolean().optional(),
   problemId: id.optional(),
   company: z.string().optional(),
