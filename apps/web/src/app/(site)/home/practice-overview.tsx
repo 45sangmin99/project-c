@@ -78,7 +78,7 @@ export function PracticeOverview({
   const problem = pending[position];
   return (
     <div className={styles.overview}>
-      <section className={styles.resume}>
+      <section>
         <div className={styles.heading}>
           <h2>이어서 풀기</h2>
           {pending.length > 1 && (
