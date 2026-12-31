@@ -1,5 +1,6 @@
 'use client';
 import type { exampleRounds } from '@/lib/server/replays/example-rounds';
+import { CoachingReport } from './coaching-report';
 import { ResultCoach } from './result-coach';
 import { ResultLayout } from './file-panes';
 
@@ -33,6 +34,19 @@ export function ExampleReport({
       problemId={problemId}
     >
       <ResultCoach
+        report={(entry) => (
+          <CoachingReport
+            round={entry.round}
+            scores={entry.scores}
+            feedback={
+              entry.feedback ?? {
+                기술: entry.next,
+                의도: entry.next,
+                인지: entry.next,
+              }
+            }
+          />
+        )}
         entries={entries}
         current={selected >= 0 ? selected : entries.length - 1}
         exampleId={caseId}

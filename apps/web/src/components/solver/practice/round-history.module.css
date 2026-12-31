@@ -186,19 +186,39 @@
   }
 }
 
-.rounds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
+.changes {
+  width: 100%;
+  margin-top: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
 }
-.rounds button {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 8px 12px;
-  cursor: pointer;
+.changes :is(th, td) {
+  padding-block: 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
 }
-.rounds button[aria-pressed='true'] {
-  background: var(--ink);
-  color: white;
+.changes th:first-child {
+  text-align: left;
+}
+.changes thead th {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.changes i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+}
+.changes [data-sign] {
+  font-weight: 650;
+}
+.changes [data-sign='1'] {
+  color: #44702e;
+}
+.changes [data-sign='-1'] {
+  color: #ae4e21;
 }
