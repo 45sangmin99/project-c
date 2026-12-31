@@ -29,6 +29,11 @@ import { DATABASE } from '../database/database.module.js';
 import { hash } from '../workspaces/workspace-policy.js';
 import { WorkspaceStorage } from '../workspaces/workspace-storage.js';
 import { materialRoot, statementBytes } from './freeze-problem.js';
+import {
+  bundledMaterial,
+  materialBytes,
+  stagePracticeMaterials,
+} from './practice-materials.js';
 import { stagingKey } from './problem-uploads.js';
 
 class MaterialFailure extends Error {}
@@ -38,6 +43,7 @@ export class PublicationWorker
   implements OnApplicationBootstrap, OnApplicationShutdown
 {
   private nextGenerationCheck = 0;
+  private checkedMaterials = false;
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
   private readonly logger = new Logger(PublicationWorker.name);
@@ -185,7 +191,13 @@ export class PublicationWorker
 
   async publishNext(): Promise<void> {
     const lease = randomUUID();
+    const check =
+      !this.checkedMaterials &&
+      process.env.WORKSPACE_ENVIRONMENT === 'dev' &&
+      process.env.WORKSPACES_ENABLED === 'true';
     const version = await this.db.transaction(async (tx) => {
+      // 새 자료를 이해하는 API가 같은 트랜잭션에서 등록과 선점을 마친다.
+      if (check) await stagePracticeMaterials(tx);
       const [candidate] = await tx
         .select({ id: v.id })
         .from(v)
@@ -206,6 +218,7 @@ export class PublicationWorker
         .returning();
       return claimed;
     });
+    if (check) this.checkedMaterials = true;
     if (!version) {
       if (Date.now() >= this.nextGenerationCheck) {
         this.nextGenerationCheck = Date.now() + 8000;
@@ -222,11 +235,16 @@ export class PublicationWorker
       const key = await this.prepare(version);
       await this.db.transaction(async (tx) => {
         const [problem] = await tx
-          .select({ current: p.currentVersionId })
+          .select({ current: p.currentVersionId, listed: p.listed })
           .from(p)
           .where(eq(p.id, version.problemId))
           .for('update');
         if (!problem) throw new NotFoundException();
+        if (
+          bundledMaterial(version) &&
+          (!problem.listed || problem.current !== version.details.previousId)
+        )
+          throw new MaterialFailure('기준 공개판이 변경되었습니다.');
         const generated =
           version.problemId.startsWith('rastra-') &&
           version.details.origin === 'rastra';
@@ -289,6 +307,7 @@ export class PublicationWorker
       throw new MaterialFailure('PROBLEM.md가 누락됐습니다.');
     }
     const root = materialRoot(version.problemId, version.number);
+    const bundle = bundledMaterial(version);
     const visible = files.filter(
       (file) => file.kind === 'starter' || file.kind === 'statement',
     );
@@ -313,7 +332,9 @@ export class PublicationWorker
           const source =
             generated && file.kind !== 'statement'
               ? generated.get(file.path)
-              : statementBytes(version);
+              : bundle
+                ? materialBytes(bundle)
+                : statementBytes(version);
           if (!source) throw new Error('MISSING_FILE');
           if (source.length !== file.size || hash(source) !== file.sha256)
             throw new Error('source');

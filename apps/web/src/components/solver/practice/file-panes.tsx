@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  practiceMaterial,
   workspaceFile,
   workspaceFileList,
   type WorkspaceStatus,
@@ -164,6 +165,12 @@ export function Submission({
 }) {
   return (
     <ResultLayout
+      heading={
+        attempt.pinnedProblem &&
+        practiceMaterial(attempt.problemId, attempt.pinnedProblem.number)
+          ? '작업 기록을 저장했어요'
+          : undefined
+      }
       title={attempt.pinnedProblem?.title ?? title}
       problemId={attempt.problemId}
       browserRecordHref={browserRecordHref}

@@ -1,3 +1,4 @@
+import { bundledMaterial } from './practice-materials.js';
 import {
   Body,
   ConflictException,
@@ -73,6 +74,8 @@ export class CatalogController {
     const [row] = await this.db
       .select({
         ...summary(),
+        origin: sql<string>`${v.details}->>'origin'`,
+        briefHash: sql<string>`${v.details}->>'briefHash'`,
         ...scores(stats),
         implementation: sql<unknown>`${v.details}->'implementation'`,
         deliverables: sql<unknown>`${v.details}->'deliverables'`,
@@ -102,15 +105,20 @@ export class CatalogController {
       .leftJoin(stats, eq(stats.versionId, v.id))
       .where(eq(p.id, id));
     if (!row) throw new NotFoundException();
+    const material = bundledMaterial({
+      problemId: row.id,
+      number: row.number,
+      details: { origin: row.origin, briefHash: row.briefHash },
+    });
     return publicProblem.parse({
       ...row,
       implementation: row.implementation ?? undefined,
       deliverables: row.deliverables ?? undefined,
       submissionLinks: row.submissionLinks ?? undefined,
       acceptFiles: row.acceptFiles ?? undefined,
-      sections: row.scene
-        ? [{ title: '상황', items: [row.scene] }]
-        : row.sections,
+      sections:
+        material?.brief.sections ??
+        (row.scene ? [{ title: '상황', items: [row.scene] }] : row.sections),
       statement: row.statement ?? undefined,
     });
   }

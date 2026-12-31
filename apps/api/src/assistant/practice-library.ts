@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type PracticeProgress,
   type WrittenGrade,
-  writtenGrade,
+  storedGrade,
 } from '@project-c/contracts';
 import {
   isListedPractice,
@@ -232,7 +232,7 @@ export class PracticeLibrary {
         continue;
       }
       const { id: attemptId, problemId, createdAt, endedAt, report } = attempt;
-      const grade = writtenGrade.safeParse(report).data ?? null;
+      const grade = storedGrade.safeParse(report).data ?? null;
       latest.set(problemId, {
         problemId,
         submittedAt: endedAt ?? createdAt,

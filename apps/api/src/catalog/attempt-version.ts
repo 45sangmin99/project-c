@@ -9,6 +9,7 @@ import { and, eq } from 'drizzle-orm';
 import type { WorkspaceConfig } from '../workspaces/workspace-config.js';
 import { fail, status, type Attempt } from '../workspaces/workspace-policy.js';
 import type { Transaction } from '../workspaces/workspace-store.js';
+import { bundledMaterial } from './practice-materials.js';
 import { catalogEnabled } from './freeze-problem.js';
 
 // 대기 중에 공개판이 교체되면 새 버전 확인부터 다시 받는다.
@@ -84,8 +85,16 @@ export async function attemptStatus(
   if (!pinnedProblem)
     fail('UNAVAILABLE', '저장된 응시의 문제 버전을 확인할 수 없습니다.', 503);
   const { rights, details, ...brief } = pinnedProblem;
-  const sections =
-    rights === 'serve' ? workspaceSections.parse(details.sections ?? []) : [];
+  const material = bundledMaterial({
+    problemId: a.problemId,
+    number: brief.number,
+    details,
+  });
+  const sections = material
+    ? workspaceSections.parse(material.brief.sections)
+    : rights === 'serve'
+      ? workspaceSections.parse(details.sections ?? [])
+      : [];
   if (
     rights === 'serve' &&
     typeof details.statement === 'string' &&
