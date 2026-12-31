@@ -37,7 +37,20 @@ const summary = sql`j.id,coalesce(j.draft->'candidate'->>'title',left(j.input->>
 const from = sql`from rastra_jobs j left join public.problem_versions v on j.publication=v.id`;
 // 별도 배포되는 출제 워커가 새 유형을 지원하는지 같은 DB의 연결에서 확인한다.
 const assessmentReady = sql`exists (select 1 from pg_stat_activity
-  where datname=current_database() and application_name='rastra-worker-assessments-v1')`;
+  where datname=current_database() and application_name in ('rastra-worker-assessments-v1','rastra-worker-assessments-v2'))`;
+const repairReady = sql`exists (select 1 from pg_stat_activity
+  where datname=current_database() and application_name='rastra-worker-assessments-v2')
+  and not exists (select 1 from pg_stat_activity where datname=current_database()
+    and application_name in ('rastra-worker','rastra-worker-assessments-v1'))`;
+// 검수 지적이 있는 RAON 초안만 허용한다. 공개 실패나 연결 장애만으로 문제를 다시 쓰지 않는다.
+const repairable = sql`(j.state='HOLD' and j.publication is null
+  and j.draft->>'mode'='raon' and j.draft->'verification' is not null
+  and j.draft->>'kind' in ('knowledge','application','professional','policy','trend','audit','plan','incident')
+  and (jsonb_array_length(j.report->'issues')>0
+    or j.report->'duplicate'->>'status' in ('SUSPECTED','DUPLICATE')
+    or jsonb_array_length(j.report->'review'->'issues')>0
+    or 'false' in (j.report->'review'->>'fair', j.report->'review'->>'consistent', j.report->'review'->>'solvable'))
+  ) is true`;
 const unavailable = () =>
   new ServiceUnavailableException('출제 서버가 준비되지 않았습니다.');
 const invalid = () =>
@@ -54,7 +67,7 @@ export class GenerationController {
     const [status, sources, jobs] = await Promise.all([
       this.db
         .execute(sql`select coalesce(h.ready and h.last_seen>now()-interval '55 seconds',false) as online,
-    ${assessmentReady} as "assessmentReady",h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
+    ${assessmentReady} as "assessmentReady",${repairReady} as "repairReady",h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
     (select count(*)::int from rastra_calls where started_at>=date_trunc('day',now(),'Asia/Seoul')) as calls
     from rastra_settings s cross join rastra_health h`),
       this.db
@@ -78,6 +91,7 @@ export class GenerationController {
     const [row] = (
       await this.db.execute(
         sql`select ${summary},j.draft,j.report,coalesce(j.input->>'prompt','수정 후 재검수') as prompt,j.parent,
+        ${repairable} as "canRepair",coalesce(j.report->'repairs','[]'::jsonb) as repairs,
         coalesce((select jsonb_agg(jsonb_build_object('path',f->>'path','body',
             case when f->>'path'='events.txt' then replace(encode(convert_to(f->>'body','UTF8'),'base64'),chr(10),'')
             else f->>'body' end) order by f->>'path')
@@ -99,7 +113,8 @@ export class GenerationController {
     const digest = createHash('sha256')
       .update(JSON.stringify(body))
       .digest('hex');
-    const id = 'id' in body && body.action !== 'revise' ? body.id : body.key;
+    const id =
+      body.action === 'publish' || body.action === 'retry' ? body.id : body.key;
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(3951306,46)`);
       const [prior] = (
@@ -113,6 +128,7 @@ export class GenerationController {
       }
       const [config] = (
         await tx.execute(sql`select s.revision,s.stopped,s.validated,${assessmentReady} as "assessmentReady",
+    ${repairReady} as "repairReady",
     h.ready and h.last_seen>now()-interval '55 seconds' as online,
     (select count(*) from rastra_jobs where created_at>=date_trunc('day',now(),'Asia/Seoul') and input->>'mode' is distinct from 'editorial')<s.daily_jobs as capacity
     from rastra_settings s cross join rastra_health h for update of s`)
@@ -132,8 +148,14 @@ export class GenerationController {
         );
       } else {
         if (config.stopped) throw invalid();
-        if (body.action === 'create' || body.action === 'revise') {
+        if (
+          body.action === 'create' ||
+          body.action === 'revise' ||
+          body.action === 'repair'
+        ) {
           if (!config.online || !config.capacity) throw unavailable();
+          if (body.action === 'repair' && !config.repairReady)
+            throw unavailable();
           if (
             !config.assessmentReady &&
             body.action === 'create' &&
@@ -176,7 +198,7 @@ export class GenerationController {
 }
 async function enqueue(
   tx: Transaction,
-  body: Extract<GenerationAction, { action: 'create' | 'revise' }>,
+  body: Extract<GenerationAction, { action: 'create' | 'revise' | 'repair' }>,
   actor: string,
   revision: number,
 ) {
@@ -200,6 +222,24 @@ async function enqueue(
       await tx.execute(sql`insert into rastra_jobs(id,actor,config,input,versions)
    select ${body.key},${actor},${revision},${JSON.stringify({ prompt, kind, level, ids, assessment, mode: 'raon' })}::jsonb,${refs}
    where (select count(*) from rastra_sources s join rastra_catalog c using(version) where c.eligible and s.state='SELECTED' and c.version=any(${refs}))=${ids.length} returning id`);
+    if (!saved.rows.length) throw invalid();
+  } else if (body.action === 'repair') {
+    // 수동 편집본에서도 최초 요청을 찾는다. 수정 중단에 대비해 직전 검수본을 새 버전에 복사한다.
+    const saved = await tx.execute(sql`with recursive lineage as (
+      select id,parent,input from rastra_jobs where id=${body.id}
+      union all select p.id,p.parent,p.input from rastra_jobs p join lineage l on l.parent=p.id
+      where l.input->>'prompt' is null
+    ), prior as (
+      update rastra_jobs j set state='SUPERSEDED'
+      where j.id=${body.id} and ${repairable}
+      returning j.id,j.revision,j.versions,j.draft,j.report
+    )
+    insert into rastra_jobs(id,actor,config,input,parent,revision,versions,draft,report)
+    select ${body.key},${actor},${revision},jsonb_strip_nulls(jsonb_build_object(
+      'mode','repair','assessment',draft->>'assessment',
+      'prompt',coalesce((select input->>'prompt' from lineage where input->>'prompt' is not null limit 1),
+        draft->'candidate'->>'title'))),id,revision+1,versions,draft,report-'repairs'
+    from prior returning id`);
     if (!saved.rows.length) throw invalid();
   } else {
     const saved =
