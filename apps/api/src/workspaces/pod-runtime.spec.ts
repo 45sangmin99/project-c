@@ -53,9 +53,9 @@ test('세 컨테이너에 전용 런타임을 쓰고 수집용 Secret은 Sidecar
     /POD_UID|TOKEN|collector|KEY/,
   );
   expect(JSON.stringify(pod)).not.toContain('PRIVATE KEY');
-  expect(pod.containers[0].readinessProbe).toMatchObject({
-    periodSeconds: 1,
-    failureThreshold: 6,
+  expect(pod.containers[0]).toMatchObject({
+    name: 'gateway',
+    readinessProbe: { periodSeconds: 1, failureThreshold: 6 },
   });
   expect(
     podSettings.safeParse({ ...task.podSpec, namespace: 'default' }).success,
