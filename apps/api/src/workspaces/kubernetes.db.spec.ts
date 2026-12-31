@@ -389,6 +389,11 @@ test('실제 DB에서 역순 묶음·재전송·충돌·이전 세대 거절·�
     }),
   ).rejects.toThrow();
   await api.abandon(user, id);
+  // 첫 삭제 요청 후 Pod가 아직 남아 있으면 정리를 다음 회차까지 미룬다.
+  await expect(worker.step(await read())).rejects.toMatchObject({
+    response: { code: 'DRAINING' },
+  });
+  expect(files.cleanup).not.toHaveBeenCalled();
   await worker.step(await read());
   expect((await read()).lastSequence).toBe(0);
   expect((await read()).lastBatch).toBe(0);

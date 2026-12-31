@@ -616,6 +616,7 @@ test('이관된 과제는 이미지 검증을 마친 판에서만 응시하고 �
   const real = globalThis.fetch;
   const calls: string[] = [];
   vi.stubEnv('RAON_API_KEY', 'test');
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   const mock = vi
     .spyOn(globalThis, 'fetch')
     .mockImplementation(async (url, init) => {

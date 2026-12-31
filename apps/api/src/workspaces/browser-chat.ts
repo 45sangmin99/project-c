@@ -197,18 +197,12 @@ export async function askBrowserAgent(
   const askedAt = new Date();
   let reason: 'invalid' | 'timeout' | 'provider' | 'sensitive' = 'invalid';
   let recording = false;
-  if (!numbersOnly && !safeText(input.question)) {
-    if (enabled(attempt))
-      await events.recordBrowserFailure(
-        attempt,
-        requestId,
-        askedAt,
-        'sensitive',
-      );
-    fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
-  }
   reserve(userId);
   try {
+    if (!numbersOnly && !safeText(input.question)) {
+      reason = 'sensitive';
+      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
+    }
     const { sheet } = await readWorkspaceAssessment(store, userId, id);
     if (!sheet || sheet.assessment === 'knowledge') {
       fail('FORBIDDEN', '이 평가에서는 AI 어시스트를 사용할 수 없어요.', 403);
@@ -298,7 +292,7 @@ export async function askBrowserAgent(
         });
       if (
         error instanceof HttpException &&
-        (reason === 'provider' || reason === 'timeout') &&
+        ['provider', 'timeout'].includes(reason) &&
         !disconnect?.aborted
       ) {
         const response = error.getResponse();

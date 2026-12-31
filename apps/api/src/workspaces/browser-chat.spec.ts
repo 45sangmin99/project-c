@@ -86,9 +86,12 @@ function scenario(assessment: AssessmentType = 'application') {
     db: { execute: vi.fn(async () => ({ rows: [row] })) },
   } as unknown as WorkspaceStore;
   const record = vi.fn();
-  const outcome = vi.fn(async () => {});
+  const outcome = vi.fn<WorkspaceEvents['recordBrowserFailure']>(
+    async () => {},
+  );
   const events = {
     recordBrowserFailure: outcome,
+    hasFailedRequest: vi.fn(async () => true),
     history: vi.fn(async () => [
       { role: 'user', text: '지난 질문' },
       { role: 'agent', text: '지난 답변' },
@@ -323,6 +326,21 @@ test('학습 거부 미확인, 자료 원문의 인증 정보, 사용자의 이�
     /private-canary|sample@/,
   );
 });
+test('명시적으로 다시 보낸 요청만 실패 당시 발급한 ID와 연결한다', async () => {
+  const s = scenario();
+  s.attempt.consentVersion = workspaceConsentVersion;
+  complete.mockRejectedValueOnce(Error('temporary'));
+  await expect(s.ask()).rejects.toMatchObject({
+    response: { retryId: expect.any(String) },
+  });
+  const id = s.outcome.mock.calls[0]?.[1];
+  if (typeof id !== 'string') throw Error('재시도 식별자 누락');
+  await s.ask({ retryOf: id });
+  expect(s.record.mock.calls[0][1].retryOf).toBe(id);
+  await s.ask();
+  expect(s.record.mock.calls[1][1].retryOf).toBeUndefined();
+});
+
 test('실패와 중단은 본문 없이 사유만 남긴다', async () => {
   const s = scenario();
   s.attempt.consentVersion = workspaceConsentVersion;
