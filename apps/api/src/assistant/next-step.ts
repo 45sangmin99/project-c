@@ -8,6 +8,7 @@ import {
   type ToolDefinition,
 } from './model-tools.js';
 import type { Practice } from './practice-library.js';
+import { checkConditions } from './problem-traits.js';
 
 /** 시작하자는 말이 없으면 시작 카드를 권하지 않는다. 추천만 받으려던 사람을 막지 않기 위해서다. */
 export function asksToStart(text: string): boolean {
@@ -19,6 +20,16 @@ export function leavesChoice(text: string): boolean {
 }
 export function asksToFind(text: string): boolean {
   return /문제|과제|연습|추천|골라|찾/.test(text);
+}
+
+const ASKS_ITEM =
+  /(?:는|할|풀|쓸|만한)\s*(?:거|것|걸|문제|과제)\s*(?:좀\s*)?(?:있\S*|없\S*|줘)?[\s?!.~]*$/;
+/** "PostgreSQL 쓰는 거 있어?"처럼 아는 기술이나 직무로 문제를 찾는 말. 모델은 짧으면 잡담으로 보기도 한다. */
+export function asksForKnownItem(
+  { practices }: AssistantData,
+  text: string,
+): boolean {
+  return ASKS_ITEM.test(text) && checkConditions(practices, [text]).length > 0;
 }
 
 const findSchema = z.strictObject({

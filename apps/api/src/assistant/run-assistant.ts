@@ -15,6 +15,7 @@ import { findProblems, toChatMessages } from './find-problems.js';
 import { type ChooseTools, define, type ToolCall } from './model-tools.js';
 import {
   acceptsOffer,
+  asksForKnownItem,
   asksToFind,
   asksToStart,
   chooseNextStep,
@@ -270,7 +271,7 @@ async function fulfill(
     REQUEST_KINDS,
   );
   if (
-    call.function.name === 'talk' ||
+    (call.function.name === 'talk' && !asksForKnownItem(data, userText)) ||
     (call.function.name === 'open_page' && asksAboutCareer(userText))
   ) {
     return talk(data, request, chooseTools);

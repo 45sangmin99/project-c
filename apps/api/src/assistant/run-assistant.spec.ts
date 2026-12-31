@@ -699,3 +699,33 @@ test('아는 회사의 준비를 물으면 화면을 열지 않고 공고의 전
   );
   expect(opened.page).toMatchObject({ href: '/community', shouldOpen: true });
 });
+
+test('아는 기술이나 직무로 문제를 찾는 짧은 말은 모델이 대화를 골라도 문제를 찾는다', async () => {
+  const history: AssistantData = {
+    ...data,
+    practices: [
+      practice('course'),
+      {
+        ...practice('meetup'),
+        traits: {
+          job: '백엔드',
+          deliverable: '코드',
+          tags: [
+            { kind: 'topic', name: 'PostgreSQL', aliases: ['포스트그레'] },
+          ],
+        },
+      },
+    ],
+  };
+  const reply = (text: string, turn: readonly [string, unknown]) =>
+    runAssistant(history, ask(text), script(['talk', {}], turn).choose);
+
+  const found = await reply('PostgreSQL 쓰는 거 있어?', recommend);
+  expect(found.problems.map(({ id }) => id)).toEqual(['meetup']);
+  // 직무를 말해도 상담이면 말로 답한다.
+  const advice = await reply(
+    '백엔드 개발자 되려면 뭐가 중요해?',
+    say('기초가 중요해요.', 'none'),
+  );
+  expect(advice).toMatchObject({ text: '기초가 중요해요.', problems: [] });
+});
