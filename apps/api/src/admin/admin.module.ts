@@ -1,3 +1,4 @@
+import { GenerationController } from './generation.controller.js';
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller.js';
 import { AdminService } from './admin.service.js';
@@ -7,7 +8,12 @@ import { ProblemReviewsController } from './problem-reviews.controller.js';
 import { ProblemReviewsService } from './problem-reviews.service.js';
 
 @Module({
-  controllers: [AdminController, MembersController, ProblemReviewsController],
+  controllers: [
+    GenerationController,
+    AdminController,
+    MembersController,
+    ProblemReviewsController,
+  ],
   providers: [AdminService, MembersService, ProblemReviewsService],
 })
 export class AdminModule {}

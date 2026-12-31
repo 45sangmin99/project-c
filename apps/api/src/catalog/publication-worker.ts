@@ -1,3 +1,9 @@
+import {
+  assertPublishable,
+  generatedFiles,
+  recordPublished,
+  stageGenerated,
+} from './generated-publication.js';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   ConflictException,
@@ -31,6 +37,7 @@ class MaterialFailure extends Error {}
 export class PublicationWorker
   implements OnApplicationBootstrap, OnApplicationShutdown
 {
+  private nextGenerationCheck = 0;
   private timer?: NodeJS.Timeout;
   private active?: Promise<void>;
   private readonly logger = new Logger(PublicationWorker.name);
@@ -199,7 +206,13 @@ export class PublicationWorker
         .returning();
       return claimed;
     });
-    if (!version) return;
+    if (!version) {
+      if (Date.now() >= this.nextGenerationCheck) {
+        this.nextGenerationCheck = Date.now() + 8000;
+        await stageGenerated(this.db);
+      }
+      return;
+    }
     const mine = and(
       eq(v.id, version.id),
       eq(v.lease, lease),
@@ -214,6 +227,10 @@ export class PublicationWorker
           .where(eq(p.id, version.problemId))
           .for('update');
         if (!problem) throw new NotFoundException();
+        const generated =
+          version.problemId.startsWith('rastra-') &&
+          version.details.origin === 'rastra';
+        if (generated) await assertPublishable(tx, version.id);
         const [saved] = await tx
           .update(v)
           .set({
@@ -243,6 +260,7 @@ export class PublicationWorker
             .update(p)
             .set({ currentVersionId: saved.id, listed: true })
             .where(eq(p.id, version.problemId));
+          if (generated) await recordPublished(tx, version.id);
         }
       });
     } catch (error) {
@@ -277,6 +295,11 @@ export class PublicationWorker
     const manifest = workspaceManifest.parse({
       files: visible.map(({ path, size, sha256 }) => ({ path, size, sha256 })),
     });
+    const generated =
+      version.problemId.startsWith('rastra-') &&
+      version.details.origin === 'rastra'
+        ? await generatedFiles(this.db, version.id)
+        : null;
     for (const file of files) {
       try {
         if (file.uploadId) {
@@ -287,7 +310,11 @@ export class PublicationWorker
             file.size,
           );
         } else {
-          const source = statementBytes(version);
+          const source =
+            generated && file.kind !== 'statement'
+              ? generated.get(file.path)
+              : statementBytes(version);
+          if (!source) throw new Error('MISSING_FILE');
           if (source.length !== file.size || hash(source) !== file.sha256)
             throw new Error('source');
           await this.storage.put(file.objectKey, source);
