@@ -3,6 +3,7 @@
 import {
   IconArrowUp,
   IconMessageCircleSearch,
+  IconMessagePlus,
   IconX,
 } from '@tabler/icons-react';
 import Link from 'next/link';
@@ -11,13 +12,17 @@ import {
   type FormEvent,
   type KeyboardEvent,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { IconButton } from '../ui/button';
 import { Icon } from '../ui/icon';
+import appear from './appear.module.css';
 import { MAX_INPUT_LENGTH } from './conversation';
+import { resetConversation, setInput, settleTurns } from './conversation-store';
 import { ReplyCards } from './reply-cards';
+import { TypingDots } from './typing-dots';
 import { sendsOnEnter, useAssistant } from './use-assistant';
 
 const EXAMPLES = [
@@ -32,12 +37,22 @@ const EXAMPLES = [
 export function SiteAssistant() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
-  const { input, setInput, turns, failure, isAsking, isSlow, ask } =
-    useAssistant();
+  const {
+    input,
+    turns,
+    settled,
+    failure,
+    isAsking,
+    isSlow,
+    hasConversation,
+    followUps,
+    ask,
+  } = useAssistant();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const lastQuestionRef = useRef<HTMLLIElement>(null);
 
+  useLayoutEffect(settleTurns, [isOpen]);
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -58,8 +73,15 @@ export function SiteAssistant() {
   }, [isOpen]);
   useEffect(() => {
     // 답이 길어도 물어본 말과 답의 첫 줄부터 보이게 한다.
-    lastQuestionRef.current?.scrollIntoView({ block: 'start' });
-  }, [turns, isOpen]);
+    lastQuestionRef.current?.scrollIntoView({
+      block: 'start',
+      behavior:
+        settled < turns.length &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'smooth'
+          : 'auto',
+    });
+  }, [turns, settled, isOpen]);
   // 소개 화면에는 두지 않는다. 내 홈에는 도우미와 대화하는 자리가 따로 있다.
   if (pathname === '/' || pathname === '/home') {
     return null;
@@ -92,9 +114,22 @@ export function SiteAssistant() {
         >
           <header className="flex items-center justify-between border-b border-line py-2.5 pr-2.5 pl-5">
             <h2 className="title-panel text-ink">도우미</h2>
-            <IconButton label="닫기" onClick={() => setIsOpen(false)}>
-              <Icon icon={IconX} size={20} />
-            </IconButton>
+            <div className="flex">
+              {hasConversation && (
+                <IconButton
+                  label="새 대화"
+                  onClick={() => {
+                    resetConversation();
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <Icon icon={IconMessagePlus} size={20} />
+                </IconButton>
+              )}
+              <IconButton label="닫기" onClick={() => setIsOpen(false)}>
+                <Icon icon={IconX} size={20} />
+              </IconButton>
+            </div>
           </header>
 
           <div
@@ -103,7 +138,7 @@ export function SiteAssistant() {
             aria-busy={isAsking}
             className="flex-1 overflow-y-auto overscroll-contain px-5 py-4"
           >
-            {turns.length === 0 && (
+            {!hasConversation && (
               <>
                 <p className="text-reading text-body">
                   풀 문제를 찾고, 연습을 시작하고, 제출 결과를 볼 수 있어요.
@@ -126,14 +161,15 @@ export function SiteAssistant() {
               </>
             )}
             <ol className="grid gap-4">
-              {turns.map((turn, index) =>
+              {(hasConversation ? turns : []).map((turn, index) =>
                 turn.role === 'user' ? (
                   <li
                     key={index}
                     ref={
                       index === lastQuestionIndex ? lastQuestionRef : undefined
                     }
-                    className="text-chat scroll-mt-4 max-w-[85%] justify-self-end rounded-panel bg-blue-bg px-3.5 py-2 break-words whitespace-pre-wrap text-ink"
+                    data-mine=""
+                    className={`text-chat scroll-mt-4 max-w-[85%] justify-self-end rounded-panel bg-blue-bg px-3.5 py-2 break-words whitespace-pre-wrap text-ink ${index >= settled ? appear.appear : ''}`}
                   >
                     {turn.text}
                     {turn.posting && (
@@ -143,8 +179,11 @@ export function SiteAssistant() {
                     )}
                   </li>
                 ) : (
-                  <li key={index} className="min-w-0">
-                    <p className="text-reading break-words text-ink">
+                  <li
+                    key={index}
+                    className={`min-w-0 ${index >= settled ? appear.appear : ''}`}
+                  >
+                    <p className="text-chat w-fit max-w-[85%] rounded-panel bg-soft px-3.5 py-2 break-words whitespace-pre-wrap text-ink">
                       {turn.text}
                     </p>
                     <ReplyCards reply={turn.reply} />
@@ -152,9 +191,31 @@ export function SiteAssistant() {
                 ),
               )}
             </ol>
+            {followUps.length > 0 && (
+              <ul
+                className={`mt-3 flex flex-wrap gap-2 ${turns.length > settled ? appear.appear : ''}`}
+                data-late=""
+                aria-label="이어서 묻기"
+              >
+                {followUps.map((text) => (
+                  <li key={text}>
+                    <button
+                      type="button"
+                      onClick={() => void ask(text)}
+                      className="text-chat rounded-control border border-control-border px-3 py-1.5 text-left text-ink hover:border-control-border-hover hover:bg-soft"
+                    >
+                      {text}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
             {isAsking && (
-              <p role="status" className="text-chat mt-4 text-muted">
-                {isSlow ? '평소보다 오래 걸리고 있어요…' : '찾고 있어요…'}
+              <p
+                role="status"
+                className={`text-chat mt-4 w-fit rounded-panel bg-soft px-3.5 py-2 text-muted ${appear.appear}`}
+              >
+                <TypingDots isSlow={isSlow} />
               </p>
             )}
             {failure && (

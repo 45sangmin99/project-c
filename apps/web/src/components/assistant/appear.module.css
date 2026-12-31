@@ -1,0 +1,33 @@
+/* 새로 뜨는 말풍선과 버튼. 말한 쪽의 아래 모서리에서 떠오른다. */
+.appear {
+  transform-origin: left bottom;
+  animation: appear 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.appear[data-mine] {
+  transform-origin: right bottom;
+}
+
+/* 말풍선이 먼저 보이고 이어서 고를 말이 나온다. */
+.appear[data-late] {
+  animation-delay: 140ms;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appear {
+    animation-name: appear-in-place;
+  }
+}
+
+@keyframes appear-in-place {
+  from {
+    opacity: 0;
+  }
+}
