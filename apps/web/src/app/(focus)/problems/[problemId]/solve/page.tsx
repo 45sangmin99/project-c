@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
+import { BrowserStudio } from '@/components/solver/practice/browser-studio';
 import { StudioPreview } from '@/components/solver/practice/studio-preview';
 import {
   isFreePractice,
@@ -23,10 +24,12 @@ export default async function SolvePage({
     redirect('/invite/' + encodeURIComponent(query.invite));
   const problem = await getProblem(problemId);
   if (!problem) notFound();
+  const preview = isFreePractice(query);
   if (
     query.mode === 'exam' ||
     query.invite !== undefined ||
-    !(await usesWorkspace(problemId, problem.practice?.publication))
+    (!preview &&
+      !(await usesWorkspace(problemId, problem.practice?.publication)))
   )
     redirect('/problems/' + problem.id);
   const search = new URLSearchParams(
@@ -45,7 +48,7 @@ export default async function SolvePage({
     );
   const practice = problem.practice;
   const studio = practiceStudio(problemId);
-  if (studio && isFreePractice(query)) {
+  if (studio && preview) {
     const report = assignedCases(user.id).find(
       (item) => item.problemId === problemId,
     );
@@ -60,8 +63,26 @@ export default async function SolvePage({
       />
     );
   }
-  if (query.preview !== undefined) redirect('/problems/' + problem.id);
   const sections = practice?.sections ?? [];
+  if (preview) {
+    // 자유 연습에는 문제 상세에 공개된 필드만 넘긴다. 비공개 파일은 가상환경을 시작한 뒤에 열린다.
+    return (
+      <BrowserStudio
+        key={problem.id}
+        problem={{
+          problemId: problem.id,
+          title: problem.title,
+          client: problem.client,
+          request: problem.request,
+          sections: practice?.statement
+            ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
+            : sections,
+        }}
+        minutes={problem.timeLimitMinutes}
+      />
+    );
+  }
+  if (query.preview !== undefined) redirect('/problems/' + problem.id);
   return (
     <PracticeWorkspace
       key={problem.id}

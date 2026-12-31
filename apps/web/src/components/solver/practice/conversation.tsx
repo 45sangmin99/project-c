@@ -23,6 +23,7 @@ import desktop from '../desktop.module.css';
 import styles from '../studio.module.css';
 
 import type { PracticeLink } from './use-practice-link';
+import { activeProvider, studioAssistant } from './studio-session';
 
 function assistant(personal: boolean) {
   return personal
@@ -31,6 +32,7 @@ function assistant(personal: boolean) {
 }
 
 interface AgentProps {
+  readonly inline?: boolean;
   readonly link: PracticeLink;
   readonly windows: Windows;
   readonly work: WorkFiles;
@@ -42,6 +44,7 @@ interface AgentProps {
   readonly disabled: boolean;
 }
 export function AgentWindow({
+  inline,
   link,
   windows,
   work,
@@ -53,13 +56,13 @@ export function AgentWindow({
   disabled,
 }: AgentProps) {
   const { current, connected, send } = link;
-  const personal =
-    current.provider === 'antigravity' || attempt.provider === 'antigravity';
+  const provider = activeProvider(current, attempt);
+  const personal = provider === 'antigravity';
   const { icon, name } = assistant(personal);
   const [attachment, setAttachment] = useState('');
 
   const ready = attempt.state === 'READY';
-  if (ready && current.provider === null)
+  if (ready && !provider)
     return (
       <section className="m-auto grid w-full max-w-md gap-4 p-6">
         <h2 className="title-dialog">어떤 AI로 풀까요?</h2>
@@ -67,7 +70,7 @@ export function AgentWindow({
           선택한 AI로 로그인과 모델 설정을 진행합니다. 문제를 시작하면 풀이
           시간이 흐릅니다.
         </p>
-        {(['antigravity', 'raon'] as const).map((provider) => {
+        {(['raon', 'antigravity'] as const).map((provider) => {
           const info = assistant(provider === 'antigravity');
           return (
             <button
@@ -81,8 +84,10 @@ export function AgentWindow({
                 <strong>{info.name}</strong>
                 <span className="text-cell mt-1 block">
                   {provider === 'antigravity'
-                    ? '내 Google 계정으로 연결'
-                    : '제공 모델 raon-1-mini 사용'}
+                    ? inline
+                      ? 'CLI에서 내 Google 계정으로 로그인'
+                      : '내 Google 계정으로 연결'
+                    : '별도 로그인 없이 raon-1-mini 사용'}
                 </span>
               </span>
             </button>
@@ -101,8 +106,27 @@ export function AgentWindow({
             차감됩니다.
           </p>
         </div>
-        <PracticeTerminal kind="login" link={link} live={connected} />
+        <PracticeTerminal
+          kind="login"
+          link={link}
+          live={connected}
+          autoLogin={inline}
+        />
       </>
+    );
+  if (!ready && inline && !provider)
+    return (
+      <p role="status" className="m-auto">
+        선택한 AI를 확인하고 있어요.
+      </p>
+    );
+  if (!ready && inline)
+    return (
+      <AgentChat
+        inline
+        provider={provider}
+        {...{ link, windows, work, request, attachment, setAttachment }}
+      />
     );
   if (!ready)
     return (
@@ -179,7 +203,7 @@ interface Staff {
   readonly client: string;
   readonly request: string;
 }
-type StaffProps = SidebarState & {
+type StaffProps = (SidebarState | { readonly inline: true }) & {
   readonly link: PracticeLink;
   readonly staff: Staff;
   readonly statement?: string;
@@ -226,22 +250,8 @@ export function StaffWindow({
     }
   }
 
-  return (
-    <SlackPane
-      {...sidebar}
-      person={archive ? '대화 기록' : materials ? '문제 자료' : contact.person}
-      messenger={{
-        contacts: [
-          contact,
-          { ...contact, channel: '기획', person: '문제 자료' },
-        ],
-        onSelect: (name) => {
-          setArchive(false);
-          setMaterials(name === '문제 자료');
-        },
-      }}
-      onArchive={() => setArchive((value) => !value)}
-    >
+  const conversation = (
+    <>
       <div
         ref={area}
         role="log"
@@ -363,6 +373,55 @@ export function StaffWindow({
           </>
         )}
       </div>
+    </>
+  );
+  if ('inline' in sidebar)
+    return (
+      <div className={styles.studio + ' ' + desktop.channel} data-theme="light">
+        <header className={desktop.topic}>
+          <AppIcon app="slack" size={22} />
+          <strong>Slack</strong>
+          <button
+            type="button"
+            aria-pressed={materials}
+            onClick={() => {
+              setMaterials(!materials);
+              setArchive(false);
+            }}
+          >
+            문제 자료
+          </button>
+          <button
+            type="button"
+            aria-pressed={archive}
+            onClick={() => {
+              setArchive(!archive);
+              setMaterials(false);
+            }}
+          >
+            대화 기록
+          </button>
+        </header>
+        {conversation}
+      </div>
+    );
+  return (
+    <SlackPane
+      {...sidebar}
+      person={archive ? '대화 기록' : materials ? '문제 자료' : contact.person}
+      messenger={{
+        contacts: [
+          contact,
+          { ...contact, channel: '기획', person: '문제 자료' },
+        ],
+        onSelect: (name) => {
+          setArchive(false);
+          setMaterials(name === '문제 자료');
+        },
+      }}
+      onArchive={() => setArchive((value) => !value)}
+    >
+      {conversation}
     </SlackPane>
   );
 }
@@ -390,6 +449,8 @@ function Line({
 }
 
 interface ChatProps {
+  readonly provider?: ReturnType<typeof activeProvider>;
+  readonly inline?: boolean;
   readonly link: PracticeLink;
   readonly windows: Windows;
   readonly work: WorkFiles;
@@ -398,6 +459,8 @@ interface ChatProps {
   readonly setAttachment: (path: string) => void;
 }
 function AgentChat({
+  inline,
+  provider,
   link,
   windows,
   work,
@@ -407,9 +470,11 @@ function AgentChat({
 }: ChatProps) {
   const [draft, setDraft] = useState('');
   const [picker, setPicker] = useState(false);
+  const prompt = useRef<HTMLTextAreaElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const { current: c, send, connected } = link;
-  const personal = c.provider === 'antigravity';
+  const info = studioAssistant(provider ?? c.provider ?? null);
+  const personal = info?.icon === 'antigravity';
   const { icon, name } = assistant(personal);
   const previous = c.history.filter(
     (line) => line.role === 'agent' || line.role === 'user',
@@ -454,11 +519,13 @@ function AgentChat({
       }
       aria-label="풀이 대화"
     >
-      <div className={styles.sessionBar + ' yl-heading'}>
-        <AppIcon app={icon} size={18} />
-        <h2>{name}</h2>
-        <span aria-hidden="true" />
-      </div>
+      {!inline && (
+        <div className={styles.sessionBar + ' yl-heading'}>
+          <AppIcon app={icon} size={18} />
+          <h2>{name}</h2>
+          <span aria-hidden="true" />
+        </div>
+      )}
       <div
         className={styles.log}
         ref={area}
@@ -468,14 +535,37 @@ function AgentChat({
         {!previous.length && !lines.length && !active && (
           <article className={styles.welcome}>
             <span className={styles.brand + ' yl-art'}>
-              <AppIcon app={icon} size={24} />
+              <AppIcon app={icon} size={inline ? 42 : 24} />
             </span>
-            <p>{request}</p>
+            {inline ? <h2>어떤 작업부터 시작할까요?</h2> : <p>{request}</p>}
             <p>
               작업 폴더의 파일을 함께 확인하거나, 만들고 싶은 결과물을 설명해
               주세요.
             </p>
-            {work.statement && (
+            {inline && (
+              <div className={styles.shortcuts}>
+                {['문제의 요구사항 정리하기', '실행과 검증 방법 확인하기'].map(
+                  (label, index) => (
+                    <button
+                      key={label}
+                      onClick={() => {
+                        setDraft(
+                          index === 0
+                            ? '과제 자료를 읽고 필수 요구사항과 제약 조건을 정리해 줘.'
+                            : '작업 폴더를 확인하고 실행 방법과 검증할 항목을 정리해 줘.',
+                        );
+                        if (work.statement) setAttachment(work.statement);
+                        prompt.current?.focus();
+                      }}
+                    >
+                      {label}
+                      <ArrowUpRight size={16} />
+                    </button>
+                  ),
+                )}
+              </div>
+            )}
+            {!inline && work.statement && (
               <div className={styles.shortcuts}>
                 <button
                   onClick={() =>
@@ -487,12 +577,14 @@ function AgentChat({
                 </button>
               </div>
             )}
-            <button
-              className={styles.ask}
-              onClick={() => windows.open('slack')}
-            >
-              @ 담당자에게 묻기 <ArrowUpRight size={16} />
-            </button>
+            {!inline && (
+              <button
+                className={styles.ask}
+                onClick={() => windows.open('slack')}
+              >
+                @ 담당자에게 묻기 <ArrowUpRight size={16} />
+              </button>
+            )}
           </article>
         )}
         {previous.map((line, i) => (
@@ -589,10 +681,11 @@ function AgentChat({
           </button>
         )}
         <textarea
+          ref={prompt}
           aria-label={name + '에게 요청'}
           rows={1}
           maxLength={16000}
-          placeholder={name + '에게 요청하기'}
+          placeholder={inline ? info?.placeholder : name + '에게 요청하기'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -608,7 +701,7 @@ function AgentChat({
           }}
         />
         {text.length > 16000 && (
-          <p role="alert">파일 경로를 포함해 64,000자까지 입력할 수 있어요.</p>
+          <p role="alert">파일 경로를 포함해 16,000자까지 입력할 수 있어요.</p>
         )}
         <div className={styles.controls}>
           <button

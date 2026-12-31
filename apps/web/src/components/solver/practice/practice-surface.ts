@@ -1,4 +1,4 @@
-/** 자유 연습만 임시 분리한다. 항목을 빼면 원래의 버전 선택과 이어 풀기로 돌아간다. */
+/** 같은 문제에서 브라우저 예시와 실제 작업 공간을 각각 제공한다. */
 const STUDIOS = new Map([['musinsa', '/musinsa-flow/index.html#practice']]);
 
 export function practiceStudio(problemId: string): string | undefined {
@@ -9,24 +9,30 @@ export function practiceStudio(problemId: string): string | undefined {
 export function isFreePractice(
   query: Readonly<Record<string, string | string[] | undefined>>,
 ): boolean {
-  return query.attempt === undefined && query.prepared !== '1';
+  return (
+    query.attempt === undefined &&
+    query.prepared !== '1' &&
+    query.workspace !== '1'
+  );
+}
+
+/** 실습 링크도 기존 응시와 문제 버전의 우선순위를 지킨다. */
+export function workspaceHref(
+  problemId: string,
+  versionId?: string,
+  attemptId?: string,
+): string {
+  const query = new URLSearchParams();
+  query.set('workspace', '1');
+  if (attemptId) query.set('attempt', attemptId);
+  else if (versionId) query.set('version', versionId);
+  return '/problems/' + problemId + '/solve' + (query.size ? '?' + query : '');
 }
 
 export function hasStudioPreview(detailHref: string): boolean {
   return [...STUDIOS.keys()].some((id) => detailHref === '/problems/' + id);
 }
 
-export function freePracticeHref(
-  problemId: string,
-  versionId?: string,
-  attemptId?: string,
-): string {
-  const url = '/problems/' + problemId + '/solve';
-  if (practiceStudio(problemId)) {
-    return url + '?preview=1';
-  }
-  if (attemptId) {
-    return url + '?attempt=' + attemptId;
-  }
-  return versionId ? url + '?version=' + versionId : url;
+export function freePracticeHref(problemId: string): string {
+  return '/problems/' + problemId + '/solve?preview=1';
 }

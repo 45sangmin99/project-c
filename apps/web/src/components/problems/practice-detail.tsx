@@ -6,7 +6,6 @@ import {
   IconCalendarEvent,
   IconClipboardList,
   IconClock,
-  IconInfoCircle,
 } from '@tabler/icons-react';
 import { practiceMaterial } from '@project-c/contracts';
 import Image from 'next/image';
@@ -23,7 +22,10 @@ import { ExamDetail } from './exam-detail';
 import { VersionReviews } from './version-reviews';
 import { practiceExams } from './practice-exams';
 
-import { PracticeEntry } from '../solver/practice/practice-entry';
+import {
+  PracticeEntry,
+  PracticeButtons,
+} from '../solver/practice/practice-entry';
 import styles from './practice-detail.module.css';
 
 export interface PracticeDetailProps {
@@ -179,15 +181,15 @@ export function PracticeDetail({
                   versionId={practice.publication?.versionId}
                   canProctor={canProctor}
                 />
-              ) : pendingAnswers ? (
-                <ButtonLink href={href + '/questions'}>
-                  제출 후 질문에 답하기
-                </ButtonLink>
-              ) : example ? null : (
-                <p role="status" className={styles.notice}>
-                  <Icon icon={IconInfoCircle} size={17} />
-                  지금은 온라인 응시 환경을 열 수 없습니다.
-                </p>
+              ) : (
+                <>
+                  {pendingAnswers && (
+                    <ButtonLink href={href + '/questions'}>
+                      제출 후 질문에 답하기
+                    </ButtonLink>
+                  )}
+                  <PracticeButtons problemId={id} />
+                </>
               )}
               {(completed || submitted) && (
                 <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>

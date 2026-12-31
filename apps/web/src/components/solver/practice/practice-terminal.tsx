@@ -58,8 +58,14 @@ interface Props {
   readonly link: PracticeLink;
   readonly kind: TerminalKind;
   readonly live: boolean;
+  readonly autoLogin?: boolean;
 }
-export function PracticeTerminal({ link, kind, live }: Props) {
+export function PracticeTerminal({
+  link,
+  kind,
+  live,
+  autoLogin = false,
+}: Props) {
   const root = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const { send, attach, connected, setNotice } = link;
@@ -144,6 +150,20 @@ export function PracticeTerminal({ link, kind, live }: Props) {
     };
   }, [attach, send, kind, setNotice]);
   const login = kind === 'login';
+  const requested = useRef(false);
+  // 출력 수신기를 붙인 뒤 한 번만 시작한다. 재연결이나 인증 실패 때는 수동 재시도를 유지한다.
+  useEffect(() => {
+    if (
+      !autoLogin ||
+      !login ||
+      !ready ||
+      !connected ||
+      !live ||
+      requested.current
+    )
+      return;
+    requested.current = active || send({ type: 'login.open' });
+  }, [autoLogin, login, ready, connected, live, active, send]);
   function open() {
     send({ type: login ? 'login.open' : 'terminal.open' });
     root.current?.querySelector('textarea')?.focus();
