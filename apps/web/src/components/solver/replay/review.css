@@ -214,3 +214,181 @@
 #aiThread .userMsg[aria-current] {
   background: #354c6b;
 }
+
+/* 랜딩에서는 프롬프트와 점수가 같은 높이에서 만나도록 오른쪽 여백을 비운다. */
+.scoredReplay {
+  --score-width: 94px;
+  position: relative;
+  container-type: inline-size;
+}
+#work .scoredReplay #aiThread {
+  position: relative;
+  padding-top: var(--lead, 16px);
+  padding-right: var(--score-width);
+  overflow-anchor: none;
+}
+#work .scoredReplay #aiThread .userMsg {
+  margin-right: 0;
+  max-width: min(85%, calc(100% - 38px));
+}
+.promptScore {
+  position: absolute;
+  pointer-events: none;
+  top: var(--score-y);
+  right: 0;
+  width: var(--score-width);
+  transform: translateY(-50%);
+  text-align: center;
+  font:
+    1000 40px/1 'Arial Black',
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #0c1119;
+  letter-spacing: -0.045em;
+  filter: drop-shadow(0 3px 0 #060a14) drop-shadow(0 5px 7px #080b1375);
+}
+.promptScore b,
+.promptScore span {
+  display: block;
+  font-weight: inherit;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.135em white;
+}
+.promptScore span {
+  position: absolute;
+  top: calc(100% + 8px);
+  width: 100%;
+  font-size: 0.68em;
+  letter-spacing: -0.025em;
+  color: #89f5c1;
+  -webkit-text-stroke: 0.13em #0b121e;
+  text-shadow: 0 0 0.45em #35eca538;
+}
+.promptScore[data-direction='down'] span {
+  color: #ffa29d;
+  text-shadow: 0 0 0.45em #ff665538;
+}
+.promptScore[data-tone='!!'],
+#aiThread .userMsg[data-verdict='!!'] {
+  --ink: #008152;
+  --spark: #53fac0;
+  --tint: #174a42;
+}
+.promptScore[data-tone='??'],
+#aiThread .userMsg[data-verdict='??'] {
+  --ink: #df253b;
+  --spark: #ff7779;
+  --tint: #592b38;
+}
+.promptScore:not([data-tone='']) {
+  color: var(--ink);
+  font-size: 46px;
+}
+#work .scoredReplay #aiThread .userMsg.spotlight {
+  max-width: 70%;
+  transform-origin: 100% var(--prompt-center);
+}
+#work .scoredReplay #aiThread .spotlight[aria-current] {
+  z-index: 1;
+  background: var(--tint);
+  box-shadow:
+    0 0 0 2px var(--spark),
+    0 10px 32px #030914aa;
+}
+@container (max-width: 440px) {
+  .scoredReplay :is(#aiThread, .promptScore) {
+    --score-width: 74px;
+  }
+  .promptScore {
+    font-size: 31px;
+  }
+  .promptScore:not([data-tone='']) {
+    font-size: 36px;
+  }
+}
+@property --prompt-zoom {
+  syntax: '<number>';
+  initial-value: 1;
+  inherits: false;
+}
+@property --prompt-tilt {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scoredReplay:has(.spotlight[aria-current]) .response {
+    animation: dimReplies 2.35s ease;
+  }
+  @keyframes dimReplies {
+    12%,
+    82% {
+      opacity: 0.46;
+    }
+  }
+  .scoredReplay .spotlight[aria-current] {
+    transform: rotate(var(--prompt-tilt, 0deg)) scale(var(--prompt-zoom, 1));
+    animation: promptPop 2.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .scoredReplay .spotlight[aria-current]::before {
+    animation: hideVerdict 2.35s;
+  }
+  .promptScore:not([data-tone='']) b {
+    animation: scoreRoll 1.82s ease-out;
+  }
+  @keyframes promptPop {
+    0%,
+    100% {
+      --prompt-zoom: 1;
+      --prompt-tilt: 0deg;
+    }
+    11% {
+      --prompt-zoom: 1.42;
+      --prompt-tilt: -1.6deg;
+    }
+    19% {
+      --prompt-zoom: 1.31;
+      --prompt-tilt: 1.1deg;
+    }
+    27% {
+      --prompt-zoom: 1.39;
+      --prompt-tilt: -0.55deg;
+    }
+    37%,
+    83% {
+      --prompt-zoom: 1.37;
+      --prompt-tilt: 0deg;
+    }
+    95% {
+      --prompt-zoom: 0.985;
+    }
+  }
+  @keyframes hideVerdict {
+    4%,
+    90% {
+      opacity: 0;
+    }
+  }
+  @keyframes scoreRoll {
+    0%,
+    100% {
+      transform: none;
+    }
+    12%,
+    44%,
+    74% {
+      transform: scale(1.14) rotate(-5deg);
+    }
+    28%,
+    60% {
+      transform: scale(1.05) rotate(4deg);
+    }
+    86% {
+      transform: scale(1.22) rotate(3deg);
+    }
+    94% {
+      transform: scale(0.96);
+    }
+  }
+}

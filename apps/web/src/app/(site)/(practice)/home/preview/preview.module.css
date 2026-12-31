@@ -1,0 +1,33 @@
+.controls {
+  font-size: 14px;
+  color: #456039;
+  margin-top: 16px;
+}
+.controls summary,
+.controls button {
+  cursor: pointer;
+  width: fit-content;
+  padding: 7px 0;
+  font-weight: 620;
+}
+.controls summary:hover,
+.controls button:hover {
+  text-decoration: underline;
+}
+.controls label {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr) 3.5em;
+  align-items: center;
+  gap: 12px;
+  padding-block: 4px;
+}
+.controls input {
+  width: 100%;
+  height: 32px;
+  cursor: pointer;
+  accent-color: #486339;
+}
+.controls output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

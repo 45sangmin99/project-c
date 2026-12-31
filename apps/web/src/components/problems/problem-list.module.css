@@ -280,6 +280,41 @@
 .companyLogo:is([src$='/villagebaby.png'], [src$='/roboco.svg']) {
   height: 46px;
 }
+.issuer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 630;
+  line-height: 1.4;
+  color: var(--ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.issuerLogo {
+  flex: none;
+  width: 48px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 5px;
+}
+.issuerLogo[src$='/musinsa.png'] {
+  object-fit: cover;
+}
+.issuerLogo[src$='/postmath.svg'] {
+  filter: invert(1);
+}
+.mobileClient .issuer {
+  gap: 7px;
+  font-weight: 560;
+  color: var(--body);
+}
+.mobileClient .issuerLogo {
+  width: 39px;
+  height: 24px;
+}
+.mobileClient small::before {
+  content: ' · ';
+}
 .cover .status {
   position: absolute;
   top: 8px;

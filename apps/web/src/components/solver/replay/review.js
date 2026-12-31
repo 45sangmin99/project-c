@@ -3,6 +3,7 @@
   const {
     embedded,
     timeline,
+    landingScores,
     verdicts,
     maximum = 120,
     attemptId,
@@ -156,6 +157,70 @@
     position($('.leftTabs .seg'), animate);
   };
   const thread = $('#aiThread');
+  // 랜딩의 예시 점수만 표시한다. 일반 풀이 복기에는 점수판을 만들지 않는다.
+  function createCounter() {
+    const pane = $('.ai');
+    pane.classList.add('scoredReplay');
+    const counter = document.createElement('div');
+    counter.className = 'promptScore';
+    counter.setAttribute('role', 'img');
+    counter.innerHTML = '<b></b><span></span>';
+    const number = $('b', counter);
+    const delta = $('span', counter);
+    pane.append(counter);
+    let frame;
+    return (i) => {
+      cancelAnimationFrame(frame);
+      const { total, change } = landingScores[i];
+      counter.setAttribute(
+        'aria-label',
+        `예시 점수 ${total}점, ${Math.abs(change)}점 ${change > 0 ? '상승' : '하락'}`,
+      );
+      const mark = steps[i].mark;
+      const big = mark === '!!' || mark === '??';
+      for (const animation of counter.getAnimations({ subtree: true }))
+        animation.cancel();
+      counter.dataset.tone = big ? mark : '';
+      counter.dataset.direction = change > 0 ? 'up' : 'down';
+      delta.textContent = (change > 0 ? '+' : '−') + Math.abs(change);
+      number.textContent = total;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      delta.animate(
+        [
+          { opacity: 0, transform: 'translateY(9px) scale(.6)' },
+          {
+            opacity: 1,
+            transform: 'translateY(-2px) scale(1.2)',
+            offset: 0.65,
+          },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 260, delay: big ? 180 : 0, fill: 'backwards' },
+      );
+      if (!big) {
+        number.animate(
+          [
+            { transform: 'scale(.86)' },
+            { transform: 'scale(1.18)' },
+            { transform: 'none' },
+          ],
+          { duration: 230, easing: 'ease-out' },
+        );
+        return;
+      }
+      // 미리 계산한 합계를 기준으로 재생하므로 되감거나 노드를 건너뛰어도 중복 가산되지 않는다.
+      const start = performance.now() + 230;
+      number.textContent = total - change;
+      function count(now) {
+        const t = Math.min(1, Math.max(0, (now - start) / 1320));
+        const points = Math.round(change * t * (2 - t));
+        number.textContent = total - change + points;
+        if (t < 1) frame = requestAnimationFrame(count);
+      }
+      frame = requestAnimationFrame(count);
+    };
+  }
+  const updateScore = landingScores && createCounter();
   function highlightPrompt(message, step) {
     if (step.question || !step.promptHighlight) {
       if (message.querySelector('mark')) message.textContent = step.prompt;
@@ -241,6 +306,8 @@
     msg.dataset.verdict = verdict?.mark ?? String(i + 1);
     msg.style.setProperty('--verdict', verdict?.color ?? '#59697d');
     msg.classList.toggle('caution', step.mark === '?!' || step.mark === '??');
+    if (timeline && (step.mark === '!!' || step.mark === '??'))
+      msg.classList.add('spotlight');
     msg.setAttribute(
       'aria-label',
       i +
@@ -271,6 +338,7 @@
     messages[at].removeAttribute('aria-current');
     at = i;
     messages[at].setAttribute('aria-current', 'step');
+    updateScore?.(i);
     if (!at) renderLeft('desc');
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
@@ -281,16 +349,33 @@
 
   // 화면 위쪽 1/3을 지나는 요청을 기준으로 삼는다. 긴 답변도 다음 요청까지 같은 해설을 유지한다.
   const readingLine = () =>
-    Math.min(thread.clientHeight * 0.33, turns[0].offsetHeight);
+    Math.min(
+      thread.clientHeight * (timeline ? 0.37 : 0.33),
+      turns[0].offsetHeight,
+    );
+  let driven = false;
+  function promptCenter(i) {
+    const msg = messages[i];
+    const mark = $('mark', msg);
+    return mark
+      ? mark.offsetTop + mark.offsetHeight / 2
+      : Math.min(45, msg.offsetHeight / 2);
+  }
+  function focusLine(i) {
+    return messages[i].offsetTop + promptCenter(i) - thread.scrollTop;
+  }
   let readingOffset = 0;
   function followReading() {
-    if (!thread.clientHeight) return;
+    if (!thread.clientHeight || driven) return;
     const line = thread.getBoundingClientRect().top + readingLine() + 1;
     let low = 0,
       high = turns.length;
     while (low + 1 < high) {
       const mid = Math.floor((low + high) / 2);
-      if (turns[mid].getBoundingClientRect().top <= line) low = mid;
+      const reached = timeline
+        ? focusLine(mid) <= readingLine() + 1
+        : turns[mid].getBoundingClientRect().top <= line;
+      if (reached) low = mid;
       else high = mid;
     }
     activate(low);
@@ -314,6 +399,8 @@
   );
 
   function targetScroll(i) {
+    if (timeline)
+      return Math.max(0, thread.scrollTop + focusLine(i) - readingLine());
     const focus = messages[i].querySelector('mark') ?? turns[i];
     const viewport = thread.getBoundingClientRect().top;
     const top = turns[i].getBoundingClientRect().top;
@@ -343,6 +430,20 @@
     // 분할창·모바일 탭 전환으로 줄바꿈이 바뀌면 같은 대화의 읽던 지점을 복원한다.
     const height = thread.clientHeight;
     if (!height) return;
+    if (timeline) {
+      thread.parentElement.style.setProperty(
+        '--score-y',
+        thread.offsetTop + readingLine() + 'px',
+      );
+      for (const [i, msg] of messages.entries()) {
+        msg.style.setProperty('--prompt-center', promptCenter(i) + 'px');
+      }
+      thread.style.setProperty(
+        '--lead',
+        Math.max(0, readingLine() - promptCenter(0)) + 'px',
+      );
+      readingOffset = 0;
+    }
     turns.at(-1).style.minHeight = Math.ceil(height - readingLine()) + 'px';
     if (!measured || !readingOffset) {
       measured = true;
@@ -413,9 +514,16 @@
   if (embedded && window.parent !== window) {
     const notify = (event) => window.parent.postMessage(event, location.origin);
     for (const event of ['pointerdown', 'wheel', 'keydown'])
-      document.addEventListener(event, () => notify('review:pause'), {
-        passive: true,
-      });
+      document.addEventListener(
+        event,
+        () => {
+          driven = false;
+          notify('review:pause');
+        },
+        {
+          passive: true,
+        },
+      );
     window.addEventListener('message', (event) => {
       if (event.source !== window.parent || event.origin !== location.origin)
         return;
@@ -426,17 +534,26 @@
           Math.min(steps.length - 1, event.data.position - 1),
         );
         const i = Math.floor(pos);
+        const selected = event.data.selected;
+        driven =
+          Number.isInteger(selected) &&
+          selected >= 1 &&
+          selected <= steps.length;
+        if (driven) activate(selected - 1);
         if (i === pos) show(i);
         else if (thread.clientHeight) {
           const from = targetScroll(i);
           thread.scrollTop = from + (targetScroll(i + 1) - from) * (pos - i);
-        } else activate(Math.round(pos));
+        } else if (!driven) activate(Math.round(pos));
         return;
       }
       const index = steps.findIndex((step) => step.id === event.data?.turn);
       if (index >= 0) show(index);
     });
-    if ($('[data-pane="slack"]').offsetWidth) $('[data-pane="slack"]').click();
+    const initialPane = $(
+      timeline ? '[data-pane="ai"]' : '[data-pane="slack"]',
+    );
+    if (initialPane.offsetWidth) initialPane.click();
     notify('review:ready');
   }
   const start = Number(new URLSearchParams(location.search).get('step'));

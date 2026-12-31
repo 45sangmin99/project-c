@@ -1,118 +1,89 @@
 'use client';
+import { useMemo, type ReactNode } from 'react';
 import type { Coach } from '@project-c/contracts';
 import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
-import { IconArrowRight, IconCheck, IconX } from '@tabler/icons-react';
-import { SkillRadar } from '@/components/report/skill-triangle';
+import { IconArrowRight, IconX } from '@tabler/icons-react';
+import { dayLabel, SkillPyramid, TowerMonth } from './practice-charts';
+import { monthlyTowers } from './practice-visuals';
 import { CoachGoal } from './coach-goal';
 import { type Plan, ongoing, submitted, destination } from './use-practice';
 import styles from './practice-trail.module.css';
 
-function week(today: string) {
-  const day = new Date(today + 'T00:00:00Z');
-  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
-  return Array.from('월화수목금토일', (label) => {
-    const date = day.toISOString().slice(0, 10);
-    day.setUTCDate(day.getUTCDate() + 1);
-    return { date, label };
-  });
-}
-function dayLabel(date: string) {
-  return Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8)) + '일';
-}
 export function PracticeTrail({
   plan,
   coach,
   today,
   clearGoal,
+  sample = false,
+  children,
 }: {
   plan: Plan;
   coach: Coach | null;
   today: string;
   clearGoal: () => void;
+  sample?: boolean;
+  children?: ReactNode;
 }) {
   const { current, rows, assessment, goal, job } = plan;
-  const days = week(today);
+  const month = useMemo(() => monthlyTowers(today, rows), [today, rows]);
   const grade = assessment?.grade;
   const due = job?.deadline;
-  const weekDates = new Set(days.map((d) => d.date));
-  const total = rows.filter(
-    (row) => row.submitted && weekDates.has(row.submitted),
-  ).length;
   return (
     <section className={styles.trail} aria-label="나의 준비 현황">
       <div className={styles.wrap}>
-        <header className={styles.heading}>
-          <h2>이번 주 연습</h2>
-          <time dateTime={today}>{dayLabel(today)}</time>
-        </header>
-        <ol className={styles.week}>
-          {days.map(({ date, label }) => {
-            const completed = rows.some((p) => p.submitted === date);
-            const deadline = due === date;
-            return (
-              <li key={date} aria-current={date === today ? 'date' : undefined}>
-                <span>{label}</span>
-                <strong>{Number(date.slice(8))}</strong>
-                {completed ? <IconCheck size={15} /> : deadline ? <i /> : null}
-                {(completed || deadline) && (
-                  <span className="visually-hidden">
-                    {completed ? '제출 기록' : '지원 마감'}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-        <div className={styles.summary}>
-          <span>
-            진행 중 <b>{rows.filter(ongoing).length}개</b>
-          </span>
-          <span>
-            이번 주 제출 <b>{total}개</b>
-          </span>
-          {goal && (
-            <button
-              type="button"
-              onClick={clearGoal}
-              aria-label="준비 목표 삭제"
-            >
-              {[goal.company, goal.role].filter(Boolean).join(' ')}{' '}
-              <IconX size={15} />
-            </button>
+        <div className={styles.practice}>
+          <TowerMonth month={month} sample={sample} today={today} due={due} />
+          <div className={styles.summary}>
+            <span>
+              진행 중 <b>{rows.filter(ongoing).length}개</b>
+            </span>
+            <span>
+              학습일 <b>{month.activeDays}일</b>
+            </span>
+            <span>
+              이번 달 제출 <b>{month.total}개</b>
+            </span>
+            {goal && (
+              <button
+                type="button"
+                onClick={clearGoal}
+                aria-label="준비 목표 삭제"
+              >
+                {[goal.company, goal.role].filter(Boolean).join(' ')}{' '}
+                <IconX size={15} />
+              </button>
+            )}
+          </div>
+          {due && (
+            <p className={styles.due}>
+              {dayLabel(due)} 마감 · {job.position}
+            </p>
+          )}
+          {current && (
+            <PracticeLink className={styles.task} href={destination(current)}>
+              <div>
+                <span>
+                  {ongoing(current)
+                    ? '이어서 풀기'
+                    : submitted(current)
+                      ? '최근 제출'
+                      : '목표와 관련된 과제'}
+                  　·　{current.client}
+                </span>
+                <h3>{current.title}</h3>
+              </div>
+              <IconArrowRight size={22} />
+            </PracticeLink>
           )}
         </div>
-        {due && (
-          <p className={styles.due}>
-            {dayLabel(due)} 마감 · {job.position}
-          </p>
-        )}
-        {current && (
-          <PracticeLink className={styles.task} href={destination(current)}>
-            <div>
-              <span>
-                {ongoing(current)
-                  ? '이어서 풀기'
-                  : submitted(current)
-                    ? '최근 제출'
-                    : '목표와 관련된 과제'}
-                　·　{current.client}
-              </span>
-              <h3>{current.title}</h3>
-            </div>
-            <IconArrowRight size={22} />
-          </PracticeLink>
-        )}
         {coach && <CoachGoal coach={coach} />}
         <section className={styles.skills} aria-label="AI 활용 역량">
-          <div className={styles.radar}>
-            <SkillRadar scores={grade?.scores} />
-          </div>
+          <h3>나의 AI 활용 역량</h3>
+          <SkillPyramid grade={grade} />
           <div>
-            <h3>나의 AI 활용 역량</h3>
             {grade && assessment ? (
               <>
-                <p>{grade.summary}</p>
                 <Link href={'/problems/' + assessment.id + '/result'}>
                   {assessment.client} 평가 리포트 보기 →
                 </Link>
@@ -124,6 +95,7 @@ export function PracticeTrail({
               </p>
             )}
           </div>
+          {children}
         </section>
       </div>
     </section>

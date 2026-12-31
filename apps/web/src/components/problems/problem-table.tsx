@@ -500,6 +500,30 @@ const ESTIMATED_MINUTES = new Map([
   ['allra-basket', 75],
 ]);
 
+function Issuer({ problem }: ProblemProps) {
+  const { client, basis } = problem;
+  const logo =
+    basis === '기업 공개 과제' ? COMPANY_LOGOS.get(client) : undefined;
+  return (
+    <span className={styles.issuer} title={client}>
+      {logo && (
+        <Image
+          src={`/companies/${logo}`}
+          alt=""
+          width={48}
+          height={32}
+          unoptimized
+          className={styles.issuerLogo}
+        />
+      )}
+      <span>
+        {client}
+        {basis !== '기업 공개 과제' && <small>{basis}</small>}
+      </span>
+    </span>
+  );
+}
+
 function ProblemCover({ problem }: ProblemProps) {
   const { client, basis } = problem;
   if (basis !== '기업 공개 과제') {
@@ -576,18 +600,16 @@ function ProblemCard({ problem }: ProblemProps) {
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
-  const { client, job, timeLimitMinutes, best, state } = problem;
+  const { job, timeLimitMinutes, best, state } = problem;
   return (
     <tr className={styles.row}>
       <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
       <td className={styles.company}>
-        <strong title={client}>{client}</strong>
-        {problem.basis !== '기업 공개 과제' && <small>{problem.basis}</small>}
+        <Issuer problem={problem} />
       </td>
       <td className={styles.problem}>
         <span className={styles.mobileClient}>
-          {client}
-          {problem.basis !== '기업 공개 과제' && ` · ${problem.basis}`}
+          <Issuer problem={problem} />
         </span>
         <PracticeLink href={href} className={styles.link} title={problem.title}>
           <span>{problem.title}</span>

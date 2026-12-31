@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { BrandWordmark } from '@/components/ui/brand-mark';
+import { activeTurn, replayPosition } from '@/components/solver/replay/landing';
 import styles from './replay-landing.module.css';
 
 const highlights = [
@@ -17,14 +18,6 @@ const highlights = [
     text: '테스트로 확인한 범위를 넘어 결론을 내렸어요.',
   },
 ];
-const arrival = 1580;
-const departure = arrival + 2000;
-const finish = departure + 1550;
-function position(ms: number) {
-  if (ms < arrival) return 1 + (5 * Math.max(0, ms - 280)) / 1300;
-  if (ms < departure) return 6;
-  return 6 + (7 * (ms - departure)) / 1550;
-}
 
 export function ReplayLanding() {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -38,7 +31,7 @@ export function ReplayLanding() {
     const track = area.parentElement!;
     let ready = false,
       running = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let elapsed = running ? 0 : arrival,
+    let elapsed = 0,
       last = 0,
       raf = 0,
       turn = running ? 1 : 6;
@@ -58,23 +51,21 @@ export function ReplayLanding() {
     fit();
     function show(value: number) {
       turn = value;
-      setCurrent(
-        value < 6
-          ? Math.floor(value)
-          : value > 6 && value < 13
-            ? Math.min(12, Math.ceil(value))
-            : Math.round(value),
-      );
+      const selected = activeTurn(value);
+      setCurrent(selected);
       track.style.setProperty('--progress', ((value - 1) / 15) * 100 + '%');
       if (ready)
-        iframe.contentWindow?.postMessage({ position: value }, location.origin);
+        iframe.contentWindow?.postMessage(
+          { position: value, selected },
+          location.origin,
+        );
     }
     function tick(now: number) {
-      if (last) elapsed = Math.min(finish, elapsed + Math.max(0, now - last));
+      if (last) elapsed += Math.min(80, now - last);
       last = now;
-      const value = position(elapsed);
+      const value = replayPosition(elapsed);
       if (value !== turn) show(value);
-      if (elapsed < finish) raf = requestAnimationFrame(tick);
+      if (value < 16) raf = requestAnimationFrame(tick);
       else running = false;
     }
     function stop() {
