@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { hookRecord } from './workspace/hooks.mjs';
 import { eventFor, responseFor, signalFor } from './workspace/hook-signal.mjs';
 import { Journal } from './workspace/journal.mjs';
+import { NativeCli, nativePrograms } from './workspace/native-cli.mjs';
+import { Antigravity } from './workspace/antigravity.mjs';
 import { clean, sensitive, excluded } from './workspace/privacy.mjs';
 
 const marker = 'this-must-never-be-recorded';
@@ -105,8 +107,48 @@ for (const provider of ['codex', 'claude']) {
 }
 
 test('Codex blocks prompts after switching away from the selected model', () => {
-  const hook = {hook_event_name:'UserPromptSubmit', model:'approved'};
+  const hook = {hook_event_name:'UserPromptSubmit', model:'approved', prompt:'테스트 두 개 추가'};
   assert.deepEqual(responseFor(hook,'codex','approved'),{});
   assert.equal(responseFor(hook,'codex','unapproved').decision,'block');
   assert.equal(responseFor({...hook,model:undefined},'codex','approved').decision,'block');
+});
+
+for(const provider of ['codex','claude']){
+  test(provider+' 가린 질문을 PTY에 한 번만 보내고, 직접 제출한 원문은 훅에서 차단한다',()=>{
+    const program=nativePrograms[provider];
+    const cli=new NativeCli(program);
+    cli.select(program.model);
+    const sent=[];
+    const terminals={input:v=>sent.push(v)};
+    const question='문의 '+marker+'@example.org\nMAX_CREDITS=18로 바꿔 줘';
+    cli.prompt('one',question,terminals);
+    cli.prompt('one',question,terminals);
+    assert.deepEqual(sent,[{terminal:'agent',text:'\x1b[200~문의 [가림]\nMAX_CREDITS=18로 바꿔 줘\x1b[201~\r'}]);
+    assert.deepEqual(cli.sync().messages,[]);
+    const hook=prompt=>({hook_event_name:'UserPromptSubmit',model:program.model,prompt});
+    const blocked=responseFor(hook(question),provider,program.model);
+    assert.equal(blocked.decision,'block');
+    if(provider==='claude') assert.equal(blocked.hookSpecificOutput.suppressOriginalPrompt,true);
+    assert.ok(!JSON.stringify(blocked).includes(marker));
+    assert.deepEqual(responseFor(hook('문의 [가림]\nMAX_CREDITS=18로 바꿔 줘'),provider,program.model),{});
+    assert.deepEqual(signalFor(hook(question),provider),{event:'UserPromptSubmit',provider});
+    for(const text of ['token='+marker,'abc\x1b[201~\rconfirm','cat .env']){
+      assert.throws(()=>cli.prompt('two',text,terminals),{code:'SENSITIVE'});
+    }
+    assert.equal(sent.length,1);
+  });
+}
+test('Antigravity ACP의 실제 전송 직전 본문과 기록에 정제된 질문만 남는다', async()=>{
+  const frames=[];
+  const agent=new Antigravity(e=>frames.push(e),e=>frames.push(e));
+  agent.fixed='local';
+  agent.open=async()=>{agent.session='test';};
+  agent.rpc=async(method,data)=>{
+    frames.push({method,data});
+    return {stopReason:'end_turn'};
+  };
+  await agent.prompt('turn','MAX_CREDITS=18 검사, password='+marker);
+  assert.equal(frames.find(f=>f.method==='session/prompt').data.prompt.at(-1).text,'MAX_CREDITS=18 검사, [가림]');
+  assert.ok(!JSON.stringify([frames,agent.sync()]).includes(marker));
+  await assert.rejects(agent.prompt('next','Authorization: Bearer '+marker),{code:'SENSITIVE'});
 });

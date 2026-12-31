@@ -1,4 +1,4 @@
-import { sensitive } from '@project-c/contracts/observation';
+import { redactText, sensitive } from '@project-c/contracts/observation';
 import {
   SKILLS,
   asksForExample,
@@ -29,22 +29,39 @@ export type GradeRecord = z.infer<typeof gradeRecord>;
 
 export const extremes = scoreExtremes;
 
-// 로그인·터미널·AI 응답은 전달하지 않는다. 일반 대화도 인증 정보가 의심되면 통째로 뺀다.
+// 웹 평가와 코칭의 추가 제한. 인증 관련 용어만으로 정상적인 개발 질문을 걸러내지 않는다.
 export function usable(text: string) {
   return (
     Boolean(text.trim()) &&
     !sensitive(text) &&
-    !/(?:password|passwd|secret|api[_ -]?key|token|bearer|authorization|비밀번호|인증[ 번호코드값키]|access[_ -]?key|private key|https?:\/\/|[\w.-]+@[\w.-]+|(?:\d[ -]?){10}|[a-z0-9_+/=-]{28,})/i.test(
+    !/(?:비밀번호|비밀[ ]?키|인증[ ]?(?:코드|번호)|API[ _-]?키|password|api[_ -]?key)(?:를|을)?\s*(?:알려|보여|출력|공개)/i.test(
+      text,
+    ) &&
+    !/(?:private key|https?:\/\/|[\w.-]+@[\w.-]+|(?:\d[ -]?){10}|[a-z0-9_+/=-]{28,})/i.test(
       text,
     )
   );
 }
 
+export function chatText(text: string) {
+  const safe = redactText(text);
+  if (!safe) return null;
+  // 이 경로는 일반 URL과 식별하기 어려운 긴 값도 전송하지 않는다.
+  const copy = safe.replace(
+    /https?:\/\/[^\s<>"']+|[\w.-]+@[\w.-]+|(?:\d[ -]?){10,}|[a-z0-9_+/=-]{28,}/gi,
+    '[가림]',
+  );
+  return usable(copy) && redactText(copy) !== null ? copy : null;
+}
+
 export function userPrompts(history: WorkspaceChatLine[]) {
   return history
-    .filter((line) => line.role === 'user' && usable(line.text))
-    .slice(-12)
-    .map((line) => line.text.trim().slice(0, 800));
+    .filter((line) => line.role === 'user')
+    .flatMap((line) => {
+      const text = chatText(line.text);
+      return text ? [text.trim().slice(0, 800)] : [];
+    })
+    .slice(-12);
 }
 
 export function feedbackInput(

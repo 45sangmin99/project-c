@@ -16,11 +16,12 @@ if(args[0]==='login'){
 }else{
  const send=frame=>process.stdout.write(JSON.stringify({jsonrpc:'2.0',...frame})+'\n');
  for await(const line of createInterface({input:process.stdin})){
-   const {method,id}=JSON.parse(line);
+   const {method,id,params}=JSON.parse(line);
    let result={};
    if(method==='initialize')result={protocolVersion:1,agentCapabilities:{}};
    if(method==='session/new')result={sessionId:'local',models:{currentModelId:'local-test',availableModels:[{modelId:'local-test'}]}};
    if(method==='session/prompt'){
+     if(params.prompt.at(-1).text!=='read starter.txt [가림] MAX_CREDITS=18') process.exit(3);
      send({method:'session/update',params:{sessionId:'local',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'LOCAL_RESPONSE'}}}});
      result={stopReason:'end_turn'};
    }

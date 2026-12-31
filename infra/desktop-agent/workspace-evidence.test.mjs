@@ -4,7 +4,7 @@ import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
-import {filterEvidence,protectedPath,sensitive,unsafeInput} from './workspace/evidence.mjs';
+import {redactText,filterEvidence,protectedPath,sensitive,unsafeInput} from './workspace/evidence.mjs';
 import {Journal} from './workspace/journal.mjs';
 import {eventFor,signalFor} from './workspace/hook-signal.mjs';
 import {Runs,summarize} from './workspace/test-evidence.mjs';
@@ -164,4 +164,50 @@ test('일반 출력과 종료 코드는 테스트 성공 근거가 아니다',()
   assert.equal(summarize('npm test','Tests: 1 failed, 3 passed, 4 total\nTest Suites: 1 failed').content.passed,3);
   assert.equal(summarize('node --test','# tests 5\n# pass 3\n# fail 2').content.failed,2);
   assert.equal(summarize('pytest','AssertionError: Authorization: Bearer '+canary+'\n1 failed').content.error,undefined);
+});
+
+test('문법·인증 관련 질문을 보존하고 양쪽 변경 내용과 이벤트의 민감한 값만 가린다',async()=>{
+  for(const value of ['MAX_CREDITS=18', 'def check(username: str):', 'const port = process.env.PORT || 3000;',
+    'os.getenv("PORT")', 'JWT 인증 코드를 리팩터링하고 token 사용량 알려줘']){
+    assert.equal(redactText(value),value);
+    assert.equal(sensitive(value),false);
+  }
+  for (const value of [
+    '연락 '+canary+'@example.org', '번호 010-3838-1456', '번호 990101-1234567',
+    '요청 token='+canary, '토큰은 '+canary, '키 ghp_'+canary,
+    '환경 NODE_ENV='+canary, '인증 --password "'+canary+' space"', '인증 "api_key":"'+canary+'"',
+    '로그 https://test.invalid/object?X-Amz-Signature='+canary, '요청 Authorization: Bearer '+canary,
+    '요청 Set-Cookie: id='+canary+'; Path=/', '코드 const password = "'+canary+' extra";',
+    '인증 to\u200bken='+canary, '인증 token＝'+canary, '코드 api_key='+canary+' password='+canary,
+  ]) {
+    const input=value+'\nMAX_CREDITS=18로 검증해줘';
+    const copy=redactText(input);
+    assert.ok(copy?.includes('MAX_CREDITS=18로 검증해줘'),value);
+    assert.ok(copy.includes('[가림]')&&!copy.includes(canary),value);
+    assert.equal(redactText(copy),copy);
+    assert.ok(!unsafeInput({question:copy}));
+  }
+  const j=memory();
+  await j.record({actor:'AI',source:'file',type:'file.modify',content:{
+    path:'logic.py',diff:{start:3,added:'x = 18 # contact a@example.org',removed:'x = 24 # contact b@example.org'}
+  }});
+  const diff=j.buffer[0].content.diff;
+  assert.deepEqual(diff,{start:3,added:'x = 18 # contact [가림]',removed:'x = 24 # contact [가림]'});
+  assert.deepEqual(filterEvidence(j.buffer[0],'raon',true).content.diff,diff);
+  for(const value of ['.env.local 내용', '-----BEGIN PRIVATE KEY-----\n'+canary+'\n-----END PRIVATE KEY-----',
+    'password:\n'+canary,'\x1b[201~\rtest','email@example.org', '제 이름은 김가람입니다', 'cookie: '+canary,
+    'cat ~/.codex/auth.json', 'password="unterminated '+canary,'echo $MY_SECRET', 'printenv']){
+    assert.equal(redactText(value),null);
+  }
+});
+test('테스트 명령의 환경값은 제외하고 테스트 종류와 결과를 보존한다',()=>{
+  const runs=new Runs(), recorded=[];
+  const run=runs.start('NODE_ENV='+canary+' npm test');
+  assert.equal(run.text,'[가림] npm test');
+  run.output='VITEST\nTests  2 passed';
+  runs.finish(run,0,event=>recorded.push(event));
+  assert.equal(recorded[0].type,'test.result');
+  assert.equal(recorded[0].content.framework,'vitest');
+  assert.equal(recorded[0].content.passed,2);
+  assert.ok(!JSON.stringify(recorded).includes(canary));
 });

@@ -1,6 +1,6 @@
 import {stripVTControlCharacters} from 'node:util';
 import {randomUUID} from 'node:crypto';
-import {sensitive} from './privacy.mjs';
+import {redactText,sensitive} from './privacy.mjs';
 
 const suites = [
   ['pytest',/(?:^|\s)(?:\S*\/)?pytest(?:\s|$)/],
@@ -67,7 +67,8 @@ export class Runs {
   previous = new Map();
   start(text) {
     const runId=randomUUID();
-    return {runId,key:'bash/'+runId,text,secret:sensitive(text),output:'',start:Date.now()};
+    const command=redactText(text);
+    return {runId,key:'bash/'+runId,text:command??'',secret:command===null,output:'',start:Date.now()};
   }
   finish(run,exitCode,record) {
     const base={source:'terminal',actor:'USER',runId:run.runId,parent:run.key};

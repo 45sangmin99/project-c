@@ -64,6 +64,8 @@ export function PracticeTerminal({
       ? 'agent.open'
       : 'terminal.open';
   const [ready, setReady] = useState(false);
+  const [question, setQuestion] = useState('');
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [method, setMethod] = useState<'' | 'console' | 'sso'>('');
   const { send, attach, connected, setNotice } = link;
   const initial = useRef(link.current.shellTail);
@@ -118,7 +120,8 @@ export function PracticeTerminal({
         terminal.write(value);
         if (!focused && kind !== 'bash' && target.clientWidth > 0) {
           focused = true;
-          terminal.focus();
+          if (kind === 'agent') composer.current?.focus();
+          else terminal.focus();
         }
       });
       if (kind === 'bash' && initial.current) terminal.write(initial.current);
@@ -173,6 +176,18 @@ export function PracticeTerminal({
       return;
     requested.current = active || send({ type: openType });
   }, [autoLogin, login, agent, ready, connected, live, active, send, openType]);
+  function submit() {
+    const text = question.trim();
+    if (!agent || !text || !active || !connected || !live) return;
+    if (
+      send({
+        type: 'chat.send',
+        requestId: crypto.randomUUID(),
+        data: { text },
+      })
+    )
+      setQuestion('');
+  }
   function open() {
     if (login && provider === 'claude' && method)
       send({ type: 'login.open', data: { method } });
@@ -258,6 +273,46 @@ export function PracticeTerminal({
         ref={root}
         inert={!active || !live || !connected}
       />
+      {agent && (
+        <form
+          className="flex items-end gap-2 border-t border-[#ffffff28] p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <textarea
+            aria-label={name + ' 질문'}
+            ref={composer}
+            className="min-w-0 flex-1 resize-none rounded border border-[#ffffff40] bg-transparent px-3 py-2 text-sm placeholder:text-[#c9cedc] focus:border-white focus:outline-none"
+            rows={2}
+            maxLength={16000}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={name + '에 질문하기 · 민감한 값은 자동으로 가려요'}
+            value={question}
+            disabled={!active || !connected || !live}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <Button
+            type="submit"
+            size="small"
+            disabled={!question.trim() || !active || !live || !connected}
+          >
+            전송
+          </Button>
+        </form>
+      )}
     </section>
   );
 }
