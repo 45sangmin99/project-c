@@ -27,7 +27,7 @@ const compress = promisify(gzip);
 const decompress = promisify(gunzip);
 const checksum = (hex: string) => Buffer.from(hex, 'hex').toString('base64');
 type Entry = WorkspaceManifest['files'][number];
-type SavedAttempt = Pick<Attempt, 'id' | 'runtime'>;
+type SavedAttempt = Pick<Attempt, 'id'>;
 
 export function prefix(id: string): string {
   return 'workspaces/' + id + '/';
@@ -70,17 +70,16 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   private readonly versioned: boolean;
   private readonly publicMaterials =
     process.env.WORKSPACE_SHARED_MATERIALS_BUCKET;
-  private readonly legacyBucket?: string;
   private readBucket(key: string, attempt?: SavedAttempt) {
-    // 기존 응시의 제출본과 로그만 읽는다. 새 응시나 파일 누락 시 다른 버킷을 탐색하지 않는다.
-    if (this.legacyBucket && attempt?.runtime === 'ecs') {
+    // 이 경로를 호출하는 쪽이 확인한 응시와 같은 폴더의 제출물·행동 로그만 읽는다.
+    if (attempt) {
       const root = prefix(attempt.id);
       if (
         !key.startsWith(root + 'submissions/') &&
         !key.startsWith(root + 'logs/')
-      )
-        fail('FORBIDDEN', '이전 응시의 파일 경로가 일치하지 않습니다.', 403);
-      return this.legacyBucket;
+      ) {
+        fail('FORBIDDEN', '응시의 파일 경로가 일치하지 않습니다.', 403);
+      }
     }
     if (
       this.versioned &&
@@ -95,8 +94,6 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   constructor(config: WorkspaceConfig) {
     this.versioned = config.runtime === 'kubernetes';
     this.bucket = config.bucket;
-    if (this.versioned && !config.production && config.role === 'api')
-      this.legacyBucket = process.env.WORKSPACE_LEGACY_BUCKET;
     this.s3 = new S3Client({
       region: config.region,
       forcePathStyle: Boolean(process.env.AWS_ENDPOINT_URL_S3),

@@ -27,8 +27,7 @@ test('백업 PUT은 S3가 검증할 SHA-256을 헤더에 서명하고 URL로 옮
   }
 });
 
-test('개발 API만 확인된 이전 응시의 제출본과 기록을 기존 저장소에서 읽는다', async () => {
-  vi.stubEnv('WORKSPACE_LEGACY_BUCKET', 'old-dev');
+test('ECS와 EKS 제출본·기록을 같은 버킷에서 읽고 다른 응시의 경로는 거절한다', async () => {
   const { config } = fixture('api');
   const storage = new WorkspaceStorage(config);
   const send = vi
@@ -49,9 +48,13 @@ test('개발 API만 확인된 이전 응시의 제출본과 기록을 기존 저
       storage.get(log, { ...legacy, id: randomUUID() }),
     ).rejects.toThrow();
     await expect(storage.get('proctoring/test', legacy)).rejects.toThrow();
+    await expect(storage.get(log, { id: randomUUID() })).rejects.toThrow();
+    await expect(
+      storage.get('workspaces/' + id + '/backup/test', current),
+    ).rejects.toThrow();
     expect(send.mock.calls.map(([command]) => command.input)).toMatchObject([
-      { Bucket: 'old-dev', Key: key },
-      { Bucket: 'old-dev', Key: log },
+      { Bucket: config.bucket, Key: key },
+      { Bucket: config.bucket, Key: log },
       { Bucket: config.bucket, Key: key },
       { Bucket: config.bucket, Key: key },
       { Bucket: config.bucket, Key: key },

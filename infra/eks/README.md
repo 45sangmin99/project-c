@@ -36,7 +36,7 @@ bash infra/eks/tests/system/check.sh
 ## 기존 개발 환경을 이관하는 경우
 
 - 기존 개발 DB 이름이 `sphinx`일 때만 관리 실행기에 `PGDATABASE=sphinx`와 `SPHINX_EXISTING_DEV_HOST`를 지정한다. 승인된 개발 RDS 주소가 `PGHOST`와 정확히 일치해야 한다. 기본 구성은 `sphinx_dev`를 유지한다. DB 사용자와 인증서 검증 규칙은 같다.
-- 이전 응시 자료를 복사하지 않고 보존하려면 `legacyWorkspaceBucket`에 기존 dev 저장소를, `bucket`에 버전 관리가 활성화된 새 저장소를 지정한다. 개발 API에만 이전 응시의 `workspaces/<응시 ID>/submissions/`와 `logs/`를 읽는 권한을 준다. 이전 자료 조회는 서버가 소유자를 확인한 ECS 응시에 한정한다. 새 저장, 덮어쓰기, 회수는 전용 저장소에서 처리한다. 감독 자료는 기존 `S3_BUCKET` 설정을 사용한다.
+- 개발 API의 `S3_BUCKET`과 `WORKSPACE_PRIVATE_BUCKET`은 동일한 버전 관리 저장소를 사용한다. 이전 ECS 응시도 소유자와 제출 경로를 검사한 뒤 같은 저장소에서 읽는다. [이관·권한·감독 자료 만료와 복구 절차](storage.md)를 따른다.
 - 사전에 만든 응시 노드용 인스턴스 프로파일이 있으면 `pool.instanceProfile`을 사용한다. [gVisor 볼륨 공유 설정](https://gvisor.dev/docs/user_guide/containerd/configuration/)이 노드와 Job 양쪽에 필요하다. 통신 소켓 두 개와 작업 폴더는 같은 응시 안에서만 공유하고 수집기 저널은 해당 컨테이너만 사용한다. 노드 설정을 바꾸면 진행 중인 응시가 끝나고 새 노드가 뜬 뒤 실제 파일 복원과 터미널 재접속까지 확인한다.
 
 ## 배포 전 준비

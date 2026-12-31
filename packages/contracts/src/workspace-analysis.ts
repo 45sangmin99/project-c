@@ -50,6 +50,16 @@ export function promptExcerpt(
 export const workspaceAnalysis = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('pending') }),
   z.strictObject({
+    state: z.literal('review'),
+    reason: z.enum(['no-files', 'runtime', 'layout', 'unverified']),
+  }),
+  z.strictObject({
+    state: z.literal('functional'),
+    points: z.int().min(0).max(100),
+    observed: z.int().min(1).max(100),
+    total: z.literal(100),
+  }),
+  z.strictObject({
     state: z.enum(['available', 'disabled', 'balanced', 'insufficient']),
     scores: workspaceScores,
   }),
