@@ -90,7 +90,7 @@ export function PracticeDetail({
       exam?.submission ?? Array.from(formats).join(' · '),
     ],
     example
-      ? ['공개 풀이 · 완료', example.score + ' / ' + example.maximum]
+      ? ['평가 점수', example.score + ' / ' + example.maximum]
       : [
           '내 최고 점수',
           submitted || completed ? '채점 기록 없음' : '기록 없음',

@@ -55,7 +55,7 @@ function adaptReply(
   return hasGoalNote && isTextOnly ? null : reply;
 }
 
-/** 아직 권할 것이 없으면 공개 풀이를 참고 예시로 함께 보여 준다. 본인의 연습 기록이 아니다. */
+/** 아직 권할 것이 없으면 공개 풀이 링크를 함께 보여 준다. 본인의 연습 기록이 아니다. */
 function addExample(
   greeting: GreetingReply | null,
   example: CompletedExample | undefined,
@@ -64,7 +64,7 @@ function addExample(
     ? {
         ...greeting,
         link: {
-          label: `참고 예시: ${example.client} 공개 풀이 재구성 · ${example.score} / ${example.maximum}`,
+          label: `${example.client} 풀이 리뷰 · ${example.score} / ${example.maximum}`,
           href: example.href,
         },
       }

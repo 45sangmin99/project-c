@@ -8,7 +8,10 @@ import {
   IconRotate,
   IconX,
 } from '@tabler/icons-react';
-import { useProblemNavigation } from '@/components/problems/musinsa-flow';
+import {
+  useMusinsaResult,
+  useProblemNavigation,
+} from '@/components/problems/musinsa-flow';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -64,6 +67,7 @@ interface ProblemTableProps {
 }
 
 export function ProblemTable({ problems, query }: ProblemTableProps) {
+  const musinsaResult = useMusinsaResult();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -128,15 +132,23 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
     progress !== null ||
     timeLimit !== null;
   const visibleProblems = problems
-    .map((problem) => ({
-      ...problem,
-      state:
-        ranks[problem.id] &&
-        (!states[problem.id] || states[problem.id] === 'not-started')
-          ? ('completed' as const)
-          : (states[problem.id] ?? problem.state),
-      best: ranks[problem.id],
-    }))
+    .map((problem) => {
+      const state = states[problem.id] ?? problem.state;
+      const best = ranks[problem.id];
+      const resultHref =
+        problem.id === 'musinsa' && !best && state === 'not-started'
+          ? musinsaResult
+          : undefined;
+      return {
+        ...problem,
+        state:
+          state === 'not-started' && (best || resultHref)
+            ? ('completed' as const)
+            : state,
+        best,
+        resultHref,
+      };
+    })
     .filter(
       (problem) =>
         (audience === null || problem.audience === audience) &&
@@ -353,6 +365,7 @@ interface ProblemRowProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
+    readonly resultHref?: string;
   };
 }
 
@@ -413,7 +426,17 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         )}
       </td>
       <td className={styles.status} data-state={state}>
-        <AttemptStatus state={state} />
+        {problem.resultHref ? (
+          <Link
+            className={styles.resultLink}
+            href={problem.resultHref}
+            aria-label={problem.title + ' 완료 · 평가 결과 보기'}
+          >
+            <AttemptStatus state={state} />
+          </Link>
+        ) : (
+          <AttemptStatus state={state} />
+        )}
       </td>
       <td className={styles.arrow}>
         <Icon icon={IconChevronRight} size={17} />

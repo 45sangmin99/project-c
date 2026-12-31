@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { replayEvidence, resolvePromptHighlight } from '@project-c/contracts';
 import m12 from './m12.json';
 
 const line = z.int().positive();
@@ -27,6 +28,13 @@ export const replayCase = z.strictObject({
     kind: z.literal('github'),
     repository: z.string().regex(/^[\w-]+\/[\w-]+$/),
   }),
+  coaching: z
+    .strictObject({
+      focus: z.string().trim().min(1),
+      summary: z.string().trim().min(1),
+      next: z.string().trim().min(1),
+    })
+    .optional(),
   analysis: z.strictObject({ 기술: axis, 의도: axis, 인지: axis }),
   grade: z
     .strictObject({
@@ -41,11 +49,7 @@ export const replayCase = z.strictObject({
         .strictObject({
           id: key,
           prompt: range,
-          // 발췌한 프롬프트에서 String.slice에 넘길 시작·끝 위치만 저장한다.
-          promptHighlight: z
-            .tuple([z.int().nonnegative(), z.int().positive()])
-            .refine(([start, end]) => start < end)
-            .optional(),
+          highlight: replayEvidence.optional(),
           replies: z.array(range).min(1),
           evidence: file,
           line,
@@ -120,18 +124,32 @@ export async function resolveReplay(item: ReplayCase, load = read) {
   }
   const trees: Record<string, Record<string, string>> = {};
   const blobs: Record<string, string> = {};
-  const scenes = steps.map(({ prompt, replies, evidence, ...step }, index) => {
-    const { sha, path, digest } = evidence;
-    const tree = (trees[sha] ??= {});
-    tree[path] = digest;
-    blobs[digest] = texts[index] ?? '파일을 불러오지 못했어요.';
-    return {
-      ...step,
-      prompt: excerpt(prompt),
-      replies: replies.map(excerpt),
-      evidence: { sha, path },
-    };
-  });
+  const resolved = steps.map(({ replies, ...step }) => ({
+    ...step,
+    replies: replies.map(excerpt),
+  }));
+  const scenes = resolved.map(
+    ({ prompt, highlight, evidence, ...step }, index) => {
+      const text = excerpt(prompt);
+      const promptHighlight =
+        highlight &&
+        resolvePromptHighlight(
+          { ...step, turn: index + 1, prompt: text },
+          highlight,
+          resolved[highlight.outcomeTurn - 1]?.replies.join('\n'),
+        );
+      const { sha, path, digest } = evidence;
+      const tree = (trees[sha] ??= {});
+      tree[path] = digest;
+      blobs[digest] = texts[index] ?? '파일을 불러오지 못했어요.';
+      return {
+        ...step,
+        prompt: text,
+        promptHighlight,
+        evidence: { sha, path },
+      };
+    },
+  );
   return {
     caseId: item.id,
     steps: scenes,

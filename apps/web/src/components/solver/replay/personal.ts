@@ -21,6 +21,7 @@ export function personalReplay(
       prompt,
       replies: reply ? [reply] : undefined,
       evidence,
+      promptHighlight: note?.promptHighlight,
       mark: note?.mark ?? String(index + 1),
       title: note?.title ?? '풀이 전체 피드백',
       review: note?.review ?? feedback.의도,

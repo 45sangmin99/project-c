@@ -178,7 +178,7 @@ export class WorkspaceAnalysisService {
     const input = coachingTurns(turns);
     const cacheKey =
       submitted(a) +
-      'replay-v1-' +
+      'replay-v4-' +
       hash(JSON.stringify([grade, input])) +
       '.json';
     const cached = input.length ? await this.readObject(cacheKey) : undefined;
