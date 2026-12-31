@@ -63,6 +63,24 @@ class CollectorIdentity(unittest.TestCase):
                 with self.assertRaises(Hold):
                     release.validate_collector(invalid)
 
+    def test_dev_database_compatibility_requires_pinned_host_and_name(self):
+        host = "dev.example.test"
+        for approved, database, ok in [
+            ("", "sphinx_dev", True),
+            (host, "sphinx", True),
+            (host, "sphinx_prod", False),
+            ("other.example.test", "sphinx", False),
+        ]:
+            with patch.dict(
+                os.environ, SPHINX_EXISTING_DEV_HOST=approved,
+                PGHOST=host, PGDATABASE=database,
+            ):
+                if ok:
+                    self.assertEqual(release.dev_database(), database)
+                else:
+                    with self.assertRaises(Hold):
+                        release.dev_database()
+
     def test_reject_override_before_applying_any_secret(self):
         def env(name):
             role = name.split("-")[0]

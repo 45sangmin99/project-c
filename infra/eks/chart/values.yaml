@@ -4,6 +4,7 @@ runtimeId: ""
 origin: ""
 bucket: ""
 sharedMaterialsBucket: ""
+legacyWorkspaceBucket: ""
 cluster: ""
 region: ap-northeast-2
 followUp: false
@@ -18,6 +19,7 @@ attempt:
   runner: {}
 pool:
   nodeRole: ""
+  instanceProfile: ""
   securityGroup: ""
   ami: ""
   subnets: []

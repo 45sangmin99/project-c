@@ -16,6 +16,7 @@ from control import (
     alert,
     aws,
     command,
+    dev_database,
     kube,
     require,
     resource,
@@ -255,7 +256,7 @@ def install_secrets(values):
         database = urlparse(env["DATABASE_URL"])
         query = parse_qs(database.query)
         require(
-            database.path == "/sphinx_dev"
+            database.path == "/" + dev_database()
             and database.scheme in ("postgres", "postgresql")
             and set(query) == {"sslmode", "sslrootcert"}
             and database.username == "sphinx_dev_" + role

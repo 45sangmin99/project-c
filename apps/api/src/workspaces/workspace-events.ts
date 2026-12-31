@@ -139,7 +139,9 @@ export class WorkspaceEvents {
     let length = 0;
     for (let i = 0; i < selected.length; i += 8) {
       const records = await Promise.all(
-        selected.slice(i, i + 8).map((row) => this.storage.readBatch(row.key)),
+        selected
+          .slice(i, i + 8)
+          .map((row) => this.storage.readBatch(row.key, a)),
       );
       for (const batch of records) {
         for (const event of batch.events) {

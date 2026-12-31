@@ -33,6 +33,12 @@ bash infra/eks/tests/system/check.sh
 3. 각각의 `sphinx_{dev,prod}_migrate`로 해당 DB의 `DATABASE_URL`과 `API_DB_ROLE=sphinx_{dev,prod}_api`를 지정하고 `node packages/database/dist/migrate.js`를 실행한다. 같은 계정의 psql로 `sql/grants.sql`, 개발 전용 `sql/operations.sql` 또는 운영 전용 `sql/published.sql`, `sql/verify.sql`을 순서대로 실행한다. 반대 환경 접속이 거절되는지도 실제 역할별로 확인한다.
 4. 공개 승인된 자료만 운영 공개 뷰를 거쳐 복제 대상으로 삼는다. 개발 앱에 운영 DB 자격 증명을 주지 않는다. 문제 초기 파일은 별도 공개 승인 버킷에서 `practice-materials/<문제 ID>/shared/` 아래만 읽을 수 있다. 제출물, 원문 로그, 회원, 비공개 문제를 복제하지 않는다. 복제 주기와 수단, 실제 데이터 이관은 별도 결정한다.
 
+## 기존 개발 환경을 이관하는 경우
+
+- 기존 개발 DB 이름이 `sphinx`일 때만 관리 실행기에 `PGDATABASE=sphinx`와 `SPHINX_EXISTING_DEV_HOST`를 지정한다. 승인된 개발 RDS 주소가 `PGHOST`와 정확히 일치해야 한다. 기본 구성은 `sphinx_dev`를 유지한다. DB 사용자와 인증서 검증 규칙은 같다.
+- 이전 응시 자료를 복사하지 않고 보존하려면 `legacyWorkspaceBucket`에 기존 dev 저장소를, `bucket`에 버전 관리가 활성화된 새 저장소를 지정한다. 개발 API에만 이전 응시의 `workspaces/<응시 ID>/submissions/`와 `logs/`를 읽는 권한을 준다. 이전 자료 조회는 서버가 소유자를 확인한 ECS 응시에 한정한다. 새 저장, 덮어쓰기, 회수는 전용 저장소에서 처리한다. 감독 자료는 기존 `S3_BUCKET` 설정을 사용한다.
+- 사전에 만든 응시 노드용 인스턴스 프로파일이 있으면 `pool.instanceProfile`을 사용한다. [gVisor 볼륨 공유 설정](https://gvisor.dev/docs/user_guide/containerd/configuration/)이 노드와 Job 양쪽에 필요하다. 통신 소켓 두 개와 작업 폴더는 같은 응시 안에서만 공유하고 수집기 저널은 해당 컨테이너만 사용한다. 노드 설정을 바꾸면 진행 중인 응시가 끝나고 새 노드가 뜬 뒤 실제 파일 복원과 터미널 재접속까지 확인한다.
+
 ## 배포 전 준비
 
 - **영구 기반**은 `foundation`이다. 버전 관리와 암호화를 켠 상태 버킷, 전용 역할, VPC와 두 AZ의 public·worker·data 서브넷, 인터넷 게이트웨이, 워커 경로에 연결된 S3 Gateway Endpoint, 보호된 Single-AZ RDS, 비공개 버킷과 ECR을 확인한다. 기존 자원은 소유자와 주소를 대조한 뒤 검토된 import 계획으로만 편입한다. 기존 RDS의 자격 증명과 수명주기 차이, 교체 계획을 먼저 검토한다. 이번 전환 코드 배포로 기존 자원을 자동 편입하거나 해제하지 않는다.

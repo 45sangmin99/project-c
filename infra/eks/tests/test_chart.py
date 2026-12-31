@@ -115,6 +115,26 @@ class Chart(unittest.TestCase):
         )
         self.assertEqual(nodepool["spec"]["template"]["spec"]["expireAfter"], "Never")
 
+    def test_shared_mounts_and_existing_instance_profile(self):
+        pool = {**FIXTURE["pool"], "instanceProfile": "precreated-attempts"}
+        base, apps = release.render(
+            {**FIXTURE, "pool": pool, "legacyWorkspaceBucket": "previous-dev"}
+        )
+        node = next(
+            x["spec"]
+            for x in yaml.safe_load_all(base)
+            if x and x["kind"] == "EC2NodeClass"
+        )
+        self.assertEqual(node["instanceProfile"], "precreated-attempts")
+        self.assertNotIn("role", node)
+        self.assertIn('pod_annotations = ["dev.gvisor.spec.mount.*"]', node["userData"])
+        hints = self.job["spec"]["template"]["metadata"]["annotations"]
+        for volume in ["runner-link", "collector-link", "work"]:
+            self.assertEqual(hints[f"dev.gvisor.spec.mount.{volume}.share"], "pod")
+        self.assertNotIn("dev.gvisor.spec.mount.journal.share", hints)
+        for name, app in apps.items():
+            self.assertEqual("WORKSPACE_LEGACY_BUCKET" in app, name == "api")
+
     def test_post_migration_observer_can_only_read(self):
         self.assertFalse(
             any(o["metadata"]["name"] == "sphinx-monitor" for o in self.items)
