@@ -1,6 +1,8 @@
 // Use prototype A's mounted workspace, splitters, focus mode and tab navigation.
 (() => {
   const {
+    embedded,
+    timeline,
     verdicts,
     maximum = 120,
     attemptId,
@@ -57,8 +59,11 @@
   $$('[data-exit]').forEach((el) => {
     el.removeAttribute('data-exit');
     el.setAttribute('aria-label', '리뷰 나가기');
-    el.onclick = () =>
-      location.assign(exit || '/prototype/practice?step=result');
+    el.onclick = () => {
+      if (embedded && window.parent !== window)
+        window.parent.postMessage('review:exit', location.origin);
+      else location.assign(exit || '/prototype/practice?step=result');
+    };
   });
   $('.prompter').remove();
   $('.slack').innerHTML =
@@ -270,6 +275,8 @@
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
     explain(steps[at]);
+    if (embedded && timeline && window.parent !== window)
+      window.parent.postMessage({ activeTurn: at + 1 }, location.origin);
   }
 
   // 화면 위쪽 1/3을 지나는 요청을 기준으로 삼는다. 긴 답변도 다음 요청까지 같은 해설을 유지한다.
@@ -306,13 +313,7 @@
     { passive: true },
   );
 
-  function show(i) {
-    if (!steps[i]) return;
-    activate(i);
-    if (!thread.clientHeight) {
-      readingOffset = 0;
-      return;
-    }
+  function targetScroll(i) {
     const focus = messages[i].querySelector('mark') ?? turns[i];
     const viewport = thread.getBoundingClientRect().top;
     const top = turns[i].getBoundingClientRect().top;
@@ -322,7 +323,19 @@
     );
     // 짧은 대화에서도 바로 다음 요청이 기준선을 넘어가지 않도록 한다.
     const next = turns[i + 1]?.getBoundingClientRect().top ?? Infinity;
-    thread.scrollTop += Math.min(target, next - readingLine() - 4) - viewport;
+    return Math.max(
+      0,
+      thread.scrollTop + Math.min(target, next - readingLine() - 4) - viewport,
+    );
+  }
+  function show(i) {
+    if (!steps[i]) return;
+    activate(i);
+    if (!thread.clientHeight) {
+      readingOffset = 0;
+      return;
+    }
+    thread.scrollTop = targetScroll(i);
     if (measured) followReading();
   }
   let measured = false;
@@ -397,6 +410,35 @@
     .finally(() => {
       if (attemptId) $('#work').removeAttribute('aria-busy');
     });
+  if (embedded && window.parent !== window) {
+    const notify = (event) => window.parent.postMessage(event, location.origin);
+    for (const event of ['pointerdown', 'wheel', 'keydown'])
+      document.addEventListener(event, () => notify('review:pause'), {
+        passive: true,
+      });
+    window.addEventListener('message', (event) => {
+      if (event.source !== window.parent || event.origin !== location.origin)
+        return;
+      if (timeline && Number.isFinite(event.data?.position)) {
+        // 각 대화 길이에 맞춰 연속으로 스크롤하고, 정지 지점은 기존 복기와 같은 위치로 맞춘다.
+        const pos = Math.max(
+          0,
+          Math.min(steps.length - 1, event.data.position - 1),
+        );
+        const i = Math.floor(pos);
+        if (i === pos) show(i);
+        else if (thread.clientHeight) {
+          const from = targetScroll(i);
+          thread.scrollTop = from + (targetScroll(i + 1) - from) * (pos - i);
+        } else activate(Math.round(pos));
+        return;
+      }
+      const index = steps.findIndex((step) => step.id === event.data?.turn);
+      if (index >= 0) show(index);
+    });
+    if ($('[data-pane="slack"]').offsetWidth) $('[data-pane="slack"]').click();
+    notify('review:ready');
+  }
   const start = Number(new URLSearchParams(location.search).get('step'));
   show(
     Number.isInteger(start) && start >= 1 && start <= steps.length

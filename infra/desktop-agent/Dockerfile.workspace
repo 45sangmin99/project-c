@@ -23,13 +23,18 @@ FROM common AS sidecar
 COPY workspace/sidecar.mjs workspace/snapshots.mjs workspace/journal.mjs workspace/privacy.mjs workspace/files.mjs ./workspace/
 ENTRYPOINT ["node","workspace/sidecar.mjs"]
 
-FROM deps AS runner
+# Gateway와 Sidecar가 받은 Node 레이어를 재사용하고 node-pty 빌드용 이미지는 제외한다.
+FROM ${SLIM_IMAGE} AS runner
+WORKDIR /opt/desktop
+COPY --from=deps /opt/desktop/node_modules ./node_modules
 # 공통 도구는 이미지에만 설치한다. 개인 로그인과 문제 파일은 실행 중에만 생긴다.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    git curl unzip jq sqlite3 gcc g++ make python3-venv python3-pip \
+    ca-certificates git openssh-client curl wget unzip zip jq sqlite3 procps file \
+    gcc g++ make patch pkg-config python3-venv python3-pip \
     openjdk-17-jdk-headless kotlin gradle maven && \
     rm -rf /var/lib/apt/lists/* && \
-    npm install --global --no-audit --no-fund typescript@5.9.3 tsx@4.20.6 && \
+    npm install --global --no-audit --no-fund --cache /tmp/npm-cache typescript@5.9.3 tsx@4.20.6 && \
+    rm -rf /tmp/npm-cache && \
     python3 -m venv /opt/python && \
     /opt/python/bin/pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
       pandas numpy requests pytest fastapi uvicorn matplotlib openpyxl Pillow && \

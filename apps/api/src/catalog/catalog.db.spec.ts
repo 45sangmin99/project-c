@@ -694,6 +694,27 @@ test('기존 기업 과제는 확인한 공개 편집본만 새 판으로 열고
       .set({ currentVersionId: old.id, listed: true })
       .where(eq(problems.id, id));
   }
+  // 순차 배포 중 새 이미지에만 있는 편집본이 먼저 등록돼도 기존 작업자는 건너뛴다.
+  const first = additions[0];
+  const [future] = await db
+    .insert(v)
+    .values({
+      problemId: first.id,
+      number: first.number + 1,
+      title: first.brief.title,
+      client: first.brief.client,
+      job: first.brief.job,
+      request: first.brief.request,
+      rights: 'unverified',
+      rightsBasis: '이관',
+      checkedAt: new Date(),
+      audience: '개발자용',
+      state: 'PREPARING',
+      durationSeconds: 3600,
+      details: { origin: 'sphinx-brief' },
+      createdAt: new Date(Date.now() - 60000),
+    })
+    .returning();
   await Promise.all([stagePracticeMaterials(db), stagePracticeMaterials(db)]);
   for (const { id } of additions) {
     const current = publicProblem.parse(
@@ -703,6 +724,12 @@ test('기존 기업 과제는 확인한 공개 편집본만 새 판으로 열고
     expect(current.workspace).toBe(false);
   }
   for (let i = 0; i < additions.length; i++) await worker.publishNext();
+  const [untouched] = await db.delete(v).where(eq(v.id, future.id)).returning();
+  expect(untouched).toMatchObject({
+    state: 'PREPARING',
+    lease: null,
+    failure: null,
+  });
   await stagePracticeMaterials(db);
   for (const { id, brief } of additions) {
     const current = publicProblem.parse(

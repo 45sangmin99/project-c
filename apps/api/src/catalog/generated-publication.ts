@@ -21,6 +21,7 @@ const fileSchema = z.strictObject({
   path: z.string().min(1).max(120),
   kind: z.enum(['starter', 'correct', 'wrong', 'data']),
   body: z.string().min(1).max(250000),
+  encoding: z.literal('base64').optional(),
   description: z.string().min(1).max(200),
 });
 const publicationSchema = problemContentSchema
@@ -30,24 +31,85 @@ const publicationSchema = problemContentSchema
     files: z.array(fileSchema).min(4).max(12),
   })
   .strict();
+const BINARY_HEADERS = new Map([
+  ['brief.pdf', Buffer.from('%PDF-')],
+  ['evidence.png', Buffer.from('89504e470d0a1a0a', 'hex')],
+  ['ledger.xlsx', Buffer.from('504b0304', 'hex')],
+]);
+const APPLICATION_FILES = ['brief.pdf', 'evidence.png'];
+const PROFESSIONAL_FILES = [...APPLICATION_FILES, 'ledger.xlsx', 'events.txt'];
+const TEXT_FILES = ['input.csv', 'materials.md'];
+
+function hasExpectedFiles(kind: string, paths: Set<string>): boolean {
+  if (kind === 'professional') {
+    // 기존 텍스트 전문평가와 신규 4종 묶음을 별도 형식으로 유지한다.
+    return (
+      (paths.size === 1 && paths.has('materials.md')) ||
+      (paths.size ===
+        PROFESSIONAL_FILES.length + Number(paths.has('materials.md')) &&
+        PROFESSIONAL_FILES.every((path) => paths.has(path)))
+    );
+  }
+  if (kind === 'application') {
+    return (
+      APPLICATION_FILES.every((path) => paths.has(path)) &&
+      [...paths].every(
+        (path) => APPLICATION_FILES.includes(path) || TEXT_FILES.includes(path),
+      )
+    );
+  }
+  return (
+    paths.size > 0 && [...paths].every((path) => TEXT_FILES.includes(path))
+  );
+}
+
+function decodeFile(file: z.infer<typeof fileSchema>): Buffer {
+  const magic = BINARY_HEADERS.get(file.path);
+  if (!magic && !file.encoding) {
+    const bytes = Buffer.from(file.body);
+    if (
+      file.path === 'events.txt' &&
+      (file.kind !== 'starter' ||
+        !file.body.trim() ||
+        bytes.includes(0) ||
+        bytes.toString('utf8') !== file.body)
+    ) {
+      throw new Error('TEXT');
+    }
+    return bytes;
+  }
+  if (file.kind !== 'starter' || !magic || file.encoding !== 'base64') {
+    throw new Error('ENCODING');
+  }
+  const bytes = Buffer.from(file.body, 'base64');
+  // Node는 공백과 잘못된 패딩도 허용하므로 정규 인코딩과 파일 형식을 모두 확인한다.
+  if (
+    bytes.toString('base64') !== file.body ||
+    bytes.length <= magic.length ||
+    !bytes.subarray(0, magic.length).equals(magic)
+  ) {
+    throw new Error('BINARY');
+  }
+  return bytes;
+}
+
 export function validatePackage(raw: unknown) {
   const pkg = publicationSchema.parse(raw);
-  const files = pkg.files.map(({ path, kind, description, body }) => ({
-    path,
-    kind,
-    description,
-    size: Buffer.byteLength(body),
-    sha256: hash(Buffer.from(body)),
-  }));
   // PROBLEM.md는 Sphinx가 생성하는 예약 경로다. 첨부 파일에서만 이 이름을 금지한다.
-  checkPaths(files.map((f) => f.path));
+  checkPaths(pkg.files.map((f) => f.path));
+  // 발행 계획과 실제 업로드에서 같은 원본 바이트로 크기와 체크섬을 계산한다.
+  const contents = new Map<string, Buffer>();
+  const files = pkg.files.map((file) => {
+    const { path, kind, description } = file;
+    const bytes = decodeFile(file);
+    contents.set(path, bytes);
+    return { path, kind, description, size: bytes.length, sha256: hash(bytes) };
+  });
   const starterFiles = files.filter((f) => f.kind === 'starter');
   const hiddenFiles = files.filter((f) => f.kind !== 'starter');
-  if (
-    !starterFiles.length ||
-    starterFiles.some((f) => !['input.csv', 'materials.md'].includes(f.path))
-  )
-    throw Error('STARTER');
+  if (!hasExpectedFiles(pkg.kind, new Set(starterFiles.map((f) => f.path)))) {
+    throw new Error('STARTER');
+  }
   const parsed = problemContentSchema.parse({
     ...pkg,
     starterFiles,
@@ -74,7 +136,13 @@ export function validatePackage(raw: unknown) {
       sha256,
     })),
   });
-  return { pkg, files, starterFiles, minutes: parsed.timeLimitMinutes };
+  return {
+    pkg,
+    files,
+    starterFiles,
+    contents,
+    minutes: parsed.timeLimitMinutes,
+  };
 }
 const current = sql`j.snapshot=(select stamp from rastra_snapshot) and not s.stopped and
  (j.manual or (s.automatic and s.publishing and j.config=s.revision and j.draft->>'kind'=any(s.validated))) and
@@ -147,40 +215,36 @@ export async function stageGenerated(db: Database) {
         checkedAt: new Date(),
       })
       .returning({ id: problemVersions.id });
-    await tx
-      .insert(problemSecrets)
-      .values({
+    await tx.insert(problemSecrets).values({
+      versionId: version.id,
+      conditions: pkg.conditions.map(({ topic, answer }) => ({
+        topic,
+        answer,
+      })),
+    });
+    await tx.insert(problemFiles).values([
+      {
         versionId: version.id,
-        conditions: pkg.conditions.map(({ topic, answer }) => ({
-          topic,
-          answer,
-        })),
-      });
-    await tx
-      .insert(problemFiles)
-      .values([
-        {
-          versionId: version.id,
-          kind: 'statement',
-          path: 'PROBLEM.md',
-          name: 'PROBLEM.md',
-          size: bytes.length,
-          sha256: hash(bytes),
-          objectKey: root + 'objects/' + hash(bytes),
-        },
-        ...files.map(({ kind, path, size, sha256 }) => ({
-          kind,
-          path,
-          size,
+        kind: 'statement',
+        path: 'PROBLEM.md',
+        name: 'PROBLEM.md',
+        size: bytes.length,
+        sha256: hash(bytes),
+        objectKey: root + 'objects/' + hash(bytes),
+      },
+      ...files.map(({ kind, path, size, sha256 }) => ({
+        kind,
+        path,
+        size,
+        sha256,
+        versionId: version.id,
+        name: path,
+        objectKey:
+          (kind === 'starter' ? root : 'problem-grading/' + id + '/v1/') +
+          'objects/' +
           sha256,
-          versionId: version.id,
-          name: path,
-          objectKey:
-            (kind === 'starter' ? root : 'problem-grading/' + id + '/v1/') +
-            'objects/' +
-            sha256,
-        })),
-      ]);
+      })),
+    ]);
     await tx.execute(
       sql`update rastra_jobs set state='PREPARING',publication=${version.id},updated_at=now() where id=${job.id}`,
     );
@@ -192,12 +256,7 @@ export async function generatedFiles(db: Database, id: string) {
       sql`select package from rastra_jobs where publication=${id} and state='PREPARING'`,
     )
   ).rows;
-  return new Map(
-    validatePackage(row?.package).pkg.files.map((file) => [
-      file.path,
-      Buffer.from(file.body),
-    ]),
-  );
+  return validatePackage(row?.package).contents;
 }
 export async function assertPublishable(tx: Transaction, versionId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(3951306,46)`);

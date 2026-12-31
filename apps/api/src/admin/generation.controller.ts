@@ -31,9 +31,13 @@ import { AdminGuard } from './admin.guard.js';
 import type { Transaction } from '../workspaces/workspace-store.js';
 
 const summary = sql`j.id,coalesce(j.draft->'candidate'->>'title',left(j.input->>'prompt',80),'수정본') as title,
+ coalesce(j.draft->>'assessment',j.input->>'assessment') as assessment,
  case when v.state='FAILED' then 'UPLOAD_FAILED' else j.state end as state,j.revision,j.error,
  case when v.state='PUBLISHED' then v.problem_id end as published,j.created_at::text as created`;
 const from = sql`from rastra_jobs j left join public.problem_versions v on j.publication=v.id`;
+// 별도 배포되는 출제 워커가 새 유형을 지원하는지 같은 DB의 연결에서 확인한다.
+const assessmentReady = sql`exists (select 1 from pg_stat_activity
+  where datname=current_database() and application_name='rastra-worker-assessments-v1')`;
 const unavailable = () =>
   new ServiceUnavailableException('출제 서버가 준비되지 않았습니다.');
 const invalid = () =>
@@ -50,7 +54,7 @@ export class GenerationController {
     const [status, sources, jobs] = await Promise.all([
       this.db
         .execute(sql`select coalesce(h.ready and h.last_seen>now()-interval '55 seconds',false) as online,
-    h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
+    ${assessmentReady} as "assessmentReady",h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
     (select count(*)::int from rastra_calls where started_at>=date_trunc('day',now(),'Asia/Seoul')) as calls
     from rastra_settings s cross join rastra_health h`),
       this.db
@@ -73,7 +77,14 @@ export class GenerationController {
   async detail(@Param('id', { schema: z.uuid() }) id: string) {
     const [row] = (
       await this.db.execute(
-        sql`select ${summary},j.draft,j.report,coalesce(j.input->>'prompt','수정 후 재검수') as prompt,j.parent ${from} where j.id=${id}`,
+        sql`select ${summary},j.draft,j.report,coalesce(j.input->>'prompt','수정 후 재검수') as prompt,j.parent,
+        coalesce((select jsonb_agg(jsonb_build_object('path',f->>'path','body',
+            case when f->>'path'='events.txt' then replace(encode(convert_to(f->>'body','UTF8'),'base64'),chr(10),'')
+            else f->>'body' end) order by f->>'path')
+          from jsonb_array_elements(j.package->'files') f
+          where f->>'kind'='starter' and (f->>'path'='events.txt' or
+           (f->>'encoding'='base64' and f->>'path' in ('brief.pdf','evidence.png','ledger.xlsx')))), '[]'::jsonb) as attachments
+        ${from} where j.id=${id}`,
       )
     ).rows;
     if (!row) throw new NotFoundException();
@@ -101,7 +112,7 @@ export class GenerationController {
         return { id };
       }
       const [config] = (
-        await tx.execute(sql`select s.revision,s.stopped,s.validated,
+        await tx.execute(sql`select s.revision,s.stopped,s.validated,${assessmentReady} as "assessmentReady",
     h.ready and h.last_seen>now()-interval '55 seconds' as online,
     (select count(*) from rastra_jobs where created_at>=date_trunc('day',now(),'Asia/Seoul') and input->>'mode' is distinct from 'editorial')<s.daily_jobs as capacity
     from rastra_settings s cross join rastra_health h for update of s`)
@@ -123,6 +134,21 @@ export class GenerationController {
         if (config.stopped) throw invalid();
         if (body.action === 'create' || body.action === 'revise') {
           if (!config.online || !config.capacity) throw unavailable();
+          if (
+            !config.assessmentReady &&
+            body.action === 'create' &&
+            body.assessment
+          ) {
+            throw unavailable();
+          }
+          if (!config.assessmentReady && body.action === 'revise') {
+            const [typed] = (
+              await tx.execute(
+                sql`select id from rastra_jobs where id=${body.id} and draft->>'assessment' is not null`,
+              )
+            ).rows;
+            if (typed) throw unavailable();
+          }
           await enqueue(tx, body, user.id, Number(config.revision));
         } else if (body.action === 'publish') {
           // 완료된 검수 결과에만 공개를 예약한다. 목록 반영은 기존 자료 검증 작업자가 처리한다.
@@ -161,19 +187,26 @@ async function enqueue(
   )
     throw new UnprocessableEntityException();
   if (body.action === 'create') {
-    const { prompt, kind, level, ids } = body;
+    const { prompt, kind, level, ids, assessment } = body;
+    if (
+      assessment &&
+      kind !== 'auto' &&
+      !(assessment === 'professional' && kind === 'audit')
+    ) {
+      throw new UnprocessableEntityException();
+    }
     const refs = sql`array(select jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)::uuid)`;
     const saved =
       await tx.execute(sql`insert into rastra_jobs(id,actor,config,input,versions)
-   select ${body.key},${actor},${revision},${JSON.stringify({ prompt, kind, level, ids, mode: 'raon' })}::jsonb,${refs}
+   select ${body.key},${actor},${revision},${JSON.stringify({ prompt, kind, level, ids, assessment, mode: 'raon' })}::jsonb,${refs}
    where (select count(*) from rastra_sources s join rastra_catalog c using(version) where c.eligible and s.state='SELECTED' and c.version=any(${refs}))=${ids.length} returning id`);
     if (!saved.rows.length) throw invalid();
   } else {
     const saved =
       await tx.execute(sql`with prior as (update rastra_jobs set state='SUPERSEDED' where id=${body.id}
-   and state in ('HOLD','PASSED') and draft is not null returning id,revision,versions)
+   and state in ('HOLD','PASSED') and draft is not null returning id,revision,versions,draft)
    insert into rastra_jobs(id,actor,config,input,parent,revision,versions)
-   select ${body.key},${actor},${revision},${JSON.stringify({ changes: body.changes })}::jsonb,id,revision+1,versions from prior returning id`);
+   select ${body.key},${actor},${revision},${JSON.stringify({ changes: body.changes })}::jsonb || jsonb_strip_nulls(jsonb_build_object('assessment',draft->>'assessment')),id,revision+1,versions from prior returning id`);
     if (!saved.rows.length) throw invalid();
   }
 }

@@ -14,7 +14,11 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { type Publication, workspaceManifest } from '@project-c/contracts';
+import {
+  practiceMaterials,
+  type Publication,
+  workspaceManifest,
+} from '@project-c/contracts';
 import {
   type Database,
   problems as p,
@@ -37,6 +41,15 @@ import { imageMaterial } from './material-bundle.js';
 import { stagingKey } from './problem-uploads.js';
 
 class MaterialFailure extends Error {}
+
+// 순차 배포 중에는 구버전 작업자도 같은 대기열을 읽는다. 그 이미지에 없는
+// 편집본은 선점하지 않고, 지문을 가진 작업자가 처리할 수 있도록 남겨 둔다.
+const supportedMaterial = or(
+  sql`${v.details}->>'origin' is distinct from 'sphinx-brief'`,
+  ...practiceMaterials.map(({ id, number }) =>
+    and(eq(v.problemId, id), eq(v.number, number)),
+  ),
+);
 
 @Injectable()
 export class PublicationWorker
@@ -196,7 +209,6 @@ export class PublicationWorker
       process.env.WORKSPACE_ENVIRONMENT === 'dev' &&
       process.env.WORKSPACES_ENABLED === 'true';
     const version = await this.db.transaction(async (tx) => {
-      // 새 자료를 이해하는 API가 같은 트랜잭션에서 등록과 선점을 마친다.
       if (check) await stagePracticeMaterials(tx);
       const [candidate] = await tx
         .select({ id: v.id })
@@ -204,6 +216,7 @@ export class PublicationWorker
         .where(
           and(
             eq(v.state, 'PREPARING'),
+            supportedMaterial,
             or(isNull(v.leaseUntil), lt(v.leaseUntil, new Date())),
           ),
         )

@@ -6,7 +6,7 @@ import {
   IconDeviceLaptop,
   IconFileDescription,
 } from '@tabler/icons-react';
-import Link from 'next/link';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import { Icon } from '@/components/ui/icon';
 import type { HiringPost } from '@project-c/contracts/hiring-posts';
 import styles from './hiring-guide.module.css';
@@ -136,7 +136,10 @@ export function HiringGuide({
           )}
         </div>
         {practice && (
-          <Link className={styles.practice} href={'/problems/' + practice.path}>
+          <PracticeLink
+            className={styles.practice}
+            href={'/problems/' + practice.path}
+          >
             <span className={styles.source}>
               <Icon icon={IconFileDescription} size={18} />
               {practice.source}
@@ -147,7 +150,7 @@ export function HiringGuide({
               {practice.action}
               <Icon icon={IconArrowRight} />
             </span>
-          </Link>
+          </PracticeLink>
         )}
       </div>
     </section>

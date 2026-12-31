@@ -1,5 +1,5 @@
 import type { GreetingReply } from '@project-c/contracts';
-import Link from 'next/link';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import appear from '@/components/assistant/appear.module.css';
 import styles from './home-agent.module.css';
 
@@ -35,9 +35,9 @@ export function GreetingChoices({
         </button>
       )}
       {link && (
-        <Link href={link.href} prefetch={false} data-primary="">
+        <PracticeLink href={link.href} prefetch={false} data-primary="">
           {link.label}
-        </Link>
+        </PracticeLink>
       )}
       {jobs.map((job) => (
         <button key={job} type="button" onClick={() => onJob(job)}>

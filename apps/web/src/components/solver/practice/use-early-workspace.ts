@@ -1,100 +1,112 @@
-import { workspaceStatus, type WorkspaceStatus } from '@project-c/contracts';
+import { workspaceStatus } from '@project-c/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, describe } from './api';
-import { createEarly, scheduleRelease } from './early-workspace';
+import {
+  createEarly,
+  preparationCheckMs,
+  scheduleRelease,
+  workspaceProgress,
+  type WorkspaceProgress,
+} from './early-workspace';
 
-const PREPARING_CHECK_MS = 3000;
-const READY_CHECK_MS = 15_000;
 interface EarlyWorkspaceInput {
   readonly problemId: string;
   readonly versionId: string | undefined;
   readonly isEnabled: boolean;
+  readonly existingId?: string;
 }
 
 interface EarlyWorkspace {
-  /** 준비 화면에 보여 줄 상태. 미리 만들지 않으면 null이다. */
+  readonly progress: WorkspaceProgress;
   readonly message: string | null;
-  /** 풀이 화면으로 넘어가기 직전에 부른다. 준비 화면을 나가도 지우지 않는다. */
+  readonly retry: () => void;
+  /** 풀이 화면이 인계받은 환경은 준비 화면을 나가도 지우지 않는다. */
   readonly keep: () => void;
 }
 
-/** 감독을 준비하는 동안 가상 환경을 미리 만든다. 만들지 못해도 풀이 화면이 다시 만들므로 준비를 막지 않는다. */
+const PREPARING: WorkspaceProgress = {
+  phase: 'preparing',
+  message: '작업 공간을 준비하고 있어요.',
+};
+
+/** 안내를 읽는 동안 할당 상태를 확인한다. 기존 응시는 새로 만들거나 정리하지 않는다. */
 export function useEarlyWorkspace({
   problemId,
   versionId,
   isEnabled,
+  existingId,
 }: EarlyWorkspaceInput): EarlyWorkspace {
-  const [message, setMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState<WorkspaceProgress>(PREPARING);
   const isKept = useRef(false);
+  const retryAction = useRef<() => void>(() => {});
 
   useEffect(() => {
-    if (!isEnabled) {
-      return;
-    }
+    if (!isEnabled && !existingId) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    setMessage(describePhase('PREPARING'));
-    const created = createEarly(problemId, versionId);
+    let created: Promise<string> | undefined;
+    isKept.current = false;
+    setProgress(PREPARING);
 
-    async function check(id: string): Promise<void> {
-      let delay = PREPARING_CHECK_MS;
+    function failed(error: unknown, retry: () => void): void {
+      if (abort.signal.aborted) return;
+      setProgress({ phase: 'failed', message: describe(error) });
+      retryAction.current = retry;
+    }
+
+    async function check(id: string, resume = false): Promise<void> {
+      if (abort.signal.aborted) return;
       try {
         const result = await api(
-          '/' + id,
+          '/' + id + (resume ? '/resume' : ''),
           workspaceStatus,
+          resume ? {} : undefined,
           undefined,
-          undefined,
-          abort.signal,
+          AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
         );
-        if (abort.signal.aborted) {
+        if (abort.signal.aborted) return;
+        const next = workspaceProgress(problemId, id, result);
+        setProgress(next);
+        if (next.phase === 'paused' || next.phase === 'failed') {
+          retryAction.current = () => void check(id, next.phase === 'paused');
           return;
         }
-        if (result.problemId !== problemId) {
-          setMessage(
-            '진행 중인 다른 연습이 있어 미리 준비하지 못했어요. 먼저 그 연습을 마쳐 주세요.',
-          );
-          return;
-        }
-        setMessage(describePhase(result.state));
-        if (result.state === 'READY') {
-          delay = READY_CHECK_MS;
-        } else if (result.state !== 'PREPARING') {
-          return;
-        }
-      } catch {
-        // 잠깐 끊긴 것일 수 있으므로 다시 묻는다.
-      }
-      if (!abort.signal.aborted) {
-        timer = setTimeout(() => void check(id), delay);
+        timer = setTimeout(() => void check(id), preparationCheckMs(next));
+      } catch (error) {
+        failed(error, () => void check(id));
       }
     }
 
-    created.then(check).catch((error: unknown) => {
-      if (!abort.signal.aborted) {
-        setMessage(describe(error));
-      }
-    });
+    function create(): void {
+      created = createEarly(problemId, versionId);
+      created
+        .then((id) => check(id))
+        .catch((error: unknown) => failed(error, create));
+    }
+    if (existingId) void check(existingId);
+    else create();
 
     return () => {
       abort.abort();
+      retryAction.current = () => {};
       clearTimeout(timer);
-      if (!isKept.current) {
-        scheduleRelease(problemId, created);
-      }
+      if (!isKept.current && created) scheduleRelease(problemId, created);
     };
-  }, [problemId, versionId, isEnabled]);
+  }, [problemId, versionId, isEnabled, existingId]);
 
   const keep = useCallback(() => {
     isKept.current = true;
   }, []);
-  return { message, keep };
-}
-
-function describePhase(state: WorkspaceStatus['state']): string {
-  if (state === 'PREPARING') {
-    return '준비하는 동안 미리 만들고 있어요. 보통 25초쯤 걸립니다.';
-  }
-  return state === 'READY'
-    ? '준비됐어요. 시작하기를 누르면 바로 열립니다.'
-    : '시작하기를 누르면 이어서 준비합니다.';
+  const retry = useCallback(() => {
+    setProgress(PREPARING);
+    const run = retryAction.current;
+    retryAction.current = () => {};
+    run();
+  }, []);
+  return {
+    progress,
+    message: isEnabled || existingId ? progress.message : null,
+    retry,
+    keep,
+  };
 }

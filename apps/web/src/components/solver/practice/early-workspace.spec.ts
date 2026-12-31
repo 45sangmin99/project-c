@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api } from './api';
-import { createEarly, scheduleRelease } from './early-workspace';
+import {
+  createEarly,
+  preparationCheckMs,
+  scheduleRelease,
+  shouldPrepareEarly,
+  workspaceProgress,
+} from './early-workspace';
 import { openWorkspace } from './open-workspace';
 
 vi.mock('./api', () => ({ api: vi.fn() }));
@@ -23,6 +29,79 @@ beforeEach(() => {
 afterEach(async () => {
   await vi.runAllTimersAsync();
   vi.useRealTimers();
+});
+
+const current = { problemId: 'musinsa', attemptId: 'a1', notice: null };
+
+test('안내에서 준비 완료를 확인한 응시는 상태를 다시 조회하지 않고 입장한다', async () => {
+  await openWorkspace('a1', undefined, true);
+  expect(paths).toEqual(['/a1/enter']);
+});
+
+test('준비 마지막 단계만 빠르게 확인하고 대기열과 입장 후에는 조회를 줄인다', () => {
+  const pending = { phase: 'preparing', message: '' } as const;
+  expect(preparationCheckMs(pending)).toBe(3000);
+  expect(preparationCheckMs({ ...pending, stage: 'placing' })).toBe(3000);
+  expect(preparationCheckMs({ ...pending, stage: 'downloading' })).toBe(1000);
+  expect(preparationCheckMs({ ...pending, stage: 'connecting' })).toBe(500);
+  expect(
+    preparationCheckMs({ phase: 'ready', attemptId: 'a1', message: '' }),
+  ).toBe(15000);
+});
+
+test.each(['placing', 'downloading', 'connecting'] as const)(
+  '서버의 %s 단계에서는 진행도만 표시하고 입장할 수 없다',
+  (stage) => {
+    const progress = workspaceProgress('musinsa', 'a1', {
+      ...current,
+      state: 'PREPARING',
+      preparing: { stage, since: NOW },
+    });
+    expect(progress).toMatchObject({ phase: 'preparing', stage });
+    expect(progress).not.toHaveProperty('attemptId');
+  },
+);
+
+test('준비된 현재 응시만 열고 대기·복구·종료 상태나 다른 응시는 열지 않는다', () => {
+  for (const state of ['READY', 'RUNNING'] as const) {
+    expect(
+      workspaceProgress('musinsa', 'a1', { ...current, state }),
+    ).toMatchObject({ phase: 'ready', attemptId: 'a1' });
+  }
+  for (const state of [
+    'QUEUED',
+    'RECOVERING',
+    'SAVING',
+    'AWAY',
+    'INVALIDATED',
+    'ABANDONED',
+    'SUBMITTING',
+    'SUBMITTED',
+    'INCOMPLETE',
+  ] as const) {
+    expect(
+      workspaceProgress('musinsa', 'a1', { ...current, state }),
+    ).not.toHaveProperty('attemptId');
+  }
+  const ready = { ...current, state: 'READY' } as const;
+  expect(workspaceProgress('another', 'a1', ready).phase).toBe('failed');
+  expect(workspaceProgress('musinsa', 'a2', ready).phase).toBe('failed');
+});
+
+test('장치 확인 중에는 기다리고 과제 소개가 열릴 때 새 응시 환경을 준비한다', () => {
+  const setup = {
+    hasConsented: true,
+    isResuming: false,
+    hasGuide: true,
+    hasOpenedGuide: false,
+  };
+  expect(shouldPrepareEarly(setup)).toBe(false);
+  expect(shouldPrepareEarly({ ...setup, hasGuide: false })).toBe(true);
+  const intro = { ...setup, hasOpenedGuide: true };
+  expect(shouldPrepareEarly(intro)).toBe(true);
+  expect(shouldPrepareEarly({ ...intro, hasConsented: false })).toBe(false);
+  expect(shouldPrepareEarly({ ...intro, isResuming: true })).toBe(false);
+  expect(shouldPrepareEarly({ ...intro, isResuming: undefined })).toBe(false);
 });
 
 test('풀지 않고 나가면 잠시 뒤에 미리 만든 환경을 지운다', async () => {

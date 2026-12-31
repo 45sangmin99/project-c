@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, type ReactNode } from 'react';
 import type { Coach } from '@project-c/contracts';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import { IconArrowRight, IconX } from '@tabler/icons-react';
 import { dayLabel, SkillPyramid, TowerMonth } from './practice-charts';
@@ -60,7 +61,7 @@ export function PracticeTrail({
             </p>
           )}
           {current && (
-            <Link className={styles.task} href={destination(current)}>
+            <PracticeLink className={styles.task} href={destination(current)}>
               <div>
                 <span>
                   {ongoing(current)
@@ -73,7 +74,7 @@ export function PracticeTrail({
                 <h3>{current.title}</h3>
               </div>
               <IconArrowRight size={22} />
-            </Link>
+            </PracticeLink>
           )}
         </div>
         {coach && <CoachGoal coach={coach} />}

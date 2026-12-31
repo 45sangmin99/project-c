@@ -89,9 +89,13 @@ export class TestCluster implements KubernetesApi {
         return { code: this.secrets === 1 ? 201 : 409, data: null };
       }
       const { metadata } = header.parse(body);
+      if (this.assignments.has(metadata.name)) return { code: 409, data: null };
       this.created++;
       this.assignments.set(metadata.name, metadata);
-      return { code: 201, data: null };
+      return {
+        code: 201,
+        data: { metadata: { ...metadata, uid: this.jobUid } },
+      };
     }
     if (path.includes('pods?')) {
       const label = decodeURIComponent(path).split('=').at(-1);

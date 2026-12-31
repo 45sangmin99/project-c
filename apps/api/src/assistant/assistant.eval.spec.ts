@@ -26,6 +26,13 @@ import {
   readModelConfig,
 } from './model-tools.js';
 import { runAssistant } from './run-assistant.js';
+import {
+  answersQuestion,
+  FINAL_QUESTION_CASES,
+  FREE_PRACTICE_QUESTION_CASES,
+  QUESTION_CASES,
+  UNSEEN_QUESTION_CASES,
+} from './question-evaluation.fixture.js';
 import { TAG_CASES } from './tag-evaluation.fixture.js';
 import {
   COMPANY_CASES,
@@ -59,8 +66,8 @@ import { planPractice, reviewGoal } from './practice-coach.js';
 // 실제 모델을 부르므로 npm test에서는 빼고 npm run evaluate로만 실행한다.
 const MODEL = readModelConfig();
 const CONCURRENCY = 6;
-/** Raon은 1분에 100번까지 받는다. */
-const CALL_INTERVAL_MS = 700;
+/** Raon은 1분에 100번까지 받는다. 같은 키를 쓰는 서비스의 몫을 남기려고 60번만 쓴다. */
+const CALL_INTERVAL_MS = 1_000;
 /** 서비스가 기다리는 시간. 정확도와 따로 세려고 측정은 더 오래 기다린다. */
 const SERVICE_LIMIT_MS = 45_000;
 const EVALUATION_LIMIT_MS = 180_000;
@@ -547,5 +554,44 @@ test.skipIf(!MODEL)(
         };
       },
     ),
+  1_200_000,
+);
+
+/** 물은 것에 맞게 답했는지 잰다. 엉뚱한 카드를 붙여도 틀린 것이다. */
+test.skipIf(!MODEL).each([
+  { name: '서비스 질문', cases: QUESTION_CASES },
+  { name: '서비스 질문 · 새 문장', cases: UNSEEN_QUESTION_CASES },
+  { name: '서비스 질문 · 마지막 확인', cases: FINAL_QUESTION_CASES },
+  { name: '서비스 질문 · 자유 연습', cases: FREE_PRACTICE_QUESTION_CASES },
+])(
+  '$name',
+  ({ name, cases }) =>
+    measure(name, cases, async (testCase, choose) => {
+      const { text, page, problems, start } = await runAssistant(
+        {
+          practices: practices.map((practice) => ({
+            ...practice,
+            workspace:
+              practice.id === 'musinsa'
+                ? { versionId: null, minutes: 180 }
+                : null,
+          })),
+          ...NO_HISTORY,
+          posts: POSTS,
+          today: TODAY,
+          progress: {},
+        },
+        { messages: [{ role: 'user', text: testCase.ask }] },
+        choose,
+      );
+      return {
+        isRight:
+          answersQuestion(testCase, text) &&
+          problems.length === 0 &&
+          start === null &&
+          !page?.shouldOpen,
+        shown: `"${testCase.ask}" → "${text}" ${page ? `[${page.label}]` : ''} ${problems.map(({ id }) => id).join(', ')}`,
+      };
+    }),
   1_200_000,
 );
