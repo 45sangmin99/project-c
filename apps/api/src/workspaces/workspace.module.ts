@@ -9,6 +9,7 @@ import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import { WorkspaceLifecycle } from './workspace-lifecycle.js';
+import { PreviewProxy } from './preview-proxy.js';
 import { WorkspaceRelay } from './workspace-relay.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore } from './workspace-store.js';
@@ -36,7 +37,7 @@ const worker = [WorkspaceLifecycle, WorkspaceSubmission, WorkspaceWorker];
     PreparationProgress,
     ...(process.env.WORKSPACE_RUNTIME === 'kubernetes'
       ? []
-      : [...worker, WorkspaceRelay]),
+      : [...worker, PreviewProxy, WorkspaceRelay]),
   ],
 })
 export class WorkspaceModule {}
@@ -50,6 +51,6 @@ export class WorkerModule {}
 
 @Module({
   imports: [DatabaseModule, IdentityModule],
-  providers: [...shared, WorkspaceRelay],
+  providers: [...shared, PreviewProxy, WorkspaceRelay],
 })
 export class RelayModule {}

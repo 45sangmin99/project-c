@@ -179,6 +179,7 @@ export async function freezeProblem(
     attachments: files
       .filter((f) => f.kind === 'starter')
       .map(({ path, size, description }) => ({ path, size, description })),
+    ...(content.staff ? { staff: content.staff } : {}),
   };
   const bytes = statementBytes({ title, request, details });
   const sha256 = hash(bytes);
@@ -205,9 +206,10 @@ export async function freezeProblem(
   const versionId = version.id;
   await tx.insert(problemSecrets).values({
     versionId,
-    conditions: content.conditions.map(({ topic, answer }) => ({
+    conditions: content.conditions.map(({ topic, answer, person }) => ({
       topic,
       answer,
+      ...(person ? { person } : {}),
     })),
   });
   await tx.insert(problemFiles).values([

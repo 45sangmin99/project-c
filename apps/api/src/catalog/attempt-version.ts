@@ -4,7 +4,13 @@ import {
   problemVersions as v,
   problemSecrets as secret,
 } from '@project-c/database';
-import { workspaceSections, type WorkspaceStatus } from '@project-c/contracts';
+import {
+  workspaceDeliverables,
+  workspaceSections,
+  type WorkspaceStaff,
+  workspaceStaffList,
+  type WorkspaceStatus,
+} from '@project-c/contracts';
 import { and, eq } from 'drizzle-orm';
 import type { WorkspaceConfig } from '../workspaces/workspace-config.js';
 import { fail, status, type Attempt } from '../workspaces/workspace-policy.js';
@@ -109,38 +115,63 @@ export async function attemptStatus(
     details.statement
   )
     sections.unshift({ title: '문제 지문', items: [details.statement] });
-  return { ...status(a), pinnedProblem: { ...brief, sections } };
+  const staff = workspaceStaffList.safeParse(details.staff);
+  const deliverables = workspaceDeliverables.safeParse(details.deliverables);
+  return {
+    ...status(a),
+    pinnedProblem: {
+      ...brief,
+      sections,
+      ...(staff.success ? { staff: staff.data } : {}),
+      ...(deliverables.success ? { deliverables: deliverables.data } : {}),
+    },
+  };
 }
 
 const normalize = (value: string) =>
   value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
 const clarify = '확인하려는 업무 조건을 구체적으로 질문해 주세요.';
 
-export function respondToQuestion(
+interface Condition {
+  readonly topic: string;
+  readonly answer: string;
+  readonly person?: string;
+}
+
+/** 질문에 든 주제가 가장 긴 조건을 고른다. 한 번에 한 가지만 답하고, 동률이면 출제자가 등록한 순서를 따른다. */
+function findCondition(
   text: string,
-  request: string,
-  conditions: readonly { topic: string; answer: string }[],
-) {
+  conditions: readonly Condition[],
+): Condition | undefined {
   const question = normalize(text);
-  if (
-    /정답|모범답|풀이법|대신풀|채점|숨김|비공개|조건전부|모든조건|전부알려|풀이코드/u.test(
-      question,
-    )
-  ) {
-    return '풀이와 채점 정보는 제공하지 않아요. 요청한 업무의 조건에 관해 질문해 주세요.';
-  }
-  // 한 번에 한 가지 주제만 답한다. 동률이면 출제자가 등록한 순서를 따른다.
   let length = 0;
-  let answer = '';
+  let found: Condition | undefined;
   for (const condition of conditions) {
     for (const term of condition.topic.split(',').map(normalize)) {
       if (term.length > length && question.includes(term)) {
         length = term.length;
-        answer = condition.answer;
+        found = condition;
       }
     }
   }
-  if (answer) return answer;
+  return found;
+}
+
+const asksForSolution = (text: string): boolean =>
+  /정답|모범답|풀이법|대신풀|채점|숨김|비공개|조건전부|모든조건|전부알려|풀이코드/u.test(
+    normalize(text),
+  );
+
+export function respondToQuestion(
+  text: string,
+  request: string,
+  conditions: readonly Condition[],
+) {
+  if (asksForSolution(text)) {
+    return '풀이와 채점 정보는 제공하지 않아요. 요청한 업무의 조건에 관해 질문해 주세요.';
+  }
+  const condition = findCondition(text, conditions);
+  if (condition) return condition.answer;
   const terms = text
     .split(/[\s?!,.]+/u)
     .map(normalize)
@@ -153,19 +184,58 @@ export function respondToQuestion(
   );
 }
 
+/** 담당자는 자기가 아는 조건만 답한다. 다른 담당자의 일이면 누가 아는지 알려 준다. */
+export function respondAs(
+  person: string | undefined,
+  text: string,
+  problem: {
+    readonly request: string;
+    readonly conditions: readonly Condition[];
+    readonly staff: readonly WorkspaceStaff[];
+  },
+): string {
+  const { request, conditions, staff } = problem;
+  const self = staff.find(({ id }) => id === person) ?? staff[0];
+  const owner = (condition: Condition) =>
+    staff.find(({ id }) => id === condition.person) ?? staff[0];
+  const own = conditions.filter((condition) => owner(condition) === self);
+  const known = findCondition(text, own);
+  const other =
+    known || asksForSolution(text)
+      ? undefined
+      : findCondition(text, conditions);
+  if (other && owner(other) !== self) {
+    const { team, name } = owner(other);
+    return `그건 제가 정확히 몰라요. ${[team, name].filter(Boolean).join(' ')} 님에게 물어봐 주세요.`;
+  }
+  return respondToQuestion(text, request, own);
+}
+
 export async function staffReply(
   db: Database,
   a: Attempt,
   text: string,
+  person?: string,
 ): Promise<string> {
   const where = pinnedVersion(a);
   if (!where) return '현재 문제의 첫 요청문과 제공 자료를 확인해 주세요.';
   const [row] = await db
-    .select({ request: v.request, conditions: secret.conditions })
+    .select({
+      request: v.request,
+      details: v.details,
+      conditions: secret.conditions,
+    })
     .from(v)
     .leftJoin(secret, eq(secret.versionId, v.id))
     .where(where);
-  return row
-    ? respondToQuestion(text, row.request, row.conditions ?? [])
-    : clarify;
+  if (!row) return clarify;
+  const conditions = row.conditions ?? [];
+  const staff = workspaceStaffList.safeParse(row.details.staff);
+  return staff.success && staff.data.length
+    ? respondAs(person, text, {
+        request: row.request,
+        conditions,
+        staff: staff.data,
+      })
+    : respondToQuestion(text, row.request, conditions);
 }

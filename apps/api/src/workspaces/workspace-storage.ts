@@ -42,6 +42,12 @@ export function backup(id: string): string {
 export function submitted(w: Attempt): string {
   return prefix(w.id) + 'submissions/' + required(w.submissionId) + '/';
 }
+/** 응시자의 파일만 고른다. .sphinx/에는 작업 공간이 저장소를 되살리려고 함께 저장한 묶음이 있다. */
+export function visibleFiles(
+  manifest: WorkspaceManifest,
+): WorkspaceManifest['files'] {
+  return manifest.files.filter(({ path }) => !path.startsWith('.sphinx/'));
+}
 export function sizeOf(manifest: WorkspaceManifest): number {
   return manifest.files.reduce((s, f) => s + f.size, 0);
 }

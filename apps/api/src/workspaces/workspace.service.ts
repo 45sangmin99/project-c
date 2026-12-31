@@ -47,7 +47,7 @@ import {
   status,
   ticketLifetime,
 } from './workspace-policy.js';
-import { WorkspaceStorage } from './workspace-storage.js';
+import { visibleFiles, WorkspaceStorage } from './workspace-storage.js';
 import {
   WorkspaceStore,
   type Transaction,
@@ -675,6 +675,8 @@ export class WorkspaceService {
       );
     if (path) return this.files.open(a, path);
     const list = await this.files.manifest(a.submissionRef, a);
-    return { files: list.files.map(({ path, size }) => ({ path, size })) };
+    return {
+      files: visibleFiles(list).map(({ path, size }) => ({ path, size })),
+    };
   }
 }

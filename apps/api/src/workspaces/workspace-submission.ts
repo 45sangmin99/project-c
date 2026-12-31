@@ -38,10 +38,13 @@ export class WorkspaceSubmission {
     const attached = !!a.taskId;
     const frozen =
       attached &&
-      (await this.gateway.command(a, 'freeze', { manual: false }).then(
-        () => true,
-        () => false,
-      ));
+      (await this.gateway
+        // 실행기가 잠시 나가는 것과 구분해 제출할 파일을 main에 맞춘다.
+        .command(a, 'freeze', { manual: false, submit: true })
+        .then(
+          () => true,
+          () => false,
+        ));
     // 마지막 저장의 재검사에서 발생한 Diff까지 묶은 뒤 수집 완료를 판단한다.
     const files = frozen
       ? await this.gateway.call(a, 'save', saved, {}, 65000).catch(() => null)

@@ -15,6 +15,8 @@ const pi = z.strictObject({
         reasoning: z.boolean().optional(),
         contextWindow: z.int().positive().optional(),
         maxTokens: z.int().positive().optional(),
+        // 그림을 받는 모델에만 적는다. 없으면 웹이 이미지 붙이기를 숨긴다.
+        input: z.array(z.enum(['text', 'image'])).optional(),
       }),
     )
     .min(1)
