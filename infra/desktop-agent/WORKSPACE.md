@@ -135,3 +135,60 @@ rm auth.json
 - 비밀과 개인정보는 다른 AI와 같은 `redactText`로 가린다. 프롬프트는 가린 뒤 AI에게 보낸다. 환경 변수를 출력하는 명령처럼 안전하게 나눌 수 없는 글은 내용을 빼고 실행했다는 사실, 종료 코드, 승인 여부만 남긴다. AI가 읽는 파일의 내용은 가리지 않는다. 가린 글로 파일을 고치면 원본이 망가지기 때문이다.
 - 작업 폴더의 Pi 확장, 설정, MCP는 불러오지 않는다. `AGENTS.md`, `CLAUDE.md`, `.agents/skills`, `.pi/prompts`만 읽는다.
 - `PI_SCRIPT=<pi의 dist/bundle/cli.js> node --test infra/desktop-agent/pi.test.mjs`로 실제 Pi와 가짜 게이트웨이를 맞춰 본다. `PI_SCRIPT`가 없으면 실제 실행 시험은 건너뛴다.
+
+## 새 풀이 화면(ADE)
+
+코드는 `apps/web/src/components/solver/ade`에 있다. 기본은 기존 화면이고, 웹 서버의 `ADE_STUDIO`로 연다. 값을 지우고 웹을 다시 켜면 모두 기존 화면으로 돌아간다. 진행 중인 응시도 새로고침하면 바뀐 화면으로 이어진다.
+
+| `ADE_STUDIO` | 열리는 화면 |
+|---|---|
+| 없음 | 모두 기존 화면 |
+| `choice` | 풀이 주소에 `studio=ade`를 붙인 사람만 새 화면 |
+| `all` | 모두 새 화면. `studio=classic`을 붙이면 기존 화면 |
+
+AI를 고르고 로그인하는 준비 단계와, 문항에 답하는 기업 과제(`rastra-`)는 기존 화면을 쓴다. Runner는 `session.state`의 `features`로 지원하는 기능을 알리고, 웹은 목록에 없는 기능을 숨긴다. 예전 이미지는 목록을 보내지 않는다.
+
+### 내 컴퓨터에서 열기
+
+AWS, DB, 로그인 없이 실제 Gateway, Runner, Sidecar, Pi를 컨테이너 하나에서 켠다. 응시 API와 저장소, 모델만 `testing/local/server.mjs`가 대신한다. Docker가 필요하고, 루트에서 `npm ci`와 `npm run prepare`를 먼저 한다.
+
+```sh
+./infra/desktop-agent/testing/local/start.sh   # 응시 API 4000번. 바꾸려면 STUDIO_PORT
+npm run dev:web                                # STUDIO_PORT를 바꿨으면 API_ORIGIN=http://127.0.0.1:<포트>
+```
+
+http://localhost:3000/prototype/studio 를 연다. 개발 서버에서만 열린다. `studio=classic`을 붙이면 같은 응시를 기존 화면으로 연다.
+
+- 가짜 모델은 요청에 든 말로 할 일을 고른다. "고쳐"는 파일을 읽고 고치고 테스트까지 실행하고, "나눠"는 하위 에이전트를 부르고, "오래"는 긴 답을 쓴다. 대본은 `testing/local/model-script.mjs`다.
+- 실제 모델을 쓰려면 `STUDIO_MODEL_URL`, `STUDIO_MODEL`, `STUDIO_MODEL_KEY`를 넣는다. 키는 컨테이너의 환경 변수에만 두고 파일에 적지 않는다.
+- `workspace/`를 고치면 컨테이너만 다시 켠다. `curl -X POST localhost:4000/dev/reset`은 새 응시를 만들고, `/dev/events`는 지금까지 남은 응시 기록을 보여 준다.
+- `STAFF=none`은 담당자가 없는 문제로, `PREVIEW=off`는 미리보기 도메인을 설정하지 않은 서버처럼 켠다.
+- 제출 뒤의 분석과 후속 질문은 API 서버의 일이라 여기에서는 나오지 않는다.
+
+### 세션
+
+Pi에서만 여러 세션을 연다. 세션마다 Pi 프로세스를 따로 켜고(`pi-sessions.mjs`), 한꺼번에 세 개까지 살려 둔다. 첫 세션의 소식은 예전 웹도 읽도록 그대로 보내고 나머지는 `session.event`로 감싼다. 기록에는 세션 번호가 `agentId`로 남는다. 되돌리기는 AI가 고친 파일만 고치기 전으로 돌리고, 그 뒤에 다시 달라진 파일은 그대로 둔다.
+
+### Git
+
+- 처음 받은 파일로 첫 커밋을 만든다. 저장소는 `/workspace`이고 다른 워크트리는 `/worktrees/<이름>`에 둔다.
+- 모든 Git 명령은 응시자 계정(11001)으로 실행하고 훅과 외부 비교 프로그램을 끈다. Runner(root)가 응시자의 설정이나 훅을 실행하지 않는다.
+- 모든 브랜치와 워크트리를 `.sphinx/repository.bundle` 하나로 묶어 파일 저장본에 넣는다. 새 컨테이너에서 커밋하지 않은 변경까지 되살린다.
+- 제출물은 `main`의 파일이다. `main`을 꺼낸 워크트리가 있으면 거기의 커밋하지 않은 파일도 들어간다. 합치지 않은 브랜치는 제출하지 않는다.
+
+### 미리보기
+
+응시자나 AI가 켠 서버의 포트를 1.5초마다 찾아 웹에 알린다(`preview.mjs`). 두 가지 방법으로 본다.
+
+- 응답: Runner가 주소를 GET으로 읽어 기존 WebSocket으로 보낸다. 배포 설정이 필요 없다.
+- 화면: 브라우저가 별도 도메인으로 연다. 중계 서버(`preview-proxy.ts`)가 Gateway의 8787번으로 넘기고, Gateway(`preview-proxy.mjs`)는 응시자 계정이 연 포트에만 잇는다.
+
+화면을 켜려면 다음이 필요하다. 설정하지 않으면 응답만 나온다.
+
+| 필요한 것 | 내용 |
+|---|---|
+| 도메인 | 풀이 화면과 **등록 도메인이 다른** 주소. 응시자의 코드가 실행되므로 같은 도메인의 하위 주소를 쓰면 쿠키를 심을 수 있다 |
+| 이름과 인증서 | `*.<도메인>`을 중계 서버로 보내고, 같은 이름의 인증서를 쓴다. Host를 그대로 넘기고 WebSocket을 지원해야 한다 |
+| 중계 서버의 환경 변수 | `WORKSPACE_PREVIEW_ORIGIN=https://{id}.<도메인>` |
+
+NetworkPolicy는 바꾸지 않는다. 이미 열려 있는 8787번을 쓴다. 주소는 응시와 포트마다 다르고 서명이 들어 있어 짐작할 수 없으며, 풀이가 끝나거나 멈추면 열리지 않는다. 주소를 받은 사람은 풀이 중에 볼 수 있다.
