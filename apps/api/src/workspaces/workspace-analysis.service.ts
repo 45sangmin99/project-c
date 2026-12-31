@@ -1,10 +1,15 @@
+import { attemptMaterial } from '../catalog/practice-materials.js';
 import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
 import { workspaces as w, writtenReviews } from '@project-c/database';
 import { and, eq, gt } from 'drizzle-orm';
 import {
+  designSubmission,
+  designForm,
+  checkDesignSubmission,
   replayNotes,
   type AttemptReplay,
-  writtenGrade,
+  storedGrade,
+  storedReview,
   writtenFile,
   type WrittenInput,
   type WrittenQuestion,
@@ -107,9 +112,36 @@ export class WorkspaceAnalysisService {
   ): Promise<WrittenResult> {
     const { a, saved } = await this.writtenAttempt(userId, id);
     const db = this.store.db;
-    if (saved) return showReview(db, a, writtenGrade.parse(saved.report));
-    if (!input) return { state: 'written' };
-    if (!usable(input.answer))
+    const material = await attemptMaterial(db, a);
+    if (saved) {
+      const result = await showReview(db, a, storedGrade.parse(saved.report));
+      const { designHash } = storedReview.parse(saved.report);
+      if (result.state === 'complete' && material && designHash) {
+        const raw = await this.storage.get(
+          submitted(a) + 'design-' + designHash + '.json',
+          a,
+        );
+        if (hash(raw) !== designHash)
+          fail('INPUT', '제출 기록을 확인할 수 없어요.', 503);
+        result.design = designSubmission.parse(JSON.parse(raw.toString()));
+      }
+      return result;
+    }
+    if (!input) return { state: 'written', materialNumber: material?.number };
+    const design = 'design' in input ? input.design : undefined;
+    if (material && design) {
+      const error = checkDesignSubmission(material, design);
+      if (error) fail('INPUT', error, 400);
+    } else if (material || design)
+      fail('INPUT', '응시한 문제의 제출 형식을 확인해 주세요.', 400);
+    const answer =
+      'answer' in input
+        ? input.answer
+        : input.design.answers
+            .map((answer, i) => i + 1 + '. ' + answer)
+            .join('\n\n');
+    const selected = 'file' in input ? input.file : undefined;
+    if (!usable(answer))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
     return this.withCoach(id, async (key) => {
       const { files } = await this.storage.manifest(
@@ -126,21 +158,25 @@ export class WorkspaceAnalysisService {
       // 답안에서 언급한 구현 파일을 우선하고, 문서나 테스트보다 실제 소스 파일을 먼저 본다.
       const priority = (path: string) => {
         const name = path.split('/').at(-1) ?? path;
-        if (input.file === path || input.answer.includes(name)) return 3;
+        if (material && path === 'PROBLEM.md') return -1;
+        if (selected === path || answer.includes(name)) return 3;
         if (/\.(md|txt)$|(^|[./_-])(test|tests|spec)([./_-]|$)/i.test(path))
           return 0;
         return /service|controller|handler|main|app|index/i.test(name) ? 2 : 1;
       };
-      const file = candidates.sort(
-        (x, y) => priority(y.path) - priority(x.path) || y.size - x.size,
-      )[0]?.path;
+      const file =
+        candidates.sort(
+          (x, y) => priority(y.path) - priority(x.path) || y.size - x.size,
+        )[0]?.path ?? (material ? 'PROBLEM.md' : undefined);
       if (!file)
         fail('INPUT', '제출본에 평가할 수 있는 소스 파일이 없어요.', 400);
-      const raw = await this.readObject(submitted(a) + 'assessment.json', a);
+      const raw = material
+        ? undefined
+        : await this.readObject(submitted(a) + 'assessment.json', a);
       const official = raw === undefined ? undefined : gradeRecord.parse(raw);
 
       const context = await reviewContext(db, this.storage, this.events, a, {
-        ...input,
+        answer,
         file,
       });
       const report = await evaluate(key, context, official).catch(() =>
@@ -150,6 +186,13 @@ export class WorkspaceAnalysisService {
           503,
         ),
       );
+      const bytes = design && Buffer.from(JSON.stringify(design));
+      const designHash = bytes && hash(bytes);
+      if (bytes)
+        await this.storage.put(
+          submitted(a) + 'design-' + designHash + '.json',
+          bytes,
+        );
       await db.transaction(async (tx) => {
         const [confirmed] = await tx
           .update(w)
@@ -159,7 +202,12 @@ export class WorkspaceAnalysisService {
         if (!confirmed) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
         await tx
           .insert(writtenReviews)
-          .values({ attemptId: id, answer: input.answer, file, report })
+          .values({
+            attemptId: id,
+            answer,
+            file,
+            report: designHash ? { ...report, designHash } : report,
+          })
           .onConflictDoNothing();
       });
       return this.written(userId, id);
@@ -172,7 +220,8 @@ export class WorkspaceAnalysisService {
   ): Promise<AttemptReplay> {
     const { a, saved } = await this.writtenAttempt(userId, id);
     if (!saved) fail('PENDING', '평가를 마친 뒤 리뷰를 열 수 있어요.');
-    const grade = writtenGrade.parse(saved.report);
+    const grade = storedGrade.parse(saved.report);
+    const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
     const { turns, partial } = pairTurns(history.lines);
     const input = coachingTurns(turns);
@@ -201,6 +250,9 @@ export class WorkspaceAnalysisService {
       problemId: a.problemId,
       file: saved.file,
       answer: saved.answer,
+      question: material
+        ? designForm(material).questions.join('\n')
+        : undefined,
       provider: a.provider,
       model: a.model,
     };
@@ -225,7 +277,7 @@ export class WorkspaceAnalysisService {
       return discuss(
         key,
         context,
-        writtenGrade.parse(saved.report),
+        storedGrade.parse(saved.report),
         input,
         this.store.db,
         a,

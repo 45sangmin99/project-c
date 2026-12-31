@@ -237,8 +237,7 @@ function publishedSummary(row: PublicSummary) {
     audience,
     basis,
     hasFollowUp,
-    timeLimitMinutes:
-      id === 'toss-scheduling' && !row.workspace ? null : timeLimitMinutes,
+    timeLimitMinutes,
     state: 'not-started' as const,
     averageScore: null,
     publication: {
@@ -270,10 +269,7 @@ function publishedManifest(
     client,
     job,
     request,
-    timeLimitMinutes:
-      row.id === 'toss-scheduling' && !row.workspace
-        ? undefined
-        : timeLimitMinutes,
+    timeLimitMinutes,
     keywords,
     sourceUrl,
     statement,

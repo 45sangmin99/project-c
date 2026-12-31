@@ -1,7 +1,8 @@
 import {
   writtenGrade,
+  storedGrade,
   writtenPrompt,
-  type WrittenInput,
+  designForm,
   type WrittenQuestion,
   type WrittenGrade,
   type WrittenResult,
@@ -14,6 +15,7 @@ import {
   type Database,
 } from '@project-c/database';
 import { and, eq, desc, sql } from 'drizzle-orm';
+import { attemptMaterial } from '../catalog/practice-materials.js';
 import { z } from 'zod';
 import { type Attempt, fail } from './workspace-policy.js';
 import { type WorkspaceStorage } from './workspace-storage.js';
@@ -157,7 +159,7 @@ async function reviewRounds(db: Database, a: Attempt, grade: WrittenGrade) {
     .orderBy(w.createdAt, w.id);
   const rounds = rows.flatMap((row, i) => {
     const result =
-      row.id === a.id ? grade : writtenGrade.safeParse(row.report).data;
+      row.id === a.id ? grade : storedGrade.safeParse(row.report).data;
     if (!result) return [];
     return [
       {
@@ -202,7 +204,7 @@ export async function reviewContext(
   storage: WorkspaceStorage,
   events: WorkspaceEvents,
   a: Attempt,
-  input: Required<WrittenInput>,
+  input: { answer: string; file: string },
 ) {
   const [task] = a.problemVersionId
     ? await db
@@ -213,18 +215,24 @@ export async function reviewContext(
   const [last] = await previousReviews(db, a);
   if (!usable(input.file))
     fail('INPUT', '파일 이름에 민감한 정보가 없는지 확인해 주세요.', 400);
-  const file = await storage.open(a, input.file);
+  const material = await attemptMaterial(db, a);
+  const form = material && designForm(material);
+  const file =
+    form && input.file === 'PROBLEM.md'
+      ? { text: '' }
+      : await storage.open(a, input.file);
   const code = file.text.slice(0, 24000).split('\n').filter(usable).join('\n');
-  if (!code.trim())
+  if (!form && !code.trim())
     fail('INPUT', '읽을 수 있는 내용이 있는 파일을 선택해 주세요.', 400);
   return {
     task: task ?? a.problemId,
     code,
     prompts: userPrompts(await events.history(a)),
-    prompt: writtenPrompt,
+    prompt: form ? form.questions.join('\n') : writtenPrompt,
+    criteria: form?.criteria,
     answer: input.answer,
     previous: last
-      ? { answer: last.answer, grade: writtenGrade.parse(last.report) }
+      ? { answer: last.answer, grade: storedGrade.parse(last.report) }
       : null,
   };
 }
@@ -234,7 +242,7 @@ export async function evaluate(
   context: Context,
   official?: GradeRecord,
 ) {
-  const scores = official?.scores;
+  const scores = context.criteria ? undefined : official?.scores;
   const fixed = scores
     ? {
         기술: scores.결과물,
@@ -250,7 +258,10 @@ export async function evaluate(
         role: 'system',
         content:
           instructions +
-          ' 세 역량을 각각 0~100점으로 평가하세요. 기술은 제출 코드의 작동, 속도, 예외 처리로, 의도는 요구사항을 풀기 위한 선택과 그 이유 및 구조로 채점하세요. fixed가 있으면 그 두 점수를 유지하세요. 인지는 이번 서술형 답안이 실제 구현을 얼마나 정확히 설명하는지만 평가하세요. 결과만 쓰면 낮게, 값의 변화와 분기 순서를 정확히 짚으면 높게 주세요. 무관한 답은 인지 0점입니다. feedback은 역량별로 이번 풀이에서 바로 시도할 행동 한 가지를 쉬운 말로 60자 이내 한 문장씩 제안하세요. 답변을 무의미하다고 평가하거나 점수 상승을 약속하지 마세요. 통계와 재도전 권유는 화면에서 별도 제공하니 쓰지 마세요. summary는 직전 답안 대비 이번 설명에서 달라진 점 한 문장, next는 다음 답안에 더할 구체적인 내용 한 문장입니다. 이전 기록이 없으면 이번 설명만 평가하세요.',
+          (context.criteria
+            ? ' 디자인 과제입니다. criteria를 따르고 기술은 핵심 흐름의 사용성과 구체성, 의도는 문제 정의와 설계의 연결, 인지는 동료들의 조건과 선택 근거에 대한 이해로 각각 0~100점 평가하세요. 답변과 작업 기록에 근거하고 코드가 없어도 감점하지 마세요. 외부 링크의 화면과 시각적 완성도는 직접 확인할 수 없으므로 추측하지 마세요.'
+            : ' 세 역량을 각각 0~100점으로 평가하세요. 기술은 제출 코드의 작동, 속도, 예외 처리로, 의도는 요구사항을 풀기 위한 선택과 그 이유 및 구조로 채점하세요. fixed가 있으면 그 두 점수를 유지하세요. 인지는 이번 서술형 답안이 실제 구현을 얼마나 정확히 설명하는지만 평가하세요. 결과만 쓰면 낮게, 값의 변화와 분기 순서를 정확히 짚으면 높게 주세요. 무관한 답은 인지 0점입니다.') +
+          ' feedback은 역량별로 이번 풀이에서 바로 시도할 행동 한 가지를 쉬운 말로 60자 이내 한 문장씩 제안하세요. 답변을 무의미하다고 평가하거나 점수 상승을 약속하지 마세요. 통계와 재도전 권유는 화면에서 별도 제공하니 쓰지 마세요. summary는 직전 답안 대비 이번 설명에서 달라진 점 한 문장, next는 다음 답안에 더할 구체적인 내용 한 문장입니다. 이전 기록이 없으면 이번 설명만 평가하세요.',
       },
       { role: 'user', content: JSON.stringify({ ...context, fixed }) },
     ],
