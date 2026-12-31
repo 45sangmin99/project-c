@@ -19,6 +19,7 @@ import {
   type WorkspaceBatch,
   type WorkspaceManifest,
 } from '@project-c/contracts';
+import { resolveMaterial } from '../catalog/material-bundle.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { type Attempt, fail, hash, required } from './workspace-policy.js';
 
@@ -46,7 +47,7 @@ export function sizeOf(manifest: WorkspaceManifest): number {
 export function safeFile(f: Entry): boolean {
   return (
     f.size <= 100 * 1024 * 1024 &&
-    !/(^|\/)(\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))(\/|$)/i.test(
+    !/(^|\/)(\.codex|\.claude(?:\.json)?|\.credentials\.json|\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))(\/|$)/i.test(
       f.path,
     ) &&
     !/(^|\/)(node_modules|\.git|\.ssh|\.aws|\.config|\.cache|\.local|\.gemini|\.antigravity|\.agy|\.env(?:\..*)?|\.npmrc|\.netrc|auth\.json|credentials(?:\.json)?|__pycache__|\.venv|venv|dist|build|target|coverage|\.next)(\/|$)|\.(?:key|pem|p12|pfx|pyc)$/i.test(
@@ -267,17 +268,34 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     });
     return urls;
   }
+  // Collector가 응시 소유권, Pod와 시작 시각을 확인한 뒤에만 호출한다.
+  async restore(w: Attempt): Promise<WorkspaceManifest> {
+    if (w.lastCheckpoint) return this.manifest(w.lastCheckpoint);
+    if (!w.materialsKey.startsWith('bundle:'))
+      return this.manifest(w.materialsKey);
+    const material = resolveMaterial(w.problemId, w.materialsKey);
+    if (!material)
+      fail('UNAVAILABLE', '응시 자료 버전을 확인할 수 없습니다.', 503);
+    const root = backup(w.id);
+    await this.put(objectKey(root, material.sha256), material.bytes);
+    const checkpoint = await this.checkpoint(w, material.manifest);
+    return this.manifest(checkpoint);
+  }
   async downloads(
     w: Attempt,
     hashes: string[],
   ): Promise<Record<string, string>> {
-    const isRestore = !!w.lastCheckpoint;
+    const image = !w.lastCheckpoint && w.materialsKey.startsWith('bundle:');
+    const isRestore = !!w.lastCheckpoint || image;
     const key = w.lastCheckpoint ?? w.materialsKey;
     const root = isRestore
       ? backup(w.id)
       : key.slice(0, key.lastIndexOf('/') + 1);
     const allowed = new Set(
-      (await this.manifest(key)).files.map((f) => f.sha256),
+      (image
+        ? (resolveMaterial(w.problemId, key)?.manifest.files ?? [])
+        : (await this.manifest(key)).files
+      ).map((f) => f.sha256),
     );
     const urls: Record<string, string> = {};
     await each(hashes, async (sha) => {

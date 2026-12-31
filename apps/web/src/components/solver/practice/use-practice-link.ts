@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   workspaceTicket,
+  workspaceProvider,
+  workspaceTerminal,
   workspaceChatLine,
   workspaceFileList,
   workspaceFile,
@@ -24,13 +26,14 @@ const dialogue = z.object({
   model: z.string().optional(),
 });
 const session = dialogue.extend({
-  provider: z.enum(['antigravity', 'raon']).nullish(),
+  provider: workspaceProvider.nullish(),
+  providers: z.array(workspaceProvider).optional(),
   loginReady: z.boolean(),
   state: z.string(),
   pausedSince: z.number().optional(),
   history: z.array(workspaceChatLine),
   staff: z.array(workspaceChatLine),
-  terminals: z.array(z.enum(['login', 'bash'])),
+  terminals: z.array(workspaceTerminal),
   shellTail: z.string(),
 });
 const base = z.object({ type: z.string() });
@@ -53,7 +56,7 @@ const issues: Record<string, string> = {
   TICKET: '접속권이 만료되었습니다. 다시 연결해 주세요.',
   AUTH: 'Sphinx에 다시 로그인해 주세요.',
 };
-export type TerminalKind = 'login' | 'bash';
+export type TerminalKind = z.infer<typeof workspaceTerminal>;
 export type TerminalSink = (text: string) => void;
 export type FileData = z.infer<typeof workspaceFile>;
 export type FileList = z.infer<typeof workspaceFileList>['files'];
@@ -164,7 +167,7 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
           break;
         case 'terminal.output': {
           const event = message
-            .extend({ terminal: z.enum(['login', 'bash']) })
+            .extend({ terminal: workspaceTerminal })
             .parse(packet);
           outputs.current[event.terminal]?.(event.text);
           break;
@@ -172,7 +175,7 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
         case 'terminal.opened':
         case 'terminal.exit': {
           const { terminal } = z
-            .object({ terminal: z.enum(['login', 'bash']) })
+            .object({ terminal: workspaceTerminal })
             .parse(packet);
           setCurrent((c) => ({
             ...c,

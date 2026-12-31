@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>무신사 · AI Native Engineer · Sphinx</title>
+  <link rel="stylesheet" href="flow.css" />
+  <body>
+    <svg aria-hidden="true" width="0" height="0" style="position: absolute">
+      <defs>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M12 5l0 14" />
+          <path d="M18 11l-6 -6" />
+          <path d="M6 11l6 -6" />
+        </symbol>
+        <symbol id="i-arrow-up-right" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M17 7l-10 10" />
+          <path d="M8 7l9 0l0 9" />
+        </symbol>
+        <symbol id="i-arrows-maximize" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M16 4l4 0l0 4" />
+          <path d="M14 10l6 -6" />
+          <path d="M8 20l-4 0l0 -4" />
+          <path d="M4 20l6 -6" />
+          <path d="M16 20l4 0l0 -4" />
+          <path d="M14 14l6 6" />
+          <path d="M8 4l-4 0l0 4" />
+          <path d="M4 4l6 6" />
+        </symbol>
+        <symbol id="i-arrows-minimize" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M5 9l4 0l0 -4" />
+          <path d="M3 3l6 6" />
+          <path d="M5 15l4 0l0 4" />
+          <path d="M3 21l6 -6" />
+          <path d="M19 9l-4 0l0 -4" />
+          <path d="M15 9l6 -6" />
+          <path d="M19 15l-4 0l0 4" />
+          <path d="M15 15l6 6" />
+        </symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M6 9l6 6l6 -6" />
+        </symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M9 6l6 6l-6 6" />
+        </symbol>
+        <symbol id="i-circle-check" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+          <path d="M9 12l2 2l4 -4" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+          <path d="M12 7v5l3 3" />
+        </symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+          <path
+            d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"
+          />
+        </symbol>
+        <symbol id="i-file-code" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+          <path
+            d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"
+          />
+          <path d="M10 13l-1 2l1 2" />
+          <path d="M14 13l1 2l-1 2" />
+        </symbol>
+        <symbol id="i-file-description" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+          <path
+            d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"
+          />
+          <path d="M9 17h6" />
+          <path d="M9 13h6" />
+        </symbol>
+        <symbol id="i-file-spreadsheet" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+          <path
+            d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"
+          />
+          <path d="M8 11h8v7h-8l0 -7" />
+          <path d="M8 15h8" />
+          <path d="M11 11v7" />
+        </symbol>
+        <symbol id="i-file-text" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+          <path
+            d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"
+          />
+          <path d="M9 9l1 0" />
+          <path d="M9 13l6 0" />
+          <path d="M9 17l6 0" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"
+          />
+        </symbol>
+        <symbol id="i-folder-open" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2"
+          />
+        </symbol>
+        <symbol id="i-list-check" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3.5 5.5l1.5 1.5l2.5 -2.5" />
+          <path d="M3.5 11.5l1.5 1.5l2.5 -2.5" />
+          <path d="M3.5 17.5l1.5 1.5l2.5 -2.5" />
+          <path d="M11 6l9 0" />
+          <path d="M11 12l9 0" />
+          <path d="M11 18l9 0" />
+        </symbol>
+        <symbol id="i-message-circle" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M3 20l1.3 -3.9c-2.324 -3.437 -1.426 -7.872 2.1 -10.374c3.526 -2.501 8.59 -2.296 11.845 .48c3.255 2.777 3.695 7.266 1.029 10.501c-2.666 3.235 -7.615 4.215 -11.574 2.293l-4.7 1"
+          />
+        </symbol>
+        <symbol id="i-mood-smile" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+          <path d="M9 10l.01 0" />
+          <path d="M15 10l.01 0" />
+          <path d="M9.5 15a3.5 3.5 0 0 0 5 0" />
+        </symbol>
+        <symbol id="i-paperclip" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5"
+          />
+        </symbol>
+        <symbol id="i-send" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M10 14l11 -11" />
+          <path
+            d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5"
+          />
+        </symbol>
+        <symbol id="i-x" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M18 6l-12 12" />
+          <path d="M6 6l12 12" />
+        </symbol>
+        <symbol id="flow-sparkles" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6"
+          />
+        </symbol>
+        <symbol id="flow-chevron-down" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M6 9l6 6l6 -6" />
+        </symbol>
+        <symbol id="flow-clock" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+          <path d="M12 7v5l3 3" />
+        </symbol>
+        <symbol id="flow-arrow-left" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M5 12l14 0" />
+          <path d="M5 12l6 6" />
+          <path d="M5 12l6 -6" />
+        </symbol>
+        <symbol id="flow-chevron-right" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M9 6l6 6l-6 6" />
+        </symbol>
+        <symbol id="flow-arrow-right" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M5 12l14 0" />
+          <path d="M13 18l6 -6" />
+          <path d="M13 6l6 6" />
+        </symbol>
+        <symbol id="flow-circle-check" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+          <path d="M9 12l2 2l4 -4" />
+        </symbol>
+        <symbol id="flow-device-desktop" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-10"
+          />
+          <path d="M7 20h10" />
+          <path d="M9 16v4" />
+          <path d="M15 16v4" />
+        </symbol>
+        <symbol id="flow-brand-github" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5"
+          />
+        </symbol>
+        <symbol id="flow-chevron-left" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M15 6l-6 6l6 6" />
+        </symbol>
+        <symbol id="flow-star" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path
+            d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245"
+          />
+        </symbol>
+        <symbol id="flow-file-text" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+          <path
+            d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"
+          />
+          <path d="M9 9l1 0" />
+          <path d="M9 13l6 0" />
+          <path d="M9 17l6 0" />
+        </symbol>
+        <symbol id="flow-eye" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+          <path
+            d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"
+          />
+        </symbol>
+        <symbol id="flow-list-check" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M3.5 5.5l1.5 1.5l2.5 -2.5" />
+          <path d="M3.5 11.5l1.5 1.5l2.5 -2.5" />
+          <path d="M3.5 17.5l1.5 1.5l2.5 -2.5" />
+          <path d="M11 6l9 0" />
+          <path d="M11 12l9 0" />
+          <path d="M11 18l9 0" />
+        </symbol>
+        <symbol id="flow-arrow-up-right" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M17 7l-10 10" />
+          <path d="M8 7l9 0l0 9" />
+        </symbol>
+        <symbol id="flow-x" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M18 6l-12 12" />
+          <path d="M6 6l12 12" />
+        </symbol>
+        <symbol id="flow-arrow-up" viewBox="0 0 24 24">
+          <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+          <path d="M12 5l0 14" />
+          <path d="M18 11l-6 -6" />
+          <path d="M6 11l6 -6" />
+        </symbol>
+      </defs>
+    </svg>
+    <main id="flow"></main>
+    <div id="workFrame" hidden>
+      <main hidden class="surface" id="work" aria-label="문제 응시"></main>
+    </div>
+    <dialog id="dialog" aria-labelledby="modalTitle"></dialog>
+
+    <script src="flow.js"></script>
+    <!--
+MIT License
+
+Copyright (c) 2020-2026 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard),
+with Reserved Font Name Pretendard.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+-->
+  </body>
+</html>

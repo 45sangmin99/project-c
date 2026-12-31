@@ -1,0 +1,34 @@
+{
+  "title": "응답이 지연되는 제휴 설문과 오베이 설문 통합",
+  "client": "오픈서베이",
+  "job": "백엔드",
+  "request": "오베이 앱에서 두 탭으로 나뉜 자체 설문과 제휴 설문을 한 목록으로 보여 주는 GET /surveys를 구현하세요.",
+  "sourceUrl": "https://github.com/opensurvey-recruit/multi-source-list-kotlin/blob/f003b57810058564cabde52a66292be6a9b8c927/README.md",
+  "sections": [
+    {
+      "title": "두 데이터 원본",
+      "items": [
+        "오베이는 즉시 응답합니다. 제휴사는 응답이 늦거나 실패할 수 있고 아예 응답하지 않을 수도 있습니다.",
+        "두 원본 모두 전체 목록만 제공합니다. 검색이나 변경 알림이 없고, 공지 없이 설문이 추가·수정·종료·삭제될 수 있습니다. source와 id로 설문을 구분하세요. 각 원본을 코드로 어떻게 표현할지 직접 결정하세요.",
+        "[오베이 설문 · JSON](https://github.com/opensurvey-recruit/multi-source-list-kotlin/blob/f003b57810058564cabde52a66292be6a9b8c927/src/main/resources/sources/ovey.json)",
+        "[제휴 설문 · JSON](https://github.com/opensurvey-recruit/multi-source-list-kotlin/blob/f003b57810058564cabde52a66292be6a9b8c927/src/main/resources/sources/partner.json)",
+        "[오베이 앱 화면](https://github.com/opensurvey-recruit/multi-source-list-kotlin/blob/f003b57810058564cabde52a66292be6a9b8c927/ovey-my-survey.png)"
+      ]
+    },
+    {
+      "title": "검색과 정렬",
+      "items": [
+        "제목 검색, 참여 가능·종료·전체 필터, 최근 수정순·높은 보상순·짧은 소요시간순 정렬과 페이지 단위 조회를 지원하세요. 그 밖의 사항은 직접 정하세요."
+      ]
+    },
+    {
+      "title": "실행과 제출",
+      "items": [
+        "JDK 25에서 ./gradlew bootRun을 실행하면 localhost의 8080 포트에서 동작해야 합니다. 동작하는 코드와 테스트를 저장소에 올리세요.",
+        "solution.md에는 요청과 응답 예시, 구조를 고른 이유와 버린 대안, 확인 방법과 한계, 선택을 바꿀 조건, AI 또는 다른 자료의 제안 중 버린 하나와 그 이유를 40행 안에 적으세요.",
+        "[결정 기록 양식](https://github.com/opensurvey-recruit/multi-source-list-kotlin/blob/f003b57810058564cabde52a66292be6a9b8c927/solution.md)"
+      ]
+    }
+  ],
+  "acceptFiles": true
+}

@@ -1,3 +1,6 @@
+import { practiceMaterials } from '@project-c/contracts';
+import { problems } from '@project-c/database';
+import { stagePracticeMaterials } from './practice-materials.js';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
@@ -25,7 +28,7 @@ import {
   workspaces as w,
   problemPublicationActions,
 } from '@project-c/database';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '../app.module.js';
@@ -501,3 +504,253 @@ test('승인부터 개인 실습, 구판 재접속, 버전별 리뷰와 공개�
     (await storage.get(statement?.objectKey ?? 'missing')).toString(),
   ).toBe(md);
 }, 90000);
+
+test('이관된 과제는 이미지 검증을 마친 판에서만 응시하고 응시별 결과물과 리뷰를 보관한다', async () => {
+  const { id, brief } = practiceMaterials[0];
+  await db.insert(problems).values({ id, source: '기업 공개 과제' });
+  const [one] = await db
+    .insert(v)
+    .values({
+      problemId: id,
+      number: 1,
+      title: brief.title,
+      job: brief.job,
+      client: brief.client,
+      request: brief.request,
+      sourceUrl: brief.sourceUrl,
+      rights: 'unverified',
+      rightsBasis: '이관',
+      checkedAt: new Date(),
+      audience: '디자이너용',
+      state: 'PUBLISHED',
+      durationSeconds: 3600,
+      details: { statement: 'private-marker' },
+      publishedAt: new Date(),
+    })
+    .returning();
+  await db
+    .update(problems)
+    .set({ currentVersionId: one.id, listed: true })
+    .where(eq(problems.id, id));
+  const detail = async () =>
+    publicProblem.parse(
+      await (await request(null, '/practice-problems/' + id, 200)).json(),
+    );
+  await Promise.all([stagePracticeMaterials(db), stagePracticeMaterials(db)]);
+  expect((await detail()).workspace).toBe(false);
+  await db
+    .update(v)
+    .set({ state: 'FAILED' })
+    .where(and(eq(v.problemId, id), eq(v.state, 'PREPARING')));
+  vi.stubEnv('WORKSPACE_ENVIRONMENT', 'dev');
+  await worker.publishNext();
+  const active = await detail();
+  expect(active).toMatchObject({ number: 2, workspace: true });
+  expect(active.sections).toHaveLength(brief.sections.length);
+  await stagePracticeMaterials(db);
+  expect(await db.select().from(v).where(eq(v.problemId, id))).toHaveLength(2);
+  const member = await createMember(db);
+  const attempts = '/v1/attempts';
+  await request(member, attempts + '/consent', 200, {
+    version: workspaceConsentVersion,
+    required: true,
+    training: false,
+  });
+  const { attemptId } = workspaceCreated.parse(
+    await (
+      await request(member, attempts, 202, {
+        problemId: id,
+        problemVersionId: active.versionId,
+      })
+    ).json(),
+  );
+  const [attempt] = await db.select().from(w).where(eq(w.id, attemptId));
+  expect(attempt.materialsKey).toMatch(
+    /^bundle:toss-scheduling\/v2\/[a-f0-9]{64}$/,
+  );
+  await expect(
+    storage.restore({ ...attempt, problemId: 'other' }),
+  ).rejects.toThrow();
+  const manifest = await storage.restore(attempt);
+  expect(manifest.files.map((f) => f.path)).toEqual(['PROBLEM.md']);
+  const md = (
+    await storage.get(
+      'workspaces/' + attemptId + '/backup/objects/' + manifest.files[0].sha256,
+    )
+  ).toString();
+  expect(md).not.toContain('private-marker');
+  for (const section of brief.sections)
+    for (const item of section.items) expect(md).toContain(item);
+  const submissionId = randomUUID();
+  const root = 'workspaces/' + attemptId + '/submissions/' + submissionId + '/';
+  await storage.put(
+    root + 'manifest.json',
+    Buffer.from(JSON.stringify(manifest)),
+  );
+  await db
+    .update(w)
+    .set({
+      startedAt: new Date(),
+      state: 'SUBMITTED',
+      submissionId,
+      submissionRef: root + 'manifest.json',
+      endedAt: new Date(),
+    })
+    .where(eq(w.id, attemptId));
+  const path = attempts + '/' + attemptId + '/analysis/written';
+  expect(await (await request(member, path, 200)).json()).toEqual({
+    state: 'written',
+    materialNumber: 2,
+  });
+  await request(member, path, 400, { answer: '우회' });
+  const design = {
+    answers: ['외근 시간', '후보 선택', '참석 가능성'],
+    url: 'https://www.figma.com/design/test',
+  };
+  await request(member, path, 400, {
+    design: { ...design, answers: ['하나'] },
+  });
+  await request(member, path, 400, {
+    design: { ...design, url: 'https://x.drive.google.com./foo' },
+  });
+  const real = globalThis.fetch;
+  const calls: string[] = [];
+  vi.stubEnv('RAON_API_KEY', 'test');
+  const mock = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url, init) => {
+      if (!String(url).startsWith('https://raon-api.')) return real(url, init);
+      calls.push(String(init?.body));
+      const grade = {
+        scores: { 기술: 70, 의도: 75, 인지: 80 },
+        feedback: { 기술: '가시성', 의도: '근거', 인지: '외근' },
+        summary: '설명',
+        next: '흐름',
+      };
+      return new Response(
+        'data: ' +
+          JSON.stringify({
+            choices: [
+              {
+                delta: { content: JSON.stringify(grade) },
+                finish_reason: 'stop',
+              },
+            ],
+          }) +
+          '\n\ndata: [DONE]\n',
+      );
+    });
+  try {
+    await request(member, path, 200, { design });
+    expect(await (await request(member, path, 200)).json()).toMatchObject({
+      state: 'complete',
+      design,
+    });
+    expect(calls[0]).toContain('외근 시간');
+    expect(calls[0]).not.toContain(design.url);
+    await request(other, path, 403);
+    const replay = await (
+      await request(
+        member,
+        attempts + '/' + attemptId + '/analysis/replay',
+        200,
+      )
+    ).json();
+    expect(replay.question).toContain('어떻게 해결했나요');
+  } finally {
+    mock.mockRestore();
+  }
+}, 30000);
+
+test('기존 기업 과제는 확인한 공개 편집본만 새 판으로 열고 각 응시의 지문을 복원한다', async () => {
+  const additions = practiceMaterials.filter(({ kind }) => kind !== 'design');
+  expect(additions).toHaveLength(9);
+  const previous = new Map<string, string>();
+  for (const { id, brief } of additions) {
+    await db.insert(problems).values({ id, source: '기업 공개 과제' });
+    const [old] = await db
+      .insert(v)
+      .values({
+        problemId: id,
+        number: 1,
+        title: brief.title,
+        job: brief.job,
+        client: brief.client,
+        request: brief.request,
+        sourceUrl: brief.sourceUrl,
+        rights: 'unverified',
+        rightsBasis: '이관',
+        checkedAt: new Date(),
+        audience: '개발자용',
+        state: 'PUBLISHED',
+        durationSeconds: 3600,
+        details: { statement: 'private-marker' },
+        publishedAt: new Date(),
+      })
+      .returning();
+    previous.set(id, old.id);
+    await db
+      .update(problems)
+      .set({ currentVersionId: old.id, listed: true })
+      .where(eq(problems.id, id));
+  }
+  await Promise.all([stagePracticeMaterials(db), stagePracticeMaterials(db)]);
+  for (const { id } of additions) {
+    const current = publicProblem.parse(
+      await (await request(null, '/practice-problems/' + id, 200)).json(),
+    );
+    expect(current.versionId).toBe(previous.get(id));
+    expect(current.workspace).toBe(false);
+  }
+  for (let i = 0; i < additions.length; i++) await worker.publishNext();
+  await stagePracticeMaterials(db);
+  for (const { id, brief } of additions) {
+    const current = publicProblem.parse(
+      await (await request(null, '/practice-problems/' + id, 200)).json(),
+    );
+    expect(current).toMatchObject({ number: 2, workspace: true });
+    expect(current.versionId).not.toBe(previous.get(id));
+    expect(current.sections).toHaveLength(brief.sections.length);
+    expect(current.submissionLinks).toEqual(brief.submissionLinks);
+    expect(current.acceptFiles).toBe(brief.acceptFiles);
+    expect(current.deliverables).toEqual(brief.deliverables);
+    expect(JSON.stringify(current)).not.toContain('private-marker');
+    expect(await db.select().from(v).where(eq(v.problemId, id))).toHaveLength(
+      2,
+    );
+    const member = await createMember(db);
+    await request(member, '/v1/attempts/consent', 200, {
+      version: workspaceConsentVersion,
+      required: true,
+      training: false,
+    });
+    const { attemptId } = workspaceCreated.parse(
+      await (
+        await request(member, '/v1/attempts', 202, {
+          problemId: id,
+          problemVersionId: current.versionId,
+        })
+      ).json(),
+    );
+    const [attempt] = await db.select().from(w).where(eq(w.id, attemptId));
+    expect(attempt.materialsKey).toMatch(
+      new RegExp('^bundle:' + id + '/v2/[a-f0-9]{64}$'),
+    );
+    const manifest = await storage.restore(attempt);
+    expect(manifest.files.map((f) => f.path)).toEqual(['PROBLEM.md']);
+    const text = (
+      await storage.get(
+        'workspaces/' +
+          attemptId +
+          '/backup/objects/' +
+          manifest.files[0].sha256,
+      )
+    ).toString();
+    expect(text).not.toContain('private-marker');
+    expect(text).toContain(brief.request);
+    for (const section of brief.sections) {
+      if (section.intro) expect(text).toContain(section.intro);
+      for (const item of section.items) expect(text).toContain(item);
+    }
+  }
+}, 60000);

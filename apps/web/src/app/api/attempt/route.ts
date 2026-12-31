@@ -1,4 +1,5 @@
 import 'server-only';
+import { practiceMaterials } from '@project-c/contracts';
 import {
   completeAttempt,
   listPracticeStates,
@@ -190,6 +191,9 @@ export async function POST(request: Request): Promise<Response> {
     if (body.owner !== user.id) {
       return empty(403);
     }
+    // 이전 브라우저 제출은 읽을 수 있지만 새 풀이에는 응시 ID가 필요하다.
+    if (practiceMaterials.some(({ id }) => body.key.endsWith(':' + id)))
+      return empty(409);
     const attempt = parseAttempt(body.key, body.value);
     if (!attempt) {
       return empty(400);

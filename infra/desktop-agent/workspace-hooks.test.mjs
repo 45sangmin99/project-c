@@ -59,3 +59,54 @@ test('Authentication artifacts are excluded from file paths and recorded text', 
   assert.deepEqual(clean({a: {access_token:marker, refresh_token:marker, authorization:marker, transcriptPath:marker, count:1}}),{a:{count:1}});
   assert.equal(sensitive('학생 100명 중 정확히 한 명만 등록한다.'),false);
 });
+
+for (const provider of ['codex', 'claude']) {
+  test(provider + ' uses only normalized hook metadata and links the result to the tool call', () => {
+    const hook = {
+      session_id: marker, tool_name: 'Bash', tool_use_id: marker, model: 'approved',
+      tool_input: { command: marker }, tool_response: { output: marker },
+      prompt: marker, last_assistant_message: marker, transcript_path: marker,
+    };
+    const toEvent = name => {
+      const signal = signalFor({ ...hook, hook_event_name: name }, provider);
+      assert.ok(!JSON.stringify(signal).includes(marker));
+      assert.equal(signal.provider, provider);
+      return eventFor(signal);
+    };
+    const call = toEvent('PreToolUse');
+    const result = toEvent('PostToolUse');
+    assert.equal(call.content.tool, 'run_command');
+    assert.ok(call.link);
+    assert.equal(result.parent, call.link);
+    assert.deepEqual(result.content, {tool:'run_command',outcome:'success'});
+    if (provider === 'claude') assert.equal(toEvent('PostToolUseFailure').content.outcome, 'error');
+    assert.deepEqual(toEvent('UserPromptSubmit'), {type:'prompt.submit', actor:'USER', source:'hook', content:{}});
+    assert.deepEqual(toEvent('Stop').content, {});
+    assert.equal(signalFor({...hook,hook_event_name:'SessionStart'}, provider), null);
+    assert.equal(eventFor({event:'Stop',provider:'other'}),null);
+    assert.equal(eventFor({event:'UserPromptSubmit',provider:'antigravity'}),null);
+    assert.deepEqual(clean({transcript_path:marker}),{});
+    assert.equal(signalFor({...hook,hook_event_name:'PreToolUse',tool_name:marker},provider).tool,'other');
+  });
+
+  test(provider + ' protects the credential stores and accepts ordinary tool calls', () => {
+    for(const path of ['.codex', '.claude', '.claude.json', '.credentials.json']) {
+      assert.ok(excluded(path));
+      assert.ok(sensitive('cat ~/' + path));
+      const blocked = responseFor({hook_event_name:'PreToolUse',tool_input:{file_path:'~/' + path}},provider);
+      assert.equal(blocked.hookSpecificOutput.permissionDecision,'deny');
+    }
+    assert.deepEqual(responseFor({hook_event_name:'PreToolUse',tool_input:{command:'npm test'}},provider),{});
+    assert.ok(sensitive('codex login --device-auth'));
+    assert.ok(sensitive('claude auth status'));
+    assert.ok(sensitive('https://auth.openai.com/codex/device'));
+    assert.ok(sensitive('https://claude.ai/oauth/authorize'));
+  });
+}
+
+test('Codex blocks prompts after switching away from the selected model', () => {
+  const hook = {hook_event_name:'UserPromptSubmit', model:'approved'};
+  assert.deepEqual(responseFor(hook,'codex','approved'),{});
+  assert.equal(responseFor(hook,'codex','unapproved').decision,'block');
+  assert.equal(responseFor({...hook,model:undefined},'codex','approved').decision,'block');
+});

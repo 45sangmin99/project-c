@@ -22,8 +22,9 @@ export async function listenForHooks(record, uid, path = hookSocket) {
     });
     socket.once('end', () => {
       try {
-        const event = eventFor(JSON.parse(data));
-        if (event) record(event);
+        const signal = JSON.parse(data);
+        const event = eventFor(signal);
+        if (event) record(event, signal.provider);
       } catch {
         // 잘못된 패킷의 내용은 로그에 남기지 않는다.
       }

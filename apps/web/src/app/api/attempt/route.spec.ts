@@ -181,3 +181,17 @@ test('계정 정보 파일, 허용되지 않은 키, 초과 본문을 거절한�
   ).toBe(413);
   expect(saveAttempt).not.toHaveBeenCalled();
 });
+
+test('가상 데스크톱으로 이관한 과제의 기존 기록은 보존하고 브라우저를 통한 덮어쓰기는 차단한다', async () => {
+  const id = 'toss-scheduling';
+  const submission = 'project-c:submission:' + id;
+  expect((await read('owner=' + owner + '&key=' + submission)).status).toBe(
+    200,
+  );
+  expect((await write({ owner, key: submission, value })).status).toBe(409);
+  expect(
+    (await write({ owner, key: 'project-c:solver:practice:' + id, value }))
+      .status,
+  ).toBe(409);
+  expect(saveAttempt).not.toHaveBeenCalled();
+});

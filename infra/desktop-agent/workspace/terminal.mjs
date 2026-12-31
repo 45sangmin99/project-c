@@ -14,12 +14,15 @@ export class Terminals {
     this.record = record;
     this.verify = verify;
     this.handles = new Map();
+    this.agentBusy = false;
     this.tail = '';
     this.recent = '';
   }
-  open(name) {
+  open(name, program = cli) {
     if (this.handles.has(name)) return;
     const login = name === 'login';
+    const interactive = name === 'agent';
+    const privatePty = login || interactive;
     const shell = {
       cwd: root,
       uid: shellUid,
@@ -31,12 +34,15 @@ export class Terminals {
       },
     };
     const pty = spawn(
-      login ? cli.executable : '/bin/bash',
+      privatePty ? program.executable : '/bin/bash',
       login
-        ? cli.login
-        : ['--noprofile', '--rcfile', '/opt/desktop/workspace/bashrc', '-i'],
+        ? program.login
+        : interactive
+          ? [...program.args, '--model', program.model]
+          : ['--noprofile', '--rcfile', '/opt/desktop/workspace/bashrc', '-i'],
       {
-        ...(login ? cliOptions : shell),
+        ...(privatePty ? cliOptions : shell),
+        cwd: login ? cliOptions.cwd : root,
         name: 'xterm-256color',
         cols: 92,
         rows: 24,
@@ -44,7 +50,8 @@ export class Terminals {
     );
     this.handles.set(name, pty);
     pty.onData((text) => {
-      if (login) {
+      if (this.handles.get(name) !== pty) return;
+      if (privatePty) {
         // 이 PTY의 양방향 바이트는 UI로만 흐른다. 히스토리, 로그, 작업 폴더에 저장하지 않는다.
         this.emit({ type: 'terminal.output', terminal: name, text });
       } else this.output(text);
@@ -52,7 +59,8 @@ export class Terminals {
     pty.onExit(({ exitCode }) => {
       if (this.handles.get(name) !== pty) return;
       this.handles.delete(name);
-      if (!login) this.finish(exitCode);
+      if (interactive) this.agentBusy = false;
+      if (!privatePty) this.finish(exitCode);
       this.emit({ type: 'terminal.exit', terminal: name, exitCode });
       if (login)
         void this.verify().catch(() =>
@@ -145,7 +153,12 @@ export class Terminals {
     const handle = this.handles.get(data.terminal);
     if (!handle) throw failure('TERMINAL');
     if (typeof data.text === 'string') handle.write(data.text);
-    else handle.resize(data.cols, data.rows);
+    else {
+      // 같은 크기로 재접속해도 CLI가 화면을 다시 그리도록 한다. 원문 버퍼는 보관하지 않는다.
+      if (data.terminal === 'agent' && handle.cols === data.cols && handle.rows === data.rows)
+        handle.resize(data.cols + 1, data.rows);
+      handle.resize(data.cols, data.rows);
+    }
   }
   close(name) {
     const handle = this.handles.get(name);

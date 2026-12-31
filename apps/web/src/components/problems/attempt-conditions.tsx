@@ -1,5 +1,7 @@
-import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
-import { ButtonLink } from '../ui/button';
+import {
+  PracticeEntry,
+  PracticeButtons,
+} from '../solver/practice/practice-entry';
 import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
@@ -43,18 +45,9 @@ export function AttemptConditions({
       </dl>
       <div className="mt-3 grid gap-[9px]">
         {workspace ? (
-          <>
-            {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
-            <ButtonLink
-              href={`/problems/${problem.id}/solve`}
-              variant={canProctor ? 'secondary' : 'primary'}
-              size={canProctor ? 'medium' : 'large'}
-            >
-              자유 연습하기
-            </ButtonLink>
-          </>
+          <PracticeEntry problemId={problem.id} canProctor={canProctor} />
         ) : (
-          <p role="status">지금은 온라인 응시 환경을 열 수 없습니다.</p>
+          <PracticeButtons problemId={problem.id} />
         )}
         <BookmarkToggle />
       </div>

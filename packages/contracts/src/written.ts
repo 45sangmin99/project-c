@@ -1,14 +1,18 @@
+import { designSubmission } from './practice-materials.js';
 import { z } from 'zod';
 import { workspacePath, workspaceProblem } from './workspaces.js';
 
 export const writtenFile =
   /\.(?:[cm]?[jt]sx?|py|java|kt|go|rs|swift|c|cpp|cc|cs|h|rb|php|scala|dart|vue|svelte|html?|css|sql|md|txt|r|ipynb)$/i;
-export const writtenPrompt =
-  '핵심 기능 하나를 골라 어떻게 구현했는지 설명해 주세요. 어떤 값을 확인하고, 조건에 따라 결과가 어떻게 달라지나요?';
-export const writtenInput = z.strictObject({
+export { writtenPrompt } from './practice-materials.js';
+const explanation = z.strictObject({
   answer: z.string().trim().min(1).max(4000),
   file: workspacePath.regex(writtenFile).optional(),
 });
+export const writtenInput = z.union([
+  explanation,
+  z.strictObject({ design: designSubmission }),
+]);
 export type WrittenInput = z.infer<typeof writtenInput>;
 export const writtenQuestion = z.strictObject({
   explore: z.literal(true).optional(),
@@ -41,6 +45,21 @@ export const writtenGrade = z.strictObject({
   summary: sentence,
   next: sentence,
 });
+// S3 참조는 DB에서만 사용한다. 평가 모델의 출력 규격과 응답에는 포함하지 않는다.
+export const storedReview = writtenGrade.extend({
+  designHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+});
+export const storedGrade = storedReview.transform(
+  ({ scores, feedback, summary, next }) => ({
+    scores,
+    feedback,
+    summary,
+    next,
+  }),
+);
 export type WrittenGrade = z.infer<typeof writtenGrade>;
 export const bestPracticeRanks = z.record(
   workspaceProblem,
@@ -57,9 +76,13 @@ export const reviewRound = z.object({
 });
 export type ReviewRound = z.infer<typeof reviewRound>;
 export const writtenResult = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('written') }),
+  z.object({
+    state: z.literal('written'),
+    materialNumber: z.int().positive().optional(),
+  }),
   z.object({
     state: z.literal('complete'),
+    design: designSubmission.optional(),
     grade: writtenGrade,
     rounds: z.array(reviewRound).optional(),
     points: z.array(z.object({ label: z.string(), score: z.number() })),
@@ -133,6 +156,7 @@ export const attemptReplay = z.object({
   partial: z.boolean(),
   turns: z.array(z.object({ prompt: z.string(), reply: z.string() })),
   answer: z.string(),
+  question: z.string().optional(),
   file: workspacePath,
   grade: writtenGrade,
   notes: replayNotes.shape.notes,

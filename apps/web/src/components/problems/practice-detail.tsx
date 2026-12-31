@@ -6,8 +6,8 @@ import {
   IconCalendarEvent,
   IconClipboardList,
   IconClock,
-  IconInfoCircle,
 } from '@tabler/icons-react';
+import { practiceMaterial } from '@project-c/contracts';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
@@ -22,7 +22,10 @@ import { ExamDetail } from './exam-detail';
 import { VersionReviews } from './version-reviews';
 import { practiceExams } from './practice-exams';
 
-import { PracticeEntry } from '../solver/practice/practice-entry';
+import {
+  PracticeEntry,
+  PracticeButtons,
+} from '../solver/practice/practice-entry';
 import styles from './practice-detail.module.css';
 
 export interface PracticeDetailProps {
@@ -79,7 +82,17 @@ export function PracticeDetail({
     ...(practice.publication && workspace
       ? [['공개 버전', practice.publication.number + '판']]
       : []),
-    ...(duration ? [['제한 시간', duration]] : []),
+    ...(duration
+      ? [
+          [
+            practice.publication &&
+            practiceMaterial(id, practice.publication.number)
+              ? '연습 시간'
+              : '제한 시간',
+            duration,
+          ],
+        ]
+      : []),
     ...(exam?.deadline ? [['제출 마감', exam.deadline]] : []),
     ...(!duration && !exam?.deadline
       ? [['제한 시간', '공개 지문에 미기재']]
@@ -97,7 +110,7 @@ export function PracticeDetail({
         ],
   ];
   return (
-    <main className={`personal-page ${styles.page}`}>
+    <article>
       <div className="container">
         <nav className={styles.back} aria-label="상위 페이지">
           <BackLink href="/problems">문제 목록</BackLink>
@@ -168,15 +181,15 @@ export function PracticeDetail({
                   versionId={practice.publication?.versionId}
                   canProctor={canProctor}
                 />
-              ) : pendingAnswers ? (
-                <ButtonLink href={href + '/questions'}>
-                  제출 후 질문에 답하기
-                </ButtonLink>
-              ) : example ? null : (
-                <p role="status" className={styles.notice}>
-                  <Icon icon={IconInfoCircle} size={17} />
-                  지금은 온라인 응시 환경을 열 수 없습니다.
-                </p>
+              ) : (
+                <>
+                  {pendingAnswers && (
+                    <ButtonLink href={href + '/questions'}>
+                      제출 후 질문에 답하기
+                    </ButtonLink>
+                  )}
+                  <PracticeButtons problemId={id} />
+                </>
               )}
               {(completed || submitted) && (
                 <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
@@ -262,6 +275,6 @@ export function PracticeDetail({
           </div>
         </div>
       </div>
-    </main>
+    </article>
   );
 }

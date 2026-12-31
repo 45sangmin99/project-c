@@ -1,13 +1,17 @@
 'use client';
 
 import {
+  IconBriefcase,
   IconChevronDown,
   IconChevronRight,
   IconClock,
   IconFilter,
+  IconLayoutGrid,
   IconRotate,
+  IconTable,
   IconX,
 } from '@tabler/icons-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -21,6 +25,8 @@ import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { EmptyState } from '../ui/layout';
 import styles from './problem-list.module.css';
+import { useProblemView } from './problem-view';
+import { practiceExams } from './practice-exams';
 
 const PROGRESS_OPTIONS = [
   { value: 'not-started', label: '응시 전' },
@@ -57,12 +63,26 @@ function toProgress(state: AttemptState): Progress {
 }
 
 type BestRanks = z.infer<typeof bestPracticeRanks>;
+const GROUPS = [
+  { id: 'company', label: '기업 과제' },
+  { id: 'sphinx', label: 'Sphinx 과제' },
+] as const;
+
 interface ProblemTableProps {
+  readonly group: 'company' | 'sphinx';
+  readonly counts: Readonly<Record<'company' | 'sphinx', number>>;
   readonly query: string;
   readonly problems: readonly CatalogEntry[];
 }
 
-export function ProblemTable({ problems, query }: ProblemTableProps) {
+export function ProblemTable({
+  problems,
+  query,
+  group,
+  counts,
+}: ProblemTableProps) {
+  const groupHref = group === 'sphinx' ? '/problems?group=sphinx' : '/problems';
+  const { view, setView } = useProblemView();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -159,15 +179,36 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
   return (
     <>
       <div className={styles.heading}>
-        <h1 id="problem-list-title">문제 목록</h1>
-        <span role="status" aria-live="polite">
-          총 {visibleProblems.length.toLocaleString('ko-KR')}문제
-        </span>
+        <h1 id="problem-list-title" className="visually-hidden">
+          문제 목록
+        </h1>
+        <nav aria-label="과제 구분" className={styles.groups}>
+          {GROUPS.map(({ id, label }) => (
+            <Link
+              key={id}
+              href={{
+                pathname: '/problems',
+                query: {
+                  ...(id === 'sphinx' ? { group: id } : {}),
+                  ...(query ? { q: query } : {}),
+                },
+              }}
+              scroll={false}
+              aria-current={group === id ? 'page' : undefined}
+            >
+              {label}
+              <span>{counts[id].toLocaleString('ko-KR')}</span>
+            </Link>
+          ))}
+        </nav>
+        {hasFilter && (
+          <span role="status">조건에 맞는 문제 {visibleProblems.length}개</span>
+        )}
         {query && (
           <Link
-            href="/problems"
+            href={groupHref}
             className={styles.query}
-            aria-label="검색어 지우고 전체 문제 보기"
+            aria-label="검색어 지우기"
           >
             <span>“{query}”</span>
             <Icon icon={IconX} size={14} />
@@ -216,42 +257,90 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
               </button>
             )}
           </div>
-          {hasTimed && (
-            <label className={styles.sort}>
-              정렬 기준
-              <span className={styles.choice}>
-                {sort} <Icon icon={IconChevronDown} size={15} />
-                <select
-                  aria-label="정렬"
-                  value={sort}
-                  onChange={(event) =>
-                    setSort(
-                      SORT_OPTIONS.find(
-                        (label) => label === event.target.value,
-                      ) ?? '등록순',
-                    )
-                  }
-                >
-                  {SORT_OPTIONS.map((label) => (
-                    <option key={label}>{label}</option>
-                  ))}
-                </select>
-              </span>
-            </label>
-          )}
+          <div className={styles.displayOptions}>
+            {hasTimed && (
+              <label className={styles.sort}>
+                정렬 기준
+                <span className={styles.choice}>
+                  {sort} <Icon icon={IconChevronDown} size={15} />
+                  <select
+                    aria-label="정렬"
+                    value={sort}
+                    onChange={(event) =>
+                      setSort(
+                        SORT_OPTIONS.find(
+                          (label) => label === event.target.value,
+                        ) ?? '등록순',
+                      )
+                    }
+                  >
+                    {SORT_OPTIONS.map((label) => (
+                      <option key={label}>{label}</option>
+                    ))}
+                  </select>
+                </span>
+              </label>
+            )}
+            <div
+              className={styles.viewToggle}
+              role="group"
+              aria-label="문제 보기 방식"
+            >
+              <button
+                type="button"
+                aria-label="표 보기"
+                title="표 보기"
+                aria-pressed={view === 'table'}
+                onClick={() => setView('table')}
+              >
+                <Icon icon={IconTable} />
+              </button>
+              <button
+                type="button"
+                aria-label="그리드 보기"
+                title="그리드 보기"
+                aria-pressed={view === 'grid'}
+                onClick={() => setView('grid')}
+              >
+                <Icon icon={IconLayoutGrid} />
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {!problems.length ? (
         <EmptyState
-          title="맞는 문제가 없어요"
-          description="다른 출제처나 직무로 검색해 보세요."
-          action={<ButtonLink href="/problems">전체 문제 보기</ButtonLink>}
+          title={query ? '검색 결과가 없어요' : '아직 공개된 과제가 없어요'}
+          description={
+            query
+              ? '검색어를 지우거나 다른 탭을 확인해 보세요.'
+              : '새 과제가 공개되면 이곳에 표시돼요.'
+          }
+          action={
+            query ? (
+              <ButtonLink href={groupHref}>검색어 지우기</ButtonLink>
+            ) : (
+              <ButtonLink
+                href={
+                  group === 'sphinx' ? '/problems' : '/problems?group=sphinx'
+                }
+              >
+                {group === 'sphinx' ? '기업 과제 보기' : 'Sphinx 과제 보기'}
+              </ButtonLink>
+            )
+          }
         />
       ) : !visibleProblems.length ? (
         <EmptyState
           title="조건에 맞는 문제가 없어요"
           description="필터를 바꾸거나 초기화해 보세요."
         />
+      ) : view === 'grid' ? (
+        <ul className={styles.grid} aria-labelledby="problem-list-title">
+          {visibleProblems.map((problem) => (
+            <ProblemCard key={problem.id} problem={problem} />
+          ))}
+        </ul>
       ) : (
         <table className={styles.table}>
           <caption className="visually-hidden">문제 목록</caption>
@@ -265,7 +354,7 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
               </th>
               <th scope="col">문제</th>
               <th scope="col" className={styles.job}>
-                대상과 직무
+                직무
               </th>
               <th scope="col" className={styles.rank}>
                 최고 순위
@@ -347,57 +436,175 @@ function Filter<Value extends string>({
   );
 }
 
-interface ProblemRowProps {
-  readonly position: number;
+interface ProblemProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
   };
 }
 
+interface ProblemRowProps extends ProblemProps {
+  readonly position: number;
+}
+
+function PublicationDetails({ problem: { publication } }: ProblemProps) {
+  return (
+    <>
+      {publication?.workspace && <span>개인 실습</span>}
+      {publication?.ratingCount ? (
+        <span>
+          {publication.number}판 평점 {publication.averageRating} (
+          {publication.ratingCount}개)
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+const COMPANY_LOGOS = new Map([
+  ['무신사', 'musinsa.png'],
+  ['토스', 'toss.png'],
+  ['위시켓 AIDP', 'wishket.svg'],
+  ['오픈서베이', 'opensurvey.svg'],
+  ['아티너스', 'artinus.svg'],
+  ['Post-Math', 'postmath.svg'],
+  ['빌리지베이비', 'villagebaby.png'],
+  ['로보코 · OfficeAgent', 'roboco.svg'],
+  ['Supalead', 'supalead.svg'],
+  ['올라핀테크', 'allra.svg'],
+]);
+
+const SHORT_TITLES = new Map([
+  ['toss-scheduling', '6인 회의 일정 조율'],
+  ['wishket-unicommerce', '쇼핑몰 운영 AI 에이전트'],
+  ['opensurvey-list', '제휴·오베이 설문 통합'],
+  ['artinus-ocr', '사진 속 문자 인식'],
+  ['postmath-meetup', '모임 참가 신청 API'],
+  ['babybilly-service', '육아 앱 신규 기능 개발'],
+  ['officeagent-documents', '문서 질의응답 API'],
+  ['officeagent-migration', 'OfficeAgent 배포 설계'],
+  ['supalead-tracking', '광고 유입과 행동 추적'],
+  ['allra-basket', '장바구니 주문과 결제'],
+]);
+
+// 제한 시간이 공개되지 않은 과제의 연습용 예상 시간이다. 응시 타이머에는 쓰지 않는다.
+const ESTIMATED_MINUTES = new Map([
+  ['toss-scheduling', 45],
+  ['wishket-unicommerce', 60],
+  ['opensurvey-list', 60],
+  ['artinus-ocr', 30],
+  ['postmath-meetup', 75],
+  ['babybilly-service', 90],
+  ['officeagent-migration', 90],
+  ['allra-basket', 75],
+]);
+
+function ProblemCover({ problem }: ProblemProps) {
+  const { client, basis } = problem;
+  if (basis !== '기업 공개 과제') {
+    return <Icon icon={IconBriefcase} size={40} />;
+  }
+  const logo = COMPANY_LOGOS.get(client);
+  if (!logo) {
+    return <strong>{client}</strong>;
+  }
+  return (
+    <Image
+      src={`/companies/${logo}`}
+      alt=""
+      width={112}
+      height={36}
+      unoptimized
+      className={styles.companyLogo}
+    />
+  );
+}
+
+function ProblemCard({ problem }: ProblemProps) {
+  const { id, client, job, title, timeLimitMinutes, best } = problem;
+  const duration =
+    timeLimitMinutes !== null
+      ? `${timeLimitMinutes}분`
+      : practiceExams.get(id)?.duration;
+  const time =
+    duration?.match(/\d+(?:시간|분)/)?.[0] ??
+    duration ??
+    `예상 ${ESTIMATED_MINUTES.get(id) ?? 60}분`;
+  return (
+    <li className={styles.card}>
+      <div className={styles.cover}>
+        <ProblemCover problem={problem} />
+        {problem.state !== 'not-started' && (
+          <div className={styles.status} data-state={problem.state}>
+            <AttemptStatus state={problem.state} />
+          </div>
+        )}
+      </div>
+      <div className={styles.cardBody}>
+        <Link
+          href={`/problems/${id}`}
+          className={styles.link}
+          title={title}
+          aria-label={title}
+        >
+          <span>{SHORT_TITLES.get(id) ?? title}</span>
+        </Link>
+        <div className={styles.cardMeta} title={`${client} · ${job}`}>
+          {client} · {job}
+        </div>
+        <div className={styles.details}>
+          <PublicationDetails problem={problem} />
+          {best && (
+            <span>
+              최고 {best.rank.toLocaleString('ko-KR')}등 /{' '}
+              {best.participants.toLocaleString('ko-KR')}명
+            </span>
+          )}
+        </div>
+      </div>
+      <div className={styles.cardFooter}>
+        <span title={duration}>
+          <Icon icon={IconClock} size={15} /> {time}
+        </span>
+        {problem.basis !== '기업 공개 과제' && <span>{problem.basis}</span>}
+      </div>
+    </li>
+  );
+}
+
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
-  const { client, job, timeLimitMinutes, publication, best, state } = problem;
+  const { client, job, timeLimitMinutes, best, state } = problem;
   return (
     <tr className={styles.row}>
       <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
       <td className={styles.company}>
-        <strong>{client}</strong>
-        <small>{problem.basis}</small>
+        <strong title={client}>{client}</strong>
+        {problem.basis !== '기업 공개 과제' && <small>{problem.basis}</small>}
       </td>
       <td className={styles.problem}>
         <span className={styles.mobileClient}>
-          {client} · {problem.basis}
+          {client}
+          {problem.basis !== '기업 공개 과제' && ` · ${problem.basis}`}
         </span>
-        <Link href={href} className={styles.link}>
-          {problem.title}
+        <Link href={href} className={styles.link} title={problem.title}>
+          <span>{problem.title}</span>
         </Link>
         <p className={styles.description} title={problem.request}>
           {problem.request}
         </p>
         <div className={styles.details}>
-          <span className={styles.mobileJob}>
-            {job} · {problem.audience}
-          </span>
+          <span className={styles.mobileJob}>{job}</span>
           {timeLimitMinutes !== null && (
             <span>
               <Icon icon={IconClock} size={13} /> 제한 시간 {timeLimitMinutes}분
             </span>
           )}
-          {publication?.workspace && <span>개인 실습</span>}
-          {publication?.ratingCount ? (
-            <span>
-              {publication.number}판 평점 {publication.averageRating} (
-              {publication.ratingCount}개)
-            </span>
-          ) : null}
+          <PublicationDetails problem={problem} />
         </div>
       </td>
-      <td className={styles.job}>
-        {job}
-        <small>{problem.audience}</small>
-      </td>
+      <td className={styles.job}>{job}</td>
       <td className={styles.rank}>
         {best ? (
           <span aria-label={`${best.participants}명 중 ${best.rank}등`}>

@@ -1,0 +1,74 @@
+{
+  "title": "문서가 바뀌면 답도 바뀌는 문서 질의응답 API",
+  "client": "로보코 · OfficeAgent",
+  "job": "AI 백엔드",
+  "request": "사용자가 올린 문서에서 질문에 맞는 내용을 검색하고, 출처와 함께 답변을 스트리밍하는 REST API를 만드세요.",
+  "sourceUrl": "https://github.com/roboco-io/officeagent-onboarding-challenge/blob/fc7f9b2303b5a940ac39e39df4c6c690415bc7c1/README.md",
+  "sections": [
+    {
+      "title": "문서 수집과 답변",
+      "items": [
+        "PDF, TXT 등 최소 두 가지 파일 형식에서 텍스트를 추출해 검색할 수 있게 저장하세요. 문서에서 관련 부분을 찾아 LLM으로 답하고 어떤 문서의 어느 부분이 근거인지 표시하세요. 근거 없는 질문에도 사실을 지어내지 않도록 처리하세요.",
+        "답변을 스트리밍하세요. 동일하거나 유사한 질문에 LLM을 다시 호출하지 않도록 캐시 DB를 이용하세요. 응답에서 캐시 적중 여부가 드러나야 하며 문서를 변경하면 해당 캐시가 무효화되어야 합니다.",
+        "Python 3.11 이상과 FastAPI를 사용하세요. Claude Code SDK와 Codex CLI 중 하나를 구독 기반으로 연동하세요. 임베딩 모델, 벡터 DB, 캐시 DB, 청킹과 검색 방식은 자유입니다. RAG 프롬프트는 직접 설계하세요.",
+        "[세부 요구사항](https://github.com/roboco-io/officeagent-onboarding-challenge/blob/fc7f9b2303b5a940ac39e39df4c6c690415bc7c1/docs/PRD.md)",
+        "[예시 문서](https://github.com/roboco-io/officeagent-onboarding-challenge/tree/fc7f9b2303b5a940ac39e39df4c6c690415bc7c1/sample-docs)"
+      ]
+    },
+    {
+      "title": "검증",
+      "items": [
+        "문서 수집, 검색, 문서 변경에 따른 캐시 무효화 세 경로에 자동화 테스트를 작성하세요. LLM 호출은 대체할 수 있습니다. 구독 없이 테스트가 동작하면 가산점이 있습니다.",
+        "README.md에 서비스 실행과 테스트 실행 명령을 각각 한 줄로 적으세요. ARCHITECTURE.md에는 기술 선택과 SDK 연동 방식을, PROMPT_DESIGN.md에는 프롬프트의 의도와 전략을 설명하세요. 구현과 문서가 일치해야 합니다.",
+        "명시한 방법으로 실행할 수 없거나 응답을 하드코딩한 경우, 벡터 검색이나 캐시 DB가 없는 경우, 자동화 테스트가 전혀 없는 경우, 다른 프로젝트 전체를 복제하거나 허위로 기재한 경우는 불합격입니다."
+      ]
+    },
+    {
+      "title": "작업 기록과 제출",
+      "items": [
+        "템플릿으로 비공개 저장소를 만들고 첫 커밋 전에 지정된 협업자를 초대하세요. Retrobot을 활성화한 뒤 작업한 날마다 한 번 이상 푸시하세요. 커밋별 회고는 retros/에 포함하세요.",
+        "템플릿을 복사한 커밋을 제외하고 직접 작성한 첫 커밋부터 168시간 안의 커밋만 평가합니다. 최종 마감은 2026년 8월 9일 23시 59분 한국 시간입니다. 마지막 커밋을 푸시하면 됩니다.",
+        "README.md, ARCHITECTURE.md, PROMPT_DESIGN.md, tests/, retros/를 포함하세요. 부분 구현도 평가하며 미구현 사항은 설계 문서로 설명할 수 있습니다."
+      ]
+    },
+    {
+      "title": "평가 비중",
+      "items": [
+        "RAG 23%, 백엔드 설계 18%, LLM 활용 18%, 캐싱 18%, 프롬프트 13%, 테스트 10%입니다. AI 도구 사용과 학습 과정은 회고로 별도 평가합니다."
+      ]
+    }
+  ],
+  "deliverables": [
+    {
+      "label": "README.md",
+      "paths": [
+        "README.md"
+      ]
+    },
+    {
+      "label": "ARCHITECTURE.md",
+      "paths": [
+        "ARCHITECTURE.md"
+      ]
+    },
+    {
+      "label": "PROMPT_DESIGN.md",
+      "paths": [
+        "PROMPT_DESIGN.md"
+      ]
+    },
+    {
+      "label": "tests/",
+      "paths": [
+        "tests/"
+      ]
+    },
+    {
+      "label": "retros/",
+      "paths": [
+        "retros/"
+      ]
+    }
+  ],
+  "acceptFiles": true
+}

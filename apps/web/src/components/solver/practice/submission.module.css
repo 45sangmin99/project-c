@@ -69,14 +69,6 @@
 .dashboard:has(.wrap > aside) {
   max-width: 1460px;
 }
-.check {
-  width: 90px;
-  flex: none;
-}
-.check > div {
-  width: 116px;
-  margin: 0 0 0 -12px;
-}
 .header nav a {
   background: white;
   border-color: var(--line);
@@ -463,14 +455,6 @@
     margin: 0;
     width: 100%;
   }
-  .check {
-    width: 58px;
-    margin-left: 0;
-  }
-  .check > div {
-    width: 82px;
-    margin-left: -10px;
-  }
   .intro {
     flex: 1;
   }
@@ -726,9 +710,6 @@
 }
 .dashboard:has([data-review-agent]) .header {
   margin-top: 32px;
-}
-.dashboard:has([data-review-agent]) .check {
-  display: none;
 }
 .dashboard:has([data-review-agent]) .intro h1 {
   font-size: 1.7rem;

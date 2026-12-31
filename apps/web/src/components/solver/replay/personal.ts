@@ -30,7 +30,7 @@ export function personalReplay(
   });
   const last = {
     prompt: r.answer,
-    question: writtenPrompt,
+    question: r.question ?? writtenPrompt,
     evidence,
     mark: '끝',
     title: '서술형 답안',

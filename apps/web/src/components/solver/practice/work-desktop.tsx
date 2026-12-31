@@ -10,6 +10,8 @@ import { setDeadline } from '../../proctoring/deadline';
 import { finishPractice } from '../../proctoring/proctoring-session';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
+import { LiveStudio } from './live-studio';
+import { activeProvider, nativeProvider } from './studio-session';
 import { AppIcon } from '../desktop-art';
 import { CodeWindow } from '../code-window';
 import { BrowserWindow, Repository } from '../project-apps';
@@ -97,7 +99,11 @@ type WorkDesktopViewProps = Omit<Props, 'adopt'> & {
     | { readonly adopt: Props['adopt']; readonly local?: never }
     | {
         readonly adopt?: never;
-        readonly local: { onSubmit: () => void; onExit: () => void };
+        readonly local: {
+          onSubmit: () => void;
+          onExit: () => void;
+          preview?: boolean;
+        };
       }
   );
 
@@ -111,8 +117,9 @@ export function WorkDesktopView({
   serverNotice,
 }: WorkDesktopViewProps) {
   const ready = attempt.state === 'READY';
+  const studio = !local || !!local.preview;
   const preparation = useWindows('orca');
-  const windows = useWindows('vsc');
+  const windows = useWindows(studio ? 'orca' : 'vsc');
   const { send, current, notice, setNotice, connected } = link;
   const base = '/' + attempt.attemptId;
   const [now, setNow] = useState(() => Date.now());
@@ -139,14 +146,21 @@ export function WorkDesktopView({
   const remaining = until ? Date.parse(until) - time : 0;
   const choosing =
     ready && remaining <= 0 && !attempt.extended && !attempt.model;
-  const personal =
-    current.provider === 'antigravity' || attempt.provider === 'antigravity';
+  const provider = activeProvider(current, attempt);
+  const personal = provider === 'antigravity';
   const model =
     attempt.model ??
     (current.models.includes(selected) ? selected : (current.models[0] ?? ''));
-  const blocked = !connected || busy || remaining <= 0 || isPaused;
-  const work = useWorkFiles(link, windows, !ready, blocked, () =>
-    setModal('discard'),
+  const untimed = !!local?.preview && !until;
+  const blocked =
+    !connected || busy || (!untimed && remaining <= 0) || isPaused;
+  const work = useWorkFiles(
+    link,
+    windows,
+    !ready,
+    blocked,
+    () => setModal('discard'),
+    studio ? 'orca' : 'vsc',
   );
   const { dirty, draft, shared, statement } = work;
   const project = {
@@ -157,7 +171,10 @@ export function WorkDesktopView({
     materials: link.files.map(({ path }) => ({ path, description: '' })),
   };
   const canStart =
-    !blocked && current.loginReady && current.models.includes(model);
+    !blocked &&
+    !!provider &&
+    current.loginReady &&
+    current.models.includes(model);
   const bytes = link.files.reduce((n, f) => n + f.size, 0);
   const feedback = serverNotice || notice || attempt.notice || link.warnings[0];
   const close = () => {
@@ -245,14 +262,14 @@ export function WorkDesktopView({
     }
   }
   function start() {
-    if (!canStart) return;
+    if (!canStart || !provider) return;
     if (!document.fullscreenElement) {
       void document.documentElement
         .requestFullscreen?.()
         .catch(() => setNotice('브라우저가 전체화면을 허용하지 않았습니다.'));
     }
     void action('start', {
-      provider: personal ? 'antigravity' : 'raon',
+      provider,
       model,
     });
   }
@@ -267,6 +284,7 @@ export function WorkDesktopView({
   }
   async function submit(choice: WorkspaceSubmit) {
     if (local) {
+      setModal(null);
       local.onSubmit();
       return;
     }
@@ -312,8 +330,35 @@ export function WorkDesktopView({
       계속 작업하기
     </Button>
   );
+  const editor = (
+    <CodeWindow
+      {...shared}
+      active={windows.active === 'vsc'}
+      selected={draft.path}
+      tabs={work.tabs}
+      onEdit={(file) => work.edit(file.text)}
+      onCloseTab={work.closeTab}
+      onGit={() => windows.open('github')}
+      workspace={{
+        statement,
+        canSave: dirty && !blocked,
+        onSave: work.save,
+        onPath: work.changePath,
+        onPreview: work.previewHtml,
+        shellOpen: current.terminals.includes('bash'),
+        terminal: (visible) => (
+          <PracticeTerminal
+            kind="bash"
+            link={link}
+            live={visible && !blocked}
+          />
+        ),
+      }}
+    />
+  );
   const agent = (
     <AgentWindow
+      inline={studio}
       link={link}
       attempt={attempt}
       request={ready ? '' : problem.request}
@@ -332,7 +377,28 @@ export function WorkDesktopView({
       onDropCapture={(e) => e.preventDefault()}
     >
       <div className="contents" inert={!connected || link.blocked}>
-        {ready ? (
+        {studio ? (
+          <LiveStudio
+            isExample={!!local}
+            {...{
+              problem,
+              link,
+              work,
+              windows,
+              agent,
+              editor,
+              ready,
+              provider,
+            }}
+            clock={untimed ? '시간 제한 없음' : formatTime(remaining)}
+            disabled={ready ? !canStart : blocked}
+            onExit={() => setModal('exit')}
+            onSubmit={ready ? start : askSubmit}
+            limit={attempt.submissionLimit}
+            preview={<Preview file={work.preview} />}
+            repository={<Repository {...shared} problem={project} />}
+          />
+        ) : ready ? (
           <Desktop
             key="preparation"
             windows={preparation}
@@ -389,32 +455,7 @@ export function WorkDesktopView({
                   onEditor={() => windows.open('vsc')}
                 />
               ),
-              vsc: (
-                <CodeWindow
-                  {...shared}
-                  active={windows.active === 'vsc'}
-                  selected={draft.path}
-                  tabs={work.tabs}
-                  onEdit={(file) => work.edit(file.text)}
-                  onCloseTab={work.closeTab}
-                  onGit={() => windows.open('github')}
-                  workspace={{
-                    statement,
-                    canSave: dirty && !blocked,
-                    onSave: work.save,
-                    onPath: work.changePath,
-                    onPreview: work.previewHtml,
-                    shellOpen: current.terminals.includes('bash'),
-                    terminal: (visible) => (
-                      <PracticeTerminal
-                        kind="bash"
-                        link={link}
-                        live={visible && !blocked}
-                      />
-                    ),
-                  }}
-                />
-              ),
+              vsc: editor,
               browser: (
                 <BrowserWindow
                   {...shared}
@@ -468,7 +509,7 @@ export function WorkDesktopView({
         </aside>
       )}
       {choosing ? (
-        <Dialog login heading="준비 시간을 연장할까요?">
+        <Dialog login={!studio} heading="준비 시간을 연장할까요?">
           <p className="text-cell text-muted">
             한 번만 5분 더 쓸 수 있어요.
             <br />
@@ -533,12 +574,14 @@ export function WorkDesktopView({
           </div>
         </Dialog>
       )}
-      {!choosing && modal === 'exit' && (
+      {!local?.preview && !choosing && modal === 'exit' && (
         <Dialog heading="작업 공간에서 나갈까요?" cancel={close}>
           <p>
             {ready && !attempt.model
               ? '준비를 종료하면 새로 응시할 수 있습니다.'
-              : '파일과 대화를 저장하고 나갑니다. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'}
+              : nativeProvider(provider)
+                ? '파일을 저장하고 나갑니다. CLI 화면은 저장하지 않아요. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'
+                : '파일과 대화를 저장하고 나갑니다. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'}
           </p>
           {dirty && <p>저장하지 않은 편집 내용은 보관되지 않습니다.</p>}
           <div className="flex flex-wrap gap-2">
@@ -557,6 +600,15 @@ export function WorkDesktopView({
             <Button variant="subtle" onClick={close}>
               취소
             </Button>
+          </div>
+        </Dialog>
+      )}
+      {local?.preview && modal === 'exit' && (
+        <Dialog heading="자유 연습을 나갈까요?" cancel={close}>
+          <p>이 탭의 예시 대화와 파일은 저장되지 않습니다.</p>
+          <div className="flex gap-2">
+            {cancel}
+            <Button onClick={local.onExit}>문제로 돌아가기</Button>
           </div>
         </Dialog>
       )}
@@ -600,7 +652,9 @@ export function WorkDesktopView({
             작업 폴더에 저장된 파일 {link.files.length}개 · {formatBytes(bytes)}
           </p>
           <p>
-            {warning || '제출하면 파일과 대화를 더 이상 수정할 수 없습니다.'}
+            {local?.preview
+              ? '이 탭에서 연습 결과만 확인합니다. 서버에는 제출하지 않습니다.'
+              : warning || '제출하면 파일과 대화를 더 이상 수정할 수 없습니다.'}
           </p>
           {dirty && (
             <p>편집기에서 아직 저장하지 않은 변경 사항은 제출되지 않습니다.</p>

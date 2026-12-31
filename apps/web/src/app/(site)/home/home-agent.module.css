@@ -35,9 +35,8 @@
 }
 
 .fresh {
-  position: absolute;
-  top: 22px;
-  right: 20px;
+  align-self: flex-end;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -56,35 +55,39 @@
 .feed {
   flex: 1;
   min-height: 0;
-  margin-block: 12px 22px;
+  margin-block: 12px 0;
   padding-inline-end: 6px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
 
 .mascot {
+  display: block;
   position: relative;
-  width: 152px;
-  aspect-ratio: 4 / 3;
-  margin: 0 0 14px -19px;
+  flex: none;
+  width: 118px;
+  height: 77px;
+  margin: 0 auto;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 
 .mascot img,
 .mascot svg {
   position: absolute;
-  inset: 0;
-}
-
-.mascot img {
-  display: block;
+  top: 21px;
+  left: 2%;
   width: 100%;
   height: auto;
 }
 
-.agent > .mascot {
-  flex: none;
-  width: 128px;
-  margin: -10px 0 -4px -16px;
+.mascot[data-typing='true'] :is(img, svg) {
+  transform: translateY(-21px);
+}
+
+.mascot[data-typing='false'] :is(.leftPaw, .rightPaw) {
+  transform: translateY(-80px);
 }
 
 .headset {
@@ -104,7 +107,6 @@
     29% 54%,
     0 54%
   );
-  filter: url('#home-headset');
 }
 
 .leftPaw,
@@ -116,6 +118,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .mascot :is(img, svg) {
+    transition: transform 320ms ease;
+  }
+
   .mascot[data-typing='true'] :is(.leftPaw, .rightPaw) {
     transform-box: fill-box;
     transform-origin: 50% 20%;
@@ -291,7 +297,6 @@
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
-  margin-top: 14px;
   padding: 11px 12px 11px 20px;
   border: 1px solid #dcd3bf;
   border-radius: 18px;
@@ -360,12 +365,6 @@
     padding-block: 18px 22px;
   }
 
-  .mascot {
-    width: 124px;
-    margin-top: 0;
-    margin-bottom: 12px;
-  }
-
   .agent h1 {
     font-size: 1.5rem;
   }
@@ -387,12 +386,6 @@
     flex: none;
     max-height: 38dvh;
     margin: 10px 0 18px;
-  }
-
-  .mascot {
-    float: none;
-    width: 118px;
-    margin: -10px 4px 6px -16px;
   }
 
   .agent h1 {
@@ -419,7 +412,6 @@
 
   .composer {
     padding: 7px 8px 7px 16px;
-    margin-top: 12px;
   }
 }
 
@@ -430,13 +422,8 @@
   .agent[data-chat='false'] .feed {
     max-height: none;
   }
-  .mascot {
-    width: 96px;
-    margin-top: 0;
-    margin-bottom: 0;
-  }
   .feed {
-    margin: 0 0 15px;
+    margin: 0;
   }
 }
 @media (max-width: 1040px) {

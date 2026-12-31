@@ -15,7 +15,7 @@ for target in gateway runner sidecar; do
 done
 docker build -t sphinx-eks-compat:check .
 docker build -t sphinx-eks-compat-sc:check -f Dockerfile.runsc "$tmp"
-for provider in raon antigravity; do
+for provider in raon antigravity codex claude; do
   docker run --rm --init --network none --pids-limit 192 --memory 1g \
     sphinx-eks-compat:check "$provider"
   # Nested rootless systrap needs user namespaces. Only the outer, offline test

@@ -1,30 +1,24 @@
-import { completedExamples } from '@/lib/server/replays/assigned';
-import { SiteFooter } from '@/components/site-footer';
 import { connection } from 'next/server';
 import { redirect } from 'next/navigation';
+import { SiteFooter } from '@/components/site-footer';
+import { listProblems } from '@/lib/practice-catalog';
 import { currentUser } from '@/lib/server/identity';
 import { getIdentityConfig } from '@/lib/server/identity-config';
-import { HomeAgent } from './home-agent';
-import { listProblems } from '@/lib/practice-catalog';
-import { PracticeOverview } from './practice-overview';
-import { FeaturedJobs, HiringBoard } from './hiring-board';
+import { HomeOverview } from '../../home/home-agent';
+import { PracticeOverview } from '../../home/practice-overview';
+import { FeaturedJobs, HiringBoard } from '../../home/hiring-board';
 
 export const metadata = { title: '내 홈' };
 
 export default async function PersonalHome() {
-  // 인증 설정은 배포 시 주입되므로 빌드 중 비로그인 홈을 고정하지 않는다.
   await connection();
   const user = await currentUser();
-  if (getIdentityConfig() && !user) redirect('/login');
-  if (user)
-    return (
-      <HomeAgent
-        examples={await completedExamples(user.id)}
-        owner={user.id}
-        name={user.name}
-        footer={<SiteFooter />}
-      />
-    );
+  if (user) {
+    return <HomeOverview />;
+  }
+  if (getIdentityConfig()) {
+    redirect('/login');
+  }
   const problems = (await listProblems()).map(
     ({ id, title, client, job, hasFollowUp }) => ({
       id,

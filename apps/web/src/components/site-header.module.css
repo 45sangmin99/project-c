@@ -105,7 +105,7 @@
   }
 }
 
-.header[data-area='operator'],
+.header:is([data-area='operator'], [data-area='company']),
 .header:has(
   ~ main:global(.personal-page),
   ~ main[data-agent-home],
@@ -121,7 +121,7 @@
   --line: #e8e4d8;
   background: #fffcf5;
 }
-.header[data-area='operator'] .nav a[aria-current],
+.header:is([data-area='operator'], [data-area='company']) .nav a[aria-current],
 .header:has(
     ~ main:global(.personal-page),
     ~ main[data-agent-home],
@@ -136,43 +136,43 @@
   box-shadow: none;
 }
 
-/* 운영 메뉴는 선택 표시가 바뀌어도 이웃 메뉴가 밀리지 않게 한다. */
-.header[data-area='operator'] .nav {
+/* 운영·기업 메뉴는 선택 표시가 바뀌어도 이웃 메뉴가 밀리지 않게 한다. */
+.header:is([data-area='operator'], [data-area='company']) .nav {
   align-items: center;
   gap: 4px;
 }
 
-.header[data-area='operator'] .nav a {
+.header:is([data-area='operator'], [data-area='company']) .nav a {
   min-height: 40px;
   padding-inline: 16px;
   border-radius: 10px;
   font-weight: 640;
 }
 
-.header[data-area='operator'] .nav a:not([aria-current]):hover {
+.header:is([data-area='operator'], [data-area='company']) .nav a:not([aria-current]):hover {
   background: var(--soft);
 }
 
 @media (max-width: 920px) {
-  .header[data-area='operator'] .bar {
+  .header:is([data-area='operator'], [data-area='company']) .bar {
     flex-wrap: wrap;
     gap: 4px 8px;
     padding-block: 10px 8px;
   }
 
-  .header[data-area='operator'] .actions {
+  .header:is([data-area='operator'], [data-area='company']) .actions {
     margin-inline-start: auto;
   }
 
-  .header[data-area='operator'] .nav {
+  .header:is([data-area='operator'], [data-area='company']) .nav {
     order: 1;
     width: 100%;
     overflow-x: auto;
     padding-block: 4px;
   }
 
-  .header[data-area='operator'] .nav a,
-  .header[data-area='operator'] .nav a[aria-current] {
+  .header:is([data-area='operator'], [data-area='company']) .nav a,
+  .header:is([data-area='operator'], [data-area='company']) .nav a[aria-current] {
     padding-inline: clamp(6px, 1.8vw, 13px);
     font-size: var(--type-cell);
   }

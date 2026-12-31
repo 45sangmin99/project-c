@@ -5,11 +5,13 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 4px 18px rgb(15 32 52 / 4%);
+  box-shadow: var(--panel-shadow);
   font-size: 14px;
   color: var(--ink);
 }
 .heading {
+  border-radius: 16px 16px 0 0;
+  background: var(--paper);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -17,7 +19,7 @@
   font-size: 16px;
 }
 .heading > svg {
-  color: var(--blue-hover);
+  color: var(--accent-ink);
 }
 .heading button {
   display: none;
@@ -45,7 +47,7 @@
   width: fit-content;
   max-width: 95%;
   padding: 8px 12px;
-  background: var(--blue-bg);
+  background: var(--accent-soft);
   border-radius: 14px 14px 3px 14px;
 }
 .apply {
