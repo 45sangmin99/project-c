@@ -236,7 +236,11 @@ async function input(message) {
     if (type !== 'terminal.input' && type !== 'terminal.resize') throw failure('INPUT');
     return terminals.input(data);
   }
-  if (agent instanceof NativeCli && type.startsWith('chat.')) throw failure('INPUT');
+  if (agent instanceof NativeCli && type.startsWith('chat.')) {
+    if (!loggedIn || !agent.fixed) throw failure('STATE');
+    if (type !== 'chat.send') throw failure('INPUT');
+    return agent.prompt(requestId, data.text, terminals);
+  }
   switch (type) {
     case 'chat.send':
       if (!loggedIn) throw failure('LOGIN_REQUIRED');
@@ -312,7 +316,7 @@ async function handle({ method, data }) {
             !line.requestId ||
             !agent.history?.some((item) => item.requestId === line.requestId)
           )
-            previous.push(line);
+            previous.push({ ...line, text: clean(line.text) });
         }
       }
       sync();

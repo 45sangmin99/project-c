@@ -48,7 +48,10 @@ if (same(program.login) || (provider === 'claude' && same([...program.login,'--c
   }
   process.stdout.write('TEST CLI ' + provider);
   for await (const prompt of createInterface({ input:process.stdin })) {
-    assert.deepEqual(run('UserPromptSubmit', {prompt}), {});
+    const text=prompt.replace(/^\x1b\[200~/,'').replace(/\x1b\[201~$/,'');
+    assert.equal(text,'read starter.txt [가림] MAX_CREDITS=18');
+    assert.equal(run('UserPromptSubmit', {prompt:'private-canary@example.org test'}).decision,'block');
+    assert.deepEqual(run('UserPromptSubmit', {prompt:text}), {});
     process.stdout.write('TEST BUSY');
     await new Promise(resolve => setTimeout(resolve, 1800));
     const denial = run('PreToolUse', {tool_input:{path:'/home/agent/.codex/auth.json'}});

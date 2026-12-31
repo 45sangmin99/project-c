@@ -24,7 +24,7 @@ import {
   evaluate,
   discuss,
 } from './written-review.js';
-import { usable } from './raon-feedback.js';
+import { chatText, usable } from './raon-feedback.js';
 import { NoSuchKey } from '@aws-sdk/client-s3';
 import { Injectable } from '@nestjs/common';
 import {
@@ -271,15 +271,20 @@ export class WorkspaceAnalysisService {
       model: a.model,
     };
   }
-  async writtenChat(userId: string, id: string, input: WrittenQuestion) {
+  async writtenChat(userId: string, id: string, raw: WrittenQuestion) {
     const { a, saved } = await this.writtenAttempt(userId, id);
     if (!saved) fail('PENDING', '서술형 평가를 마친 뒤 질문해 주세요.');
-    if (
-      !usable(input.question) ||
-      (input.previous &&
-        (!usable(input.previous.question) || !usable(input.previous.reply)))
-    )
-      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
+    const question = chatText(raw.question);
+    if (!question) fail('INPUT', '민감한 내용을 제외하고 질문해 주세요.', 400);
+    const priorQuestion = raw.previous && chatText(raw.previous.question);
+    const priorReply = raw.previous && chatText(raw.previous.reply);
+    const input: WrittenQuestion = {
+      explore: raw.explore,
+      question,
+      ...(priorQuestion && priorReply
+        ? { previous: { question: priorQuestion, reply: priorReply } }
+        : {}),
+    };
     return this.withCoach(id, async (key) => {
       const context = await reviewContext(
         this.store.db,
@@ -335,10 +340,17 @@ export class WorkspaceAnalysisService {
   async ask(
     userId: string,
     id: string,
-    input: CoachingQuestion,
+    raw: CoachingQuestion,
   ): Promise<CoachingAnswer> {
     const { attempt, grade } = await this.submission(userId, id);
     if (!grade) fail('PENDING', '채점이 끝나면 질문할 수 있어요.');
+    const input = {
+      ...raw,
+      question: chatText(raw.question) ?? '',
+      previous: raw.previous
+        ? (chatText(raw.previous) ?? undefined)
+        : undefined,
+    };
     if (!safeQuestion(input))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
     const key = allowRaon() ? process.env.RAON_API_KEY?.trim() : undefined;

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { sensitive } from '@project-c/contracts/observation';
+import { redactText } from '@project-c/contracts/observation';
 import { checkTransfer, enabled } from './workspace-evidence.js';
 import { HttpException } from '@nestjs/common';
 import type { AssessmentSheet, BrowserChatInput } from '@project-c/contracts';
 import { completeRaon, type RaonUsage } from '@project-c/contracts/raon';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { usable } from './raon-feedback.js';
+import { chatText } from './raon-feedback.js';
 import { readWorkspaceAssessment } from './workspace-assessment.js';
 import type { WorkspaceEvents } from './workspace-events.js';
 import {
@@ -47,16 +47,6 @@ function checkAttempt(a: Attempt) {
     fail('NOT_RUNNING', '진행 중인 웹 평가에서만 질문할 수 있어요.', 403);
   }
   return a.deadlineAt.getTime();
-}
-
-function safeText(text: string) {
-  return (
-    usable(text) &&
-    !sensitive(text) &&
-    !/(?:\b(?:AKIA|ASIA)[A-Z0-9]{16}|\b(?:sk-|gh[pousr]_|github_pat_|ya29\.|AIza)[\w./+-]{12,}|\b\d{6}-[1-4]\d{6}\b)/i.test(
-      text,
-    )
-  );
 }
 
 const assistantRules = [
@@ -172,7 +162,10 @@ async function readContext(
         missingFile();
     }
     if (!text.trim()) missingFile();
-    attachments.push({ name, text });
+    const copy = redactText(text);
+    if (copy === null)
+      fail('INPUT', '첨부 자료의 민감한 내용을 확인해 주세요.', 400);
+    attachments.push({ name, text: copy });
   }
   checkTransfer({ attachments, question: input.question }, input.files);
   const context = JSON.stringify({ attachments, question: input.question });
@@ -199,7 +192,8 @@ export async function askBrowserAgent(
   let recording = false;
   reserve(userId);
   try {
-    if (!numbersOnly && !safeText(input.question)) {
+    const question = numbersOnly ? input.question : chatText(input.question);
+    if (!question) {
       reason = 'sensitive';
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
     }
@@ -219,7 +213,10 @@ export async function askBrowserAgent(
         : undefined;
     const key = process.env.RAON_API_KEY?.trim();
     if (!key) fail('DISABLED', '지금은 RAON을 사용할 수 없어요.', 503);
-    const context = await readContext(store, attempt, sheet, input);
+    const context = await readContext(store, attempt, sheet, {
+      ...input,
+      question,
+    });
     const remaining = deadline - Date.now();
     if (remaining <= 0) fail('NOT_RUNNING', '풀이 시간이 끝났어요.', 403);
     const limit = AbortSignal.timeout(Math.min(remaining, 30_000));
@@ -266,10 +263,10 @@ export async function askBrowserAgent(
     // 지문·첨부를 덧붙인 모델 입력 대신 사용자가 직접 입력한 질문만 피드백에 전달한다.
     signal.throwIfAborted();
     recording = true;
-    const safeAnswer = safeText(answer) ? answer : '[민감정보 제외]';
+    const safeAnswer = chatText(answer) ?? '[민감정보 제외]';
     await events.recordBrowserTurn(latest, {
       ...(enabled(latest) ? { requestId, usage, retryOf } : {}),
-      question: input.question,
+      question,
       answer: safeAnswer,
       askedAt,
     });

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { clean } from './privacy.mjs';
+import { clean, redactText } from './privacy.mjs';
 import { createInterface } from 'node:readline';
 import { failure } from './local-link.mjs';
 import { root } from './files.mjs';
@@ -369,13 +369,15 @@ export class Antigravity {
     });
     this.emit({ type: 'tool.resolved', callId });
   }
-  async prompt(requestId, text) {
+  async prompt(requestId, input) {
     if (this.seen.has(requestId)) {
       this.emit({ type: 'chat.sync', ...this.sync() });
       return;
     }
     if (this.active) throw failure('BUSY');
     if (!this.fixed) throw failure('MODEL');
+    const text = redactText(input);
+    if (!text?.trim()) throw failure('SENSITIVE');
     await this.open();
     if (!this.session) throw failure('CLI');
     this.seen.add(requestId);
@@ -413,6 +415,8 @@ export class Antigravity {
   }
   end(turn, reason, usage) {
     if (this.active !== turn) return;
+    // 조각 경계에서 나뉜 인증 값도 완성된 답변 기준으로 한 번에 가린다.
+    turn.text = clean(turn.text);
     if (turn.text)
       this.history.push({ requestId: turn.id, role: 'agent', text: turn.text });
     this.record({

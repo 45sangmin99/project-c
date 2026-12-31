@@ -1,6 +1,6 @@
 import {stripVTControlCharacters} from 'node:util';
 import {randomUUID} from 'node:crypto';
-import {sensitive} from './privacy.mjs';
+import {hasMask,redactCommand,sensitive} from './privacy.mjs';
 
 const suites = [
   ['pytest',/(?:^|\s)(?:\S*\/)?pytest(?:\s|$)/],
@@ -67,12 +67,18 @@ export class Runs {
   previous = new Map();
   start(text) {
     const runId=randomUUID();
-    return {runId,key:'bash/'+runId,text,secret:sensitive(text),output:'',start:Date.now()};
+    const command=redactCommand(text);
+    return {runId,key:'bash/'+runId,text:command??'',secret:command===null,output:'',start:Date.now()};
   }
   finish(run,exitCode,record) {
     const base={source:'terminal',actor:'USER',runId:run.runId,parent:run.key};
     const result=run.secret?null:summarize(run.text,run.output);
     if(result) {
+      // 셸이 마스킹 전 값을 오류나 동적 테스트 이름으로 재출력할 수 있다.
+      if (hasMask(run.text)) {
+        delete result.content.error;
+        delete result.content.test;
+      }
       if(result.type==='test.result') {
         const key=run.text.trim();
         const prior=this.previous.get(key);

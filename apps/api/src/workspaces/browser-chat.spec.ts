@@ -313,18 +313,31 @@ test('학습 거부 미확인, 자료 원문의 인증 정보, 사용자의 이�
   vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', undefined);
   await expect(s.ask()).rejects.toMatchObject({ status: 503 });
   vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
-  s.row.draft.candidate.rules = ['Authorization: Bearer private-canary'];
-  await expect(s.ask({ files: ['brief.pdf'] })).rejects.toMatchObject({
-    status: 400,
-  });
+  s.row.draft.candidate.rules = [
+    '이전 건수 확인',
+    'Authorization: Bearer private-canary',
+  ];
   await expect(s.ask({ question: 'sample@example.com' })).rejects.toMatchObject(
     { status: 400 },
   );
   expect(s.record).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
-  expect(JSON.stringify(s.outcome.mock.calls)).not.toMatch(
-    /private-canary|sample@/,
-  );
+  complete.mockResolvedValueOnce('코드 2행을 확인하세요. 전화 010-1234-5678');
+  await s.ask({
+    files: ['brief.pdf'],
+    question: 'sample@example.com, JWT 인증 코드와 token 사용량 봐줘',
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+  const sent = JSON.stringify(complete.mock.calls[0][0].messages);
+  expect(sent).toContain('이전 건수');
+  expect(sent).toContain('[가림], JWT 인증 코드와 token 사용량 봐줘');
+  expect(s.record.mock.calls[0][1]).toMatchObject({
+    question: '[가림], JWT 인증 코드와 token 사용량 봐줘',
+    answer: '코드 2행을 확인하세요. 전화 [가림]',
+  });
+  expect(
+    JSON.stringify([sent, s.record.mock.calls, s.outcome.mock.calls]),
+  ).not.toMatch(/private-canary|sample@|010-1234/);
 });
 test('명시적으로 다시 보낸 요청만 실패 당시 발급한 ID와 연결한다', async () => {
   const s = scenario();

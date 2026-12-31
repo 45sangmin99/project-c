@@ -1,6 +1,6 @@
 // 같은 선별 규칙을 Sidecar의 첫 디스크 기록 전과 Nest의 압축 전 두 번 적용한다.
-import { protectedPath, sensitive } from './privacy.mjs';
-export { protectedPath, sensitive, unsafeInput } from './privacy.mjs';
+import { protectedPath, redactText } from './privacy.mjs';
+export { hasMask, protectedPath, redactText, sensitive, unsafeInput } from './privacy.mjs';
 
 const tools = new Set([
   'run_command',
@@ -66,8 +66,9 @@ export function filterEvidence(event, provider, enhanced) {
   const copyText = (key, limit) => {
     if(typeof c[key] !== 'string') return omit('missing');
     if(c[key].length>limit) return omit('oversize');
-    if(sensitive(c[key]) || /\p{Cc}/u.test(c[key].replace(/[\n\r\t]/g,''))) return omit('sensitive');
-    out[key]=c[key];
+    const text=redactText(c[key]);
+    if(text===null || text.length>limit) return omit('sensitive');
+    out[key]=text;
   };
   if (!Object.hasOwn(sources,source) || !sources[source].includes(type)) return unknown();
   if (!enhanced && ['session.start','session.end','session.restore','connection.lost','connection.restored','file.excluded','test.result','terminal.error','chat.attempt','chat.failure','chat.cancel'].includes(type)) return null;
@@ -123,9 +124,10 @@ export function filterEvidence(event, provider, enhanced) {
         const {added,removed,start,offset}=c.diff;
         if(typeof added !== 'string'||typeof removed !== 'string'||(!number(start)&&!number(offset))) omit('missing');
         else if (added.length+removed.length>384*1024) omit('oversize');
-        else if(sensitive(added)||sensitive(removed)) omit('sensitive');
         else {
-          out.diff={...(number(start)?{start}:{offset}),added,removed};
+          const after=redactText(added), before=redactText(removed);
+          if(after===null || before===null) omit('sensitive');
+          else out.diff={...(number(start)?{start}:{offset}),added:after,removed:before};
           if(enhanced) {
             out.added=Array.from(added).length;
             out.removed=Array.from(removed).length;

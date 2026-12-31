@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fs } from 'node:fs';
 import { mkdir, open, readdir, rename, unlink } from 'node:fs/promises';
-import { excluded, sensitive } from './privacy.mjs';
+import { excluded, hasMask, sensitive } from './privacy.mjs';
 import { failure } from './local-link.mjs';
 
 export const root = '/workspace';
@@ -17,7 +17,7 @@ export function validPath(path) {
   return (
     typeof path === 'string' &&
     path.length <= 1024 &&
-    !sensitive(path) &&
+    !sensitive(path) && !hasMask(path) &&
     !/[\\\p{Cc}]/u.test(path) &&
     path
       .split('/')

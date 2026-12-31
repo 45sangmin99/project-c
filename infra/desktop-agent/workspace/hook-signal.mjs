@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { redactText } from './privacy.mjs';
 
 // 원문이나 임의 문자열은 IPC 경계를 넘기지 않는다. 새 도구 이름도 검토 전에는 other로 묶는다.
 const names = new Set([
@@ -53,6 +54,15 @@ export function responseFor(hook, provider = 'antigravity', model) {
   if (provider === 'codex' && event === 'UserPromptSubmit' &&
       (!model || hook.model !== model)) {
     return { decision: 'block', reason: '응시를 시작할 때 정한 모델로 돌아가세요.' };
+  }
+  // 공식 PTY에서 직접 입력한 프롬프트는 훅으로 교체할 수 없다. 원문을 재출력하거나 재전송하지 않는다.
+  if (cli && event === 'UserPromptSubmit' &&
+      (typeof hook.prompt !== 'string' || redactText(hook.prompt) !== hook.prompt)) {
+    return {
+      decision: 'block',
+      reason: '민감한 내용이 감지됐습니다. 아래 질문 입력칸에서 가려서 보내세요.',
+      ...(provider === 'claude' ? { hookSpecificOutput: { hookEventName: event, suppressOriginalPrompt: true } } : {}),
+    };
   }
   if (event !== 'PreToolUse') return {};
   const args = cli ? hook.tool_input : hook.toolCall?.args;
