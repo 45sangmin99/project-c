@@ -235,6 +235,32 @@ export const workspaceAssessment = z.object({
 });
 export type WorkspaceAssessment = z.infer<typeof workspaceAssessment>;
 
+// 브라우저 시험은 지정된 답안 텍스트만 저장하고, 첨부는 서버가 보유한 자료 경로로 참조한다.
+export const browserAnswers = z.strictObject({
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+  files: z
+    .array(
+      z.strictObject({
+        path: z.string().max(32),
+        text: z
+          .string()
+          .max(40000)
+          .refine((value) => !value.includes('\0')),
+      }),
+    )
+    .min(1)
+    .max(2),
+});
+export type BrowserAnswers = z.infer<typeof browserAnswers>;
+export const browserChatInput = z.strictObject({
+  question: z.string().trim().min(1).max(8000),
+  files: z
+    .array(generationDetail.shape.attachments.unwrap().element.shape.path)
+    .max(4),
+  index: z.int().min(0).max(2),
+});
+export type BrowserChatInput = z.infer<typeof browserChatInput>;
+
 export const choiceMarks = '①②③④';
 
 function readQuestion(

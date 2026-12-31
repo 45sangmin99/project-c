@@ -30,6 +30,10 @@ export const workspaceStart = z.strictObject({
 export const workspaceSubmit = z.strictObject({
   stopActiveRun: z.boolean(),
   confirmWarnings: z.boolean(),
+  revision: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 export const workspaceConfirm = z.strictObject({ confirm: z.literal(true) });
 export const workspaceTicket = z.strictObject({

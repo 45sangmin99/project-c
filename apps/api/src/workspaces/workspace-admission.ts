@@ -34,7 +34,14 @@ export async function admission(
   const [occupied] = await tx
     .select({ total: count() })
     .from(w)
-    .where(and(isNull(w.cleanedAt), ne(w.state, 'QUEUED')));
+    .where(
+      and(
+        isNull(w.cleanedAt),
+        ne(w.state, 'QUEUED'),
+        // 도구 선택 전인 일반 응시는 provider가 NULL이어도 한 자리를 쓴다.
+        sql`(${w.provider} is distinct from 'assessment' or ${w.taskId} is not null)`,
+      ),
+    );
   const free = Math.max(0, config.maxActive - occupied.total);
   if (!config.maxWaiting) {
     if (!free)

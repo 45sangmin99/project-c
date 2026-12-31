@@ -15,6 +15,7 @@ import {
   type Task,
   elapsed,
   fail,
+  isBrowserAssessment,
   loginUntil,
   minute,
   required,
@@ -125,10 +126,8 @@ export class WorkspaceLifecycle {
     this.progress.clear(a.id);
   }
 
-  async retire(a: Attempt): Promise<void> {
-    this.progress.clear(a.id);
+  private async retireTask(a: Attempt): Promise<void> {
     let task = await this.store.task(a);
-    await this.store.db.delete(tickets).where(eq(tickets.attemptId, a.id));
     if (!task.closedAt) {
       if (!task.podSpec && !task.taskId && task.requestedAt) {
         // 응답을 잃어버렸더라도 회수를 위해 새 태스크를 생성하지 않는다.
@@ -161,6 +160,12 @@ export class WorkspaceLifecycle {
         })
         .where(sameTask(a));
     }
+  }
+
+  async retire(a: Attempt): Promise<void> {
+    this.progress.clear(a.id);
+    await this.store.db.delete(tickets).where(eq(tickets.attemptId, a.id));
+    if (!isBrowserAssessment(a)) await this.retireTask(a);
     if (a.endedAt) {
       await this.files.cleanup(a);
       await this.store.db.transaction(async (tx) => {

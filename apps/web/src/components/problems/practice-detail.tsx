@@ -17,6 +17,7 @@ import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink } from '../ui/layout';
 import { getSubmissionFields } from '../solver/submission-fields';
+import { assessmentLabels } from '../solver/assessment/assessment-sheet';
 import { ExamResources } from './exam-resources';
 import { ExamDetail } from './exam-detail';
 import { VersionReviews } from './version-reviews';
@@ -45,9 +46,10 @@ export function PracticeDetail({
   canProctor = false,
 }: PracticeDetailProps) {
   const [state, setState] = useState<AttemptState | null>(null);
+  const assessment = practice.publication?.assessmentType;
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
-    if (workspace) return;
+    if (workspace || assessment) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -55,7 +57,7 @@ export function PracticeDetail({
     return () => {
       active = false;
     };
-  }, [id, workspace]);
+  }, [id, workspace, assessment]);
   const href = '/problems/' + id;
   const exam = practiceExams.get(id);
   const submitted = state === 'submitted';
@@ -79,6 +81,7 @@ export function PracticeDetail({
     : (exam?.duration ??
       (practice.timeLimitMinutes ? practice.timeLimitMinutes + '분' : null));
   const conditions = [
+    ...(assessment ? [['평가 유형', assessmentLabels[assessment]]] : []),
     ...(practice.publication && workspace
       ? [['공개 버전', practice.publication.number + '판']]
       : []),
@@ -100,7 +103,13 @@ export function PracticeDetail({
     ...(exam ? [['사용 가능 도구', exam.tools]] : []),
     [
       exam ? '전형 제출 방식' : '제출 형식',
-      exam?.submission ?? Array.from(formats).join(' · '),
+      assessment
+        ? {
+            knowledge: '객관식',
+            application: '객관식 · 주관식',
+            professional: '실무형 답안',
+          }[assessment]
+        : (exam?.submission ?? Array.from(formats).join(' · ')),
     ],
     example
       ? ['평가 점수', example.score + ' / ' + example.maximum]
@@ -170,35 +179,65 @@ export function PracticeDetail({
               ))}
             </dl>
             <div className={styles.actions}>
-              {example && (
-                <ButtonLink href={example.href} prefetch={false}>
-                  예시 풀이 결과 보기
+              {assessment ? (
+                <ButtonLink
+                  href={href + '/exam'}
+                  prefetch={false}
+                  variant="primary"
+                  size="large"
+                >
+                  시험 응시하기
                 </ButtonLink>
-              )}
-              {workspace ? (
-                <PracticeEntry
-                  problemId={id}
-                  versionId={practice.publication?.versionId}
-                  canProctor={canProctor}
-                  guide={getPracticeGuide(id, practice)}
-                />
               ) : (
                 <>
-                  {pendingAnswers && (
-                    <ButtonLink href={href + '/questions'}>
-                      제출 후 질문에 답하기
+                  {example && (
+                    <ButtonLink href={example.href} prefetch={false}>
+                      예시 풀이 결과 보기
                     </ButtonLink>
                   )}
-                  <PracticeButtons problemId={id} />
+                  {workspace ? (
+                    <PracticeEntry
+                      problemId={id}
+                      versionId={practice.publication?.versionId}
+                      canProctor={canProctor}
+                      guide={getPracticeGuide(id, practice)}
+                    />
+                  ) : (
+                    <>
+                      {pendingAnswers && (
+                        <ButtonLink href={href + '/questions'}>
+                          제출 후 질문에 답하기
+                        </ButtonLink>
+                      )}
+                      <PracticeButtons problemId={id} />
+                    </>
+                  )}
+                  {(completed || submitted) && (
+                    <ButtonLink href={href + '/result'}>
+                      내 제출 기록
+                    </ButtonLink>
+                  )}
                 </>
-              )}
-              {(completed || submitted) && (
-                <ButtonLink href={href + '/result'}>내 제출 기록</ButtonLink>
               )}
             </div>
           </aside>
           <div className={styles.content}>
             <article className={styles.info}>
+              {assessment && (
+                <section className="grid gap-2 text-reading">
+                  <h2 className="title-section">시험 안내</h2>
+                  <p>
+                    응시하면 바로 풀이 시간이 시작돼요. 답안은 자동 저장되고,
+                    시간이 끝나면 마지막으로 저장된 답안이 제출돼요.
+                  </p>
+                  {assessment !== 'knowledge' && (
+                    <p>
+                      제공 자료 옆의 ‘채팅에 추가’를 눌러 RAON과 함께 자료를
+                      살펴볼 수 있어요.
+                    </p>
+                  )}
+                </section>
+              )}
               {practice.publication?.statement && (
                 <details className={styles.statement}>
                   <summary className="title-section cursor-pointer">

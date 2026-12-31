@@ -18,7 +18,7 @@
   letter-spacing: -0.014em;
 }
 /* 감독 알림과 하단 고정 녹화 상태가 제출 버튼을 덮지 않게 한다. */
-.exam[data-live='true'] {
+.exam[data-proctored='true'] {
   z-index: 0;
   padding-bottom: 36px;
 }

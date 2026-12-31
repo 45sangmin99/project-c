@@ -29,6 +29,12 @@ export default async function SolvePage({
     forAttempt: typeof query.attempt === 'string',
   });
   if (!problem) notFound();
+  // 과거 연습 링크를 클릭한 것만으로 새 시험의 시간이 시작되지 않게 한다.
+  if (
+    problem.practice?.publication?.assessmentType &&
+    typeof query.attempt !== 'string'
+  )
+    redirect('/problems/' + problem.id);
   const preview = isFreePractice(query);
   if (
     query.mode === 'exam' ||

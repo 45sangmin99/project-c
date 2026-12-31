@@ -30,6 +30,7 @@ import {
   elapsed,
   expired,
   disconnectWindow,
+  isBrowserAssessment,
   loginExpired,
   recoveryWindow,
 } from './workspace-policy.js';
@@ -227,6 +228,7 @@ export class WorkspaceWorker
     if (a.state === 'QUEUED') return;
     if (
       a.state === 'RUNNING' &&
+      !isBrowserAssessment(a) &&
       a.runtime === 'kubernetes' &&
       elapsed(a.systemCheckedAt) >= 8000
     ) {
@@ -244,7 +246,9 @@ export class WorkspaceWorker
         await this.store.update(a, {
           state: 'ABANDONED',
           endedAt: new Date(),
-          notice: '로그인 준비 시간이 끝났습니다.',
+          notice: isBrowserAssessment(a)
+            ? '평가 준비 시간이 끝났습니다.'
+            : '로그인 준비 시간이 끝났습니다.',
         });
       } else {
         // 복구 로그인 창이 끝나면 시간 정지를 해제하고 파일을 보존한다.
@@ -261,6 +265,7 @@ export class WorkspaceWorker
       }
       return;
     }
+    if (isBrowserAssessment(a)) return;
     if (a.state === 'PREPARING') return this.lifecycle.prepare(a);
     if (a.state === 'RECOVERING') return this.lifecycle.replace(a);
     if (a.state === 'SAVING') {

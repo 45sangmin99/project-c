@@ -31,6 +31,12 @@ export function canConnect(w: Attempt): boolean {
     !w.endedAt && !!w.taskId && (w.state === 'READY' || w.state === 'RUNNING')
   );
 }
+/** 서버가 출제 유형을 확인한 뒤 발급한 웹 평가만 실행기 없이 처리한다. */
+export function isBrowserAssessment(
+  w: Pick<Attempt, 'provider' | 'taskId'>,
+): boolean {
+  return w.provider === 'assessment' && w.taskId === null;
+}
 export function isWorking(w: Attempt): boolean {
   return w.state === 'RUNNING' && !w.pausedAt && !expired(w.deadlineAt);
 }
