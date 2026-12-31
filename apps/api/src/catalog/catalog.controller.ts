@@ -25,7 +25,7 @@ import {
   problemRatings as r,
   workspaces as w,
 } from '@project-c/database';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DATABASE } from '../database/database.module.js';
 import type { CurrentUser } from '../identity/access-token.js';
@@ -66,9 +66,44 @@ export class CatalogController {
     return this.readDetails(id, version);
   }
 
+  // 공개 목록을 거치지 않고 본인 홈에서 기존 작업 공간으로 복귀할 때 쓴다.
+  @Get('mine/resume')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(UserGuard)
+  async unlistedAttempt(@User() user: CurrentUser) {
+    const [attempt] = await this.db
+      .select({ id: p.id, attemptId: w.id, title: v.title, client: v.client })
+      .from(w)
+      .innerJoin(p, eq(p.id, w.problemId))
+      .innerJoin(v, and(eq(v.id, w.problemVersionId), versionJoin))
+      .where(
+        and(
+          eq(w.userId, user.id),
+          isNull(w.endedAt),
+          eq(p.listed, false),
+          like(p.id, 'rastra-%'),
+        ),
+      )
+      .limit(1);
+    return { attempt: attempt ?? null };
+  }
+
+  // 공개가 끝난 생성 문제는 기존 응시자의 풀이와 결과 화면에서만 읽는다.
+  @Get(':problem/attempt-copy')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(UserGuard)
+  async attemptCopy(
+    @User() user: CurrentUser,
+    @Param('problem', { schema: workspaceProblem }) id: string,
+  ) {
+    if (!id.startsWith('rastra-')) throw new NotFoundException();
+    return this.readDetails(id, undefined, user.id);
+  }
+
   private async readDetails(
     id: string,
     version?: string,
+    member?: string,
   ): Promise<PublicProblem> {
     const stats = averages(this.db);
     const [row] = await this.db
@@ -103,7 +138,18 @@ export class CatalogController {
           : versionJoin,
       )
       .leftJoin(stats, eq(stats.versionId, v.id))
-      .where(eq(p.id, id));
+      .where(
+        and(
+          eq(p.id, id),
+          id.startsWith('rastra-') ? eq(p.listed, !member) : undefined,
+          member
+            ? sql`exists (select 1 from ${w}
+                where ${w.userId}=${member} and ${w.problemId}=${p.id}
+                and ${w.problemVersionId}=${v.id}
+                and (${w.endedAt} is null or ${w.state}='SUBMITTED'))`
+            : undefined,
+        ),
+      );
     if (!row) throw new NotFoundException();
     const material = bundledMaterial({
       problemId: row.id,
@@ -127,7 +173,11 @@ export class CatalogController {
   @Header('Cache-Control', 'no-store')
   async reviews(@Param('problem', { schema: workspaceProblem }) id: string) {
     const stats = averages(this.db);
-    const filter = and(eq(v.problemId, id), eq(v.state, 'PUBLISHED'));
+    const filter = and(
+      eq(v.problemId, id),
+      eq(v.state, 'PUBLISHED'),
+      id.startsWith('rastra-') ? eq(p.listed, true) : undefined,
+    );
     const [versions, rows] = await Promise.all([
       this.db
         .select({
@@ -151,6 +201,7 @@ export class CatalogController {
         .from(r)
         .innerJoin(w, and(eq(w.id, r.attemptId), eq(w.state, 'SUBMITTED')))
         .innerJoin(v, eq(v.id, w.problemVersionId))
+        .innerJoin(p, eq(p.id, v.problemId))
         .where(filter)
         .orderBy(desc(r.createdAt))
         .limit(100),

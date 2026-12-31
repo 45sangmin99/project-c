@@ -9,6 +9,7 @@ import {
 import {
   type AssessmentType,
   generationDashboard,
+  generationDeleteState,
   generationDetail,
   generationKinds,
   type GenerationAction,
@@ -22,6 +23,7 @@ import {
   Check,
   Download,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '@/components/ui/button';
@@ -99,6 +101,18 @@ function isPending(state: string) {
   return ['QUEUED', 'RUNNING', 'REVIEW'].includes(state);
 }
 const repairResponse = generationDetail.pick({ id: true });
+type DeleteTarget = Pick<
+  Extract<GenerationAction, { action: 'delete' }>,
+  'id' | 'state'
+> & {
+  title: string;
+};
+
+function deleteState(state: string, preview = false) {
+  return generationDeleteState.safeParse(
+    preview && state === 'PREVIEW' ? 'PASSED' : state,
+  ).data;
+}
 async function load(suffix = '') {
   const res = await fetch('/api' + path + suffix, { cache: 'no-store' });
   if (!res.ok)
@@ -128,6 +142,7 @@ export function GenerationPanel() {
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const [references, setReferences] = useState<string[]>([]);
   const [retry, setRetry] = useState<GenerationAction>();
   const inFlight = useRef(false);
@@ -192,6 +207,13 @@ export function GenerationPanel() {
         '응답을 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.',
       );
     }
+    if (action.action === 'delete' && !res.ok && res.status !== 401) {
+      throw Error(
+        res.status === 409
+          ? '문제 상태가 바뀌어 삭제하지 않았어요. 목록에서 다시 확인해 주세요.'
+          : '문제를 삭제하지 못했어요. 목록과 관리자 권한을 확인해 주세요.',
+      );
+    }
     if (!res.ok)
       throw Error(
         res.status === 409
@@ -217,6 +239,8 @@ export function GenerationPanel() {
   }
   async function submit(actions: GenerationAction[], done: string) {
     if (inFlight.current) return;
+    // 삭제 응답이 끊기면 같은 키로 처리 결과를 확인할 때까지 요청을 보관한다.
+    if (retry?.action === 'delete' && actions[0]?.key !== retry.key) return;
     inFlight.current = true;
     setBusy(true);
     setMessage('');
@@ -229,12 +253,28 @@ export function GenerationPanel() {
         count++;
       }
       setMessage(done);
+      const created = actions[0];
+      if (created?.action === 'delete') {
+        setChosen((ids) => ids.filter((id) => id !== created.id));
+        setData(
+          (previous) =>
+            previous && {
+              ...previous,
+              jobs: previous.jobs.filter((job) => job.id !== created.id),
+            },
+        );
+        return;
+      }
       const followRepair = !detail || activeDetail.current === detail.id;
       activeDetail.current = '';
       setDetail(undefined);
-      setTab('draft');
+      // 미리보기에서는 파일 검증을 기다리지 않고 완료 목록을 바로 보여준다.
+      setTab(
+        data?.health.preview && created?.action === 'publish'
+          ? 'public'
+          : 'draft',
+      );
       setQuery('');
-      const created = actions[0];
       if (repairId && followRepair) {
         await open(repairId);
       } else if (data?.health.preview && created?.action === 'create') {
@@ -251,6 +291,7 @@ export function GenerationPanel() {
       );
     } finally {
       setConfirm(false);
+      setDeleteTarget(undefined);
       await refresh();
       inFlight.current = false;
       setBusy(false);
@@ -298,9 +339,17 @@ export function GenerationPanel() {
     (j) => !['PUBLISHED', 'SUPERSEDED'].includes(j.state),
   );
   const published = jobs.filter((j) => j.state === 'PUBLISHED');
-  const list = (tab === 'draft' ? drafts : published).filter((j) =>
-    j.title.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const list = (tab === 'draft' ? drafts : published)
+    .filter((j) => j.title.toLowerCase().includes(query.trim().toLowerCase()))
+    .map((job) => ({ ...job, deleteState: deleteState(job.state, h.preview) }));
+  const canDelete =
+    deleteTarget &&
+    list.some(
+      (job) =>
+        job.id === deleteTarget.id &&
+        job.deleteState === deleteTarget.state &&
+        job.title === deleteTarget.title,
+    );
   const ready = list.filter((j) => j.state === 'PASSED');
   const all = ready.length > 0 && ready.every((j) => chosen.includes(j.id));
   const change = (ids: string[]) => {
@@ -459,7 +508,7 @@ export function GenerationPanel() {
           </select>
           <span className={styles.meta}>
             {h.preview
-              ? '예시 주제로 형식만 확인해요. RAON 호출과 실제 업로드는 없어요.'
+              ? '예시 문제는 이 미리보기 안에서만 업로드하고 삭제할 수 있어요.'
               : '주제는 RAON에 전송됩니다. 개인정보와 비밀키는 제외하세요.'}
           </span>
           <Button
@@ -507,7 +556,7 @@ export function GenerationPanel() {
             ))}
             <div className={styles.row}>
               <Button
-                disabled={busy || h.stopped}
+                disabled={busy || h.stopped || !!retry}
                 onClick={() =>
                   settings({ automatic: !h.automatic, publishing: false })
                 }
@@ -516,14 +565,18 @@ export function GenerationPanel() {
               </Button>
               <Button
                 disabled={
-                  busy || h.stopped || !h.automatic || !h.validated.length
+                  busy ||
+                  h.stopped ||
+                  !h.automatic ||
+                  !h.validated.length ||
+                  !!retry
                 }
                 onClick={() => settings({ publishing: !h.publishing })}
               >
                 자동 공개 {h.publishing ? '끄기' : '켜기'}
               </Button>
               <Button
-                disabled={busy}
+                disabled={busy || !!retry}
                 onClick={() =>
                   settings({ stopped: !h.stopped, publishing: false })
                 }
@@ -542,7 +595,9 @@ export function GenerationPanel() {
             <Button
               onClick={() => void submit([retry], '접수 여부를 확인했어요.')}
             >
-              같은 요청 확인
+              {retry.action === 'delete'
+                ? '같은 삭제 요청 확인'
+                : '같은 요청 확인'}
             </Button>
           )}
         </div>
@@ -578,7 +633,7 @@ export function GenerationPanel() {
               change([]);
             }}
           />
-          {!h.preview && tab === 'draft' && (
+          {tab === 'draft' && (
             <Button
               variant="primary"
               disabled={
@@ -592,7 +647,12 @@ export function GenerationPanel() {
         </div>
         {confirm && (
           <div className={styles.notice}>
-            <strong>{chosen.length}개를 공개 목록에 올릴까요?</strong>
+            <strong>
+              {h.preview
+                ? `예시 ${chosen.length}개를 ‘업로드 완료’로 옮길까요?`
+                : `${chosen.length}개를 공개 목록에 올릴까요?`}
+            </strong>
+            {h.preview && <p>실제 문제 목록에는 공개되지 않아요.</p>}
             <p>
               {ready
                 .filter((j) => chosen.includes(j.id))
@@ -613,7 +673,9 @@ export function GenerationPanel() {
                       action: 'publish',
                       key: crypto.randomUUID(),
                     })),
-                    '업로드를 접수했어요. 자료 검증이 끝나면 목록에 표시됩니다.',
+                    h.preview
+                      ? '미리보기에서 업로드를 완료했어요.'
+                      : '업로드를 접수했어요. 자료 검증이 끝나면 목록에 표시됩니다.',
                   )
                 }
               >
@@ -622,7 +684,7 @@ export function GenerationPanel() {
             </div>
           </div>
         )}
-        {!h.preview && tab === 'draft' && !!ready.length && (
+        {tab === 'draft' && !!ready.length && (
           <label className={styles.check}>
             <input
               type="checkbox"
@@ -637,9 +699,14 @@ export function GenerationPanel() {
             {query ? '검색 결과가 없습니다.' : '아직 문제가 없습니다.'}
           </div>
         )}
+        {list.some((job) => !job.deleteState) && (
+          <p className={styles.meta} id="generation-delete-help">
+            생성·검수·업로드가 진행 중인 문제는 작업이 끝난 뒤 삭제할 수 있어요.
+          </p>
+        )}
         {list.map((j) => (
           <div className={styles.item} key={j.id}>
-            {!h.preview && tab === 'draft' && (
+            {tab === 'draft' && (
               <input
                 type="checkbox"
                 aria-label={j.title + ' 선택'}
@@ -672,27 +739,79 @@ export function GenerationPanel() {
             >
               {stages[j.state] || j.state}
             </span>
-            {j.state === 'UPLOAD_FAILED' ? (
+            <div className={styles.itemActions}>
+              {j.state === 'UPLOAD_FAILED' ? (
+                <Button
+                  size="small"
+                  disabled={busy || h.stopped || !!retry}
+                  onClick={() =>
+                    void submit(
+                      [{ action: 'retry', key: crypto.randomUUID(), id: j.id }],
+                      '같은 자료로 다시 준비합니다.',
+                    )
+                  }
+                >
+                  업로드 재시도
+                </Button>
+              ) : (
+                <Button size="small" onClick={() => void open(j.id)}>
+                  상세 보기
+                </Button>
+              )}
               <Button
                 size="small"
-                disabled={busy || h.stopped}
-                onClick={() =>
-                  void submit(
-                    [{ action: 'retry', key: crypto.randomUUID(), id: j.id }],
-                    '같은 자료로 다시 준비합니다.',
-                  )
+                className={styles.deleteButton}
+                aria-label={j.title + ' 삭제'}
+                aria-haspopup="dialog"
+                aria-describedby={
+                  j.deleteState ? undefined : 'generation-delete-help'
                 }
+                disabled={!j.deleteState || busy || !!retry || !!failure}
+                onClick={() => {
+                  if (!j.deleteState) return;
+                  activeDetail.current = '';
+                  setConfirm(false);
+                  setDeleteTarget({
+                    id: j.id,
+                    title: j.title,
+                    state: j.deleteState,
+                  });
+                }}
               >
-                업로드 재시도
+                <Trash2 size={14} aria-hidden="true" />
+                삭제
               </Button>
-            ) : (
-              <Button size="small" onClick={() => void open(j.id)}>
-                상세 보기
-              </Button>
-            )}
+            </div>
           </div>
         ))}
       </section>
+      {deleteTarget && (
+        <DeleteDialog
+          target={deleteTarget}
+          preview={!!h.preview}
+          busy={busy}
+          canDelete={!!canDelete && !failure}
+          close={() => setDeleteTarget(undefined)}
+          confirm={() => {
+            if (!canDelete || failure) return;
+            void submit(
+              [
+                {
+                  action: 'delete',
+                  key: crypto.randomUUID(),
+                  id: deleteTarget.id,
+                  state: deleteTarget.state,
+                },
+              ],
+              h.preview
+                ? '미리보기에서 예시를 삭제했어요.'
+                : deleteTarget.state === 'PUBLISHED'
+                  ? '공개 문제 목록과 업로드 완료 목록에서 내렸어요.'
+                  : '임시 저장함에서 삭제했어요.',
+            );
+          }}
+        />
+      )}
       {detail && (
         <DraftDialog
           key={detail.id}
@@ -723,6 +842,82 @@ export function GenerationPanel() {
         />
       )}
     </div>
+  );
+}
+
+interface DeleteDialogProps {
+  target: DeleteTarget;
+  preview: boolean;
+  busy: boolean;
+  canDelete: boolean;
+  close: () => void;
+  confirm: () => void;
+}
+
+function DeleteDialog({
+  target,
+  preview,
+  busy,
+  canDelete,
+  close,
+  confirm,
+}: DeleteDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const published = target.state === 'PUBLISHED';
+  useEffect(() => {
+    dialogRef.current?.showModal();
+    cancelRef.current?.focus();
+  }, []);
+  return (
+    <dialog
+      ref={dialogRef}
+      className={`${styles.dialog} ${styles.deleteDialog}`}
+      aria-labelledby="generation-delete-heading"
+      aria-describedby="generation-delete-description"
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
+      onClose={close}
+    >
+      <h2 className="title-dialog" id="generation-delete-heading">
+        {published
+          ? '공개한 문제를 삭제할까요?'
+          : '임시 저장함에서 삭제할까요?'}
+      </h2>
+      <div id="generation-delete-description">
+        <strong>{target.title}</strong>
+        <p>
+          {published
+            ? '공개 문제 목록과 업로드 완료 탭에서 내려가며 새 응시를 받지 않아요. 기존 응시와 제출 기록은 유지돼요.'
+            : '이 초안은 임시 저장함에서 사라지고 더 이상 업로드할 수 없어요.'}
+        </p>
+        {preview && (
+          <p>미리보기 예시만 삭제하며 실제 문제에는 영향이 없어요.</p>
+        )}
+      </div>
+      {!canDelete && !busy && (
+        <p role="alert">
+          문제 상태를 확인할 수 없어요. 목록에서 다시 확인해 주세요.
+        </p>
+      )}
+      <div className={styles.itemActions}>
+        <Button
+          ref={cancelRef}
+          disabled={busy}
+          onClick={() => dialogRef.current?.close()}
+        >
+          취소
+        </Button>
+        <Button
+          variant="danger"
+          disabled={busy || !canDelete}
+          onClick={confirm}
+        >
+          {busy ? '삭제 중…' : '삭제하기'}
+        </Button>
+      </div>
+    </dialog>
   );
 }
 

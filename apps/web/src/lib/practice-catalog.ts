@@ -337,12 +337,29 @@ export async function listProblems(query = ''): Promise<CatalogEntry[]> {
 export async function getProblem(
   id: string,
   withFiles = false,
+  options?: { forAttempt: boolean },
 ): Promise<ProblemDetails | undefined> {
   // 과거 초대장과 리포트의 숫자 링크는 유지하되 공개 목록에는 노출하지 않는다.
   if (/^\d+$/.test(id)) {
     return findSampleProblem(id);
   }
-  const data = await readPublication(id);
+  let data = await readPublication(id);
+  if (!data && id.startsWith('rastra-')) {
+    // 공개 목록에서 내린 문제는 과거 응시 화면에서만 본인 확인 후 불러온다.
+    if (
+      !options?.forAttempt ||
+      process.env.PROBLEM_CATALOG_ENABLED !== 'true' ||
+      !workspaceProblem.safeParse(id).success
+    )
+      return undefined;
+    const { fetchApi } = await import('./server/api');
+    const response = await fetchApi(
+      '/practice-problems/' + id + '/attempt-copy',
+    );
+    if ([401, 403, 404].includes(response.status)) return undefined;
+    if (!response.ok) throw new Error('응시한 문제를 불러오지 못했습니다.');
+    data = (await response.json()) as unknown;
+  }
   const row = data ? publicProblem.parse(data) : undefined;
   const legacy =
     (!row || (!row.workspace && practiceReviews.has(id))) &&

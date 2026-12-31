@@ -15,11 +15,13 @@ export default async function PreparePage({
   searchParams,
 }: PageProps<'/problems/[problemId]/prepare'>) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId);
+  const { invite: token, proctoring, attempt, version } = await searchParams;
+  const problem = await getProblem(problemId, false, {
+    forAttempt: typeof attempt === 'string',
+  });
   if (!problem) {
     notFound();
   }
-  const { invite: token, proctoring, attempt, version } = await searchParams;
   const canProctor = isProctoringEnabled();
   const publication = problem.practice?.publication;
   const hasWorkspace =

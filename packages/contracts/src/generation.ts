@@ -30,7 +30,21 @@ const changes = z.strictObject({
   interview: triple,
   rubric: triple,
 });
+// 삭제 확인창을 연 시점과 서버 상태가 같을 때만 삭제할 수 있다.
+export const generationDeleteState = z.enum([
+  'HOLD',
+  'FAILED',
+  'PASSED',
+  'UPLOAD_FAILED',
+  'PUBLISHED',
+]);
 export const generationAction = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.literal('delete'),
+    key: z.uuid(),
+    id: z.uuid(),
+    state: generationDeleteState,
+  }),
   z.strictObject({
     action: z.literal('create'),
     key: z.uuid(),

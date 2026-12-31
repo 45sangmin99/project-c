@@ -14,7 +14,9 @@ export default async function QuestionsPage({
   params,
 }: PageProps<'/problems/[problemId]/questions'>) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId);
+  const problem = await getProblem(problemId, false, {
+    forAttempt: true,
+  });
   if (!problem) {
     notFound();
   }
