@@ -364,6 +364,32 @@ async function submitPractice(
   });
 }
 
+test('홈의 학습 기록은 본인 제출만 최신순으로 반환하고 반복 제출과 점수를 보존한다', async () => {
+  vi.stubEnv('WORKSPACES_ENABLED', 'true');
+  const other = await createMember(db);
+  await submitPractice(member.id, 20, 41);
+  await submitPractice(other.id, 21, 51);
+  await submitPractice(member.id, 22, 72);
+  expect((await realFetch(`${url}/activity`)).status).toBe(401);
+  const response = await realFetch(`${url}/activity`, {
+    headers: { cookie: member.cookie },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual([
+    {
+      problemId: 'musinsa',
+      submitted: '2026-12-22',
+      scores: { 기술: 72, 의도: 72, 인지: 13 },
+    },
+    {
+      problemId: 'musinsa',
+      submitted: '2026-12-20',
+      scores: { 기술: 41, 의도: 41, 인지: 13 },
+    },
+  ]);
+  expect(raonBodies).toEqual([]);
+});
+
 test('결과만 물으면 본인이 마지막으로 제출한 평가를 보여 주고 모델에 보내지 않는다', async () => {
   vi.stubEnv('WORKSPACES_ENABLED', 'true');
   const other = await createMember(db);

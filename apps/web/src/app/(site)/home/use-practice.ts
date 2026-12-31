@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { writtenResult, type WrittenGrade } from '@project-c/contracts';
+import {
+  writtenResult,
+  type PracticeActivity,
+  type WrittenGrade,
+} from '@project-c/contracts';
+import { fetchActivity } from '../../../components/assistant/api';
 import { api, latestSchema } from '../../../components/solver/practice/api';
 import { lastPractice } from '../../../components/solver/practice-activity';
 import type { Goal, HomeRow, Surface } from './home-schema';
@@ -30,7 +35,12 @@ function matches(text: string | undefined, term: string) {
       .replace('디자이너', '디자인');
   return normalize(text ?? '').includes(normalize(term));
 }
-export function personalPlan(rows: Practice[], jobs: HomeRow[], goal?: Goal) {
+export function personalPlan(
+  rows: Practice[],
+  jobs: HomeRow[],
+  goal?: Goal,
+  history?: PracticeActivity,
+) {
   const recent = [...rows].sort(
     (a, b) => (b.activity ?? 0) - (a.activity ?? 0),
   );
@@ -52,6 +62,7 @@ export function personalPlan(rows: Practice[], jobs: HomeRow[], goal?: Goal) {
       )
     : undefined;
   return {
+    history,
     current: current ?? related ?? last,
     last,
     assessment,
@@ -105,6 +116,7 @@ export function usePractice(
   const [records, setRecords] = useState<{
     source: Surface;
     rows: Practice[];
+    history?: PracticeActivity;
   }>();
   useEffect(() => {
     if (!surface) return;
@@ -121,12 +133,24 @@ export function usePractice(
       ),
     }));
     setRecords({ source: surface, rows });
+    void fetchActivity(signal)
+      .then((history) => {
+        if (!signal.aborted)
+          setRecords((prior) =>
+            prior?.source === surface ? { ...prior, history } : prior,
+          );
+      })
+      .catch(() => {
+        // 도우미 API를 사용할 수 없으면 홈에서 읽은 문제별 기록을 쓴다.
+      });
     if (rows.some((r) => r.workspace))
       void Promise.all(
         rows.map((row) => lookup(row, signal).catch(() => row)),
       ).then((resolved) => {
         if (!controller.signal.aborted)
-          setRecords({ source: surface, rows: resolved });
+          setRecords((prior) =>
+            prior?.source === surface ? { ...prior, rows: resolved } : prior,
+          );
       });
     return () => controller.abort();
   }, [surface, owner]);
@@ -134,5 +158,10 @@ export function usePractice(
     records && records.source === surface
       ? records.rows
       : (surface?.problems ?? []);
-  return personalPlan(all, surface?.jobs ?? [], goal);
+  return personalPlan(
+    all,
+    surface?.jobs ?? [],
+    goal,
+    records?.source === surface ? records?.history : undefined,
+  );
 }

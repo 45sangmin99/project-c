@@ -143,6 +143,16 @@ export type AssistantReply = z.infer<typeof assistantReplySchema>;
 
 const coachAxisSchema = z.enum(['기술', '의도', '인지']);
 
+/** 과제별 최신 상태와 별개로, 반복 제출도 보존한다. 최근 제출부터 정렬한다. */
+export const practiceActivitySchema = z.array(
+  z.object({
+    problemId: z.string(),
+    submitted: z.iso.date(),
+    scores: writtenGrade.shape.scores.optional(),
+  }),
+);
+export type PracticeActivity = z.infer<typeof practiceActivitySchema>;
+
 /** 연습 코치가 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */
 export const coachReplySchema = z.object({
   coach: z

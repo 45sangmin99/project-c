@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Header,
   HttpCode,
   Post,
@@ -18,6 +19,8 @@ import {
   greetingReplySchema,
   type GreetingRequest,
   greetingRequestSchema,
+  type PracticeActivity,
+  practiceActivitySchema,
 } from '@project-c/contracts';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
@@ -42,6 +45,14 @@ export class AssistantController {
     @User() user: CurrentUser,
   ): Promise<AssistantReply> {
     return this.assistant.answer(user.id, request);
+  }
+
+  @Get('activity')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: '내 홈에 표시할 제출 날짜와 영역별 점수' })
+  @ApiOkResponse({ standardSchema: practiceActivitySchema })
+  activity(@User() user: CurrentUser): Promise<PracticeActivity> {
+    return this.assistant.activity(user.id);
   }
 
   @Post('coach')

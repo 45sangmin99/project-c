@@ -195,6 +195,7 @@ export function TowerMonth({
 }
 
 const FULL = { 기술: 100, 의도: 100, 인지: 100 };
+
 const STONE_COLORS = [
   '#efc17d',
   '#e7b260',
@@ -205,8 +206,14 @@ const STONE_COLORS = [
   '#eab465',
 ];
 
-export function SkillPyramid({ grade }: { grade?: WrittenGrade }) {
-  const scores = grade?.scores;
+export function SkillPyramid({
+  grade,
+  latest,
+}: {
+  grade?: WrittenGrade;
+  latest?: TriangleScores;
+}) {
+  const scores = latest ?? grade?.scores;
   const [active, setActive] = useState<keyof TriangleScores>();
   const blocks = pyramidBlocks(scores ?? FULL);
 
@@ -290,7 +297,7 @@ export function SkillPyramid({ grade }: { grade?: WrittenGrade }) {
             <button
               key={axis}
               type="button"
-              disabled={!scores}
+              disabled={!grade}
               data-axis={axis}
               aria-pressed={axis === active}
               onClick={() => setActive(axis === active ? undefined : axis)}

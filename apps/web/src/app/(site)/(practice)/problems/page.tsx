@@ -45,7 +45,14 @@ export default async function ProblemsPage({
     </section>
   );
   if (user) {
-    return <div className={`personal-page ${styles.panel}`}>{catalog}</div>;
+    return (
+      <div className={`personal-page ${styles.panel}`}>
+        <div className={styles.browse}>
+          <FeaturedJobs />
+          {catalog}
+        </div>
+      </div>
+    );
   }
   return (
     <>

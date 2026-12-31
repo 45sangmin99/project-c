@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type PracticeProgress,
+  type PracticeActivity,
   type WrittenGrade,
   storedGrade,
 } from '@project-c/contracts';
@@ -215,6 +216,24 @@ export class PracticeLibrary {
           : null,
       })),
     ];
+  }
+
+  async readActivity(userId: string): Promise<PracticeActivity> {
+    const attempts = await this.listAttempts(userId);
+    const seoul = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' });
+    return attempts
+      .filter((attempt) => attempt.state === 'SUBMITTED')
+      .map(({ problemId, endedAt, createdAt, report }) => ({
+        problemId,
+        time: endedAt ?? createdAt,
+        scores: storedGrade.safeParse(report).data?.scores,
+      }))
+      .sort((a, b) => b.time.getTime() - a.time.getTime())
+      .map(({ problemId, time, scores }) => ({
+        problemId,
+        submitted: seoul.format(time),
+        scores,
+      }));
   }
 
   /** 웹 화면의 풀이 기록과 작업 공간의 연습을 합친다. */

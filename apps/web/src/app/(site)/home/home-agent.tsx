@@ -77,6 +77,7 @@ export function HomeOverview() {
     process.env.NODE_ENV === 'development' &&
     typeof window !== 'undefined' &&
     practice &&
+    !practice.plan.history?.length &&
     ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname) &&
     !practice.plan.rows.some(
       (row) => row.submitted || (row.state && row.state !== 'new'),

@@ -13,6 +13,7 @@ import type {
   Coach,
   GreetingReply,
   GreetingRequest,
+  PracticeActivity,
 } from '@project-c/contracts';
 import { POSTS } from '@project-c/contracts/hiring-posts';
 import { hideQueryValues } from '../database/query-error.js';
@@ -50,6 +51,10 @@ export class AssistantService {
   /** 평가를 보고 정한 이번 목표. 평가받은 제출이 없으면 null이다. */
   async coach(userId: string): Promise<Coach | null> {
     return this.coaching.coach(userId, await this.readData(userId));
+  }
+
+  activity(userId: string): Promise<PracticeActivity> {
+    return this.library.readActivity(userId);
   }
 
   /** 묻지 않아도 먼저 건넬 말. 규칙으로 정하고, 새 평가가 있을 때만 코치가 목표를 정한다. */
