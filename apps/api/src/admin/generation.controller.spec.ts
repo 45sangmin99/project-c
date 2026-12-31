@@ -38,6 +38,12 @@ function controller(options: { ready?: boolean; held?: boolean } = {}) {
       if (sql.includes('insert into rastra_jobs')) {
         expect(sql).toContain("j.state='HOLD'");
         expect(sql).toContain('j.publication is null');
+        expect(sql).toContain('j.report is null and j.error in');
+        expect(sql).toContain("'FORMAT','REVIEW_LENGTH'");
+        expect(sql).toContain("'recoverReview',report is null");
+        expect(sql).toContain(
+          "application_name='rastra-worker-assessments-v3'",
+        );
         expect(sql).toContain("set state='SUPERSEDED'");
         expect(sql).toContain('revision+1');
         expect(params).toContain(repair.id);
@@ -63,6 +69,9 @@ function controller(options: { ready?: boolean; held?: boolean } = {}) {
 test('자동 수정은 검수 결과와 초안을 서버에서만 읽고 같은 요청에 같은 수정본을 반환한다', async () => {
   expect(
     generationAction.safeParse({ ...repair, report: { issues: [] } }).success,
+  ).toBe(false);
+  expect(
+    generationAction.safeParse({ ...repair, recoverReview: true }).success,
   ).toBe(false);
   const { api, queries } = controller();
   const action = generationAction.parse(repair);

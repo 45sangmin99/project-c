@@ -82,7 +82,11 @@ const failures: Record<string, string> = {
   AUTH: 'RAON 인증 확인 필요',
   TIMEOUT: 'RAON 응답 시간이 초과됐어요.',
   INTERRUPTED: '이전 작업이 중단됐습니다.',
-  FORMAT: '응답 형식을 확인할 수 없습니다.',
+  FORMAT: 'RAON 응답이 요청한 형식과 달라 결과를 읽지 못했어요.',
+  REVIEW_LENGTH: '검수 응답이 길이 제한을 넘어 중간에 잘렸어요.',
+  REVIEW_JSON: '검수 응답을 JSON으로 읽지 못했어요.',
+  REVIEW_SCHEMA: '검수 응답의 필수 항목이나 값 형식이 맞지 않아요.',
+  REVIEW_INCOMPLETE: 'RAON이 검수 응답을 끝까지 보내지 못했어요.',
   STALE: '공개 목록이 바뀌었습니다. 다시 검수해 주세요.',
   REVOKED: '원본 재사용 동의가 유효하지 않습니다.',
   STOPPED: '출제 중지',
@@ -695,7 +699,11 @@ export function GenerationPanel() {
           item={detail}
           enabled={online && !retry && (!detail.assessment || !!canAssess)}
           preview={!!h.preview}
-          repairReady={!!h.repairReady && h.online && !h.stopped}
+          repairReady={
+            !!(detail.recoverReview ? h.reviewRecoveryReady : h.repairReady) &&
+            h.online &&
+            !h.stopped
+          }
           close={() => {
             activeDetail.current = '';
             setDetail(undefined);
@@ -706,7 +714,9 @@ export function GenerationPanel() {
               action.action === 'repair'
                 ? h.preview
                   ? '예시 수정본을 만들었어요.'
-                  : '자동 수정을 요청했어요. 임시 저장함에서 진행 상황을 확인할 수 있어요.'
+                  : detail.recoverReview
+                    ? '기존 초안의 검수를 다시 요청했어요. 검수 지적이 있을 때만 수정해요.'
+                    : '자동 수정을 요청했어요. 임시 저장함에서 진행 상황을 확인할 수 있어요.'
                 : '수정본을 저장하고 검수를 요청했어요.',
             )
           }
@@ -722,6 +732,19 @@ const repairOutcomes = {
   HOLD: '검토 필요',
   INTERRUPTED: '수정 중단',
 };
+
+function draftStage(item: GenerationDetail) {
+  if (isPending(item.state)) {
+    const queued = item.state === 'QUEUED';
+    if (item.recoverReview && !item.report && !item.repairs?.length) {
+      return queued ? '검수 재시도 대기 중' : '기존 초안 재검수 중';
+    }
+    if (item.parent && item.report) {
+      return queued ? '자동 수정 대기 중' : '자동 수정 및 재검수 중';
+    }
+  }
+  return stages[item.state];
+}
 
 interface DraftReviewProps {
   item: GenerationDetail;
@@ -740,7 +763,7 @@ function DraftReview({
 }: DraftReviewProps) {
   const pending = isPending(item.state);
   const held = item.state === 'HOLD' && !!item.draft;
-  const { repairs = [], report } = item;
+  const { repairs = [], report, recoverReview } = item;
   const isRepairing = pending && item.parent && report;
   if (!pending && !held && !report && !repairs.length) {
     return null;
@@ -749,6 +772,10 @@ function DraftReview({
     <section className={styles.review} aria-label="검수 결과">
       {pending && (
         <p role="status">
+          {recoverReview &&
+            !report &&
+            !repairs.length &&
+            '기존 초안을 먼저 검수하고 지적이 있을 때만 수정해요. '}
           {isRepairing && '현재는 직전 검수본을 보여드려요. '}
           작업이 끝나면 결과를 표시해요. 창을 닫아도 작업은 계속돼요.
         </p>
@@ -793,11 +820,13 @@ function DraftReview({
           </dl>
         </div>
       ))}
-      {repairs.length > 0 && item.state === 'PASSED' && (
+      {(repairs.length > 0 || recoverReview) && item.state === 'PASSED' && (
         <p>
           {preview
             ? '예시 검수를 통과했어요. 실제로 공개되지는 않아요.'
-            : '수정본을 확인한 뒤 임시 저장함에서 직접 업로드해 주세요.'}
+            : repairs.length
+              ? '수정본을 확인한 뒤 임시 저장함에서 직접 업로드해 주세요.'
+              : '기존 초안 그대로 검수를 통과했어요. 임시 저장함에서 직접 업로드해 주세요.'}
         </p>
       )}
       {held &&
@@ -805,17 +834,19 @@ function DraftReview({
         (item.canRepair ? (
           <div className={styles.repair}>
             <p>
-              {item.error &&
+              {!recoverReview &&
+                item.error &&
                 '마지막으로 검수한 초안과 지적 사항을 보관했어요. '}
               {repairs.length === 2 &&
                 repairs[1].outcome === 'HOLD' &&
                 '두 차례 수정 후에도 검토가 필요해요. '}
-              검수 지적을 원본 자료와 대조해 원인을 찾고, 수정본을 별도로
-              검수해요.
+              {recoverReview
+                ? '검수 기록이 없어 기존 초안을 먼저 다시 검수해요. 통과하면 원문을 유지하고, 지적이 있을 때만 자료와 대조해 원인을 분석하고 수정해요.'
+                : '검수 지적을 원본 자료와 대조해 원인을 찾고, 수정본을 별도로 검수해요.'}
               <br />
               {preview
                 ? '예시로만 진행해요. 실제 RAON 호출과 업로드는 없어요.'
-                : '수정 최대 2회 · RAON 최대 6회 호출 · 통과 후 직접 업로드'}
+                : `수정 최대 2회 · RAON 최대 ${recoverReview ? 7 : 6}회 호출 · 통과 후 직접 업로드`}
             </p>
             <Button
               variant="primary"
@@ -823,11 +854,15 @@ function DraftReview({
               onClick={repair}
             >
               <Sparkles size={16} aria-hidden="true" />
-              RAON 자동 수정 및 재검수
+              {recoverReview
+                ? '검수 재시도 및 자동 수정'
+                : 'RAON 자동 수정 및 재검수'}
             </Button>
             {!repairReady && (
               <small>
-                출제 서버가 자동 수정을 처리할 수 있는 상태인지 확인해 주세요.
+                {recoverReview
+                  ? '검수 재시도를 지원하는 출제 서버 연결을 기다리고 있어요.'
+                  : '출제 서버가 자동 수정을 처리할 수 있는 상태인지 확인해 주세요.'}
               </small>
             )}
           </div>
@@ -925,12 +960,7 @@ function DraftDialog({
     >
       <div className={styles.row}>
         <h2 className="title-section" aria-live="polite">
-          {isPending(item.state) && item.parent && item.report
-            ? item.state === 'QUEUED'
-              ? '자동 수정 대기 중'
-              : '자동 수정 및 재검수 중'
-            : stages[item.state]}{' '}
-          · v{item.revision}
+          {draftStage(item)} · v{item.revision}
         </h2>
         <Button size="small" onClick={close}>
           닫기
