@@ -100,6 +100,8 @@ export class Snapshots {
     this.index = new Map();
     this.uploaded = new Set();
     this.direct = new Map();
+    // 지금 실행 중인 AI 도구다. 하나뿐이고 그 시간 안에 바뀐 파일만 잇는다. 주체는 단정하지 않는다.
+    this.running = new Map();
     this.exclusions = new Map();
     this.chain = Promise.resolve();
   }
@@ -116,16 +118,27 @@ export class Snapshots {
     );
     this.index = new Map(entries.map((item) => [item.path, item]));
   }
+  runningTool(current) {
+    if (this.running.size !== 1) return undefined;
+    const [tool] = this.running.values();
+    // 검사는 늦게 돌 수 있으므로 파일에 남은 변경 시각(ctime)을 본다. 지운 파일에는 시각이 없다.
+    const changedAt = Number(current?.stamp?.split('/')[3] ?? NaN);
+    const slack = 20; // 파일 시각은 시계보다 조금 늦게 간다.
+    if (changedAt < tool.startedAt - slack || changedAt > (tool.endedAt ?? Infinity) + slack) return undefined;
+    return tool;
+  }
   async record(path, old, current) {
     const confirmed = this.direct.get(path);
     const beforeSha256=old?.sha256 ?? null;
     const afterSha256=current?.sha256 ?? null;
     const matched = confirmed && confirmed.beforeSha256===beforeSha256 && confirmed.afterSha256===afterSha256;
     const actor = matched ? confirmed.actor : 'UNKNOWN';
+    const during = this.runningTool(current);
     const context = {
       fileChangeId: randomUUID(),
       ...(matched ? { parent:confirmed.parent, saveId:confirmed.saveId,toolCallId:confirmed.toolCallId,
-                       turnId:confirmed.turnId,agentId:confirmed.agentId } : {}),
+                       turnId:confirmed.turnId,agentId:confirmed.agentId }
+        : during ? { toolCallId:during.toolCallId,turnId:during.turnId,agentId:during.agentId } : {}),
     };
     this.direct.delete(path);
     const type = !current

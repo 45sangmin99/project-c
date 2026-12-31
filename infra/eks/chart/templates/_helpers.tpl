@@ -8,7 +8,11 @@
 {{- if not (regexMatch "^https://[a-zA-Z0-9.-]+$" .Values.origin) }}{{ fail "origin must be HTTPS" }}{{ end -}}
 {{- if not .Values.pool.compatibilityVerified }}{{ fail "verify gVisor compatibility before rollout" }}{{ end -}}
 {{- if or (not (regexMatch "^release-[0-9]{8}\\.[0-9]+$" .Values.pool.gvisorRelease)) (not (regexMatch "^[A-Fa-f0-9]{128}$" .Values.pool.gvisorSha512)) }}{{ fail "pin a verified gVisor release and sha512" }}{{ end -}}
-{{- if not (has .Values.attempt.provider (list "raon" "antigravity" "codex" "claude" "choice")) }}{{ fail "invalid provider" }}{{ end -}}
+{{- if not (has .Values.attempt.provider (list "raon" "antigravity" "codex" "claude" "pi" "choice")) }}{{ fail "invalid provider" }}{{ end -}}
+{{- if .Values.pilot }}
+{{- if not (and .Values.pilot.users .Values.pilot.runner) }}{{ fail "pilot needs users and a runner" }}{{ end -}}
+{{- if not (regexMatch "^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$" (.Values.pilot.runner.image | default "")) }}{{ fail "pin the pilot image by digest" }}{{ end -}}
+{{- end -}}
 {{- range $role := list "gateway" "sidecar" "runner" -}}
   {{- $settings := index $.Values.attempt $role -}}
   {{- if not (and $settings.requests.cpu $settings.requests.memory $settings.limits.cpu $settings.limits.memory) }}{{ fail "explicit container requests and limits required" }}{{ end -}}

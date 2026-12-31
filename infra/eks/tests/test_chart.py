@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import kubernetes_validate
 import yaml
@@ -114,6 +115,53 @@ class Chart(unittest.TestCase):
             nodepool["spec"]["disruption"]["consolidationPolicy"], "WhenEmpty"
         )
         self.assertEqual(nodepool["spec"]["template"]["spec"]["expireAfter"], "Never")
+
+    def test_pilot_reaches_only_job_creators_and_needs_a_pinned_image(self):
+        attempt = FIXTURE["attempt"]
+        pilot = {
+            "users": ["11111111-1111-4111-8111-111111111111"],
+            "provider": "pi",
+            "runner": attempt["runner"],
+            "pi": {"api": "openai-completions", "models": [{"id": "m"}]},
+        }
+
+        def env_of(app):
+            containers = app["spec"]["template"]["spec"]["containers"]
+            return {e["name"]: e.get("value") for e in containers[0]["env"]}
+
+        for name, app in self.services.items():
+            self.assertNotIn("WORKSPACE_PILOT", env_of(app), name)
+        _, apps = release.render({**FIXTURE, "pilot": pilot})
+        for name, text in apps.items():
+            env = env_of(yaml.safe_load(text))
+            self.assertEqual("WORKSPACE_PILOT" in env, name in ("api", "worker"))
+            if name in ("api", "worker"):
+                self.assertEqual(json.loads(env["WORKSPACE_PILOT"]), pilot)
+                self.assertEqual(
+                    json.loads(env["WORKSPACE_POD_SPEC"])["provider"],
+                    attempt["provider"],
+                )
+        loose = {**pilot, "runner": {**attempt["runner"], "image": "sphinx:latest"}}
+        with self.assertRaises((Hold, subprocess.CalledProcessError)):
+            release.render({**FIXTURE, "pilot": loose})
+
+    def test_attempt_release_turns_the_pilot_on_and_off(self):
+        runner = {**FIXTURE["attempt"]["runner"], "image": "r/pi@sha256:" + "b" * 64}
+        for pilot, expected in [
+            ({"users": ["u"], "runner": runner}, "WORKSPACE_PILOT={"),
+            ({}, "WORKSPACE_PILOT-"),
+        ]:
+            with (
+                patch.object(release, "settings", return_value={**FIXTURE, "pilot": pilot}),
+                patch.object(release, "validate_images") as checked,
+                patch.object(release, "kube") as kube,
+                patch.object(release, "sequential", side_effect=lambda steps: [f() for _, f in steps]),
+            ):
+                release.update("release-attempts")
+            self.assertEqual(runner["image"] in checked.call_args.args[0], bool(pilot))
+            self.assertEqual(kube.call_count, 2)
+            for call in kube.call_args_list:
+                self.assertTrue(call.args[-1].startswith(expected))
 
     def test_shared_mounts_and_existing_instance_profile(self):
         pool = {**FIXTURE["pool"], "instanceProfile": "precreated-attempts"}

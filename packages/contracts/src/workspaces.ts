@@ -26,6 +26,7 @@ export const workspaceProvider = z.enum([
   'antigravity',
   'codex',
   'claude',
+  'pi',
 ]);
 export type WorkspaceProvider = z.infer<typeof workspaceProvider>;
 export const workspaceStart = z.strictObject({

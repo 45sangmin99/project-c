@@ -5,13 +5,47 @@ const image = z.string().regex(/^[a-z0-9][a-z0-9./:_-]+@sha256:[0-9a-f]{64}$/);
 const quantity = z.string().regex(/^[1-9][0-9]*(?:m|Mi|Gi)?$/);
 const resources = z.object({ cpu: quantity, memory: quantity });
 const container = z.object({ image, requests: resources, limits: resources });
+const pi = z.strictObject({
+  api: z.enum(['openai-completions', 'openai-responses', 'anthropic-messages']),
+  // Pi의 models.json에 그대로 들어간다. 주소와 키는 받지 않는다.
+  models: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^[\w.:/@-]{1,160}$/),
+        reasoning: z.boolean().optional(),
+        contextWindow: z.int().positive().optional(),
+        maxTokens: z.int().positive().optional(),
+      }),
+    )
+    .min(1)
+    .max(8),
+  approval: z.enum(['ask', 'auto']).default('ask'),
+});
+const provider = z.enum([
+  'raon',
+  'antigravity',
+  'codex',
+  'claude',
+  'pi',
+  'choice',
+]);
+/** 정한 계정에만 다른 실행 이미지와 AI를 준다. 나머지 응시는 기본 설정을 쓴다. */
+export const podPilot = z.strictObject({
+  users: z.array(z.uuid()).min(1).max(100),
+  provider,
+  runner: container,
+  pi: pi.optional(),
+  sidecar: container.optional(),
+  gateway: container.optional(),
+});
 export const podSettings = z.strictObject({
   namespace: z
     .string()
     .max(63)
     .regex(/^sphinx-attempts-[a-z0-9-]*[a-z0-9]$/),
   // 배포 검사는 계약 패키지 빌드 전에도 이 파일을 직접 불러온다.
-  provider: z.enum(['raon', 'antigravity', 'codex', 'claude', 'choice']),
+  provider,
+  pi: pi.optional(),
   gateway: container,
   runner: container,
   sidecar: container,
@@ -152,7 +186,12 @@ export function createJob(
             },
             {
               ...base('runner'),
-              env: [env('WORKSPACE_PROVIDER', spec.provider)],
+              env: [
+                env('WORKSPACE_PROVIDER', spec.provider),
+                ...(spec.pi
+                  ? [env('WORKSPACE_PI', JSON.stringify(spec.pi))]
+                  : []),
+              ],
               volumeMounts: [
                 mount('work', '/workspace'),
                 mount('runner-link', '/run/sphinx'),

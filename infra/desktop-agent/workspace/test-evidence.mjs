@@ -31,7 +31,7 @@ export function summarize(command, raw) {
   if(!framework && /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b/.test(command)){
     if(/Test Files\s+|VITEST/.test(text)) framework='vitest';
     else if(/Test Suites:/.test(text)) framework='jest';
-    else if(/^# tests \d+/m.test(text)) framework='node';
+    else if(/^[#ℹ] tests \d+/m.test(text)) framework='node';
   }
   if(!framework) return failure?{type:'terminal.error',content:result}:null;
   result.framework=framework;
@@ -42,7 +42,8 @@ export function summarize(command, raw) {
   }
   if(framework==='node') {
     for (const [name,key] of [['pass','passed'],['fail','failed'],['skipped','skipped']]) {
-      const value=text.match(new RegExp('^# '+name+' (\\d+)$','m'))?.[1];
+      // Node 23부터는 화면이 없어도 '#' 대신 'ℹ'로 요약한다.
+      const value=text.match(new RegExp('^[#ℹ] '+name+' (\\d+)$','m'))?.[1];
       if(value) result[key]=Number(value);
     }
   } else if(framework==='unittest') {
@@ -60,6 +61,11 @@ export function summarize(command, raw) {
     ?? command.match(/(\S+::[\w.:/-]+)/)?.[1];
   if(name && !sensitive(name)) result.test=name;
   const observed=['passed','failed','errors'].some(key=>Number.isInteger(result[key]));
+  // 모두 통과했다면 테스트 이름이나 안내에 적힌 오류 이름은 실패가 아니다.
+  if(result.passed>0 && !result.failed && !result.errors) {
+    delete result.failure;
+    delete result.error;
+  }
   return {type:'test.result',content:result,...(!observed?{omittedReason:'missing'}:{})};
 }
 

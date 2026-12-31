@@ -239,7 +239,7 @@ export class WorkspaceService {
           await tx.insert(tasks).values({
             attemptId: created.attemptId,
             generation: 1,
-            ...this.config.settings(),
+            ...this.config.settings(undefined, undefined, userId),
           });
         }
         result = created;

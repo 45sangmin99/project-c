@@ -26,7 +26,7 @@ export const enabled = (a: Attempt): boolean =>
 export function cliEvidenceProviders(a: Attempt) {
   if (a.consentVersion !== workspaceConsentVersion || isBrowserAssessment(a))
     return [];
-  return ['antigravity', 'codex', 'claude'].filter(
+  return ['antigravity', 'codex', 'claude', 'pi'].filter(
     (name) => !a.provider || a.provider === 'choice' || a.provider === name,
   );
 }
@@ -66,14 +66,15 @@ export function projectBatch(
     const allowed =
       !(source === 'web' && e.type.startsWith('chat.') && !browser) &&
       !(source === 'acp' && provider !== 'antigravity') &&
-      !(source === 'runner' && provider !== 'raon') &&
-      !(source === 'hook' && provider === 'raon');
+      !(source === 'runner' && !['raon', 'pi'].includes(provider)) &&
+      !(source === 'hook' && ['raon', 'pi'].includes(provider));
     const safe = allowed
       ? filterEvidence(
           e,
           provider,
           enhanced,
-          cliDetails && e.provider === provider,
+          // Pi는 훅이 아니라 우리 Runner가 기록하므로 공급사 표시를 따로 붙이지 않는다.
+          cliDetails && (provider === 'pi' || e.provider === provider),
         )
       : null;
     if (!safe || safe.type === 'observation.omitted') {
@@ -190,11 +191,14 @@ export function capabilities(a: Attempt): {
         ? []
         : ['terminal.command', 'terminal.exit', 'test.result', 'connection']),
       ...(personal ? [] : ['chat.send', 'chat.answer', 'durationMs']),
-      ...(details ? ['toolArguments', 'toolOutput'] : []),
+      ...(details ? ['toolArguments'] : []),
+      // Pi의 명령 출력은 테스트 요약만 남긴다.
+      ...(details && provider !== 'pi' ? ['toolOutput'] : []),
       ...(details && personal ? ['promptBody', 'responseBody'] : []),
       ...(provider === 'raon' && browser
         ? ['chat.failure', 'chat.cancel']
         : ['toolCallId', 'tool.result']),
+      ...(provider === 'pi' ? ['model.request', 'model.retry', 'agent'] : []),
     ],
     unknown: [
       'billing',
@@ -204,6 +208,7 @@ export function capabilities(a: Attempt): {
       ...(personal && !details
         ? ['promptBody', 'responseBody', 'toolArguments', 'toolOutput']
         : []),
+      ...(provider === 'pi' ? ['toolOutput'] : []),
       ...(browser ? ['terminal', 'cli'] : []),
     ],
   };

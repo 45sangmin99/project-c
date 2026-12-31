@@ -1,0 +1,8 @@
+FROM sphinx-eks-gateway:check AS gateway
+FROM sphinx-eks-sidecar:check AS sidecar
+FROM sphinx-eks-pi-runner:check
+COPY --from=gateway /opt/desktop/workspace/ /opt/desktop/workspace/
+COPY --from=sidecar /opt/desktop/workspace/ /opt/desktop/workspace/
+COPY --from=testing fake-gateway.mjs /opt/desktop/testing/
+COPY workspace-check.mjs /opt/desktop/
+ENTRYPOINT ["node","workspace-check.mjs"]

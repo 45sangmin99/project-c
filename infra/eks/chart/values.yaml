@@ -19,6 +19,9 @@ attempt:
   gateway: {}
   sidecar: {}
   runner: {}
+# 정한 계정의 새 응시에만 다른 이미지와 AI를 쓴다. 비우면 모두 attempt를 쓴다.
+# {users: [계정 UUID], provider: pi, runner: {image, requests, limits}, pi: {api, models: [{id}], approval}}
+pilot: {}
 pool:
   nodeRole: ""
   instanceProfile: ""

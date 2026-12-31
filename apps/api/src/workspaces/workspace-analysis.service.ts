@@ -235,7 +235,8 @@ export class WorkspaceAnalysisService {
     const input =
       a.provider === 'antigravity' ||
       a.provider === 'codex' ||
-      a.provider === 'claude'
+      a.provider === 'claude' ||
+      a.provider === 'pi'
         ? []
         : coachingTurns(turns);
     const cacheKey =

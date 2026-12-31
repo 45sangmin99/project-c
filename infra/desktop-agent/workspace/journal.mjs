@@ -104,7 +104,7 @@ export class Journal {
     };
     if(link && !this.links.has(link)) this.links.set(link,event.sequence);
     this.buffer.push(event);
-    if(parent && ['tool.result','terminal.exit','chat.answer','agent.stop','file.modify','file.create','file.delete'].includes(type))
+    if(parent && ['tool.result','terminal.exit','chat.answer','agent.stop','model.response','agent.end','file.modify','file.create','file.delete'].includes(type))
       this.links.delete(parent);
     return this.enqueue(()=>persist(this.spool+'/pending',this.buffer));
   }

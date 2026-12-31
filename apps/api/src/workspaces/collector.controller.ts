@@ -10,7 +10,9 @@ import {
   HttpCode,
   Param,
   Post,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiExcludeController } from '@nestjs/swagger';
 import {
   type WorkspaceBatch,
@@ -23,6 +25,8 @@ import {
 import { workspaces as w } from '@project-c/database';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { modelBody, readGateway, relayModel } from './model-relay.js';
+import { podSettings } from './pod-spec.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import { type Attempt, fail, isWorking } from './workspace-policy.js';
 import { WorkspaceStorage, sizeOf } from './workspace-storage.js';
@@ -106,6 +110,36 @@ export class CollectorController {
       output.edits.map((f) => f.name),
     );
     return { ...output, ...(usage ? { usage } : {}) };
+  }
+
+  // Pi가 모델을 부르는 길이다. 응시 중에만 열고 키는 이 서버를 떠나지 않는다.
+  @Post('model/*path')
+  async model(
+    @Param('id', { schema: idSchema }) id: string,
+    @Param('path') path: string | string[],
+    @Headers() headers: HeadersMap,
+    @Body({ schema: modelBody }) body: z.infer<typeof modelBody>,
+    @Res() response: Response,
+  ): Promise<void> {
+    const a = await this.authenticate(id, headers);
+    if (!isWorking(a) || a.provider !== 'pi')
+      fail('STATE', '진행 중인 응시에서만 사용할 수 있습니다.', 403);
+    const task = await this.store.task(a);
+    const settings = podSettings.parse(task.podSpec);
+    if (!settings.pi) fail('MODEL', 'Pi 설정을 확인해 주세요.', 503);
+    const callId = idSchema.safeParse(headers['x-sphinx-call']);
+    await relayModel(
+      {
+        attemptId: a.id,
+        model: a.model,
+        api: settings.pi.api,
+        path: [path].flat().join('/'),
+        body,
+        ...(callId.success ? { callId: callId.data } : {}),
+      },
+      response,
+      readGateway(),
+    );
   }
 
   @Post('event-batches')
