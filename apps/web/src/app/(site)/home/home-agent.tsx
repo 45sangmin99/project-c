@@ -2,20 +2,31 @@
 
 import type { AssistantReply, GreetingReply } from '@project-c/contracts';
 import type { CompletedExample } from '@/lib/server/replays/assigned';
-import { IconArrowUp, IconRefresh } from '@tabler/icons-react';
+import { IconArrowUp, IconMessagePlus, IconRefresh } from '@tabler/icons-react';
 import Link from 'next/link';
 import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
-  useState,
 } from 'react';
+import appear from '@/components/assistant/appear.module.css';
 import {
   createReplyTurn,
   MAX_INPUT_LENGTH,
 } from '@/components/assistant/conversation';
+import {
+  answerLocally,
+  noteGoal,
+  openConversation,
+  resetConversation,
+  setInput,
+  setOpening,
+  settleTurns,
+} from '@/components/assistant/conversation-store';
 import { ReplyCards } from '@/components/assistant/reply-cards';
+import { TypingDots } from '@/components/assistant/typing-dots';
 import {
   sendsOnEnter,
   useAssistant,
@@ -80,27 +91,22 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
     useHome(owner);
   const {
     input,
-    setInput,
     turns,
+    settled,
     failure,
     isAsking,
     isSlow,
+    hasConversation,
+    followUps,
     ask,
-    open,
-    answerLocally,
   } = useAssistant();
-  /** 몇 번째 말에서 목표를 정했는지 */
-  const [goalNotes, setGoalNotes] = useState<Readonly<Record<number, string>>>(
-    {},
-  );
   const plan = usePractice(surface, owner, goal);
   const coach = useCoach(
     surface?.problems.map(({ id, state }) => id + state).join(),
   );
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
-  const lastQuestionRef = useRef<HTMLParagraphElement>(null);
-  const hasConversation = turns.some(({ role }) => role === 'user');
+  const lastQuestionRef = useRef<HTMLDivElement>(null);
   const opening = useGreeting({
     owner,
     today: surface?.today,
@@ -112,34 +118,43 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
   const suggested = greeting?.problem;
   const lastQuestionIndex = turns.findLastIndex(({ role }) => role === 'user');
 
+  useLayoutEffect(settleTurns, []);
+  useEffect(() => openConversation(owner), [owner]);
   useEffect(() => {
-    if (greetingText) {
-      open(
+    if (greetingText && !hasConversation) {
+      setOpening(
         createReplyTurn(greetingText, {
           problems: suggested ? [suggested] : [],
         }),
       );
     }
-  }, [greetingText, suggested, open]);
+  }, [greetingText, suggested, hasConversation]);
   useEffect(() => {
     // 답이 길어도 물어본 말과 답의 첫 줄부터 보이게 한다.
     const feed = feedRef.current;
     const question = lastQuestionRef.current;
     if (feed && question) {
-      feed.scrollTop +=
-        question.getBoundingClientRect().top - feed.getBoundingClientRect().top;
+      feed.scrollBy({
+        top:
+          question.getBoundingClientRect().top -
+          feed.getBoundingClientRect().top,
+        // 지난 대화를 다시 열 때는 스크롤이 움직이는 것을 보이지 않는다.
+        behavior:
+          settled < turns.length &&
+          !matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'smooth'
+            : 'auto',
+      });
     }
-  }, [turns]);
+  }, [turns, settled]);
 
   async function send(text: string) {
     if (!surface || isAsking || !text.trim()) return;
-    const index = turns.length;
-    void ask(text);
+    void ask(text, goal);
     // 붙여넣은 공고는 목표를 밝힌 말이 아니다.
     if (text.trim().length > MAX_GOAL_LENGTH) return;
     const found = await detectGoal(text.trim());
-    if (found)
-      setGoalNotes((notes) => ({ ...notes, [index]: describeGoal(found) }));
+    if (found) noteGoal(text.trim(), describeGoal(found));
   }
 
   return (
@@ -152,17 +167,39 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
         className={styles.agent}
         data-chat={hasConversation}
       >
-        {hasConversation && <Mascot typing={isAsking} />}
+        {hasConversation && (
+          <>
+            <Mascot typing={isAsking} />
+            <button
+              type="button"
+              className={styles.fresh}
+              onClick={() => {
+                resetConversation();
+                inputRef.current?.focus();
+              }}
+            >
+              <Icon icon={IconMessagePlus} size={17} />새 대화
+            </button>
+          </>
+        )}
         <div ref={feedRef} className={styles.feed}>
           {!hasConversation && <Mascot typing={isAsking} />}
           <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
           <div role="log" aria-label="대화 기록" className={styles.messages}>
             {turns.map((turn, index) => {
               if (turn.role === 'assistant') {
-                const reply = adaptReply(turn.reply, index - 1 in goalNotes);
+                const question = turns[index - 1];
+                const reply = adaptReply(
+                  turn.reply,
+                  question?.role === 'user' && question.goal !== undefined,
+                );
                 return (
                   reply && (
-                    <div key={index} className={styles.answer}>
+                    // 먼저 건네는 말이 바뀌면 새 말풍선으로 떠오르게 한다.
+                    <div
+                      key={index + turn.text}
+                      className={`${styles.answer} ${index >= settled ? appear.appear : ''}`}
+                    >
                       <p className={styles.reply}>{reply.text}</p>
                       <ReplyCards reply={reply} />
                     </div>
@@ -170,26 +207,47 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
                 );
               }
               return (
-                <div key={index}>
+                <div
+                  key={index}
+                  ref={
+                    index === lastQuestionIndex ? lastQuestionRef : undefined
+                  }
+                >
                   <p
-                    ref={
-                      index === lastQuestionIndex ? lastQuestionRef : undefined
-                    }
-                    className={styles.question}
+                    data-mine=""
+                    className={`${styles.question} ${index >= settled ? appear.appear : ''}`}
                   >
                     {turn.text}
                     {turn.posting &&
                       `\n붙여넣은 공고 ${turn.posting.length.toLocaleString()}자`}
                   </p>
-                  {goalNotes[index] && (
+                  {turn.goal && (
                     <p className={styles.note}>
-                      준비 목표를 ‘{goalNotes[index]}’로 정했어요.
+                      준비 목표를 ‘{turn.goal}’로 정했어요.
                     </p>
                   )}
                 </div>
               );
             })}
           </div>
+          {followUps.length > 0 && (
+            <div
+              className={`${styles.choices} ${turns.length > settled ? appear.appear : ''}`}
+              data-late=""
+              role="group"
+              aria-label="이어서 묻기"
+            >
+              {followUps.map((text) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => void ask(text, goal)}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           {!hasConversation && greeting && (
             <GreetingChoices
               greeting={greeting}
@@ -215,12 +273,12 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
             />
           )}
           {(isAsking || (!hasConversation && !greeting && !error)) && (
-            <p role="status" className={styles.pending}>
-              {!isAsking
-                ? '내 홈을 불러오고 있어요.'
-                : isSlow
-                  ? '평소보다 오래 걸리고 있어요…'
-                  : '답변을 준비하고 있어요.'}
+            <p role="status" className={`${styles.pending} ${appear.appear}`}>
+              {isAsking ? (
+                <TypingDots isSlow={isSlow} />
+              ) : (
+                '내 홈을 불러오고 있어요.'
+              )}
             </p>
           )}
           {failure && (

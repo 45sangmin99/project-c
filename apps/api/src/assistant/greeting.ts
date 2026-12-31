@@ -5,7 +5,11 @@ import type {
 } from '@project-c/contracts';
 import type { HiringPost } from '@project-c/contracts/hiring-posts';
 import { type AssistantData, getProgress } from './assistant-tools.js';
-import { getResumeHref, offerStart } from './practice-actions.js';
+import {
+  getResumeHref,
+  offerStart,
+  toPracticeCard,
+} from './practice-actions.js';
 import { findWeakAxis, listCoachCandidates } from './practice-coach.js';
 import type { Practice } from './practice-library.js';
 import { checkConditions } from './problem-traits.js';
@@ -215,7 +219,7 @@ function describePractice(
 }
 
 /** 풀지 않은 문제가 있는 직무 */
-function listJobs({ practices, progress }: AssistantData): string[] {
+export function listJobs({ practices, progress }: AssistantData): string[] {
   return [
     ...new Set(
       practices
@@ -262,24 +266,16 @@ export function chooseGreeting(
     situation.kind === 'review' &&
     data.practices.find(({ id }) => id === coach?.problem.id);
   const practice = planned || situation.practice;
-  const { id, title, client, job, request, timeLimitMinutes } = practice;
+  const { id } = practice;
   const reply = {
     ...base,
-    problem: {
-      id,
-      title,
-      client,
-      job,
-      request,
-      timeLimitMinutes,
-      progress: getProgress(data.progress, id),
-      fit: 'match' as const,
+    problem: toPracticeCard(practice, data.progress, {
+      fit: 'match',
       reason:
         planned && coach
           ? coach.problem.reason
           : describePractice(practice, data),
-      href: `/problems/${id}`,
-    },
+    }),
   };
   if (situation.kind === 'resume') {
     return {

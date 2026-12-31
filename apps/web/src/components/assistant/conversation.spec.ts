@@ -17,6 +17,7 @@ const answered: Turn = {
     start: null,
     results: [],
     jobs: [],
+    followUps: [],
     problems: [
       {
         id: 'musinsa',
@@ -28,6 +29,7 @@ const answered: Turn = {
         progress: 'not-started',
         fit: 'match',
         reason: '맞아요.',
+        canStart: false,
         href: '/problems/musinsa',
       },
     ],

@@ -3,8 +3,6 @@ import type { HiringPost } from '@project-c/contracts/hiring-posts';
 import { z } from 'zod';
 import {
   type AssistantData,
-  getJobStatus,
-  getProgress,
   listMyProblems,
   listMyProblemsSchema,
   searchJobs,
@@ -12,12 +10,14 @@ import {
   searchProblems,
   searchProblemsSchema,
 } from './assistant-tools.js';
-import type {
-  ChatMessage,
-  ChooseTools,
-  ToolCall,
-  ToolDefinition,
+import {
+  type ChatMessage,
+  type ChooseTools,
+  define,
+  type ToolCall,
+  type ToolDefinition,
 } from './model-tools.js';
+import { toJobCard, toPracticeCard } from './practice-actions.js';
 
 /** 도구를 고르는 횟수. 마지막에는 답변만 할 수 있다. */
 const MAX_STEPS = 6;
@@ -39,7 +39,7 @@ const answerSchema = z.strictObject({
           .string()
           .trim()
           .min(1)
-          .max(160)
+          .max(300)
           .describe(
             '해요체 한 문장, 40자 안팎. match는 맞는 이유, close는 요청과 다른 점',
           ),
@@ -76,16 +76,15 @@ const TOOLS = {
   },
 } as const;
 
-function define(name: keyof typeof TOOLS): ToolDefinition {
+function defineTool(name: keyof typeof TOOLS): ToolDefinition {
   const { description, schema } = TOOLS[name];
-  const { $schema: _, ...parameters } = z.toJSONSchema(schema);
-  return { name, description, parameters };
+  return define(name, description, schema);
 }
-const ANSWER_ONLY = [define('answer')];
+const ANSWER_ONLY = [defineTool('answer')];
 const ALL_TOOLS = [
-  define('search_jobs'),
-  define('search_problems'),
-  define('list_my_problems'),
+  defineTool('search_jobs'),
+  defineTool('search_problems'),
+  defineTool('list_my_problems'),
   ...ANSWER_ONLY,
 ];
 
@@ -113,7 +112,12 @@ export function toChatMessages({
       const { text, problemIds = [], jobUrls = [] } = message;
       return {
         role: 'assistant',
-        content: JSON.stringify({ text, problemIds, jobUrls }),
+        // 먼저 권하는 말에는 점수가 들어갈 수 있다. 점수는 모델에 보내지 않는다.
+        content: JSON.stringify({
+          text: text.replace(/\d+점/g, '점수'),
+          problemIds,
+          jobUrls,
+        }),
       };
     }
     const isLast = index === messages.length - 1;
@@ -173,21 +177,7 @@ function finish(
       unknown.push(id);
       return [];
     }
-    const { title, client, job, request, timeLimitMinutes } = practice;
-    return [
-      {
-        id,
-        title,
-        client,
-        job,
-        request,
-        timeLimitMinutes,
-        progress: getProgress(data.progress, id),
-        fit,
-        reason,
-        href: `/problems/${id}`,
-      },
-    ];
+    return [toPracticeCard(practice, data.progress, { fit, reason })];
   });
   const jobs = answer.jobUrls.flatMap((url) => {
     const post = data.posts.find((item) => item.url === url);
@@ -198,20 +188,7 @@ function finish(
     if (!isAskedJob(post, request)) {
       return [];
     }
-    const { company, title, role, stage, detail } = post;
-    return [
-      {
-        url,
-        company,
-        title,
-        role,
-        stage,
-        detail,
-        startsOn: post.start ?? null,
-        endsOn: post.deadline ?? null,
-        status: getJobStatus(post, data.today),
-      },
-    ];
+    return [toJobCard(post, data.today)];
   });
   const ids = answer.problems.map(({ id }) => id);
   if (unknown.length > 0) {
@@ -231,6 +208,7 @@ function finish(
       text: writeText(answer.message, jobs, shown),
       jobs,
       problems: shown,
+      followUps: [],
     },
   };
 }

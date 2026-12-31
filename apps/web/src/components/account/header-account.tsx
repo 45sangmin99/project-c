@@ -1,7 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  openConversation,
+  resetConversation,
+} from '../assistant/conversation-store';
 import type { SiteArea } from '../site-area';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -29,6 +33,15 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   const [hasUnread, setHasUnread] = useState(alerts.length > 0);
   const status = useAccountStatus(area === 'personal');
   const [error, setError] = useState<ToastMessage | null>(null);
+  const memberId =
+    status && status !== 'unavailable' ? (status.user?.id ?? null) : undefined;
+
+  useEffect(() => {
+    // 다른 계정으로 바뀌면 앞 회원이 도우미와 나눈 대화를 지운다.
+    if (memberId !== undefined) {
+      openConversation(memberId);
+    }
+  }, [memberId]);
 
   async function signOut() {
     try {
@@ -36,6 +49,7 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
       if (!result.ok) {
         throw new Error('로그아웃 실패');
       }
+      resetConversation();
       window.location.replace('/login');
     } catch {
       setError({

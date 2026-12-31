@@ -1,5 +1,6 @@
 import type { GreetingReply } from '@project-c/contracts';
 import { ProblemLink } from '@/components/problems/musinsa-flow';
+import appear from '@/components/assistant/appear.module.css';
 import styles from './home-agent.module.css';
 
 interface GreetingChoicesProps {
@@ -22,7 +23,12 @@ export function GreetingChoices({
     return null;
   }
   return (
-    <div className={styles.choices} role="group" aria-label="답 고르기">
+    <div
+      className={`${styles.choices} ${appear.appear}`}
+      data-late=""
+      role="group"
+      aria-label="답 고르기"
+    >
       {start && (
         <button type="button" data-primary="" onClick={onStart}>
           시작하기

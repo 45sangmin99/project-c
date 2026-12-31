@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
+  correctGoal,
   goalReplySchema,
   goalSchema,
   type Goal,
@@ -48,11 +49,10 @@ export function useHome(owner: string) {
         const loaded = surfaceSchema.parse(data);
         if (controller.signal.aborted) return;
         try {
-          setGoal(
-            goalSchema.safeParse(
-              JSON.parse(localStorage.getItem(goalKey) ?? 'null'),
-            ).data,
+          const { data: stored } = goalSchema.safeParse(
+            JSON.parse(localStorage.getItem(goalKey) ?? 'null'),
           );
+          setGoal(stored && correctGoal(stored));
         } catch {
           setGoal(undefined);
         }
