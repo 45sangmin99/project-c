@@ -2227,6 +2227,13 @@ summary {
 
 /* 좁은 화면에서도 원본 작업 도구와 제출 버튼은 한 줄로 유지한다. */
 @media (max-width: 600px) {
+  #work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #work .workspace,
+  #work .worktop {
+    min-width: 0;
+  }
   #work .worktop {
     gap: 8px;
     padding-inline: 10px;
