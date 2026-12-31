@@ -118,7 +118,7 @@ class Chart(unittest.TestCase):
     def test_shared_mounts_and_existing_instance_profile(self):
         pool = {**FIXTURE["pool"], "instanceProfile": "precreated-attempts"}
         base, apps = release.render(
-            {**FIXTURE, "pool": pool, "legacyWorkspaceBucket": "previous-dev"}
+            {**FIXTURE, "pool": pool, "legacyWorkspaceBucket": "previous-dev", "proctoring": True}
         )
         node = next(
             x["spec"]
@@ -134,6 +134,7 @@ class Chart(unittest.TestCase):
         self.assertNotIn("dev.gvisor.spec.mount.journal.share", hints)
         for name, app in apps.items():
             self.assertEqual("WORKSPACE_LEGACY_BUCKET" in app, name == "api")
+            self.assertEqual("PROCTORING" in app, name == "web")
 
     def test_post_migration_observer_can_only_read(self):
         self.assertFalse(

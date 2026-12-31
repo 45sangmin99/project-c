@@ -8,6 +8,7 @@ legacyWorkspaceBucket: ""
 cluster: ""
 region: ap-northeast-2
 followUp: false
+proctoring: false
 replicas: {web: 1, api: 1, relay: 1, worker: 1}
 images: {web: "", api: "", relay: "", worker: ""}
 vpc: ""
