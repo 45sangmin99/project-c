@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
-import { TossPractice } from '@/components/solver/toss-practice';
 import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '문제 풀이' };
@@ -18,20 +17,10 @@ export default async function SolvePage({
     redirect('/invite/' + encodeURIComponent(query.invite));
   const problem = await getProblem(problemId);
   if (!problem) notFound();
-  const workspace = await usesWorkspace(
-    problemId,
-    problem.practice?.publication,
-  );
-  const form =
-    problemId === 'toss-scheduling' &&
-    problem.practice &&
-    !workspace &&
-    query.attempt === undefined &&
-    query.version === undefined;
   if (
     query.mode === 'exam' ||
     query.invite !== undefined ||
-    (!workspace && !form)
+    !(await usesWorkspace(problemId, problem.practice?.publication))
   )
     redirect('/problems/' + problem.id);
   const search = new URLSearchParams(
@@ -48,7 +37,6 @@ export default async function SolvePage({
         이 환경에서는 웹 로그인이 필요합니다.
       </main>
     );
-  if (form) return <TossPractice key={user.id} owner={user.id} />;
   const practice = problem.practice;
   const sections = practice?.sections ?? [];
   return (

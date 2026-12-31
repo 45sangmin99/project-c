@@ -2,6 +2,10 @@
 
 import { type ReactNode, useEffect, useState } from 'react';
 import {
+  practiceMaterial,
+  designForm,
+  checkDesignSubmission,
+  type PracticeMaterial,
   writtenPrompt,
   writtenResult,
   type WrittenInput,
@@ -90,7 +94,28 @@ export function SubmissionAnalysis({
     return (
       <>
         <ResultCoach
-          files={children}
+          files={
+            <>
+              {result.design && (
+                <section className="grid gap-3 p-5">
+                  <a
+                    className="underline"
+                    href={result.design.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    결과물 열기
+                  </a>
+                  {result.design.answers.map((answer, index) => (
+                    <p key={index} className="whitespace-pre-wrap break-words">
+                      {index + 1}. {answer}
+                    </p>
+                  ))}
+                </section>
+              )}
+              {children}
+            </>
+          }
           report={(entry) => (
             <CoachingReport
               round={multiple ? entry.round : undefined}
@@ -137,6 +162,11 @@ export function SubmissionAnalysis({
         </p>
       )}
       <WrittenForm
+        material={
+          result.materialNumber
+            ? practiceMaterial(problemId, result.materialNumber)
+            : undefined
+        }
         onSubmit={async (input) =>
           setResult(await api(path, writtenResult, input))
         }
@@ -147,20 +177,36 @@ export function SubmissionAnalysis({
 
 export function WrittenForm({
   onSubmit,
+  material,
 }: {
+  readonly material?: PracticeMaterial;
   readonly onSubmit: (input: WrittenInput) => Promise<void>;
 }) {
-  const [answer, setAnswer] = useState('');
+  const form = material && designForm(material);
+  const [answers, setAnswers] = useState<string[]>(
+    () => form?.questions.map(() => '') ?? [''],
+  );
+  const [url, setUrl] = useState('');
+  const complete = answers.every((a) => a.trim()) && (!form || url.trim());
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit() {
-    if (busy || !answer.trim()) {
+    if (busy || !complete) {
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await onSubmit({ answer });
+      if (material) {
+        const design = { answers, url };
+        const issue = checkDesignSubmission(material, design);
+        if (issue) {
+          setError(issue);
+          return;
+        }
+        await onSubmit({ design });
+      } else await onSubmit({ answer: answers[0] });
     } catch (err) {
       setError(describe(err));
     } finally {
@@ -176,26 +222,47 @@ export function WrittenForm({
           void submit();
         }}
       >
-        <h2>서술형 평가</h2>
-        <label htmlFor="written-answer" className="text-body">
-          {writtenPrompt}
-        </label>
-        <textarea
-          id="written-answer"
-          className="w-full rounded-control border border-line p-4"
-          value={answer}
-          rows={6}
-          maxLength={4000}
-          disabled={busy}
-          required
-          onChange={(e) => setAnswer(e.target.value)}
-        />
+        <h2>{form ? '과제 제출' : '서술형 평가'}</h2>
+        {(form?.questions ?? [writtenPrompt]).map((question, index) => (
+          <label key={question} className="grid gap-2 text-body">
+            {question}
+            <textarea
+              className="w-full rounded-control border border-line p-4"
+              value={answers[index]}
+              rows={form ? 3 : 6}
+              maxLength={4000}
+              disabled={busy}
+              required
+              onChange={(e) =>
+                setAnswers(
+                  answers.map((a, i) => (i === index ? e.target.value : a)),
+                )
+              }
+            />
+          </label>
+        ))}
+        {form && (
+          <label className="grid gap-2 text-body">
+            {form.link.label}
+            <input
+              className="w-full rounded-control border border-line p-3"
+              type="url"
+              required
+              disabled={busy}
+              value={url}
+              maxLength={4096}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
-            제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.
+            {form
+              ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
+              : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
           </span>
-          <Button disabled={busy || !answer.trim()} type="submit">
+          <Button disabled={busy || !complete} type="submit">
             {busy ? '평가 중…' : '제출하고 결과 보기'}
           </Button>
         </div>

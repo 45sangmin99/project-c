@@ -25,3 +25,4 @@ export * from './recruiting-search.js';
 export * from './written.js';
 export * from './practice-assistant.js';
 export * from './generation.js';
+export * from './practice-materials.js';
