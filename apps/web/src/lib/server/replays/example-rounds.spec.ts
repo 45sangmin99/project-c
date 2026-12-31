@@ -5,7 +5,7 @@ import { previewReplay } from './practice-series';
 
 const item = catalog.find((entry) => entry.id === 'M12')!;
 
-test('관리자 무신사 결과에서 앞 네 회차의 리뷰와 마지막 공개 풀이를 구분한다', () => {
+test('회원 공통 무신사 결과에서 앞 네 회차의 리뷰와 마지막 공개 풀이를 구분한다', () => {
   const rounds = exampleRounds(item);
   expect(rounds.map((entry) => entry.round)).toEqual([1, 2, 3, 4, 5]);
   for (const entry of rounds.slice(0, 4)) {

@@ -29,7 +29,7 @@ export async function GET(
       '/problems/' + problemId + '/review?case=' + encodeURIComponent(caseId),
     );
     if (!user) notFound();
-    const item = (await assignedCases(user.id)).find(
+    const item = assignedCases(user.id).find(
       (row) => row.problemId === problemId && row.id === caseId,
     );
     if (!item) notFound();

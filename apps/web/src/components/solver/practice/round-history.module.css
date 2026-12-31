@@ -51,9 +51,50 @@
 .left strong {
   color: #52743e;
 }
+.plot {
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr);
+  margin-top: 18px;
+}
+.edges {
+  position: relative;
+  isolation: isolate;
+  --axis: 62px;
+  container-type: inline-size;
+  margin: 12px 0 16px;
+}
+.edges::before,
+.edges::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  z-index: 1;
+  pointer-events: none;
+  width: min(12%, 44px);
+  background: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(3px);
+  mask-image: linear-gradient(to right, #000 0%, #0008 40%, transparent 100%);
+}
+.edges::before {
+  left: var(--axis);
+  opacity: var(--before, 0);
+}
+.edges::after {
+  right: 0;
+  opacity: var(--after, 0);
+  mask-image: linear-gradient(to left, #000 0%, #0008 40%, transparent 100%);
+}
+.viewport {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: none;
+  overflow-anchor: none;
+  scroll-padding-inline: calc(var(--axis) + 24px) 24px;
+  scrollbar-width: none;
+}
 .chart {
   position: relative;
-  margin: 18px 0 0;
   padding-bottom: 33px;
 }
 .chart svg {
@@ -66,7 +107,7 @@
   top: 0;
   bottom: 0;
   transform: translateX(-50%);
-  width: 15%;
+  outline-offset: -3px;
   display: flex;
   align-items: end;
   justify-content: center;
@@ -76,7 +117,7 @@
   font-size: 0.83rem;
 }
 .chart button span {
-  padding: 5px 8px;
+  padding: 5px 4px;
   border-radius: 9px;
 }
 .chart button:hover span {
@@ -180,31 +221,64 @@
   .detail {
     padding-top: 20px;
   }
-  .chart {
+  .plot {
     max-width: 420px;
     margin-inline: auto;
   }
 }
 
 .changes {
-  width: 100%;
-  margin-top: 12px;
-  text-align: right;
+  --visible: 3.72;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
   font-variant-numeric: tabular-nums;
   color: var(--body);
 }
-.changes :is(th, td) {
-  padding-block: 10px;
-  text-align: right;
-  border-bottom: 1px solid var(--line);
+@container (max-width: 275px) {
+  .changes {
+    --visible: 2.72;
+  }
 }
-.changes th:first-child {
+.changes :is(th, td) {
+  height: 43px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.changes tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  background: white;
+  left: 0;
+  width: var(--axis);
   text-align: left;
 }
 .changes thead th {
   font-size: 0.82rem;
   font-weight: 500;
   color: var(--muted);
+}
+.changes button {
+  width: 100%;
+  height: 42px;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+.changes button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.changes :is([aria-current], [data-selected='true']) {
+  color: #38542c;
+  background: #f0f4e9;
+  font-weight: 720;
+}
+.changes [aria-current] {
+  border-radius: 9px 9px 0 0;
+}
+.changes tbody tr:last-child [data-selected='true'] {
+  border-radius: 0 0 9px 9px;
 }
 .changes i {
   display: inline-block;
@@ -213,12 +287,28 @@
   margin-right: 7px;
   border-radius: 50%;
 }
-.changes [data-sign] {
-  font-weight: 650;
+@media (prefers-reduced-motion: no-preference) {
+  .chart rect {
+    transition: transform 340ms cubic-bezier(0.22, 0.75, 0.24, 1);
+  }
+  .chart circle {
+    transition:
+      fill 200ms,
+      r 220ms;
+  }
+  .chart button span,
+  .changes :is(th, td) {
+    transition:
+      background-color 220ms,
+      color 220ms;
+  }
+  .left > p {
+    animation: reveal 280ms ease-out;
+  }
 }
-.changes [data-sign='1'] {
-  color: #44702e;
-}
-.changes [data-sign='-1'] {
-  color: #ae4e21;
+@keyframes reveal {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
 }

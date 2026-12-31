@@ -1,12 +1,12 @@
-import { checkAdmin } from '../require-admin';
 import { catalog, mean } from './catalog';
 import { getProblem } from '@/lib/practice-catalog';
 
-const adminCases = new Set(['M12']);
-
-export async function assignedCases(owner: string) {
-  if (!(await checkAdmin(owner))) return [];
-  return catalog.filter((item) => adminCases.has(item.id));
+// 로그인한 회원에게 공통으로 제공한다. 개인 제출이나 순위 데이터에는 쓰지 않는다.
+export function assignedCases(owner: string) {
+  if (!owner) return [];
+  return catalog.filter(
+    (item) => item.problemId === 'musinsa' && item.id === 'M12',
+  );
 }
 
 export function exampleLink(item: (typeof catalog)[number]) {
@@ -19,7 +19,7 @@ export function exampleLink(item: (typeof catalog)[number]) {
 
 export async function completedExamples(owner: string) {
   const rows = await Promise.all(
-    (await assignedCases(owner)).map(async (item) => {
+    assignedCases(owner).map(async (item) => {
       const problem = await getProblem(item.problemId);
       if (!problem) return null;
       return {
