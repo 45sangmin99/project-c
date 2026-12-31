@@ -83,7 +83,7 @@ function observe(pi, agentId, connection) {
         return { block: true, reason: '응시자가 실행을 허용하지 않았습니다.' };
       }
     }
-    if (['bash', ...writers].includes(event.toolName)) 
+    if (['bash', ...writers].includes(event.toolName))
       post({ type: 'tool_running', toolCallId: event.toolCallId, startedAt: Date.now() });
     if (writers.includes(event.toolName)) {
       const path = resolve(ctx.cwd, target(event));

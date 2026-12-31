@@ -544,7 +544,7 @@ export class Pi {
   }
 
   stopRunning(toolCallId) {
-    if (this.running.delete(toolCallId)) 
+    if (this.running.delete(toolCallId))
       this.workspace.direct({ tool: 'end', toolCallId, endedAt: Date.now() });
   }
 
