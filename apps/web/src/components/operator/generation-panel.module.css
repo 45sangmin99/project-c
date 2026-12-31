@@ -1,0 +1,221 @@
+.panel {
+  margin-block: 28px;
+  color: var(--ink);
+  font-size: 0.9375rem;
+}
+.panel input:not([type='checkbox']),
+.panel select,
+.panel textarea,
+.dialog textarea {
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  font: inherit;
+  min-width: 0;
+}
+.panel input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--primary, #315bc9);
+  flex-shrink: 0;
+}
+.composer,
+.notice {
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 16px;
+  margin-block: 16px 30px;
+}
+.notice {
+  margin: 16px 0;
+  line-height: 1.7;
+}
+.row,
+.item,
+.check,
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.row .meta {
+  flex: 1;
+  min-width: 180px;
+}
+.row h2 + .meta {
+  text-align: right;
+}
+.meta,
+.item small,
+.panel details,
+.check,
+.dialog p {
+  font-size: 0.84rem;
+  color: var(--body);
+  line-height: 1.65;
+}
+.panel textarea,
+.dialog textarea {
+  display: block;
+  resize: vertical;
+  width: 100%;
+  margin: 15px 0;
+  line-height: 1.65;
+}
+.panel details {
+  margin-top: 16px;
+}
+.panel details p,
+.dialog p,
+.notice p {
+  margin: 10px 0;
+}
+.panel summary,
+.check,
+.title,
+.tabs button {
+  cursor: pointer;
+}
+.tabs {
+  margin-right: auto;
+  gap: 20px;
+}
+.tabs button {
+  font-size: 1.05rem;
+  color: var(--body);
+  font-weight: 550;
+  padding: 9px 0;
+  border-bottom: 2px solid transparent;
+}
+.tabs button[aria-pressed='true'] {
+  border-color: currentColor;
+  color: var(--ink);
+  font-weight: 720;
+}
+.check {
+  margin: 22px 0 8px;
+  gap: 16px;
+}
+.item {
+  padding: 17px 0;
+  gap: 16px;
+  border-top: 1px solid var(--control-border);
+}
+.title {
+  flex: 1;
+  min-width: 100px;
+  text-align: left;
+  line-height: 1.55;
+  font-weight: 630;
+  overflow-wrap: anywhere;
+}
+.title small {
+  display: block;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.title:hover {
+  text-decoration: underline;
+}
+.badge {
+  padding: 5px 10px;
+  background: color-mix(in srgb, #e2a52c 14%, transparent);
+  font-size: 0.8rem;
+  border-radius: 20px;
+}
+.badge[data-ok='true'] {
+  background: color-mix(in srgb, #23ae83 14%, transparent);
+}
+.dialog {
+  margin: auto;
+  max-width: min(800px, 94vw);
+  width: 100%;
+  max-height: 88dvh;
+  border: 1px solid var(--control-border);
+  padding: 28px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow-y: auto;
+}
+.dialog::backdrop {
+  background: rgba(12, 20, 36, 0.52);
+}
+.dialog b,
+.dialog label {
+  display: block;
+  margin: 16px 0 5px;
+}
+.dialog span,
+.dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.dialog h3 {
+  margin: 25px 0 12px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  border-top: 1px solid var(--control-border);
+  padding-top: 20px;
+}
+.dialog form .row {
+  margin-top: 24px;
+  justify-content: end;
+}
+.table {
+  overflow-x: auto;
+  margin: 20px 0;
+}
+.table table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+}
+.table td,
+.table th {
+  border: 1px solid var(--control-border);
+  padding: 7px 12px;
+  text-align: left;
+}
+.table th {
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+@media (max-width: 680px) {
+  .composer,
+  .dialog {
+    padding: 16px;
+  }
+  .item {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .item .title {
+    min-width: 68%;
+  }
+  .item .badge {
+    margin-left: 26px;
+  }
+  .item button:last-child {
+    margin-left: auto;
+  }
+  .tabs {
+    width: 100%;
+  }
+  .row h2 + .meta {
+    text-align: left;
+  }
+  .row .meta {
+    flex-basis: 100%;
+  }
+  .row input[type='search'] {
+    flex: 1;
+  }
+}
