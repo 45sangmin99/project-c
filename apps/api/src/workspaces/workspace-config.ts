@@ -2,7 +2,8 @@ import { createPrivateKey } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { workspaceProblem, workspaceProvider } from '@project-c/contracts';
 import { z } from 'zod';
-import { podSettings } from './pod-spec.js';
+import { readGateway } from './model-relay.js';
+import { podPilot, podSettings } from './pod-spec.js';
 import type { Task } from './workspace-policy.js';
 import { fail } from './workspace-policy.js';
 
@@ -23,6 +24,14 @@ const launch = z.object({
   subnet: z.string().regex(/^subnet-[a-f0-9]+$/),
   securityGroup: z.string().regex(/^sg-[a-f0-9]+$/),
 });
+// 응시를 새로 만들 때만 고른다. 이미 시작한 응시는 저장된 설정으로 끝까지 진행한다.
+function pilotFor(userId?: string) {
+  if (!process.env.WORKSPACE_PILOT || !userId) return {};
+  const { users, ...settings } = podPilot.parse(
+    JSON.parse(process.env.WORKSPACE_PILOT),
+  );
+  return users.includes(userId) ? settings : {};
+}
 @Injectable()
 export class WorkspaceConfig {
   readonly enabled = process.env.WORKSPACES_ENABLED === 'true';
@@ -80,6 +89,7 @@ export class WorkspaceConfig {
   settings(
     previous?: Task,
     selected?: string | null,
+    userId?: string,
   ): z.infer<typeof launch> | { podSpec: z.infer<typeof podSettings> } {
     this.ensureEnabled();
     try {
@@ -99,7 +109,10 @@ export class WorkspaceConfig {
       const spec = podSettings.parse(
         previous
           ? previous.podSpec
-          : JSON.parse(process.env.WORKSPACE_POD_SPEC ?? '{}'),
+          : {
+              ...JSON.parse(process.env.WORKSPACE_POD_SPEC ?? '{}'),
+              ...pilotFor(userId),
+            },
       );
       if (spec.provider === 'choice' && selected)
         spec.provider = workspaceProvider.parse(selected);
@@ -109,6 +122,10 @@ export class WorkspaceConfig {
         !process.env.RAON_API_KEY?.trim()
       )
         fail('CONFIG', '라온 연결 설정이 필요합니다.', 503);
+      if (spec.provider === 'pi' && !spec.pi)
+        fail('CONFIG', 'Pi 모델 설정이 필요합니다.', 503);
+      if (this.role === 'api' && spec.pi && !readGateway())
+        fail('CONFIG', 'AI 게이트웨이 연결 설정이 필요합니다.', 503);
       return { podSpec: spec };
     }
     const parsed = launch.safeParse({

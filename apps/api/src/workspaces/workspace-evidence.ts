@@ -55,8 +55,8 @@ export function projectBatch(
     const allowed =
       !(source === 'web' && e.type.startsWith('chat.') && !browser) &&
       !(source === 'acp' && provider !== 'antigravity') &&
-      !(source === 'runner' && provider !== 'raon') &&
-      !(source === 'hook' && provider === 'raon');
+      !(source === 'runner' && !['raon', 'pi'].includes(provider)) &&
+      !(source === 'hook' && ['raon', 'pi'].includes(provider));
     const safe = allowed ? filterEvidence(e, provider, enhanced) : null;
     if (!safe || safe.type === 'observation.omitted') {
       return {
@@ -174,6 +174,9 @@ export function capabilities(a: Attempt): {
       ...(provider === 'raon' && browser
         ? ['chat.failure', 'chat.cancel']
         : ['toolCallId', 'tool.result']),
+      ...(provider === 'pi'
+        ? ['toolArguments', 'model.request', 'model.retry', 'agent']
+        : []),
     ],
     unknown: [
       'billing',
