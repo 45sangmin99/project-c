@@ -165,6 +165,18 @@ try{
  } else {
    send('chat.send',{text:'read starter.txt'},'prompt-1');
    await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
+   if(provider==='raon') {
+     // 라온 수정 뒤에도 대기열이 막히지 않고 사용자 저장과 재검증이 이어져야 한다.
+     const path='test_credit.py', source='def test_limit():\n    assert 21 > ';
+     for(const [value,status] of [[21,'1 failed'],[18,'1 passed']]) {
+       const id=randomUUID();
+       send('file.write',{path,text:source+value+'\n'},id);
+       await until(()=>frames.some(e=>e.type==='file.saved'&&e.requestId===id),'post-AI save');
+       const pos=frames.length;
+       send('terminal.input',{terminal:'bash',text:'pytest --color=no -p no:cacheprovider -q test_credit.py::test_limit\r'});
+       await until(()=>frames.slice(pos).filter(e=>e.terminal==='bash').map(e=>e.text).join('').includes(status),'pytest '+status);
+     }
+   }
  }
  const before=browser;
  browser.close();await once(before,'close');
@@ -218,6 +230,12 @@ try{
  assert.equal(fileEvent.parentSequence,savedEvent.sequence);
  assert.ok(events.some(e=>e.type==='connection.restored'));
  if(provider==='raon'){
+   const tests=events.filter(e=>e.type==='test.result');
+   assert.equal(tests.length,2);
+   assert.equal(tests[0].content.failed,1);
+   assert.equal(tests[1].content.passed,1);
+   assert.equal(tests[1].content.rerunOf,tests[0].runId);
+   assert.equal(tests[0].actor,'USER');
    const applied=events.find(e=>e.source==='file'&&e.content.path==='generated.txt');
    assert.ok(applied?.toolCallId);
    assert.equal(applied.actor,'AI');

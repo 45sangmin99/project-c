@@ -43,12 +43,13 @@ const record = (event) =>
 const raon=new Raon(emit, record, (raon) => broadcast({ raon }), {
   list: async () => (await list(limit)).files,
   read: readText,
-  edit: (path, text, expected) => serialize(async () => {
+  // ide.result 전체가 쓰기 대기열에서 실행된다. 여기서 다시 대기하면 자기 자신을 기다린다.
+  edit: async (path, text, expected) => {
     const beforeSha256=await beforeHash(path);
     if(beforeSha256 !== expected || frozen || paused) throw failure('CONFLICT');
     const afterSha256 = await edit(path, text);
     return {beforeSha256,afterSha256};
-  }),
+  },
   direct: direct => broadcast({direct}),
   running: () => started && !paused && !frozen && Date.now() < deadlineAt,
 });
@@ -301,9 +302,7 @@ async function handle({ method, data }) {
   switch (method) {
     case 'ide.result': {
       if(agent!==raon)throw failure('INPUT');
-      const work=writes.then(()=>agent.receive(data));
-      writes=work.catch(()=>undefined);
-      return work;
+      return serialize(() => raon.receive(data));
     }
     case 'attach':
       if (!previous.length && data.history?.length) {
