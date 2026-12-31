@@ -76,6 +76,37 @@ export const writtenResult = z.discriminatedUnion('state', [
 ]);
 export type WrittenResult = z.infer<typeof writtenResult>;
 
+export const replayEvidence = z.strictObject({
+  effect: z.enum(['improved', 'causedFailure']),
+  phrase: z.string().trim().min(1).max(100),
+  outcome: z.string().trim().min(1).max(160),
+  outcomeTurn: z.int().positive(),
+});
+
+export const replayRange = z
+  .tuple([z.int().nonnegative(), z.int().positive()])
+  .refine(([start, end]) => start < end);
+
+// 인과관계는 리뷰 작성자가 판단하고, 원문과 해설에서 확인된 인용만 화면에 전달한다.
+export function resolvePromptHighlight(
+  source: { turn: number; prompt: string; mark: string; review: string },
+  evidence: z.infer<typeof replayEvidence>,
+  reply: string | undefined,
+): z.infer<typeof replayRange> | undefined {
+  const { effect, phrase, outcome, outcomeTurn } = evidence;
+  const allowed = effect === 'improved' ? ['!!', '!'] : ['?!', '??'];
+  if (
+    !allowed.includes(source.mark) ||
+    outcomeTurn < source.turn ||
+    !reply?.includes(outcome) ||
+    !source.review.includes(phrase)
+  )
+    return;
+  const start = source.prompt.indexOf(phrase);
+  if (start < 0 || start !== source.prompt.lastIndexOf(phrase)) return;
+  return [start, start + phrase.length];
+}
+
 export const replayNotes = z
   .object({
     notes: z
@@ -83,7 +114,8 @@ export const replayNotes = z
         z
           .object({
             turn: z.int().positive(),
-            mark: z.enum(['!!', '!', '?!', '??']),
+            mark: z.enum(['!!', '!', '✓', '?!', '??']),
+            promptHighlight: replayRange.optional(),
             title: z.string().trim().min(1).max(70),
             review: z.string().trim().min(1).max(320),
             retry: z.string().max(320),

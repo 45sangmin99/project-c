@@ -1,9 +1,7 @@
 // Use prototype A's mounted workspace, splitters, focus mode and tab navigation.
 (() => {
   const {
-    caseId,
-    author,
-    owner,
+    verdicts,
     maximum = 120,
     attemptId,
     exit,
@@ -40,8 +38,6 @@
   );
   $('.ai').setAttribute('aria-label', tool);
   $('#aiThread').setAttribute('aria-label', '풀이 대화');
-  $('#prompt').setAttribute('aria-label', '내 요청');
-  $('#prompt').placeholder = '';
   $('[data-pane="ai"]').textContent = tool;
   if (attemptId) $('#tab-files').lastChild.textContent = ' 최종 제출본';
   $('.worktop .time').outerHTML = scores
@@ -52,10 +48,7 @@
         .join('　') +
       '</div>'
     : '<div class="push result">' +
-      (author
-        ? esc(owner) + ' · 완료 · ' + esc(author)
-        : '무신사 ' + esc(caseId)) +
-      ' · 공개 풀이 재구성　<b>자체 채점 ' +
+      '풀이 리뷰　<b>' +
       score +
       ' / ' +
       maximum +
@@ -67,8 +60,7 @@
     el.onclick = () =>
       location.assign(exit || '/prototype/practice?step=result');
   });
-  $('.prompter').innerHTML =
-    '<nav class="transport" aria-label="장면 이동"><button id="prev">뒤로</button><button id="next">앞으로</button></nav>';
+  $('.prompter').remove();
   $('.slack').innerHTML =
     '<div class="bar">풀이 리뷰</div><div class="thread" id="comment" aria-live="polite"></div>';
   $('.slack').setAttribute('aria-label', '풀이 리뷰');
@@ -89,10 +81,6 @@
           '</ol>',
       )
       .join('');
-  const tone = (m) =>
-    ({ '!!': '#008673', '!': '#398151', '?!': '#b86612', '??': '#c33e42' })[
-      m
-    ] || '#61728c';
   const name = (p) => p.split('/').at(-1);
   function file(path) {
     const s = steps[at],
@@ -164,9 +152,13 @@
   };
   const thread = $('#aiThread');
   function highlightPrompt(message, step) {
-    if (step.question) return message;
+    if (step.question || !step.promptHighlight) {
+      if (message.querySelector('mark')) message.textContent = step.prompt;
+      return message;
+    }
     const text = step.prompt;
-    const [start, end] = step.promptHighlight ?? [0, text.length];
+    const [start, end] = step.promptHighlight;
+    if (start < 0 || end > text.length || start >= end) return message;
     const mark = document.createElement('mark');
     mark.textContent = text.slice(start, end);
     message.replaceChildren(text.slice(0, start), mark, text.slice(end));
@@ -189,13 +181,13 @@
   }
   function explain(s) {
     // 개인 복기에서는 장면이 열린 뒤 판정이 도착할 수 있다.
-    thread.classList.toggle('caution', s.mark === '?!' || s.mark === '??');
+
     const gain = s.gain
-      ? '<div class="gain"><strong>구현 시 최대 +' +
-        s.gain +
-        '점</strong><span>' +
+      ? '<div class="gain"><span>' +
         esc(s.criterion) +
-        '</span></div>'
+        '</span><strong>최대 +' +
+        s.gain +
+        '점</strong></div>'
       : '';
     const better = s.retry
       ? '<div class="better"><h3>' +
@@ -206,18 +198,22 @@
             : '이렇게 요청해 보세요') +
         '</h3><p>' +
         esc(s.retry) +
-        '</p></div>'
-      : '';
+        '</p>' +
+        gain +
+        '</div>'
+      : gain;
+    const verdict = verdicts.find(({ mark }) => mark === s.mark);
     $('#comment').innerHTML =
       '<div class="verdict" style="background:' +
-      tone(s.mark) +
+      (verdict?.color ?? '#59697d') +
       '">' +
+      '<span>' +
       esc(s.mark) +
+      '</span>' +
+      (verdict ? ' <span>' + esc(verdict.label) + '</span>' : '') +
       '</div><h2>' +
       esc(s.title) +
-      '</h2>' +
-      gain +
-      '<p>' +
+      '</h2><p>' +
       esc(s.review) +
       '</p>' +
       better +
@@ -226,32 +222,128 @@
         : '');
     $('#comment').scrollTop = 0;
   }
-  function show(i) {
-    at = Math.min(steps.length - 1, Math.max(0, i));
-    $('#prev').disabled = at === 0;
-    $('#next').disabled = at === steps.length - 1;
-    thread.innerHTML = steps
-      .slice(0, at + 1)
-      .map(conversation)
-      .join('');
+  // 요청과 답변은 한 번만 그린다. 현재 장면이 바뀌어도 스크롤과 텍스트 선택을 유지한다.
+  thread.setAttribute('aria-live', 'off');
+  thread.innerHTML = steps
+    .map((step) => '<div class="reviewTurn">' + conversation(step) + '</div>')
+    .join('');
+  const turns = Array.from(thread.children);
+  const messages = $$('.userMsg', thread);
+  function annotate(i) {
+    const msg = messages[i];
+    const step = steps[i];
+    const verdict = verdicts.find((v) => v.mark === step.mark);
+    msg.dataset.verdict = verdict?.mark ?? String(i + 1);
+    msg.style.setProperty('--verdict', verdict?.color ?? '#59697d');
+    msg.classList.toggle('caution', step.mark === '?!' || step.mark === '??');
+    msg.setAttribute(
+      'aria-label',
+      i +
+        1 +
+        '번째 요청 · ' +
+        (verdict?.label ?? step.title) +
+        ' · ' +
+        step.prompt,
+    );
+    highlightPrompt(msg, step);
+  }
+  messages.forEach((msg, i) => {
+    annotate(i);
+    msg.setAttribute('role', 'button');
+    msg.tabIndex = 0;
+    msg.onclick = () => {
+      if (window.getSelection()?.isCollapsed !== false) show(i);
+    };
+    msg.onkeydown = (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        show(i);
+      }
+    };
+  });
+  function activate(i) {
+    if (messages[i].hasAttribute('aria-current')) return;
+    messages[at].removeAttribute('aria-current');
+    at = i;
+    messages[at].setAttribute('aria-current', 'step');
     if (!at) renderLeft('desc');
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
     explain(steps[at]);
-    const msg = $$('.userMsg', thread).at(-1);
-    msg.setAttribute('aria-current', 'step');
-    const highlight = highlightPrompt(msg, steps[at]);
-    const top = msg.getBoundingClientRect().top;
-    const offset = highlight.getBoundingClientRect().top - top;
-    // 긴 요청도 강조한 문구 위에 앞뒤 맥락을 읽을 공간을 남긴다.
-    thread.scrollTop +=
-      top -
-      thread.getBoundingClientRect().top -
-      18 +
-      Math.max(0, offset - thread.clientHeight * 0.35);
   }
-  $('#prev').onclick = () => show(at - 1);
-  $('#next').onclick = () => show(at + 1);
+
+  // 화면 위쪽 1/3을 지나는 요청을 기준으로 삼는다. 긴 답변도 다음 요청까지 같은 해설을 유지한다.
+  const readingLine = () =>
+    Math.min(thread.clientHeight * 0.33, turns[0].offsetHeight);
+  let readingOffset = 0;
+  function followReading() {
+    if (!thread.clientHeight) return;
+    const line = thread.getBoundingClientRect().top + readingLine() + 1;
+    let low = 0,
+      high = turns.length;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (turns[mid].getBoundingClientRect().top <= line) low = mid;
+      else high = mid;
+    }
+    activate(low);
+    const rect = turns[low].getBoundingClientRect();
+    readingOffset =
+      rect.top >= thread.getBoundingClientRect().top - 1
+        ? 0
+        : Math.min(1, (line - 1 - rect.top) / rect.height);
+  }
+  let frame;
+  thread.addEventListener(
+    'scroll',
+    () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        followReading();
+      });
+    },
+    { passive: true },
+  );
+
+  function show(i) {
+    if (!steps[i]) return;
+    activate(i);
+    if (!thread.clientHeight) {
+      readingOffset = 0;
+      return;
+    }
+    const focus = messages[i].querySelector('mark') ?? turns[i];
+    const viewport = thread.getBoundingClientRect().top;
+    const top = turns[i].getBoundingClientRect().top;
+    const target = Math.max(
+      top - 18,
+      focus.getBoundingClientRect().top - readingLine(),
+    );
+    // 짧은 대화에서도 바로 다음 요청이 기준선을 넘어가지 않도록 한다.
+    const next = turns[i + 1]?.getBoundingClientRect().top ?? Infinity;
+    thread.scrollTop += Math.min(target, next - readingLine() - 4) - viewport;
+    if (measured) followReading();
+  }
+  let measured = false;
+  new ResizeObserver(() => {
+    // 분할창·모바일 탭 전환으로 줄바꿈이 바뀌면 같은 대화의 읽던 지점을 복원한다.
+    const height = thread.clientHeight;
+    if (!height) return;
+    turns.at(-1).style.minHeight = Math.ceil(height - readingLine()) + 'px';
+    if (!measured || !readingOffset) {
+      measured = true;
+      show(at);
+    } else {
+      const rect = turns[at].getBoundingClientRect();
+      thread.scrollTop +=
+        rect.top +
+        readingOffset * rect.height -
+        thread.getBoundingClientRect().top -
+        readingLine();
+    }
+    followReading();
+  }).observe(thread);
   $('#work').addEventListener('click', (event) => {
     if (event.target.closest('[data-pane="left"]') && attempt.tab === 'files')
       renderLeft('files');
@@ -290,10 +382,12 @@
     for (const n of notes) {
       if (Number.isInteger(n.turn) && n.turn >= 1 && n.turn < steps.length) {
         const item = steps[n.turn - 1];
+        item.promptHighlight = n.promptHighlight;
         item.mark = n.mark;
         item.title = n.title;
         item.review = n.review;
         item.retry = n.retry;
+        annotate(n.turn - 1);
       }
     }
     explain(steps[at]);

@@ -15,11 +15,17 @@ import styles from './musinsa-flow.module.css';
 
 const path = '/problems/musinsa';
 const flow = '/musinsa-flow/index.html';
-const OpenFlow = createContext<(() => void) | null>(null);
+const OpenFlow = createContext<{ open: () => void; resultHref: string } | null>(
+  null,
+);
+
+export function useMusinsaResult() {
+  return useContext(OpenFlow)?.resultHref;
+}
 
 /** 새 탭과 직접 접속은 기존 문제 상세 주소를 유지한다. */
 export function useProblemNavigation(href: string) {
-  const open = useContext(OpenFlow);
+  const open = useContext(OpenFlow)?.open;
   if (href !== path || !open) return undefined;
   return (event: { preventDefault(): void }) => {
     event.preventDefault();
@@ -84,7 +90,7 @@ export function MusinsaFlow({
   }
 
   return (
-    <OpenFlow.Provider value={open}>
+    <OpenFlow.Provider value={{ open, resultHref }}>
       {children}
       <dialog
         ref={dialog}

@@ -28,7 +28,20 @@ test('only selected lines reach the player, with a single fetch per digest', asy
   const data = replayCase.parse({
     ...item,
     source: { ...item.source, digest },
-    steps: [{ ...step, prompt: 2, promptHighlight: [0, 3], replies: [[3, 4]] }],
+    steps: [
+      {
+        ...step,
+        prompt: 2,
+        review: 'fir 때문에 달라졌어요.',
+        highlight: {
+          phrase: 'fir',
+          effect: 'improved',
+          outcome: 'second',
+          outcomeTurn: 1,
+        },
+        replies: [[3, 4]],
+      },
+    ],
   });
   const loader = vi.fn(async () => text);
   const result = await resolveReplay(data, loader);
