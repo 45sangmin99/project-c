@@ -5,5 +5,6 @@
 dist
 .next
 next-env.d.ts
+*.module.css.d.ts
 AGENTS.md
 packages/database/migrations

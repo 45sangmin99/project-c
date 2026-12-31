@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import cat from './musinsa-cat.png';
-import styles from './home-agent.module.css';
+import styles from './mascot.module.css';
+
 export function Mascot({ typing }: { readonly typing: boolean }) {
   return (
     <span className={styles.mascot} data-typing={typing} aria-hidden="true">
