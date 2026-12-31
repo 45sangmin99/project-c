@@ -6,6 +6,8 @@ import { failure } from './local-link.mjs';
 import { sensitive } from './privacy.mjs';
 
 export const shellUid = 11001;
+/** 파일 주인이 다른 작업 폴더에서도 Git을 쓰게 하고, 누가 커밋했는지 이름을 정한다. */
+export const gitEnvironment = { GIT_CONFIG_SYSTEM: new URL('./gitconfig', import.meta.url).pathname };
 const marker = '\x1b]777;';
 const end = '\x07';
 export class Terminals {
@@ -19,19 +21,20 @@ export class Terminals {
     this.tail = '';
     this.recent = '';
   }
-  open(name, program = cli) {
+  open(name, program = cli, directory = root) {
     if (this.handles.has(name)) return;
     const login = name === 'login';
     const interactive = name === 'agent';
     const privatePty = login || interactive;
     const shell = {
-      cwd: root,
+      cwd: directory,
       uid: shellUid,
       gid: 12000,
       env: {
         ...environment('candidate', '/home/candidate'),
         PATH: '/home/candidate/.local/bin:/opt/python/bin:/usr/local/bin:/usr/bin:/bin',
         HISTFILE: '/dev/null',
+        ...gitEnvironment,
       },
     };
     const pty = spawn(
@@ -43,7 +46,7 @@ export class Terminals {
           : ['--noprofile', '--rcfile', '/opt/desktop/workspace/bashrc', '-i'],
       {
         ...(privatePty ? cliOptions : shell),
-        cwd: login ? cliOptions.cwd : root,
+        cwd: login ? cliOptions.cwd : directory,
         name: 'xterm-256color',
         cols: 92,
         rows: 24,
@@ -110,6 +113,7 @@ export class Terminals {
           ...(this.command.secret?{omittedReason:'sensitive'}:{}),
           content:this.command.secret?{}:{text:this.command.text},
         });
+        this.showRunning();
       } else if (kind === 'end') this.finish(Number(value));
     }
   }
@@ -117,6 +121,15 @@ export class Terminals {
     if(!this.command)return;
     this.runs.finish(this.command,exitCode,this.record);
     this.command=null;
+    this.showRunning();
+  }
+  // 화면에 멈추기 버튼과 실행 중 표시를 보인다. 가려야 하는 명령은 실행 중이라는 사실만 알린다.
+  running(){
+    if(!this.command)return null;
+    return this.command.secret?'':this.command.text.trim();
+  }
+  showRunning(){
+    this.emit({type:'terminal.running',terminal:'bash',command:this.running()});
   }
   input(data) {
     const handle = this.handles.get(data.terminal);
@@ -137,6 +150,7 @@ export class Terminals {
     return {
       terminals: [...this.handles.keys()],
       shellTail: this.handles.has('bash') && !sensitive(this.recent) ? this.recent : '',
+      shellCommand: this.running(),
     };
   }
 }

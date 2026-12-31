@@ -13,6 +13,7 @@ import {
 import { setTimeout as delay } from 'node:timers/promises';
 import { failure } from './local-link.mjs';
 import {
+  isInternal,
   inventory,
   maxFile,
   maxFiles,
@@ -128,6 +129,8 @@ export class Snapshots {
     return tool;
   }
   async record(path, old, current) {
+    // 저장소 묶음은 저장할 때마다 바뀐다. 응시자의 행동이 아니므로 기록하지 않는다.
+    if (isInternal(path)) return;
     const confirmed = this.direct.get(path);
     const beforeSha256=old?.sha256 ?? null;
     const afterSha256=current?.sha256 ?? null;

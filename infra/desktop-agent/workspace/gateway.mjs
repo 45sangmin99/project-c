@@ -9,6 +9,7 @@ import {
   failure,
   reason,
 } from './local-link.mjs';
+import { proxyRequest, proxyUpgrade } from './preview-proxy.mjs';
 import { identify } from './task-identity.mjs';
 
 const assignment = await identify();
@@ -45,7 +46,7 @@ function authorize(header) {
     claims.iss !== 'sphinx-relay' ||
     claims.taskId !== assignment.taskId ||
     claims.attemptId !== assignment.attemptId ||
-    !['browser', 'control'].includes(claims.kind) ||
+    !['browser', 'control', 'preview'].includes(claims.kind) ||
     !Number.isInteger(claims.exp) ||
     !Number.isInteger(claims.iat) ||
     claims.exp <= now ||
@@ -162,8 +163,10 @@ async function control({ action, args = {}, collector }) {
       await sidecar.call('begin', {provider:activeProvider},60000);
       const hookDetails=collectorParams?.evidenceEnabled===true &&
         collectorParams?.cliEvidenceProviders?.includes(activeProvider)===true;
-      await runner.call('start', { ...args, limit, hookDetails });
-      running = true;
+      const started = runner.call('start', { ...args, limit, hookDetails }).then(() => { running = true; });
+      // Runner는 끝나기 전에 시작을 알린다. 그 알림을 보고 브라우저가 바로 보낸 입력을 거절하지 않고 기다리게 한다.
+      inputChain = Promise.all([inputChain, started]).catch(() => undefined);
+      await started;
       record({source:'gateway',actor:'UNKNOWN',type:args.restore?'session.restore':'session.start',content:{}});
       renewedAt=Date.now();
       suspendedAt=undefined;
@@ -281,27 +284,45 @@ async function attach(socket, initial) {
   });
   send(socket, { type: 'auth.ok' });
   socket.on('message', (raw) => {
+    let input;
     inputChain = inputChain
       .then(async () => {
         if (browser !== socket || frozen || paused) throw failure('STATE');
-        const input = JSON.parse(raw.toString());
+        input = JSON.parse(raw.toString());
         const login=input.type?.startsWith('login.') ||
           (['terminal.input','terminal.resize'].includes(input.type)&&input.data?.terminal==='login');
         if (!running && !login) throw failure('STATE');
         await runner.call('input', input, 35000);
       })
       .catch((err) =>
-        send(socket, { type: 'error', code: reason(err), retryable: true }),
+        // 파일을 여러 개 열 수 있으므로 어느 요청이 실패했는지 함께 알린다.
+        send(socket, { type: 'error', code: reason(err), retryable: true, requestId: input?.requestId }),
       );
   });
   await runner.call('attach', {
     history: initial.history,
+    sessions: initial.sessions,
     model: initial.model,
   });
 }
-const server = createServer((_req, res) => {
-  res.writeHead(404);
-  res.end();
+/** 미리보기 접속권과 포트를 확인한다. 응시자가 켠 서버가 아니면 잇지 않는다. */
+async function previewTarget(request) {
+  if (authorize(request.headers.authorization) !== 'preview') throw failure('AUTH');
+  if (!running || paused || frozen) throw failure('STATE');
+  const port = Number(request.headers['x-sphinx-preview']);
+  const { ports } = await runner.call('ports', {}, 3000);
+  if (!ports.includes(port)) throw failure('PORT');
+  return { port, origin: request.headers['x-sphinx-origin'], frame: request.headers['x-sphinx-frame'] };
+}
+const server = createServer((request, response) => {
+  if (!request.headers['x-sphinx-preview']) {
+    response.writeHead(404).end();
+    return;
+  }
+  void previewTarget(request).then(
+    (target) => proxyRequest(request, response, target),
+    (error) => response.writeHead(reason(error) === 'PORT' ? 502 : 403).end(),
+  );
 });
 const wss = new WebSocketServer({
   noServer: true,
@@ -309,10 +330,20 @@ const wss = new WebSocketServer({
   perMessageDeflate: false,
 });
 server.on('upgrade', (request, network, head) => {
+  if (request.headers['x-sphinx-preview']) {
+    network.on('error', () => network.destroy());
+    void previewTarget(request).then(
+      (target) => proxyUpgrade(request, network, head, target),
+      () => network.destroy(),
+    );
+    return;
+  }
   try {
     if (request.url !== '/gateway' || request.headers.origin)
       throw failure('AUTH');
     const kind = authorize(request.headers.authorization);
+    // 미리보기 접속권으로 입력이나 통제 통로를 열 수 없다.
+    if (kind === 'preview') throw failure('AUTH');
     wss.handleUpgrade(request, network, head, (socket) => {
       socket.on('error', () => socket.terminate());
       const timer = setTimeout(() => socket.terminate(), 15000);

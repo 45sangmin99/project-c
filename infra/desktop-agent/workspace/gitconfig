@@ -1,0 +1,16 @@
+# 작업 공간의 모든 Git이 읽는 기본값이다. 응시자는 저장소의 설정으로 바꿀 수 있다.
+[safe]
+	directory = *
+[user]
+	name = 응시자
+	email = candidate@workspace.local
+[init]
+	defaultBranch = main
+[core]
+	quotePath = false
+	# 이미지에 less가 없다. 화면의 터미널은 위로 올려 볼 수 있으므로 멈추지 않고 모두 보인다.
+	pager = cat
+[merge]
+	conflictStyle = diff3
+[gc]
+	auto = 0
