@@ -1,4 +1,5 @@
 import { ProctoredPracticeLink } from '../attempt/proctored-practice-link';
+import { freePracticeHref } from '../solver/practice/practice-surface';
 import { ButtonLink } from '../ui/button';
 import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
@@ -46,7 +47,7 @@ export function AttemptConditions({
           <>
             {canProctor && <ProctoredPracticeLink problemId={problem.id} />}
             <ButtonLink
-              href={`/problems/${problem.id}/solve`}
+              href={freePracticeHref(problem.id)}
               variant={canProctor ? 'secondary' : 'primary'}
               size={canProctor ? 'medium' : 'large'}
             >
