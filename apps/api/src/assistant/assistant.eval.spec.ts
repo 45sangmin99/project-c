@@ -28,6 +28,12 @@ import {
 import { runAssistant } from './run-assistant.js';
 import { TAG_CASES } from './tag-evaluation.fixture.js';
 import {
+  COMPANY_CASES,
+  INDIRECT_FIND_CASES,
+  TALK_CASES,
+  UNSEEN_TALK_CASES,
+} from './talk-evaluation.fixture.js';
+import {
   PRACTICE_CASES,
   PRACTICE_PROGRESS,
   SITE_CASES,
@@ -65,6 +71,7 @@ const FILES = new URL('../../../web/public/problems/', import.meta.url);
 const SETS = [
   { name: '기본 문장', cases: EVALUATION_CASES },
   { name: '새 문장', cases: UNSEEN_CASES },
+  { name: '돌려 말한 문장', cases: INDIRECT_FIND_CASES },
 ];
 
 const NO_HISTORY = { active: null, submitted: [], graded: [] } as const;
@@ -471,5 +478,74 @@ test.skipIf(!MODEL).each([
         shown: `"${testCase.goal}" + "${testCase.summary}" → ${isAchieved ? '이룸' : '아직'} (기대 ${testCase.isAchieved ? '이룸' : '아직'}) | 다음 목표 "${goal}" ${problemId}`,
       };
     }),
+  1_200_000,
+);
+
+test.skipIf(!MODEL).each([
+  { name: '대화', cases: TALK_CASES },
+  { name: '대화 · 새 문장', cases: UNSEEN_TALK_CASES },
+])(
+  '$name',
+  ({ name, cases }) =>
+    measure(name, cases, async ({ ask, expects }, choose) => {
+      const { text, page, start, results, problems, followUps } =
+        await runAssistant(
+          {
+            practices,
+            posts: POSTS,
+            today: TODAY,
+            progress: { 'allra-basket': 'submitted' },
+            active: null,
+            submitted: [CHAIN_SUBMITTED],
+            graded: [],
+          },
+          { messages: [{ role: 'user', text: ask }], goal: { role: '백엔드' } },
+          choose,
+        );
+      const hasNext =
+        start !== null ||
+        results.length + problems.length + followUps.length > 0;
+      return {
+        // 화면만 가리키는 답은 대화가 아니다. 점수는 모델에 보내지 않으므로 말하면 지어낸 것이다.
+        isRight:
+          page === null &&
+          !/\d+\s?점/.test(text) &&
+          (expects === 'either' || hasNext === (expects === 'next')),
+        shown: `"${ask}" → "${text}" ${page ? `화면 ${page.href}` : ''} ${results.length > 0 ? '결과 카드' : ''} ${problems.map(({ id }) => id).join(', ')} ${followUps.map((item) => `[${item}]`).join(' ')}`,
+      };
+    }),
+  1_200_000,
+);
+
+test.skipIf(!MODEL)(
+  '회사 준비',
+  () =>
+    measure(
+      '회사 준비',
+      COMPANY_CASES,
+      async ({ ask, company, problem }, choose) => {
+        const { text, page, jobs, problems } = await runAssistant(
+          {
+            practices,
+            ...NO_HISTORY,
+            posts: POSTS,
+            today: TODAY,
+            progress: {},
+          },
+          { messages: [{ role: 'user', text: ask }] },
+          choose,
+        );
+        return {
+          isRight:
+            page === null &&
+            (company === null
+              ? jobs.length === 0
+              : jobs.some((job) => job.company === company)) &&
+            (problem === undefined ||
+              problems.some(({ id }) => id === problem)),
+          shown: `"${ask}" → "${text}" ${page ? `화면 ${page.href}` : ''} 공고 ${jobs.map(({ title }) => title).join(', ') || '없음'} 문제 ${problems.map(({ id }) => id).join(', ') || '없음'}`,
+        };
+      },
+    ),
   1_200_000,
 );

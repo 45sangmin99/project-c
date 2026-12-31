@@ -27,10 +27,30 @@
 }
 
 .agent {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 24px 24px 26px;
   background: #faf6ec;
+}
+
+.fresh {
+  position: absolute;
+  top: 22px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.fresh:hover {
+  background: #efe8d8;
+  color: var(--ink);
 }
 
 .feed {
@@ -176,10 +196,15 @@
 .reply,
 .pending {
   background: white;
-  border: 1px solid var(--line);
-  border-radius: 5px 18px 18px;
+  border: 1px solid #e8e3d5;
+  /* 사용자 말풍선을 좌우로 뒤집은 모양 */
+  border-radius: 18px 18px 18px 5px;
   color: var(--ink);
-  line-height: 1.75;
+}
+
+.reply {
+  margin: 12px 0 3px;
+  word-break: keep-all;
 }
 
 .question {
@@ -400,36 +425,6 @@
 
 .home :is(input, textarea, button, select) {
   font-family: inherit;
-}
-.reply,
-.pending {
-  position: relative;
-  border: 1px solid #e8e3d5;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 3px 8px #53432206;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.reply::before,
-.pending::before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  left: 36px;
-  background: white;
-  width: 14px;
-  height: 14px;
-  border-top: 1px solid #e8e3d5;
-  border-left: 1px solid #e8e3d5;
-  transform: rotate(45deg);
-  border-radius: 3px 0;
-}
-.reply,
-.pending {
-  margin: 15px 1px 3px;
-  padding: 13px 17px;
-  line-height: 1.6;
 }
 @media (max-width: 1040px) {
   .agent[data-chat='false'] .feed {

@@ -94,6 +94,24 @@ export interface ToolDefinition {
   readonly parameters: Record<string, unknown>;
 }
 
+/**
+ * 글자 수 제한은 모델에 보내지 않고 서버가 받은 뒤에 검사한다.
+ * Raon은 형식에 제한이 있으면 답의 중앙값이 0.6초에서 3.6초로 느려졌다(2026-12-31).
+ */
+export function define(
+  name: string,
+  description: string,
+  schema: z.ZodType,
+): ToolDefinition {
+  const { $schema: _, ...parameters } = z.toJSONSchema(schema, {
+    override: ({ jsonSchema }) => {
+      delete jsonSchema.minLength;
+      delete jsonSchema.maxLength;
+    },
+  });
+  return { name, description, parameters };
+}
+
 export type ChooseTools = (
   messages: readonly ChatMessage[],
   tools: readonly ToolDefinition[],

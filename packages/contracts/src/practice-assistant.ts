@@ -5,6 +5,13 @@ import { writtenGrade } from './written.js';
 const problemIds = z.array(workspaceProblem).max(5);
 const jobUrls = z.array(z.url({ protocol: /^https$/ })).max(5);
 
+const goalTerm = z.string().trim().min(1).max(100);
+/** 브라우저에 저장한 준비 목표 */
+const practiceGoalSchema = z.strictObject({
+  company: goalTerm.optional(),
+  role: goalTerm.optional(),
+});
+
 /** 서버는 대화를 저장하지 않는다. 화면이 최근 대화를 함께 보낸다. */
 export const assistantRequestSchema = z.strictObject({
   messages: z
@@ -30,6 +37,7 @@ export const assistantRequestSchema = z.strictObject({
     }),
   /** 목록에 없는 공고의 내용 */
   posting: z.string().trim().min(1).max(8000).optional(),
+  goal: practiceGoalSchema.optional(),
 });
 export type AssistantRequest = z.infer<typeof assistantRequestSchema>;
 
@@ -95,6 +103,8 @@ export const practiceCardSchema = z.object({
   /** close는 조건에 맞는 문제가 없어 대신 보여 주는 가까운 문제다. */
   fit: z.enum(['match', 'close']),
   reason: z.string(),
+  /** 사이트에 풀이 환경이 있어 바로 시작할 수 있는지 */
+  canStart: z.boolean().default(false),
   href: z.string(),
 });
 export type PracticeCard = z.infer<typeof practiceCardSchema>;
@@ -126,6 +136,8 @@ export const assistantReplySchema = z.object({
     }),
   ),
   problems: z.array(practiceCardSchema),
+  /** 이어서 할 만한 말. 누르면 그대로 물어본다. */
+  followUps: z.array(z.string()).default([]),
 });
 export type AssistantReply = z.infer<typeof assistantReplySchema>;
 
@@ -169,12 +181,8 @@ export const coachReplySchema = z.object({
 export type CoachReply = z.infer<typeof coachReplySchema>;
 export type Coach = NonNullable<CoachReply['coach']>;
 
-const goalTerm = z.string().trim().min(1).max(100);
 export const greetingRequestSchema = z.strictObject({
-  /** 브라우저에 저장한 준비 목표 */
-  goal: z
-    .strictObject({ company: goalTerm.optional(), role: goalTerm.optional() })
-    .nullable(),
+  goal: practiceGoalSchema.nullable(),
   /** "다른 문제"를 눌러 넘긴 문제 */
   excluded: z.array(workspaceProblem).max(20),
 });

@@ -170,6 +170,11 @@ export function ReplyCards({
                   <span className="text-caption text-muted">
                     {problem.client} · {problem.job}
                     {progress && ` · ${progress}`}
+                    {problem.canStart && (
+                      <strong className="font-semibold text-ink">
+                        {' · 바로 시작 가능'}
+                      </strong>
+                    )}
                   </span>
                   <span className="title-sub mt-0.5 block text-ink group-hover:text-blue-hover">
                     {problem.title}

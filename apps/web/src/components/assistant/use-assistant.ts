@@ -1,32 +1,39 @@
+import type { AssistantRequest } from '@project-c/contracts';
 import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
-  useCallback,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import { askAssistant, AssistantFailure } from './api';
+import { hasQuestion } from './conversation';
 import {
-  createUserTurn,
-  replaceOpening,
-  toRequest,
-  type Turn,
-} from './conversation';
+  askConversation,
+  getConversation,
+  getServerConversation,
+  subscribe,
+} from './conversation-store';
 
 const SLOW_MS = 8_000;
 
-/** 도우미와 나눈 대화. 오른쪽 아래 대화창과 내 홈이 함께 쓴다. */
+/** 도우미와 나눈 대화. 오른쪽 아래 대화창과 내 홈이 같은 대화를 이어 간다. */
 export function useAssistant() {
   const router = useRouter();
-  const [input, setInput] = useState('');
-  const [turns, setTurns] = useState<readonly Turn[]>([]);
-  const [failure, setFailure] = useState<AssistantFailure | null>(null);
-  const [isAsking, setIsAsking] = useState(false);
+  const { turns, input, failure, isAsking, settled } = useSyncExternalStore(
+    subscribe,
+    getConversation,
+    getServerConversation,
+  );
   const [isSlow, setIsSlow] = useState(false);
-  const requestRef = useRef<AbortController | null>(null);
+  const isMounted = useRef(false);
 
-  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (!isAsking) {
       return;
@@ -38,60 +45,29 @@ export function useAssistant() {
     };
   }, [isAsking]);
 
-  async function ask(text: string): Promise<void> {
-    if (isAsking || text.trim() === '') {
-      return;
-    }
-    const asked = [...turns, createUserTurn(text)];
-    const request = new AbortController();
-    requestRef.current = request;
-    setTurns(asked);
-    setInput('');
-    setFailure(null);
-    setIsAsking(true);
-    try {
-      const reply = await askAssistant(toRequest(asked), request.signal);
-      setTurns([...asked, { role: 'assistant', text: reply.text, reply }]);
-      if (reply.page?.shouldOpen) {
-        router.push(reply.page.href);
-      }
-    } catch (error) {
-      if (request.signal.aborted) {
-        return;
-      }
-      // 다시 보낼 수 있도록 물어본 말을 입력칸에 돌려놓는다.
-      setTurns(turns);
-      setInput(text);
-      setFailure(
-        error instanceof AssistantFailure
-          ? error
-          : new AssistantFailure('연결하지 못했어요. 다시 물어봐 주세요.'),
-      );
-    } finally {
-      setIsAsking(false);
+  async function ask(
+    text: string,
+    goal?: AssistantRequest['goal'],
+  ): Promise<void> {
+    const reply = await askConversation(text, goal);
+    // 답을 기다리다 다른 화면으로 갔으면 답만 남기고 화면은 옮기지 않는다.
+    if (reply?.page?.shouldOpen && isMounted.current) {
+      router.push(reply.page.href);
     }
   }
 
-  /** 도우미가 먼저 건네는 말. 대화의 첫 줄이라 "그거 시작해줘"도 알아듣는다. */
-  const open = useCallback((opening: Turn) => {
-    setTurns((current) => replaceOpening(current, opening));
-  }, []);
-
-  /** 버튼처럼 답이 정해진 말은 서버에 묻지 않는다. */
-  function answerLocally(text: string, reply: Turn): void {
-    setTurns([...turns, createUserTurn(text), reply]);
-  }
-
+  const last = turns.at(-1);
   return {
-    input,
-    setInput,
+    /** 마지막 답에 이어서 할 만한 말. 지난 답의 것은 보이지 않는다. */
+    followUps: last?.role === 'assistant' ? last.reply.followUps : [],
     turns,
+    settled,
+    input,
     failure,
     isAsking,
     isSlow,
+    hasConversation: hasQuestion(turns),
     ask,
-    open,
-    answerLocally,
   };
 }
 
