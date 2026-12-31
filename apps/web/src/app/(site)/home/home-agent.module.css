@@ -10,130 +10,262 @@
   --selection: #fbd6ae;
   --selection-ink: var(--ink);
   flex: 1 0 0px;
-  display: grid;
-  grid-template-columns: minmax(355px, 34.2%) minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  grid-template-rows: minmax(0, 1fr);
   min-height: 480px;
   color: var(--body);
   caret-color: var(--blue);
   scrollbar-color: #bdb69d transparent;
 }
 
-.agent,
 .results {
-  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   min-height: 0;
 }
 
-.agent {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 24px 24px 26px;
-  background: #faf6ec;
+.home > footer {
+  padding-inline: 20px;
 }
 
-.fresh {
-  align-self: flex-end;
+.homeError {
+  margin: auto;
+  text-align: center;
+}
+
+/* 푸터 바로 앞의 기준점만 붙이고, 고양이와 대화창은 본문 위에 띄운다. */
+.dock {
+  position: sticky;
+  z-index: var(--z-header);
+  bottom: env(safe-area-inset-bottom, 0px);
   flex: none;
+  align-self: flex-end;
+  height: 0;
+  width: min(444px, 100%);
+  pointer-events: none;
+  --edge: 16px;
+  --button-center: calc(2 * var(--edge) + 32px);
+  --perch: 70px;
+}
+
+.floating {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(660px, 100dvh - 100px);
+}
+
+.trigger {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(2 * var(--edge) - 6px);
+  right: calc(var(--button-center) - 44px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 88px;
+  height: 106px;
+  padding-bottom: 15px;
+  border-radius: 32px;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.dock[data-open='true'] .trigger {
+  display: none;
+}
+
+.agent {
+  position: absolute;
+  inset: var(--perch) var(--edge) var(--edge);
+  display: flex;
+  flex-direction: column;
+  padding: 10px var(--edge) var(--edge);
+  isolation: isolate;
+}
+
+.agent::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #faf6ec;
+  box-shadow:
+    0 14px 40px #28382124,
+    0 3px 10px #2838210a;
+  transform-origin: bottom right;
+  transform: scale(0.8, 0.24);
+  opacity: 0;
+}
+
+.toolbar,
+.feed,
+.composer > * {
+  opacity: 0;
+}
+
+.dock[data-open='true'] .agent {
+  pointer-events: auto;
+}
+
+.dock[data-open='true'] .agent::before {
+  transform: none;
+  opacity: 1;
+}
+
+.dock[data-open='true'] :is(.toolbar, .feed, .composer > *) {
+  opacity: 1;
+}
+
+.toolbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 6px 12px;
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar h2 {
+  margin: 0 auto 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
   border-radius: 12px;
   color: var(--muted);
+}
+
+.toolbar .fresh {
+  gap: 5px;
+  padding-inline: 8px;
   font-size: 0.875rem;
 }
 
-.fresh:hover {
+.toolbar button:hover {
   background: #efe8d8;
   color: var(--ink);
+}
+
+.toolbar [aria-pressed='true'] {
+  background: var(--body);
+  color: white;
 }
 
 .feed {
   flex: 1;
   min-height: 0;
-  margin-block: 12px 0;
+  margin-block: 8px 14px;
   padding-inline-end: 6px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
-.mascot {
-  display: block;
-  position: relative;
-  flex: none;
-  width: 118px;
-  height: 77px;
-  margin: 0 auto;
-  overflow: hidden;
+.catTrack {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
+  overflow-x: clip;
+  z-index: 1;
   user-select: none;
 }
-
-.mascot img,
-.mascot svg {
+.jump {
   position: absolute;
-  top: 21px;
-  left: 2%;
-  width: 100%;
-  height: auto;
+  top: 0;
+  left: 0;
+  width: 106px;
+  height: 106px;
+  overflow: visible;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 2px 3px #1d372721);
 }
-
-.mascot[data-typing='true'] :is(img, svg) {
-  transform: translateY(-21px);
+.keyboard {
+  opacity: 0;
 }
-
-.mascot[data-typing='false'] :is(.leftPaw, .rightPaw) {
-  transform: translateY(-80px);
+.jump[data-typing='true'] .keyboard {
+  opacity: 1;
 }
-
-.headset {
-  /* 얼굴과 꼬리만 남기고 원본의 노트북과 앞발은 제외한다. */
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 100%,
-    73% 100%,
-    66% 72%,
-    65% 52%,
-    60% 50%,
-    55% 52.6%,
-    40% 52.6%,
-    36% 49.6%,
-    32% 50%,
-    29% 54%,
-    0 54%
-  );
-}
-
 .leftPaw,
 .rightPaw {
-  fill: black;
+  fill: #151517;
   stroke: white;
-  stroke-width: 9;
-  stroke-linecap: round;
+  stroke-width: 1.25;
 }
-
 @media (prefers-reduced-motion: no-preference) {
-  .mascot :is(img, svg) {
-    transition: transform 320ms ease;
+  .keyboard {
+    transition: opacity 140ms;
   }
-
-  .mascot[data-typing='true'] :is(.leftPaw, .rightPaw) {
+  .jump[data-typing='true'] :is(.leftPaw, .rightPaw) {
     transform-box: fill-box;
     transform-origin: 50% 20%;
     animation: keystroke 1.86s ease-in-out infinite;
   }
-
-  .mascot[data-typing='true'] .rightPaw {
+  .jump[data-typing='true'] .rightPaw {
     animation-delay: -1.72s;
     animation-duration: 1.89s;
   }
+  .dock[data-open='false'] .jump [data-tail] {
+    transform-origin: 11px 97px;
+    animation: tailWave 3.8s ease-in-out infinite;
+  }
+  .dock[data-open='false'] .breath {
+    transform-origin: 45px 106px;
+    animation: breathe 3.6s ease-in-out infinite;
+  }
+  .eyes {
+    transform-origin: 44px 46px;
+    animation: blink 5.4s linear infinite;
+  }
+  .loafHead,
+  .pupils {
+    transition: transform 200ms ease-out;
+    transform-origin: 44px 58px;
+  }
+  .trigger:is(:hover, :focus-visible) + .catTrack .loafHead {
+    transform: translateY(-10px) rotate(6deg);
+  }
+  .trigger:is(:hover, :focus-visible) + .catTrack .pupils {
+    transform: translate(2px, -4px);
+  }
 }
-
+@keyframes tailWave {
+  0%,
+  65%,
+  100% {
+    transform: rotate(0);
+  }
+  78% {
+    transform: rotate(12deg);
+  }
+  90% {
+    transform: rotate(-5deg);
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.015, 0.958);
+  }
+}
+@keyframes blink {
+  0%,
+  75%,
+  78%,
+  100% {
+    transform: scaleY(1);
+  }
+  76.5% {
+    transform: scaleY(0.06);
+  }
+}
 @keyframes keystroke {
   0%,
   16%,
@@ -160,14 +292,6 @@
   60% {
     transform: translate(-15%, 5%) scaleY(0.95);
   }
-}
-
-.agent h1 {
-  color: var(--ink);
-  font-size: clamp(1.45rem, 2vw, 1.875rem);
-  font-weight: 745;
-  letter-spacing: -0.04em;
-  line-height: 1.32;
 }
 
 .messages,
@@ -278,7 +402,8 @@
   font-size: var(--type-post);
 }
 
-.failure button {
+.failure button,
+.homeError button {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -287,23 +412,49 @@
   padding: 10px 2px;
 }
 
+.homeError button {
+  margin-inline: auto;
+}
+
 .failure button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
 
 .composer {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 10px;
   flex-shrink: 0;
   padding: 11px 12px 11px 20px;
-  border: 1px solid #dcd3bf;
-  border-radius: 18px;
-  background: white;
 }
 
-.composer:focus-within {
+/* 같은 흰 원을 입력창 너비까지 펼쳐 고양이가 떠난 자리를 이어 준다. */
+.composer::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 13px;
+  z-index: -1;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #e2e5dc;
+  border-radius: 19px;
+  background: white;
+  box-shadow: 0 4px 12px #29372221;
+}
+
+.dock[data-open='true'] .composer::before {
+  right: 0;
+  width: 100%;
+  height: 100%;
+  border-color: #dcd3bf;
+  box-shadow: none;
+}
+
+.dock[data-open='true'] .composer:focus-within::before {
   border-color: var(--focus);
   box-shadow: 0 0 0 2px #62814120;
 }
@@ -311,7 +462,7 @@
 .composer textarea {
   flex: 1;
   min-width: 0;
-  max-height: 128px;
+  max-height: min(128px, 17dvh);
   field-sizing: content;
   resize: none;
   padding: 0;
@@ -342,13 +493,6 @@
   background: #293427;
 }
 
-.results {
-  display: flex;
-  flex-direction: column;
-}
-.results > footer {
-  padding-inline: 20px;
-}
 .panelBody {
   position: relative;
   overflow: hidden;
@@ -360,54 +504,31 @@
   background-size: 18px 18px;
   box-shadow: inset 1px 0 #40513b12;
 }
-@media (min-width: 1041px) and (max-height: 770px) {
-  .agent {
-    padding-block: 18px 22px;
-  }
-
-  .agent h1 {
-    font-size: 1.5rem;
-  }
-}
-
 @media (max-width: 1040px) {
   .home {
     flex-basis: auto;
     min-height: auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content auto;
-  }
-
-  .agent {
-    padding: 22px 16px;
-  }
-
-  .feed {
-    flex: none;
-    max-height: 38dvh;
-    margin: 10px 0 18px;
-  }
-
-  .agent h1 {
-    font-size: 1.42rem;
-    padding-block: 8px;
-  }
-
-  .messages,
-  .pending,
-  .failure {
-    clear: both;
-    font-size: var(--type-post);
-    margin-top: 12px;
   }
 
   .results {
-    overflow: visible;
+    flex-basis: auto;
   }
 
   .panelBody {
     flex: none;
-    height: max(560px, 74dvh);
+    min-height: max(560px, 74dvh);
+  }
+}
+
+@media (max-width: 600px) {
+  .dock {
+    --edge: 12px;
+    /* 끝까지 내리면 마지막 링크도 고양이 위에 놓인다. */
+    margin-top: 78px;
+  }
+
+  .floating {
+    height: min(640px, 100dvh - 188px);
   }
 
   .composer {
@@ -415,20 +536,72 @@
   }
 }
 
+@media (max-height: 500px) {
+  .dock {
+    --edge: 12px;
+    --perch: 48px;
+  }
+
+  .floating {
+    height: calc(100dvh - 116px);
+  }
+
+  .agent {
+    padding-top: 4px;
+  }
+
+  .toolbar {
+    padding-bottom: 3px;
+  }
+
+  .feed {
+    margin-block: 3px 6px;
+  }
+
+  .feed .messages,
+  .feed .reply {
+    margin-top: 2px;
+    font-size: 0.9375rem;
+  }
+
+  .composer {
+    padding: 4px 6px 4px 14px;
+  }
+
+  .composer button {
+    width: 36px;
+    height: 36px;
+  }
+}
+
 .home :is(input, textarea, button, select) {
   font-family: inherit;
 }
-@media (max-width: 1040px) {
-  .agent[data-chat='false'] .feed {
-    max-height: none;
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent::before {
+    transition:
+      transform 260ms ease-in,
+      opacity 200ms ease-in;
   }
-  .feed {
-    margin: 0;
+
+  .dock[data-open='true'] .agent::before {
+    transition:
+      transform 350ms 70ms cubic-bezier(0.18, 0.8, 0.25, 1),
+      opacity 170ms 70ms ease;
   }
-}
-@media (max-width: 1040px) {
-  .panelBody {
-    height: auto;
-    min-height: max(560px, 74dvh);
+
+  .composer::before {
+    transition: all 360ms cubic-bezier(0.22, 0.8, 0.22, 1);
+  }
+
+  .toolbar,
+  .feed,
+  .composer > * {
+    transition: opacity 100ms;
+  }
+
+  .dock[data-open='true'] :is(.toolbar, .feed, .composer > *) {
+    transition: opacity 180ms 230ms;
   }
 }

@@ -16,6 +16,7 @@ export function FooterSlot({
   if (
     path === '/' ||
     path === '/home' ||
+    path.startsWith('/home/') ||
     /^\/problems(?:\/[^/]+)?$/.test(path)
   ) {
     return children;

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   motion,
   transform,
@@ -21,6 +22,22 @@ function poseSampler(poses: Pose[]) {
 }
 const contact = JUMP[JUMP.length - 1];
 const jumping = poseSampler(JUMP);
+// 도우미는 앉아 있는 대신 앞발을 접고 있다가 같은 발구름 자세로 이어진다.
+const loaf = poseSampler([
+  {
+    ...JUMP[0],
+    headX: 15,
+    headY: 19,
+    body: 'M24 43C-5 40 -26 64 -25 88Q-24 106 -7 106L83 106Q99 101 94 86C96 68 79 48 64 48Q48 44 24 43Z',
+    tail: 'M11 97C-20 105 -38 94 -38 77C-38 65 -32 58 -42 49',
+    hind: 'M19 81Q10 94 22 100L36 100',
+    fore: 'M73 85Q72 98 78 100L89 100',
+    farFore: 'M47 84Q44 96 44 100L52 100',
+    highlight: 0,
+  },
+  { ...JUMP[1], headY: 18, highlight: 0 },
+  JUMP[2],
+]);
 const sitting = poseSampler([contact, ...SIT]);
 const curling = poseSampler([contact, ...TUCK]);
 
@@ -28,7 +45,11 @@ function track<Key extends keyof Pose>(key: Key) {
   const jump = jumping(key);
   const sit = sitting(key);
   const tuck = curling(key);
-  return (frame: number, monitor: boolean) => {
+  const rest = loaf(key);
+  return (frame: number, monitor: boolean, fromLoaf = false) => {
+    if (fromLoaf && frame <= 8) {
+      return rest(frame);
+    }
     if (frame <= contact.frame) {
       return jump(frame);
     }
@@ -51,26 +72,48 @@ const hip = track('hip');
 
 interface JumpCatProps {
   readonly frame: MotionValue<number>;
+  readonly face?: (eyes: MotionValue<number>) => ReactNode;
+  readonly fromLoaf?: boolean;
   readonly flight?: MotionValue<Flight | null>;
 }
 
-export function JumpCat({ frame, flight }: JumpCatProps) {
+export function JumpCat({ frame, flight, face, fromLoaf }: JumpCatProps) {
   const monitor = useTransform(
     () => !flight || flight.get()?.anchor.scene === 'webcam',
   );
-  const tail = useTransform(() => tailPath(frame.get(), monitor.get()));
-  const body = useTransform(() => bodyPath(frame.get(), monitor.get()));
-  const hind = useTransform(() => hindPath(frame.get(), monitor.get()));
-  const farHind = useTransform(() => farHindPath(frame.get(), monitor.get()));
-  const fore = useTransform(() => forePath(frame.get(), monitor.get()));
-  const farFore = useTransform(() => farForePath(frame.get(), monitor.get()));
-  const x = useTransform(() => headX(frame.get(), monitor.get()));
-  const y = useTransform(() => headY(frame.get(), monitor.get()));
-  const rotate = useTransform(() => headRoll(frame.get(), monitor.get()));
-  const scale = useTransform(() => headScale(frame.get(), monitor.get()));
-  const eyes = useTransform(() => eyelids(frame.get(), monitor.get()));
-  const haunch = useTransform(() => highlight(frame.get(), monitor.get()));
-  const haunchX = useTransform(() => hip(frame.get(), monitor.get()));
+  const tail = useTransform(() =>
+    tailPath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const body = useTransform(() =>
+    bodyPath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const hind = useTransform(() =>
+    hindPath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const farHind = useTransform(() =>
+    farHindPath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const fore = useTransform(() =>
+    forePath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const farFore = useTransform(() =>
+    farForePath(frame.get(), monitor.get(), fromLoaf),
+  );
+  const x = useTransform(() => headX(frame.get(), monitor.get(), fromLoaf));
+  const y = useTransform(() => headY(frame.get(), monitor.get(), fromLoaf));
+  const rotate = useTransform(() =>
+    headRoll(frame.get(), monitor.get(), fromLoaf),
+  );
+  const scale = useTransform(() =>
+    headScale(frame.get(), monitor.get(), fromLoaf),
+  );
+  const eyes = useTransform(() =>
+    eyelids(frame.get(), monitor.get(), fromLoaf),
+  );
+  const haunch = useTransform(() =>
+    highlight(frame.get(), monitor.get(), fromLoaf),
+  );
+  const haunchX = useTransform(() => hip(frame.get(), monitor.get(), fromLoaf));
   const outline = useTransform(() => {
     const pose = frame.get();
     return monitor.get() ? 0 : pose;
@@ -99,7 +142,7 @@ export function JumpCat({ frame, flight }: JumpCatProps) {
         fill="none"
         strokeWidth="12"
       >
-        <motion.path d={tail} />
+        <motion.path d={tail} data-tail="" />
         <motion.path d={farHind} />
         <motion.path d={hind} />
         <motion.path d={farFore} />
@@ -140,7 +183,7 @@ export function JumpCat({ frame, flight }: JumpCatProps) {
           fill="none"
           style={{ opacity: strokeOpacity }}
         />
-        <CatFace eyes={eyes} />
+        {face ? face(eyes) : <CatFace eyes={eyes} />}
       </motion.g>
     </g>
   );
