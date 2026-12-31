@@ -1,3 +1,6 @@
+import { SiteAssistant } from '@/components/assistant/site-assistant';
+import { SiteFooter } from '@/components/site-footer';
+import styles from '@/components/problems/practice-detail.module.css';
 import { currentUser } from '@/lib/server/identity';
 import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
 import { PracticeDetail } from '@/components/problems/practice-detail';
@@ -70,26 +73,28 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     problem.practice?.publication,
   );
   const canProctor = isProctoringEnabled();
+  const user = await currentUser();
   if (problem.practice) {
-    const user = await currentUser();
     const example =
       user &&
       assignedCases(user.id).find((item) => item.problemId === problem.id);
     return (
-      <PracticeDetail
-        example={example ? exampleLink(example) : undefined}
-        id={problem.id}
-        practice={problem.practice}
-        workspace={workspace}
-        canProctor={canProctor}
-      />
+      <Detail hasAgent={Boolean(user)} className={styles.page}>
+        <PracticeDetail
+          example={example ? exampleLink(example) : undefined}
+          id={problem.id}
+          practice={problem.practice}
+          workspace={workspace}
+          canProctor={canProctor}
+        />
+      </Detail>
     );
   }
   return (
-    <main className="sphinx-page personal-page pt-9 max-md:pt-6">
+    <Detail hasAgent={Boolean(user)} className="sphinx-page pt-9 max-md:pt-6">
       <div className="container">
         <BackLink href="/problems">문제 목록</BackLink>
-        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1 @max-[810px]:grid-cols-1">
           <ProblemRequest problem={problem} />
           <AttemptConditions
             problem={problem}
@@ -155,7 +160,32 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
           </p>
         </Guide>
       </div>
-    </main>
+    </Detail>
+  );
+}
+
+function Detail({
+  children,
+  className,
+  hasAgent,
+}: {
+  readonly children: ReactNode;
+  readonly className: string;
+  readonly hasAgent: boolean;
+}) {
+  if (hasAgent) {
+    return (
+      <div className={`personal-page ${className} ${styles.panel}`}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <>
+      <main className={`personal-page ${className}`}>{children}</main>
+      <SiteAssistant />
+      <SiteFooter />
+    </>
   );
 }
 
@@ -210,7 +240,7 @@ interface GuideProps {
 
 function Guide({ title, children }: GuideProps) {
   return (
-    <section className="grid grid-cols-[260px_minmax(0,1fr)] gap-x-10 gap-y-3.5 pt-[38px] pb-10 max-lg:grid-cols-1">
+    <section className="grid grid-cols-[260px_minmax(0,1fr)] gap-x-10 gap-y-3.5 pt-[38px] pb-10 max-lg:grid-cols-1 @max-[810px]:grid-cols-1">
       <h2 className="title-dialog">{title}</h2>
       <div className="max-w-[720px]">{children}</div>
     </section>
