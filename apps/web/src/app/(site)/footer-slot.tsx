@@ -13,7 +13,9 @@ export function FooterSlot({
   readonly assistant: ReactNode;
 }) {
   const path = usePathname();
-  if (path === '/' || path === '/home') return children;
+  if (path === '/' || path === '/home' || path === '/problems') {
+    return children;
+  }
 
   const content = (
     <>
