@@ -11,7 +11,7 @@ import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeLinks } from '@/components/solver/practice/practice-links';
 import { HomeAgent } from '../home/home-agent';
 
-/** 내 홈과 문제 목록을 오갈 때 대화창은 그대로 두고 오른쪽 내용만 교체한다. */
+/** 내 홈, 문제 목록, 문제 상세를 오갈 때 대화창은 그대로 두고 오른쪽 내용만 교체한다. */
 export default async function PracticeLayout({
   children,
 }: {

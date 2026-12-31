@@ -4,6 +4,7 @@ import {
   PracticeLink,
   usePracticeNavigation,
 } from '@/components/solver/practice/practice-links';
+import { hasStudioPreview } from '../solver/practice/practice-surface';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 
@@ -29,7 +30,10 @@ function StartCard({
 }: {
   readonly offer: NonNullable<AssistantReply['start']>;
 }) {
-  const onNavigate = usePracticeNavigation(detailHref);
+  const openGuide = usePracticeNavigation(detailHref);
+  const onNavigate = /[?&](attempt=|prepared=1|preview=1)/.test(href)
+    ? undefined
+    : openGuide;
   return (
     <section
       aria-label="연습 시작"
@@ -40,12 +44,16 @@ function StartCard({
       <p className="text-chat mt-1 text-body">
         {onNavigate ? (
           '응시 방식을 정하고 과제 안내를 읽는 동안 작업 공간을 준비해요.'
-        ) : (
+        ) : /[?&](attempt=|workspace=1|prepared=1)/.test(href) ? (
           <>
             누르면 작업 공간을 준비해요.
             {timeLimitMinutes &&
               ` 제한 시간 ${timeLimitMinutes}분은 AI 도구를 고르고 시작할 때부터 흘러요.`}
           </>
+        ) : hasStudioPreview(detailHref) ? (
+          '바로 자유 연습을 시작해요. 예시 답변과 리포트를 볼 수 있어요.'
+        ) : (
+          '브라우저에서 자유 연습을 시작해요. 실제 응시 기록은 남지 않아요.'
         )}
         {isRetry && ' 전에 제출한 결과는 지워지지 않아요.'}
       </p>

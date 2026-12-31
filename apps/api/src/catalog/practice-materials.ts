@@ -1,8 +1,4 @@
-import {
-  practiceMaterials,
-  practiceMaterial,
-  type PracticeMaterial,
-} from '@project-c/contracts';
+import { practiceMaterials, practiceMaterial } from '@project-c/contracts';
 import {
   type Database,
   problems as p,
@@ -14,27 +10,7 @@ import type { Transaction } from '../workspaces/workspace-store.js';
 import { hash } from '../workspaces/workspace-policy.js';
 import { materialRoot } from './freeze-problem.js';
 
-export function materialBytes({ brief }: PracticeMaterial) {
-  return Buffer.from(
-    [
-      '# ' + brief.title,
-      brief.request,
-      ...brief.sections.map(
-        (section) =>
-          '## ' +
-          section.title +
-          '\n\n' +
-          section.items
-            .map(
-              (item, i) =>
-                (section.collectAnswers ? i + 1 + '. ' : '- ') + item,
-            )
-            .join('\n'),
-      ),
-    ].join('\n\n') + '\n',
-  );
-}
-
+import { materialBytes } from './material-bundle.js';
 // 외부 원문과 별도로 이미 웹에 배포한 Sphinx 편집본만 사용한다.
 export function bundledMaterial(
   version: Pick<typeof v.$inferSelect, 'problemId' | 'number' | 'details'>,
@@ -104,12 +80,47 @@ export async function stagePracticeMaterials(db: Database | Transaction) {
             briefHash: sha256,
             previousId: prior.id,
             submissionLinks: brief.submissionLinks,
+            deliverables: brief.deliverables,
+            acceptFiles: brief.acceptFiles,
             hasFollowUp: false,
           },
         })
         .onConflictDoNothing()
         .returning({ id: v.id });
-      if (!created) return;
+      if (!created) {
+        // 이전 S3 게시가 실패한 동일 편집본만 다시 검증한다. 다른 출제판과 공개판은 변경하지 않는다.
+        const [existing] = await tx
+          .select()
+          .from(v)
+          .where(
+            and(
+              eq(v.problemId, id),
+              eq(v.number, number),
+              eq(v.state, 'FAILED'),
+              isNull(v.manuscriptId),
+              isNull(v.materialsKey),
+            ),
+          )
+          .for('update');
+        if (
+          existing &&
+          existing.details.previousId === prior.id &&
+          existing.details.origin === 'sphinx-brief' &&
+          existing.details.briefHash === sha256 &&
+          existing.rights === prior.rights
+        ) {
+          await tx
+            .update(v)
+            .set({
+              state: 'PREPARING',
+              failure: null,
+              lease: null,
+              leaseUntil: null,
+            })
+            .where(eq(v.id, existing.id));
+        }
+        return;
+      }
       await tx.insert(problemFiles).values({
         versionId: created.id,
         kind: 'statement',

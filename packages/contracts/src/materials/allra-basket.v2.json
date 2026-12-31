@@ -1,0 +1,36 @@
+{
+  "title": "올라 마켓의 장바구니 주문과 결제 이력",
+  "client": "올라핀테크",
+  "job": "백엔드",
+  "request": "올라 마켓의 상품 조회, 사용자별 장바구니, 주문과 결제를 처리하는 백엔드 시스템을 구축하세요.",
+  "sourceUrl": "https://github.com/Allra-Fintech/back-end-assignment/blob/a24950f7407285c28ec1f8b913e610903dab8791/README.md",
+  "sections": [
+    {
+      "title": "구현 환경",
+      "items": [
+        "Java 17 이상, Spring Boot 3.x 이상, MySQL 8.0 이상, JPA 또는 QueryDSL을 사용하세요. 데이터베이스 설계는 자유이며 추가 기술도 사용할 수 있습니다. 기능별 브랜치와 PR 단위로 작업해 main에 병합하세요. 테스트 코드 작성을 권장합니다."
+      ]
+    },
+    {
+      "title": "상품과 장바구니",
+      "items": [
+        "카테고리, 상품명, 가격 범위로 검색할 수 있는 상품 목록 API에 페이징과 품절 여부를 포함하세요. 사용자별로 상품을 장바구니에 추가·수정·삭제·조회할 수 있도록 하고 조회 시 현재 품절 상태를 표시하세요. 사용자는 미리 넣은 데이터를 활용하며 가입 기능은 필요 없습니다."
+      ]
+    },
+    {
+      "title": "주문과 결제",
+      "items": [
+        "장바구니 전체 금액을 합산해 외부 결제 API에 요청하세요. 상품 재고와 재고 부족, 결제 이력, 성공·실패 응답, 주문 생성·결제 대기·결제 완료·취소 등의 상태를 처리하세요.",
+        "모의 API는 직접 만들어 사용하세요. POST /api/v1/payment에 application/json으로 문자열 orderId와 숫자 amount를 보냅니다. 성공하면 status는 SUCCESS, transactionId는 거래 ID, 실패하면 status는 FAILED, transactionId는 null입니다. 두 응답 모두 message를 포함합니다."
+      ]
+    },
+    {
+      "title": "AI 사용과 제출",
+      "items": [
+        "AI 도구를 썼다면 해결하려던 문제, 사용 범위, 주요 프롬프트와 응답을 PR에 포함하세요. 대화를 첨부하기 어렵다면 질문과 답변을 정리한 Markdown을 쓸 수 있습니다.",
+        "allra-backend-assignment라는 비공개 저장소를 만들고 README.md 상단에 이름을 적으세요. dev@allra.co.kr을 멤버로 초대해 제출하세요. 고민한 부분을 이슈로 남겨도 좋습니다."
+      ]
+    }
+  ],
+  "acceptFiles": true
+}

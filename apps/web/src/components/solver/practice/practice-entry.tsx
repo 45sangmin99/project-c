@@ -10,7 +10,11 @@ import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, latestSchema } from './api';
 import { PracticeGuide } from './practice-guide';
 import type { GuideInfo } from '../../problems/practice-exams';
-import { freePracticeHref, preparationHref } from './practice-surface';
+import {
+  freePracticeHref,
+  preparationHref,
+  workspaceHref,
+} from './practice-surface';
 
 export interface PracticeEntryProps {
   readonly problemId: string;
@@ -57,7 +61,7 @@ export function PracticeEntry({
       latest.state,
     );
   const attemptId = active ? latest.attemptId : undefined;
-  const practiceHref = freePracticeHref(problemId, versionId, attemptId);
+  const practiceHref = workspaceHref(problemId, versionId, attemptId);
   const resumeDirectly = active && latest.state === 'RUNNING';
   const dialog = guide && (onDismiss || isOpen) && (
     <PracticeGuide
@@ -87,6 +91,9 @@ export function PracticeEntry({
           <Button variant="primary" size="large" onClick={() => setOpen(true)}>
             응시하기
           </Button>
+          <ButtonLink href={freePracticeHref(problemId)} prefetch={false}>
+            자유 연습하기 (예시)
+          </ButtonLink>
           {dialog}
         </>
       ) : (
@@ -98,14 +105,13 @@ export function PracticeEntry({
               attemptId={attemptId}
             />
           )}
-          <ButtonLink
-            href={practiceHref}
-            variant={canProctor ? 'secondary' : 'primary'}
-            size={canProctor ? 'medium' : 'large'}
-            prefetch={false}
-          >
-            {active ? '자유 연습 이어 풀기' : '자유 연습하기'}
-          </ButtonLink>
+          <PracticeButtons
+            problemId={problemId}
+            versionId={versionId}
+            attemptId={attemptId}
+            canProctor={canProctor}
+            workspace={workspace}
+          />
         </>
       )}
       {active &&
@@ -188,5 +194,47 @@ export function TrainingPreference() {
         {notice}
       </p>
     </div>
+  );
+}
+
+export function PracticeButtons({
+  problemId,
+  versionId,
+  attemptId,
+  canProctor,
+  workspace,
+}: {
+  readonly problemId: string;
+  readonly versionId?: string;
+  readonly attemptId?: string;
+  readonly canProctor?: boolean;
+  readonly workspace?: boolean;
+}) {
+  return (
+    <>
+      <ButtonLink
+        prefetch={false}
+        href={freePracticeHref(problemId)}
+        variant={canProctor ? 'secondary' : 'primary'}
+        size={canProctor ? 'medium' : 'large'}
+      >
+        자유 연습하기
+      </ButtonLink>
+      {workspace ? (
+        <ButtonLink
+          href={workspaceHref(problemId, versionId, attemptId)}
+          prefetch={false}
+        >
+          {attemptId ? '가상환경에서 이어 풀기' : '가상환경에서 연습하기'}
+        </ButtonLink>
+      ) : (
+        <Button disabled>가상환경에서 연습하기</Button>
+      )}
+      <p className="text-caption" role="status">
+        {workspace
+          ? '자유 연습은 예시로 진행됩니다. 가상환경에서는 작업 파일과 활동, 제출 기록이 저장됩니다.'
+          : '자유 연습은 이 탭에서 바로 시작할 수 있어요. 가상환경은 실습 자료가 준비되면 열립니다.'}
+      </p>
+    </>
   );
 }

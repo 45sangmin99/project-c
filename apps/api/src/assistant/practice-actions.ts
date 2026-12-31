@@ -32,8 +32,8 @@ export function createReply(
 }
 
 /**
- * 풀이 화면은 진행 중인 연습의 번호 없이 열면 새 작업 공간을 만든다.
- * 모르는 사이에 시작되지 않도록, 번호가 없으면 문제 화면으로 보낸다.
+ * 풀이 화면은 진행 중인 연습의 번호 없이 열면 자유 연습을 연다.
+ * 풀던 것과 다른 화면이 열리지 않도록, 번호가 없으면 문제 화면으로 보낸다.
  */
 export function getResumeHref(
   active: PracticeHistory['active'],
@@ -89,9 +89,9 @@ function offerInstead(
   practices: readonly Practice[],
   progress: AssistantData['progress'],
 ): AssistantReply {
-  const text = `‘${title}’ 문제는 아직 사이트에서 풀 수 없어요. 문제 설명은 볼 수 있어요.`;
+  const text = `‘${title}’ 문제는 아직 가상환경이 없어요. 문제 화면에서 예시로 하는 자유 연습은 할 수 있어요.`;
   const page = {
-    label: '문제 설명 보기',
+    label: '문제 보기',
     href: `/problems/${id}`,
     shouldOpen: false,
   };
@@ -109,7 +109,7 @@ function offerInstead(
       problems: [
         toPracticeCard(other, progress, {
           fit: 'close',
-          reason: '지금 사이트에서 바로 풀 수 있는 문제예요.',
+          reason: '가상환경까지 준비된 문제예요.',
         }),
       ],
       followUps: [`‘${other.title}’ 문제 시작할래`],
@@ -117,7 +117,7 @@ function offerInstead(
   );
 }
 
-/** 시작할지 묻기만 한다. 작업 공간은 사용자가 카드의 버튼을 누른 뒤 풀이 화면이 만든다. */
+/** 시작할지 묻기만 한다. 카드의 버튼을 누르면 풀이 화면이 자유 연습을 연다. */
 export function offerStart(
   { practices, progress, active }: AssistantData,
   practice: Practice,

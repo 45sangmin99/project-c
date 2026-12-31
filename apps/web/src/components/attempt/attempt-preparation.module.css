@@ -1,0 +1,99 @@
+/* 개인 연습은 문제 상세의 색과 카드 스타일을 이어 쓴다. */
+.practice {
+  --gutter: clamp(24px, 2.65vw, 40px);
+  --radius-control: 10px;
+  width: min(var(--container), 100% - 2 * var(--page-margin));
+  margin-inline: auto;
+  padding-block: clamp(20px, 2.1vw, 32px) 64px;
+  grid-template-columns: minmax(0, 1fr) clamp(336px, 29vw, 384px);
+  align-items: start;
+  gap: clamp(16px, 1.6vw, 24px);
+}
+
+header:has(+ .practice) {
+  background: var(--paper);
+}
+
+.practice > div,
+.practice > aside {
+  min-width: 0;
+  max-width: none;
+  padding: var(--gutter);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+
+.practice > div > a {
+  font-weight: 570;
+}
+
+.progress {
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.practice [aria-labelledby='practice-proctoring'] {
+  margin-top: 32px;
+  padding-top: 24px;
+}
+
+.practice [aria-labelledby='practice-proctoring'] li:last-child {
+  padding-bottom: 0;
+}
+
+.practice > aside {
+  padding: clamp(22px, 2vw, 30px);
+  background: var(--paper);
+}
+
+.practice > aside > div {
+  max-width: none;
+}
+
+.practice aside ol {
+  gap: 5px;
+}
+
+.practice aside ol li {
+  min-height: 40px;
+  padding-inline: 10px;
+  border-radius: var(--radius-control);
+}
+
+.practice aside ol [aria-current='step'] {
+  background: var(--accent-soft);
+}
+
+.practice aside ol [aria-current='step'] > span:first-child {
+  background: var(--accent);
+  color: #281b0b;
+}
+
+.practice aside ul svg {
+  color: var(--accent-ink);
+}
+
+@media (max-width: 1023px) {
+  .practice {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .practice {
+    --gutter: 20px;
+    padding-block: 16px 32px;
+  }
+
+  .practice > aside {
+    padding: var(--gutter);
+  }
+}

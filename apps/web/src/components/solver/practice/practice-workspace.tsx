@@ -25,8 +25,6 @@ import { WorkDesktop } from './work-desktop';
 import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
 import { PreparingWorkspace } from './preparing-workspace';
-import { Surface, useDesktopMotion } from '../mac-desktop/surface';
-import { AppIcon } from '../desktop-art';
 import { Submission } from './file-panes';
 
 export interface PracticeProps extends ProblemBrief {
@@ -38,36 +36,10 @@ export interface PracticeProps extends ProblemBrief {
 function Page({
   title,
   children,
-  pending = false,
 }: {
   readonly title: string;
   readonly children: ReactNode;
-  readonly pending?: boolean;
 }) {
-  const reduced = useDesktopMotion();
-  if (pending)
-    return (
-      <ProctoringGate>
-        <Surface
-          className="mac-desktop grid place-items-center px-5"
-          locked
-          reduced={reduced}
-        >
-          <section
-            className="yl-glass-window w-[min(100%,32rem)]"
-            style={{ containerType: 'inline-size' }}
-          >
-            <div className="flex h-11 items-center justify-center gap-2 text-cell font-semibold">
-              <AppIcon app="files" size={20} /> 작업 공간
-            </div>
-            <div className="max-h-[75dvh] overflow-auto rounded-[14px] bg-(--surface) p-6">
-              <h1 className="title-dialog">{title}</h1>
-              <div className="text-reading mt-3 grid gap-4">{children}</div>
-            </div>
-          </section>
-        </Surface>
-      </ProctoringGate>
-    );
   return (
     <ProctoringGate>
       <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center px-6 py-12">
@@ -321,16 +293,7 @@ export function PracticeWorkspace(props: PracticeProps) {
     );
   }
   return (
-    <Page
-      title={labels[attempt.state]}
-      pending={[
-        'QUEUED',
-        'PREPARING',
-        'RECOVERING',
-        'SAVING',
-        'SUBMITTING',
-      ].includes(attempt.state)}
-    >
+    <Page title={labels[attempt.state]}>
       {attempt.state === 'QUEUED' && (
         <>
           <p role="status">
@@ -361,7 +324,7 @@ export function PracticeWorkspace(props: PracticeProps) {
           attempt.notice ||
           (attempt.state !== 'PREPARING' &&
             attempt.state !== 'QUEUED' &&
-            '개인 작업 폴더와 실행기가 준비되면 바탕화면이 열립니다.')}
+            '개인 작업 폴더와 실행기가 준비되면 실습 화면이 열립니다.')}
       </p>
       {attempt.deadlineAt && !attempt.pausedAt && (
         <p className="text-cell">

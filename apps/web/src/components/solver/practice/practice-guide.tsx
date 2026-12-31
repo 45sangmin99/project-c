@@ -314,7 +314,11 @@ export function PracticeGuide({
                       : '안내를 읽는 동안 작업 공간을 준비합니다. 이때는 풀이 시간이 흐르지 않습니다.'}
               </p>
               {detailHref && (
-                <Link href={detailHref} className={styles.detail}>
+                <Link
+                  href={detailHref}
+                  className={styles.detail}
+                  onNavigate={onDismiss}
+                >
                   문제 상세 및 풀이 기록
                 </Link>
               )}

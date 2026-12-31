@@ -16,8 +16,15 @@ export const workspaceConsent = z.strictObject({
   required: z.literal(true),
   training: z.boolean(),
 });
+export const workspaceProvider = z.enum([
+  'raon',
+  'antigravity',
+  'codex',
+  'claude',
+]);
+export type WorkspaceProvider = z.infer<typeof workspaceProvider>;
 export const workspaceStart = z.strictObject({
-  provider: z.enum(['raon', 'antigravity']),
+  provider: workspaceProvider,
   model: z.string().trim().min(1).max(160),
 });
 export const workspaceSubmit = z.strictObject({
@@ -117,7 +124,7 @@ export const workspacePath = z
         .every((p) => p !== '' && p !== '.' && p !== '..' && p.length <= 255),
   );
 const requestId = z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/);
-const terminal = z.enum(['login', 'bash']);
+export const workspaceTerminal = z.enum(['login', 'bash', 'agent']);
 const empty = z.strictObject({}).optional();
 export const workspaceAuth = z.strictObject({
   type: z.literal('auth'),
@@ -126,20 +133,30 @@ export const workspaceAuth = z.strictObject({
 export const workspaceInput = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('login.choose'),
-    data: z.strictObject({ provider: z.enum(['raon', 'antigravity']) }),
+    data: z.strictObject({ provider: workspaceProvider }),
   }),
-  z.strictObject({ type: z.literal('login.open'), data: empty }),
+  z.strictObject({
+    type: z.literal('login.open'),
+    data: z
+      .strictObject({ method: z.enum(['console', 'sso']).optional() })
+      .optional(),
+  }),
   z.strictObject({ type: z.literal('login.logout'), data: empty }),
+  z.strictObject({ type: z.literal('agent.open'), data: empty }),
+  z.strictObject({ type: z.literal('agent.close'), data: empty }),
   z.strictObject({ type: z.literal('terminal.open'), data: empty }),
   z.strictObject({ type: z.literal('terminal.close'), data: empty }),
   z.strictObject({
     type: z.literal('terminal.input'),
-    data: z.strictObject({ terminal, text: z.string().max(65536) }),
+    data: z.strictObject({
+      terminal: workspaceTerminal,
+      text: z.string().max(65536),
+    }),
   }),
   z.strictObject({
     type: z.literal('terminal.resize'),
     data: z.strictObject({
-      terminal,
+      terminal: workspaceTerminal,
       cols: z.int().min(2).max(500),
       rows: z.int().min(2).max(300),
     }),
@@ -251,6 +268,7 @@ const hookPayload = z.discriminatedUnion('type', [
     }),
   }),
   z.object({ type: z.literal('agent.stop'), content: z.strictObject({}) }),
+  z.object({ type: z.literal('prompt.submit'), content: z.strictObject({}) }),
 ]);
 export const workspaceEvent = z
   .strictObject({
@@ -277,7 +295,8 @@ export const workspaceEvent = z
   .refine(
     (event) =>
       event.source !== 'hook' ||
-      (event.actor === 'AI' && hookPayload.safeParse(event).success),
+      (event.actor === (event.type === 'prompt.submit' ? 'USER' : 'AI') &&
+        hookPayload.safeParse(event).success),
   );
 export const workspaceBatch = z
   .strictObject({

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { publicProblem, type PublicProblem } from '@project-c/contracts';
 import { ButtonLink } from '../../ui/button';
+import { workspaceHref } from './practice-surface';
 
 async function version(path: string, signal: AbortSignal) {
   const result = await fetch(path, { signal, cache: 'no-store' });
@@ -91,9 +92,7 @@ export function ChangeConfirmation({
           </p>
           <a
             className="w-fit rounded-lg bg-ink px-5 py-3 font-semibold text-on-fill"
-            href={
-              '/problems/' + problemId + '/solve?version=' + current.versionId
-            }
+            href={workspaceHref(problemId, current.versionId)}
           >
             {current.number}판 확인하고 응시하기
           </a>

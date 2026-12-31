@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { workspaceProvider } from '@project-c/contracts';
 import { importPKCS8, SignJWT } from 'jose';
 import WebSocket from 'ws';
 import { z } from 'zod';
@@ -15,7 +16,7 @@ const response = z.object({
   data: z.unknown(),
 });
 export const checkResult = z.object({
-  provider: z.enum(['raon', 'antigravity']).optional(),
+  provider: workspaceProvider.optional(),
   suspendedAt: z.number().optional(),
   loginReady: z.boolean(),
   busy: z.boolean(),

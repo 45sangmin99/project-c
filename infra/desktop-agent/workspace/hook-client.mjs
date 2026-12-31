@@ -23,13 +23,16 @@ function send(signal) {
   });
 }
 
+const [, , provider = 'antigravity', model] = process.argv;
 let response = {};
 try {
   const hook = await readHook();
-  response = responseFor(hook);
-  const signal = signalFor(hook);
+  if (!hook) throw new Error('INPUT');
+  response = responseFor(hook, provider, model);
+  const signal = Object.keys(response).length ? null : signalFor(hook, provider);
   if (signal) await send(signal);
 } catch {
-  // CLI 오류 로그에는 원문이나 파싱 예외를 출력하지 않는다.
+  // 원문이나 파싱 예외는 출력하지 않는다. 개인 CLI는 잘못된 요청에서 진행하지 않는다.
+  if (provider !== 'antigravity') process.exitCode = 2;
 }
 process.stdout.write(JSON.stringify(response) + '\n');

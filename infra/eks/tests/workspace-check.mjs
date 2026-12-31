@@ -9,7 +9,8 @@ import {createServer} from 'node:https';
 import {setTimeout as delay} from 'node:timers/promises';
 import WebSocket from 'ws';
 const provider=process.argv[2]??'raon';
-assert.ok(['raon','antigravity'].includes(provider));
+const native = provider === 'codex' || provider === 'claude';
+assert.ok(native || ['raon','antigravity'].includes(provider));
 const assignment={ATTEMPT_ID:randomUUID(),POD_UID:randomUUID(),GENERATION:'1'};
 const collector=randomBytes(32).toString('base64url');
 const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -121,14 +122,23 @@ try{
  await attach();
  send('file.list');
  await until(()=>frames.find(e=>e.type==='error'&&e.code==='STATE'),'before start');
+ assert.ok(frames.find(e=>e.type==='session.state').providers.includes(provider));
  send('login.choose',{provider});
- if(provider==='antigravity'){
-   send('login.open');
+ if(provider!=='raon'){
+   send('login.open', provider==='claude'?{method:'console'}:undefined);
    await until(()=>frames.some(e=>e.type==='terminal.output'&&e.text.includes('TEST LOGIN')),'test login PTY');
    send('terminal.input',{terminal:'login',text:'login-canary\\never-log\r'});
  }
  await until(()=>frames.find(e=>e.type==='session.state'&&e.provider===provider&&e.loginReady),'provider');
- const model=provider==='raon'?'raon-1-mini':'local-test';
+ const ready=frames.filter(e=>e.type==='session.state'&&e.loginReady).at(-1);
+ const model=native?ready.models[0]:provider==='raon'?'raon-1-mini':'local-test';
+ assert.ok(!JSON.stringify(frames).includes('status-only-canary'));
+ if(native) {
+   const point = frames.length;
+   send('agent.open');
+   await until(()=>frames.slice(point).find(e=>e.type==='error'&&e.code==='STATE'),'native before start');
+   await assert.rejects(call('select',{model:'different-model'}), /MODEL/);
+ }
  await call('select',{model});
  const deadlineAt=new Date(Date.now()+180000).toISOString();
  await call('start',{model,deadlineAt});
@@ -141,12 +151,31 @@ try{
  await until(()=>frames.find(e=>e.type==='terminal.opened'&&e.terminal==='bash'),'bash PTY');
  send('terminal.input',{terminal:'bash',text:'printf PTY-%s ok > shell.txt; cat shell.txt; sleep 120 &\r'});
  await until(()=>frames.some(e=>e.type==='terminal.output'&&e.terminal==='bash'&&e.text.includes('PTY-ok')),'bash result');
- send('chat.send',{text:'read starter.txt',},'prompt-1');
- await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
+ if(native) {
+   send('agent.open');
+   await until(()=>frames.some(e=>e.type==='terminal.output'&&e.terminal==='agent'&&e.text.includes('TEST CLI '+provider)),'agent PTY');
+   send('terminal.resize',{terminal:'agent',cols:90,rows:20});
+   send('terminal.input',{terminal:'agent',text:'prompt-canary\r'});
+   await until(()=>frames.some(e=>e.terminal==='agent'&&e.text?.includes('TEST BUSY')),'native busy');
+   assert.equal((await call('check')).busy,true);
+   await until(()=>frames.some(e=>e.terminal==='agent'&&e.text?.includes('TEST RESPONSE')),'native response');
+   assert.equal((await call('check')).busy,false);
+   send('file.read',{path:'native.txt'},'native-read');
+   await until(()=>frames.some(e=>e.type==='file.content'&&e.text==='written by '+provider),'native edit');
+ } else {
+   send('chat.send',{text:'read starter.txt'},'prompt-1');
+   await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
+ }
  const before=browser;
  browser.close();await once(before,'close');
  await attach();
- assert.ok(frames.filter(e=>e.type==='session.state').at(-1).messages.some(m=>m.text===(provider==='raon'?'LOCAL_RESPONSE\n\n변경한 파일 · generated.txt':'LOCAL_RESPONSE')));
+ if(native) {
+   const last=frames.filter(e=>e.type==='session.state').at(-1);
+   assert.equal(last.provider,provider);
+   assert.ok(last.terminals.includes('agent')&&last.terminals.includes('bash'));
+   assert.ok(!JSON.stringify(last).includes('canary'));
+   assert.equal(last.messages.length,0);
+ } else assert.ok(frames.filter(e=>e.type==='session.state').at(-1).messages.some(m=>m.text===(provider==='raon'?'LOCAL_RESPONSE\n\n변경한 파일 · generated.txt':'LOCAL_RESPONSE')));
  const extra=connect('browser');
  const left=once(browser,'close');const right=once(extra,'close');
  await once(extra,'open');extra.send(JSON.stringify({type:'attach'}));
@@ -168,11 +197,21 @@ try{
  const saved=receipts.at(-1);
  for(const path of ['starter.txt','result.txt','shell.txt',...(provider==='raon'?['generated.txt']:[])])
    assert.ok(saved.some(f=>f.path===path),path);
- assert.ok(events.some(e=>e.type==='chat.send'));
- assert.ok(events.some(e=>e.type==='chat.answer'));
+ if(native) {
+   assert.ok(saved.some(f=>f.path==='native.txt'));
+   const hooks=events.filter(e=>e.source==='hook');
+   assert.deepEqual(hooks.map(e=>e.type),['prompt.submit','tool.call','tool.result','agent.stop']);
+   assert.equal(hooks[2].parentSequence,hooks[1].sequence);
+   assert.equal(hooks[1].content.tool,'edit_file');
+   assert.ok(!events.some(e=>e.type.startsWith('chat.')));
+ } else {
+   assert.ok(events.some(e=>e.type==='chat.send'));
+   assert.ok(events.some(e=>e.type==='chat.answer'));
+ }
  const recorded=JSON.stringify(events)+[...objects.values()].join('');
- assert.ok(!recorded.includes(collector)&&!recorded.includes('login-canary'));
+ assert.ok(!recorded.includes(collector)&&!recorded.includes('canary'));
  await call('logout');
+ if(native) assert.equal(readdirSync('/home/agent').includes('.test-'+provider),false);
  const leaks=readdirSync('/proc').filter(p=>/^\d+$/.test(p)).filter(pid=>{
    try{const status=readFileSync('/proc/'+pid+'/status','utf8');return /^Uid:\s+1100[01]\s/m.test(status)&&!/^State:\s+Z/m.test(status)}catch{return false}
  });
