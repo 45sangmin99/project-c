@@ -6,9 +6,17 @@ import {
   workspaceActivity,
 } from '@project-c/contracts';
 import { Button } from '../../ui/button';
+import {
+  type ActivityEvent,
+  changesOf,
+  detailsOf,
+  isMerged,
+  linkActivity,
+  sequenceOf,
+  titleOf,
+} from './activity-detail';
 import { api, describe } from './api';
 
-type Event = WorkspaceActivity['events'][number];
 const actors = { USER: '나', AI: 'AI', UNKNOWN: '주체 미상' };
 const labels: Record<string, string> = {
   'session.start': '풀이 시작',
@@ -76,12 +84,27 @@ const omissions: Record<string, string> = {
   interrupted: '중단',
 };
 
-function EventRow({ event, events }: { event: Event; events: Event[] }) {
+interface EventRowProps {
+  readonly event: ActivityEvent;
+  readonly events: ActivityEvent[];
+  readonly links: ReturnType<typeof linkActivity>;
+}
+function EventRow({ event, events, links }: EventRowProps) {
   const c = event.content;
+  const requested = changesOf(event);
   const diff =
     c.diff && typeof c.diff === 'object' && !Array.isArray(c.diff)
       ? c.diff
       : undefined;
+  const changes = diff
+    ? [
+        {
+          removed: typeof diff.removed === 'string' ? diff.removed : '',
+          added: typeof diff.added === 'string' ? diff.added : '',
+        },
+      ]
+    : requested;
+  const agent = event.agentId && links.agents.get(event.agentId);
   const usage =
     c.usage && typeof c.usage === 'object' && !Array.isArray(c.usage)
       ? c.usage
@@ -94,7 +117,7 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
     ? '파일 자동 불러오기'
     : event.type === 'agent.stop' && typeof c.text === 'string'
       ? 'CLI 최종 답변'
-      : (labels[kind] ?? '기타 기록');
+      : (titleOf(event) ?? labels[kind] ?? '기타 기록');
   const text =
     typeof c.text === 'string'
       ? c.text
@@ -105,17 +128,19 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
     ? events.find((e) => e.type === 'test.result' && e.runId === c.rerunOf)
     : undefined;
   const metrics = [
+    ...detailsOf(event),
     typeof c.characters === 'number' && c.characters.toLocaleString() + '자',
     typeof c.added === 'number' && c.added.toLocaleString() + '자 추가',
     typeof c.removed === 'number' && c.removed.toLocaleString() + '자 삭제',
     typeof c.slot === 'number' && c.slot + 1 + '번',
     c.retryOf && '이전 요청 재시도',
     typeof c.allow === 'boolean' && (c.allow ? '승인' : '거절'),
-    c.outcome === 'success'
-      ? '도구 실행 성공'
-      : c.outcome === 'error'
-        ? '도구 실행 실패'
-        : undefined,
+    // 막혀서 실행하지 않은 도구에는 실패라고 적지 않는다.
+    event.type === 'tool.result' &&
+      !c.blocked &&
+      (c.outcome === 'success'
+        ? '도구 실행 성공'
+        : c.outcome === 'error' && '도구 실행 실패'),
     c.reason === 'cancelled'
       ? '요청 취소'
       : c.reason === 'interrupted'
@@ -135,20 +160,23 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
     typeof usage?.totalTokens === 'number' &&
       '모델 보고 ' + usage.totalTokens.toLocaleString() + ' 토큰',
     typeof c.status === 'string' && c.status,
-    event.parentSequence && '연결 #' + event.parentSequence,
+    event.parentSequence &&
+      event.type !== 'model.response' &&
+      '연결 #' + event.parentSequence,
   ]
     .filter(Boolean)
     .join(' · ');
   return (
     <li className="grid min-w-0 gap-1 border-b border-current/10 py-3 text-sm last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="tabular-nums">#{event.sequence}</span>
+        <span className="tabular-nums">{sequenceOf(event, links)}</span>
         <time dateTime={event.timestamp} className="tabular-nums">
           {new Date(event.timestamp).toLocaleTimeString('ko-KR', {
             hour12: false,
           })}
         </time>
         {event.source !== 'gateway' && <span>{actors[event.actor]}</span>}
+        {agent && <span>하위 에이전트 {agent}</span>}
         <strong>{title}</strong>
         {event.generation !== undefined && event.generation > 1 && (
           <span>{event.generation}차 환경</span>
@@ -157,18 +185,23 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
           <span>미관측 · {omissions[event.omittedReason]}</span>
         )}
       </div>
-      {[c.path, c.test, c.tool].map((value, i) =>
+      {[
+        c.path,
+        c.command,
+        c.test,
+        c.command === undefined && !requested.length && c.tool,
+      ].map((value, i) =>
         typeof value === 'string' ? (
-          <code key={i} className="break-all">
+          <code key={i} className="break-all whitespace-pre-wrap">
             {value}
           </code>
         ) : null,
       )}
       {metrics && <span>{metrics}</span>}
-      {(text || diff) && (
+      {(text || changes.length > 0) && (
         <details>
           <summary className="cursor-pointer underline underline-offset-4">
-            {diff
+            {changes.length > 0
               ? '변경 내용'
               : event.type === 'tool.call'
                 ? '도구 입력 보기'
@@ -178,16 +211,20 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
           </summary>
           <div className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-control bg-(--sand) p-3">
             {text}
-            {typeof diff?.removed === 'string' && diff.removed && (
-              <div>
-                삭제 <del>{diff.removed}</del>
+            {changes.map(({ removed, added }, i) => (
+              <div key={i} className="not-first:mt-3">
+                {removed && (
+                  <div>
+                    삭제 <del>{removed}</del>
+                  </div>
+                )}
+                {added && (
+                  <div>
+                    추가 <ins>{added}</ins>
+                  </div>
+                )}
               </div>
-            )}
-            {typeof diff?.added === 'string' && diff.added && (
-              <div>
-                추가 <ins>{diff.added}</ins>
-              </div>
-            )}
+            ))}
           </div>
         </details>
       )}
@@ -204,6 +241,7 @@ export function ActivityLog({ attemptId }: { readonly attemptId: string }) {
   const [log, setLog] = useState<WorkspaceActivity>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const links = linkActivity(log?.events ?? []);
   async function loadMore() {
     if (loading || log?.next === null) return;
     setLoading(true);
@@ -233,8 +271,8 @@ export function ActivityLog({ attemptId }: { readonly attemptId: string }) {
     >
       <summary className="cursor-pointer font-semibold">풀이 과정 기록</summary>
       <p className="my-3 text-sm">
-        기록된 순서예요. 관련된 작업은 번호로 연결했어요. 미관측은 행동 여부를
-        확인할 수 없다는 뜻이에요.
+        기록된 순서예요. 관련된 작업은 번호로 연결했고, 모델 호출은 요청과
+        응답을 한 줄로 합쳤어요. 미관측은 행동 여부를 확인할 수 없다는 뜻이에요.
       </p>
       {log && (
         <>
@@ -250,13 +288,17 @@ export function ActivityLog({ attemptId }: { readonly attemptId: string }) {
             className="max-h-[55vh] overflow-y-auto overscroll-contain"
             aria-label="시간순 풀이 기록"
           >
-            {log.events.map((event) => (
-              <EventRow
-                key={event.sequence}
-                event={event}
-                events={log.events}
-              />
-            ))}
+            {log.events.map(
+              (event) =>
+                !isMerged(event, links) && (
+                  <EventRow
+                    key={event.sequence}
+                    event={event}
+                    events={log.events}
+                    links={links}
+                  />
+                ),
+            )}
           </ol>
           {log.next === null && (
             <details className="mt-4 text-sm">
