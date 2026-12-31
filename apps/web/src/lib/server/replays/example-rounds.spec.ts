@@ -1,13 +1,11 @@
-import { afterEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { catalog } from './catalog';
 import { exampleRounds } from './example-rounds';
 import { previewReplay } from './practice-series';
 
 const item = catalog.find((entry) => entry.id === 'M12')!;
-afterEach(() => vi.unstubAllEnvs());
 
-test('개발용 무신사 결과에서 앞 네 회차의 리뷰와 마지막 공개 풀이를 구분한다', () => {
-  vi.stubEnv('NODE_ENV', 'development');
+test('관리자 무신사 결과에서 앞 네 회차의 리뷰와 마지막 공개 풀이를 구분한다', () => {
   const rounds = exampleRounds(item);
   expect(rounds.map((entry) => entry.round)).toEqual([1, 2, 3, 4, 5]);
   for (const entry of rounds.slice(0, 4)) {
@@ -24,8 +22,8 @@ test('개발용 무신사 결과에서 앞 네 회차의 리뷰와 마지막 공
   expect(previewReplay('other', '1')).toBeNull();
 });
 
-test('배포 환경에는 연습 회차가 추가되지 않는다', () => {
-  vi.stubEnv('NODE_ENV', 'production');
-  expect(exampleRounds(item)).toHaveLength(1);
-  expect(previewReplay(item.id, '1')).toBeNull();
+test('무신사 외의 풀이에는 별도 회차를 추가하지 않는다', () => {
+  const other = { ...item, id: 'other' };
+  expect(exampleRounds(other)).toHaveLength(1);
+  expect(previewReplay(other.id, '1')).toBeNull();
 });

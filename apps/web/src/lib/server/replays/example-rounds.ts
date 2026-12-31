@@ -22,6 +22,11 @@ export function exampleRounds({
     {
       round: previous.length + 1,
       label: '평가 완료',
+      feedback: {
+        기술: analysis.기술.feedback,
+        의도: analysis.의도.feedback,
+        인지: analysis.인지.feedback,
+      },
       scores,
       href,
       marks: steps.map(({ mark }) => mark),

@@ -1,4 +1,4 @@
-// 로컬 시연 전용. 실제 응시·평가·순위로 저장하지 않는다.
+// 관리자에게 배정한 무신사 리뷰 전용. 실제 응시·평가·순위로 저장하지 않는다.
 const examples = [
   {
     scores: { 기술: 35, 의도: 42, 인지: 28 },
@@ -50,7 +50,7 @@ const examples = [
 ];
 
 export function previewRounds(id: string) {
-  if (process.env.NODE_ENV !== 'development' || id !== 'M12') return [];
+  if (id !== 'M12') return [];
   return examples.map(({ scores, summary, next, mark }, i) => ({
     marks: [mark],
     round: i + 1,
@@ -62,12 +62,7 @@ export function previewRounds(id: string) {
 }
 
 export function previewReplay(id: string, round: string) {
-  if (
-    process.env.NODE_ENV !== 'development' ||
-    id !== 'M12' ||
-    !/^[1-4]$/.test(round)
-  )
-    return null;
+  if (id !== 'M12' || !/^[1-4]$/.test(round)) return null;
   const item = examples[Number(round) - 1];
   const path = 'registration.py';
   return {

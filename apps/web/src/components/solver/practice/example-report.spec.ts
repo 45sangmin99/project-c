@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { ExampleReport } from './example-report';
 
-it('예시 결과에 총점과 회차별 리뷰를 남기고 역량별 점수는 표시하지 않는다', () => {
+it('회차별 역량과 추이를 보여 주고 라온 해설과 리뷰 진입은 한 번만 표시한다', () => {
   const entries = [1, 2].map((round) => ({
     round,
     marks: [],
@@ -26,11 +26,14 @@ it('예시 결과에 총점과 회차별 리뷰를 남기고 역량별 점수는
     }),
   );
   expect(html).toContain('74 / 100');
-  expect(html).toContain('2회차 리뷰 보기');
-  expect(html).toContain('학점 제한을 확인해 보세요.');
-  expect(html).not.toMatch(
-    /역량별 점수|역량 분석|기술 42점|기술 점수가|가장 많이 오른 구간/,
-  );
+  expect(html).toContain('2회차 역량 분석');
+  expect(html).toContain('역량별 점수');
+  expect(html).toContain('회차별 변화');
+  expect(html).toContain('기술 42점');
+  expect(html.match(/동시 신청을 확인했어요/g)).toHaveLength(1);
+  expect(html.match(/학점 제한을 확인해 보세요/g)).toHaveLength(1);
+  expect(html.match(/풀이 리뷰 시작하기/g)).toHaveLength(1);
+  expect(html).not.toContain('2회차 리뷰 보기');
 });
 vi.mock('@/app/(site)/home/mascot', () => ({ Mascot: () => null }));
 vi.mock('./file-panes', () => ({

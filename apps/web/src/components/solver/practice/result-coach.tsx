@@ -81,7 +81,7 @@ export function ResultCoach({
   entries: Entry[];
   current: number;
   exampleId?: string;
-  report?: (entry: Entry) => ReactNode;
+  report: (entry: Entry) => ReactNode;
   files?: ReactNode;
 }) {
   const [index, setIndex] = useState(current);
@@ -102,7 +102,7 @@ export function ResultCoach({
   const top = opportunities[0];
 
   const lead =
-    !exampleId && previous && best.delta > 0
+    previous && best.delta > 0
       ? first.round +
         '회차보다 ' +
         best.axis +
@@ -140,17 +140,14 @@ export function ResultCoach({
       {
         question,
         round: to.round,
-        reply: exampleId
-          ? [from, to]
-              .map((entry) => entry.round + '회차 · ' + entry.summary)
-              .join('\n\n')
-          : from.round +
-            '회차 → ' +
-            to.round +
-            '회차\n\n**' +
-            changes +
-            '**\n\n' +
-            to.summary,
+        reply:
+          from.round +
+          '회차 → ' +
+          to.round +
+          '회차\n\n**' +
+          changes +
+          '**\n\n' +
+          to.summary,
       },
     ]);
     focusChart();
@@ -248,7 +245,7 @@ export function ResultCoach({
           <div className={styles.intro}>
             <h2>{active.focus ?? lead}</h2>
             <p>{active.summary}</p>
-            <p>{active.next}</p>
+            {!exampleId && <p>{active.next}</p>}
             <VerdictCounts key={active.href} entry={active} />
             <button
               type="button"
@@ -281,7 +278,7 @@ export function ResultCoach({
               첫 풀이와 비교
             </button>
           )}
-          {!exampleId && top && top.delta > 0 && (
+          {top && top.delta > 0 && (
             <button
               onClick={() =>
                 compare(
@@ -326,12 +323,12 @@ export function ResultCoach({
           </button>
         </form>
       </aside>
-      {report?.(active)}
+      {report(active)}
       <RoundHistory
         current={index}
         select={select}
         entries={entries}
-        showScores={!exampleId}
+        example={!!exampleId}
         baseline={baseline}
       />
       {index === current ? (
