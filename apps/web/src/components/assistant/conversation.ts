@@ -10,7 +10,9 @@ export type Turn =
       readonly role: 'user';
       readonly text: string;
       /** 붙여넣은 공고. 길어서 화면에는 글자 수만 보여 준다. */
-      readonly posting?: string;
+      readonly posting?: string | undefined;
+      /** 이 말을 듣고 정한 준비 목표 */
+      readonly goal?: string | undefined;
     }
   | {
       readonly role: 'assistant';
@@ -33,9 +35,15 @@ export function createReplyTurn(
       results: [],
       jobs: [],
       problems: [],
+      followUps: [],
       ...parts,
     },
   };
+}
+
+/** 사용자가 말한 적이 있는지. 먼저 건넨 말만 있으면 아직 대화가 아니다. */
+export function hasQuestion(turns: readonly Turn[]): boolean {
+  return turns.some(({ role }) => role === 'user');
 }
 
 /** 아직 사용자가 말하지 않았으면 먼저 건네는 말을 바꾼다. */
@@ -43,7 +51,7 @@ export function replaceOpening(
   turns: readonly Turn[],
   opening: Turn,
 ): readonly Turn[] {
-  return turns.some(({ role }) => role === 'user') ? turns : [opening];
+  return hasQuestion(turns) ? turns : [opening];
 }
 
 /** 긴 글은 붙여넣은 채용 공고로 본다. */

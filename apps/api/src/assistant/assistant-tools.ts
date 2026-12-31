@@ -238,9 +238,9 @@ export function listMyProblems({ practices, progress }: AssistantData): object {
   };
 }
 
-/** 열어 달라는 말이 없으면 버튼만 보여 준다. 모델은 물어보기만 해도 여는 일이 많아 맡기지 않는다. */
+/** 열어 달라는 말이 없으면 버튼만 보여 준다. "무신사 들어가려면"은 화면으로 들어가자는 말이 아니다. 모델은 물어보기만 해도 여는 일이 많아 맡기지 않는다. */
 export function asksToOpen(text: string): boolean {
-  return /열어|켜\s?줘|띄워|이동|들어가|(?:으로|로)\s?가(?:줘|자|\s|$)|가\s?줘|보여\s?줘|이어서|이어\s?풀/.test(
+  return /열어|켜\s?줘|띄워|이동|들어가(?!려|고|면|는|기)|들어갈래|(?:으로|로)\s?가(?:줘|자|\s|$)|가\s?줘|보여\s?줘|이어서|이어\s?풀/.test(
     text,
   );
 }

@@ -1,9 +1,15 @@
 import type {
   AssistantReply,
+  PracticeCard,
   PracticeResultCard,
   WrittenGrade,
 } from '@project-c/contracts';
-import { type AssistantData, getProgress } from './assistant-tools.js';
+import type { HiringPost } from '@project-c/contracts/hiring-posts';
+import {
+  type AssistantData,
+  getJobStatus,
+  getProgress,
+} from './assistant-tools.js';
 import type { Practice, PracticeHistory } from './practice-library.js';
 
 const MAX_RESULTS = 3;
@@ -20,6 +26,7 @@ export function createReply(
     results: [],
     jobs: [],
     problems: [],
+    followUps: [],
     ...parts,
   };
 }
@@ -35,6 +42,79 @@ export function getResumeHref(
   return active?.problemId === problemId
     ? `/problems/${problemId}/solve?attempt=${active.attemptId}`
     : `/problems/${problemId}`;
+}
+
+export function toPracticeCard(
+  practice: Practice,
+  progress: AssistantData['progress'],
+  { fit, reason }: Pick<PracticeCard, 'fit' | 'reason'>,
+): PracticeCard {
+  const { id, title, client, job, request, timeLimitMinutes } = practice;
+  return {
+    id,
+    title,
+    client,
+    job,
+    request,
+    timeLimitMinutes,
+    progress: getProgress(progress, id),
+    fit,
+    reason,
+    canStart: practice.workspace !== null,
+    href: `/problems/${id}`,
+  };
+}
+
+export function toJobCard(
+  post: HiringPost,
+  today: string,
+): AssistantReply['jobs'][number] {
+  const { url, company, title, role, stage, detail } = post;
+  return {
+    url,
+    company,
+    title,
+    role,
+    stage,
+    detail,
+    startsOn: post.start ?? null,
+    endsOn: post.deadline ?? null,
+    status: getJobStatus(post, today),
+  };
+}
+
+/** 풀이 환경이 없는 문제를 시작하자고 하면 이유를 알리고, 바로 풀 수 있는 문제를 권한다. */
+function offerInstead(
+  { id, title }: Practice,
+  practices: readonly Practice[],
+  progress: AssistantData['progress'],
+): AssistantReply {
+  const text = `‘${title}’ 문제는 아직 사이트에서 풀 수 없어요. 문제 설명은 볼 수 있어요.`;
+  const page = {
+    label: '문제 설명 보기',
+    href: `/problems/${id}`,
+    shouldOpen: false,
+  };
+  const ready = practices.filter(({ workspace }) => workspace);
+  const other =
+    ready.find((item) => getProgress(progress, item.id) === 'not-started') ??
+    ready[0];
+  if (!other) {
+    return createReply(text, { page });
+  }
+  return createReply(
+    `${text} 대신 ‘${other.title}’ 문제는 바로 시작할 수 있어요. 해 볼까요?`,
+    {
+      page,
+      problems: [
+        toPracticeCard(other, progress, {
+          fit: 'close',
+          reason: '지금 사이트에서 바로 풀 수 있는 문제예요.',
+        }),
+      ],
+      followUps: [`‘${other.title}’ 문제 시작할래`],
+    },
+  );
 }
 
 /** 시작할지 묻기만 한다. 작업 공간은 사용자가 카드의 버튼을 누른 뒤 풀이 화면이 만든다. */
@@ -59,10 +139,7 @@ export function offerStart(
     );
   }
   if (!practice.workspace) {
-    return createReply(
-      '이 문제는 여기서 바로 시작할 수 없어요. 문제 설명을 확인해 보세요.',
-      { page: { label: '문제 보기', href: detailHref, shouldOpen: false } },
-    );
+    return offerInstead(practice, practices, progress);
   }
   const { versionId, minutes } = practice.workspace;
   const state = getProgress(progress, practice.id);
@@ -79,7 +156,7 @@ export function offerStart(
   });
 }
 
-function toGradeCard({
+export function toGradeCard({
   scores,
   feedback,
   summary,

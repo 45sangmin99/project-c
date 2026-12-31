@@ -121,6 +121,7 @@ test('찾은 문제를 서버의 데이터로 채워 답한다', async () => {
       progress: 'not-started',
       fit: 'match',
       reason: '동시 신청을 다뤄요.',
+      canStart: false,
       href: '/problems/meetup',
     },
   ]);

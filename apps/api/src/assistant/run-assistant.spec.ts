@@ -72,6 +72,7 @@ test('문제를 찾는 말이면 문제 찾기로 넘기고, 붙여넣은 공고
     'start_practice',
     'show_results',
     'decline',
+    'talk',
   ]);
 
   const pasted = script(recommend);
@@ -106,6 +107,7 @@ test('도울 수 없는 부탁은 화면 없이 거절한다', async () => {
     results: [],
     jobs: [],
     problems: [],
+    followUps: [],
   });
 });
 
@@ -414,4 +416,286 @@ test('다른 문제를 푸는 중이면 찾은 문제와 함께 풀던 문제를
   expect(reply.start).toBeNull();
   expect(reply.text).toContain('한 번에 한 문제만');
   expect(reply.problems).toHaveLength(2);
+});
+
+const say = (message: string, next: string, need: string | null = null) =>
+  ['say', { message, next, need }] as const;
+
+test('부탁이 아닌 말에는 말로 답하고, 필요하면 문제나 평가로 이어 간다', async () => {
+  const history = { ...data, practices: ready, submitted: [graded] };
+  const talk = (text: string, ...turns: (readonly [string, unknown])[]) =>
+    runAssistant(history, ask(text), script(['talk', {}], ...turns).choose);
+
+  expect(await talk('피곤하다', say('쉬어 가요.', 'none'))).toMatchObject({
+    text: '쉬어 가요.',
+    page: null,
+    problems: [],
+    followUps: [],
+  });
+  const found = await talk(
+    '실패 처리 연습하고 싶은데',
+    say('같이 찾아봐요.', 'find', '실패 처리를 연습할 문제'),
+    matched,
+  );
+  expect(found.problems.map(({ id }) => id)).toEqual(['course', 'meetup']);
+  expect(found.text).toMatch(/^같이 찾아봐요\./);
+
+  const shown = await talk('나 잘하고 있어?', say('함께 봐요.', 'results'));
+  expect(shown.results.map(({ problemId }) => problemId)).toEqual(['course']);
+  expect(shown.followUps).toEqual(['부족했던 점을 연습할 문제 찾아줘']);
+
+  const menu = await talk('뭐 할 수 있어?', say('도와드려요.', 'menu'));
+  expect(menu.followUps).toContain('최근 제출 결과 보여줘');
+});
+
+test('맞장구와 지쳤다는 말에는 모델이 문제를 붙이려 해도 말로만 답한다', async () => {
+  for (const [text, next] of [
+    ['오 좋다', 'find'],
+    ['오늘 너무 피곤하다', 'recommend'],
+  ]) {
+    const model = script(['talk', {}], say('그래요.', next, '문제'));
+    const reply = await runAssistant(data, ask(text), model.choose);
+    expect(reply).toMatchObject({ text: '그래요.', problems: [] });
+    expect(model.seen).toHaveLength(2);
+  }
+});
+
+test('대화할 때 목표와 평가의 요약만 보내고 점수는 보내지 않는다', async () => {
+  const sent: unknown[] = [];
+  const model = script(['talk', {}], say('좋아요.', 'none'));
+  await runAssistant(
+    { ...data, submitted: [graded] },
+    { ...ask('요즘 어때 보여?'), goal: { role: '백엔드' } },
+    (messages, tools) => {
+      sent.push(messages);
+      return model.choose(messages, tools);
+    },
+  );
+  const text = JSON.stringify(sent[1]);
+  expect(text).toContain('백엔드');
+  expect(text).toContain('실패 처리가 빠졌어요.');
+  expect(text).not.toMatch(/81|72|43/);
+});
+
+test('바로 시작할 수 있는 문제를 찾으면 시작할지 묻고, 응이라고 하면 시작 카드를 보여 준다', async () => {
+  const history = { ...data, practices: ready };
+  const found = await runAssistant(
+    history,
+    ask('백엔드 문제 추천해줘'),
+    script(['find_problems', {}], matched).choose,
+  );
+  expect(found.text).toContain('‘문제 course’ 문제는 바로 시작할 수 있어요');
+  expect(found.followUps).toEqual(['‘문제 course’ 문제 시작할래']);
+
+  const answer = (text: string, offer = found.text) =>
+    runAssistant(
+      history,
+      {
+        messages: [
+          { role: 'user', text: '백엔드 문제 추천해줘' },
+          {
+            role: 'assistant',
+            text: offer,
+            problemIds: ['meetup', 'course'],
+          },
+          { role: 'user', text },
+        ],
+      },
+      script(['talk', {}], say('네.', 'none')).choose,
+    );
+  expect((await answer('응 좋아!')).start?.problemId).toBe('course');
+  expect((await answer('그래')).start?.problemId).toBe('course');
+  // 권하지 않았거나 다른 말이면 시작하지 않는다.
+  expect((await answer('그래', '찾았어요.')).start).toBeNull();
+  expect((await answer('그래도 어려워 보여')).start).toBeNull();
+});
+
+test('풀던 문제가 있으면 다른 문제를 시작하자고 권하지 않는다', async () => {
+  const { text, followUps } = await runAssistant(
+    {
+      ...data,
+      practices: ready,
+      active: { attemptId: 'attempt-1', problemId: 'meetup' },
+    },
+    ask('백엔드 문제 추천해줘'),
+    script(['find_problems', {}], recommend).choose,
+  );
+  expect(text).not.toContain('시작');
+  expect(followUps).toEqual(['다른 문제 보여줘']);
+});
+
+test('무엇을 할지 물으면 먼저 권할 때와 같은 규칙으로 하나를 고른다', async () => {
+  const history = { ...data, practices: ready };
+  const picked = await runAssistant(
+    history,
+    { ...ask('다음엔 뭘 하지'), goal: { role: '백엔드' } },
+    script(['talk', {}], say('같이 정해요.', 'recommend')).choose,
+  );
+  expect(picked.text).toMatch(/^‘백엔드’ 준비에/);
+  expect(picked.problems.map(({ id }) => id)).toEqual(['course']);
+  expect(picked.followUps).toEqual([
+    '‘문제 course’ 문제 시작할래',
+    '다른 문제 보여줘',
+  ]);
+
+  // 버튼으로 물었거나, 문제 없이 권한 말을 받아들이면 모델 없이 고른다.
+  const noModel: ChooseTools = () => Promise.reject(new Error('부르면 안 됨'));
+  const goal = { role: '백엔드' };
+  const asked = await runAssistant(
+    history,
+    { ...ask('나한테 맞는 문제 골라줘'), goal },
+    noModel,
+  );
+  const accepted = await runAssistant(
+    history,
+    {
+      messages: [
+        { role: 'user', text: '안녕' },
+        { role: 'assistant', text: '안녕하세요! 같이 연습해 볼까요?' },
+        { role: 'user', text: '응' },
+      ],
+      goal,
+    },
+    noModel,
+  );
+  expect(asked.problems[0].id).toBe('course');
+  expect(accepted).toEqual(asked);
+});
+
+test('먼저 권한 말에 든 점수를 모델에 보내지 않는다', async () => {
+  let sent = '';
+  const model = script(['talk', {}], say('네.', 'none'));
+  await runAssistant(
+    data,
+    {
+      messages: [
+        { role: 'assistant', text: '인지가 49점으로 가장 낮았어요.' },
+        { role: 'user', text: '그렇구나' },
+      ],
+    },
+    (messages, tools) => {
+      sent += JSON.stringify(messages);
+      return model.choose(messages, tools);
+    },
+  );
+  expect(sent).toContain('가장 낮았어요');
+  expect(sent).not.toContain('49');
+});
+
+test('보여 준 문제를 순서로 가리켜 시작하자고 하면 모델 없이 그 문제를 고른다', async () => {
+  const practices = ['a', 'b', 'c'].map((id) => ({
+    ...practice(id),
+    workspace: { versionId: null, minutes: 90 },
+  }));
+  const pick = async (text: string) =>
+    (
+      await runAssistant(
+        { ...data, practices },
+        {
+          messages: [
+            { role: 'user', text: '추천해줘' },
+            {
+              role: 'assistant',
+              text: '찾았어요.',
+              problemIds: ['c', 'a', 'b'],
+            },
+            { role: 'user', text },
+          ],
+        },
+        script(['talk', {}], say('모델이 답함', 'none')).choose,
+      )
+    ).start?.problemId;
+
+  expect(await pick('첫 번째 거 풀래')).toBe('c');
+  expect(await pick('2번 문제 시작할래')).toBe('a');
+  expect(await pick('세 번째로 시작하자')).toBe('b');
+  expect(await pick('마지막 문제로 시작할게')).toBe('b');
+  // 다른 순서를 말했거나 빼 달라는 말은 모델에 맡긴다.
+  expect(await pick('마지막으로 제출한 문제 다시 풀래')).toBeUndefined();
+  expect(await pick('첫 번째 거 말고 시작할래')).toBeUndefined();
+});
+
+test('풀이 환경이 없는 문제를 고르면 이유를 알리고 바로 풀 수 있는 문제를 권한다', async () => {
+  const history = { ...data, practices: ready };
+  const reply = await runAssistant(
+    history,
+    ask('문제 meetup 시작할래'),
+    script(['start_practice', { problemId: 'meetup' }]).choose,
+  );
+  expect(reply).toMatchObject({
+    start: null,
+    page: { href: '/problems/meetup', shouldOpen: false },
+    problems: [{ id: 'course', canStart: true }],
+    followUps: ['‘문제 course’ 문제 시작할래'],
+  });
+  expect(reply.text).toContain('‘문제 meetup’ 문제는 아직 사이트에서');
+
+  const accepted = await runAssistant(
+    history,
+    {
+      messages: [
+        { role: 'user', text: '문제 meetup 시작할래' },
+        { role: 'assistant', text: reply.text, problemIds: ['course'] },
+        { role: 'user', text: '응' },
+      ],
+    },
+    () => Promise.reject(new Error('부르면 안 됨')),
+  );
+  expect(accepted.start?.problemId).toBe('course');
+});
+
+test('아는 회사의 준비를 물으면 화면을 열지 않고 공고의 전형과 연결된 문제로 답한다', async () => {
+  const post = {
+    company: '가나다',
+    brand: 'GANADA',
+    title: '신입 개발자',
+    role: '개발',
+    stage: 'AI 과제',
+    detail: '검증 과정도 평가해요.',
+    url: 'https://example.test/jobs/1',
+    start: '2027-01-04',
+    deadline: '2027-01-15',
+    logo: '',
+    color: '',
+    banner: {
+      title: '',
+      subtitle: '',
+      label: '',
+      schedule: '',
+      poster: '',
+      practiceId: 'course',
+      theme: 'musinsa',
+    },
+  } as const;
+  const history = { ...data, practices: ready, posts: [post] };
+  const reply = await runAssistant(
+    history,
+    ask('가나다 들어가려면 뭐 해야해?'),
+    () => Promise.reject(new Error('부르면 안 됨')),
+  );
+  expect(reply.page).toBeNull();
+  expect(reply.text).toContain('‘AI 과제’ 전형이 있어요');
+  expect(reply.text).toContain('1월 4일에 시작해요');
+  expect(reply.jobs).toMatchObject([{ company: '가나다', status: 'upcoming' }]);
+  expect(reply.problems).toMatchObject([{ id: 'course', canStart: true }]);
+  expect(reply.followUps).toContain('‘문제 course’ 문제 시작할래');
+
+  // 모르는 회사면 모델이 화면을 고르더라도 열지 않고 말로 답한다.
+  const unknown = await runAssistant(
+    history,
+    ask('라마바 들어가려면 뭐 해야해?'),
+    script(
+      ['open_page', { page: 'problems', problemId: null, message: '' }],
+      say('직무를 알려 주세요.', 'none'),
+    ).choose,
+  );
+  expect(unknown).toMatchObject({ page: null, text: '직무를 알려 주세요.' });
+
+  // 화면으로 들어가자는 말은 전처럼 바로 연다.
+  const opened = await runAssistant(
+    history,
+    ask('커뮤니티 들어가자'),
+    openPage('community', null),
+  );
+  expect(opened.page).toMatchObject({ href: '/community', shouldOpen: true });
 });
