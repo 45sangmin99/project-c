@@ -184,7 +184,8 @@ body:has(.personal-home) header .label-nav {
 }
 
 /* 개인 메뉴와 여기에 열린 포털만 내 홈의 올리브·오렌지 팔레트를 공유한다. */
-body:has(main.personal-page) {
+body:has(main.personal-page),
+[data-agent-home] .personal-page {
   --ink: #34412f;
   --body: #40513b;
   --muted: #606753;
@@ -262,6 +263,9 @@ body:has(main.personal-page) {
   --shadow-menu: 0 8px 28px #3f422316, 0 2px 6px #3f422309;
   --shadow-dialog: 0 16px 68px #29301c30;
   --panel-shadow: 0 3px 9px #53432206;
+}
+
+body:has(main.personal-page) {
   background: var(--page-bg);
   color: var(--body);
   caret-color: var(--blue);

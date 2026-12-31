@@ -4,9 +4,13 @@ import type { AssistantReply, GreetingReply } from '@project-c/contracts';
 import type { CompletedExample } from '@/lib/server/replays/assigned';
 import { IconArrowUp, IconMessagePlus, IconRefresh } from '@tabler/icons-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
+  createContext,
+  type ComponentProps,
   type FormEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -46,18 +50,33 @@ const MAX_GOAL_LENGTH = 1000;
 const HOME_HINT = '내 홈에서는 이번 주 연습 현황을 볼 수 있어요.';
 
 interface HomeAgentProps {
+  readonly children: ReactNode;
   readonly examples?: CompletedExample[];
   readonly owner: string;
   readonly name: string;
   readonly footer: ReactNode;
 }
 
+const PracticeContext = createContext<ComponentProps<
+  typeof PracticeTrail
+> | null>(null);
+
+export function HomeOverview() {
+  const practice = useContext(PracticeContext);
+  return (
+    <div className={styles.panelBody}>
+      {practice && <PracticeTrail {...practice} />}
+    </div>
+  );
+}
+
 /** 내 홈에서 보여 줄 답. 목표를 정했는데 도우미가 거절하면 그 말은 빼고, 이미 있는 내 홈으로는 보내지 않는다. */
 function adaptReply(
   reply: AssistantReply,
   hasGoalNote: boolean,
+  pathname: string,
 ): AssistantReply | null {
-  if (reply.page?.href === '/home') {
+  if (pathname === '/home' && reply.page?.href === '/home') {
     return { ...reply, text: HOME_HINT, page: null };
   }
   const { start, results, jobs, problems, page } = reply;
@@ -86,7 +105,14 @@ function describeGoal({ company, role }: Goal): string {
   return [company, role].filter(Boolean).join(' ');
 }
 
-export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
+export function HomeAgent({
+  children,
+  examples,
+  owner,
+  name,
+  footer,
+}: HomeAgentProps) {
+  const pathname = usePathname();
   const { goal, updateGoal, detectGoal, surface, error, retry } =
     useHome(owner);
   const {
@@ -184,7 +210,9 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
         )}
         <div ref={feedRef} className={styles.feed}>
           {!hasConversation && <Mascot typing={isAsking} />}
-          <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
+          {pathname === '/home' && (
+            <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
+          )}
           <div role="log" aria-label="대화 기록" className={styles.messages}>
             {turns.map((turn, index) => {
               if (turn.role === 'assistant') {
@@ -192,6 +220,7 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
                 const reply = adaptReply(
                   turn.reply,
                   question?.role === 'user' && question.goal !== undefined,
+                  pathname,
                 );
                 return (
                   reply && (
@@ -337,19 +366,23 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
       </section>
       <section
         className={styles.results}
-        aria-label="홈 정보"
-        aria-busy={!surface && !error}
+        aria-busy={pathname === '/home' && !surface && !error}
+        aria-label={pathname === '/home' ? '홈 정보' : '문제 탐색'}
       >
-        <div className={styles.panelBody}>
-          {surface && (
-            <PracticeTrail
-              plan={plan}
-              coach={coach}
-              today={surface.today}
-              clearGoal={() => updateGoal(undefined)}
-            />
-          )}
-        </div>
+        <PracticeContext
+          value={
+            surface
+              ? {
+                  plan,
+                  coach,
+                  today: surface.today,
+                  clearGoal: () => updateGoal(undefined),
+                }
+              : null
+          }
+        >
+          {children}
+        </PracticeContext>
         {footer}
       </section>
     </main>

@@ -1,33 +1,22 @@
 'use client';
 
 import {
-  IconBlocks,
   IconBriefcase,
-  IconBuildingBank,
-  IconCalendarEvent,
-  IconChartLine,
   IconChevronDown,
   IconChevronRight,
-  IconClipboardList,
   IconClock,
-  IconCloud,
-  IconFiles,
   IconFilter,
   IconLayoutGrid,
-  IconPackage,
   IconRotate,
-  IconScan,
-  IconShoppingCart,
   IconTable,
-  IconUsers,
   IconX,
-  type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import {
   ProblemLink,
   useMusinsaResult,
   useProblemNavigation,
 } from '@/components/problems/musinsa-flow';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -41,6 +30,8 @@ import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { EmptyState } from '../ui/layout';
 import styles from './problem-list.module.css';
+import { useProblemView } from './problem-view';
+import { practiceExams } from './practice-exams';
 
 const PROGRESS_OPTIONS = [
   { value: 'not-started', label: '응시 전' },
@@ -82,32 +73,8 @@ interface ProblemTableProps {
   readonly problems: readonly CatalogEntry[];
 }
 
-type View = 'table' | 'grid';
-
-export function ProblemTable(props: ProblemTableProps) {
-  const [view, setView] = useState<View>('table');
-  // 새 검색에서는 기존 필터와 정렬만 초기화하고 보기 방식은 유지한다.
-  return (
-    <ProblemResults
-      key={props.query}
-      {...props}
-      view={view}
-      onViewChange={setView}
-    />
-  );
-}
-
-interface ProblemResultsProps extends ProblemTableProps {
-  readonly view: View;
-  readonly onViewChange: (view: View) => void;
-}
-
-function ProblemResults({
-  problems,
-  query,
-  view,
-  onViewChange,
-}: ProblemResultsProps) {
+export function ProblemTable({ problems, query }: ProblemTableProps) {
+  const { view, setView } = useProblemView();
   const musinsaResult = useMusinsaResult();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
@@ -214,9 +181,6 @@ function ProblemResults({
     <>
       <div className={styles.heading}>
         <h1 id="problem-list-title">문제 목록</h1>
-        <span role="status" aria-live="polite">
-          총 {visibleProblems.length.toLocaleString('ko-KR')}문제
-        </span>
         {query && (
           <Link
             href="/problems"
@@ -304,7 +268,7 @@ function ProblemResults({
                 aria-label="표 보기"
                 title="표 보기"
                 aria-pressed={view === 'table'}
-                onClick={() => onViewChange('table')}
+                onClick={() => setView('table')}
               >
                 <Icon icon={IconTable} />
               </button>
@@ -313,7 +277,7 @@ function ProblemResults({
                 aria-label="그리드 보기"
                 title="그리드 보기"
                 aria-pressed={view === 'grid'}
-                onClick={() => onViewChange('grid')}
+                onClick={() => setView('grid')}
               >
                 <Icon icon={IconLayoutGrid} />
               </button>
@@ -351,7 +315,7 @@ function ProblemResults({
               </th>
               <th scope="col">문제</th>
               <th scope="col" className={styles.job}>
-                대상과 직무
+                직무
               </th>
               <th scope="col" className={styles.rank}>
                 최고 순위
@@ -475,53 +439,112 @@ function PublicationDetails({ problem: { publication } }: ProblemProps) {
   );
 }
 
-const COVER_ICONS = new Map<string, TablerIcon>([
-  ['musinsa', IconBuildingBank],
-  ['toss-scheduling', IconCalendarEvent],
-  ['wishket-unicommerce', IconPackage],
-  ['opensurvey-list', IconClipboardList],
-  ['artinus-ocr', IconScan],
-  ['postmath-meetup', IconUsers],
-  ['babybilly-service', IconBlocks],
-  ['officeagent-documents', IconFiles],
-  ['officeagent-migration', IconCloud],
-  ['supalead-tracking', IconChartLine],
-  ['allra-basket', IconShoppingCart],
+const COMPANY_LOGOS = new Map([
+  ['무신사', 'musinsa.png'],
+  ['토스', 'toss.png'],
+  ['위시켓 AIDP', 'wishket.svg'],
+  ['오픈서베이', 'opensurvey.svg'],
+  ['아티너스', 'artinus.svg'],
+  ['Post-Math', 'postmath.svg'],
+  ['빌리지베이비', 'villagebaby.png'],
+  ['로보코 · OfficeAgent', 'roboco.svg'],
+  ['Supalead', 'supalead.svg'],
+  ['올라핀테크', 'allra.svg'],
 ]);
 
+const SHORT_TITLES = new Map([
+  ['toss-scheduling', '6인 회의 일정 조율'],
+  ['wishket-unicommerce', '쇼핑몰 운영 AI 에이전트'],
+  ['opensurvey-list', '제휴·오베이 설문 통합'],
+  ['artinus-ocr', '사진 속 문자 인식'],
+  ['postmath-meetup', '모임 참가 신청 API'],
+  ['babybilly-service', '육아 앱 신규 기능 개발'],
+  ['officeagent-documents', '문서 질의응답 API'],
+  ['officeagent-migration', 'OfficeAgent 배포 설계'],
+  ['supalead-tracking', '광고 유입과 행동 추적'],
+  ['allra-basket', '장바구니 주문과 결제'],
+]);
+
+// 제한 시간이 공개되지 않은 과제의 연습용 예상 시간이다. 응시 타이머에는 쓰지 않는다.
+const ESTIMATED_MINUTES = new Map([
+  ['toss-scheduling', 45],
+  ['wishket-unicommerce', 60],
+  ['opensurvey-list', 60],
+  ['artinus-ocr', 30],
+  ['postmath-meetup', 75],
+  ['babybilly-service', 90],
+  ['officeagent-migration', 90],
+  ['allra-basket', 75],
+]);
+
+function ProblemCover({ problem }: ProblemProps) {
+  const { client, basis } = problem;
+  if (basis !== '기업 공개 과제') {
+    return <Icon icon={IconBriefcase} size={40} />;
+  }
+  const logo = COMPANY_LOGOS.get(client);
+  if (!logo) {
+    return <strong>{client}</strong>;
+  }
+  return (
+    <Image
+      src={`/companies/${logo}`}
+      alt=""
+      width={112}
+      height={36}
+      unoptimized
+      className={styles.companyLogo}
+    />
+  );
+}
+
 function ProblemCard({ problem }: ProblemProps) {
-  const { id, client, job, title, request, timeLimitMinutes, best } = problem;
+  const { id, client, job, title, timeLimitMinutes, best } = problem;
+  const duration =
+    timeLimitMinutes !== null
+      ? `${timeLimitMinutes}분`
+      : practiceExams.get(id)?.duration;
+  const time =
+    duration?.match(/\d+(?:시간|분)/)?.[0] ??
+    duration ??
+    `예상 ${ESTIMATED_MINUTES.get(id) ?? 60}분`;
   return (
     <li className={styles.card}>
       <div className={styles.cover}>
-        <Icon icon={COVER_ICONS.get(id) ?? IconBriefcase} size={40} />
-        <strong>{client}</strong>
+        <ProblemCover problem={problem} />
+        {problem.state !== 'not-started' && (
+          <div className={styles.status} data-state={problem.state}>
+            <ProblemStatus problem={problem} />
+          </div>
+        )}
       </div>
       <div className={styles.cardBody}>
-        <ProblemLink href={`/problems/${id}`} className={styles.link}>
-          {title}
+        <ProblemLink
+          href={`/problems/${id}`}
+          className={styles.link}
+          title={title}
+          aria-label={title}
+        >
+          <span>{SHORT_TITLES.get(id) ?? title}</span>
         </ProblemLink>
-        <div>
-          {job} · {problem.audience} · {problem.basis}
+        <div className={styles.cardMeta} title={`${client} · ${job}`}>
+          {client} · {job}
         </div>
-        <p title={request}>{request}</p>
+        <div className={styles.details}>
+          <PublicationDetails problem={problem} />
+          {best && (
+            <span>
+              최고 {best.rank.toLocaleString('ko-KR')}등 /{' '}
+              {best.participants.toLocaleString('ko-KR')}명
+            </span>
+          )}
+        </div>
       </div>
       <div className={styles.cardFooter}>
-        {timeLimitMinutes !== null && (
-          <span>
-            <Icon icon={IconClock} size={15} /> {timeLimitMinutes}분
-          </span>
-        )}
-        <PublicationDetails problem={problem} />
-        {best && (
-          <span>
-            최고 {best.rank.toLocaleString('ko-KR')}등 /{' '}
-            {best.participants.toLocaleString('ko-KR')}명
-          </span>
-        )}
-        <div className={styles.status} data-state={problem.state}>
-          <ProblemStatus problem={problem} />
-        </div>
+        <span title={duration}>
+          <Icon icon={IconClock} size={15} /> {time}
+        </span>
+        {problem.basis !== '기업 공개 과제' && <span>{problem.basis}</span>}
       </div>
     </li>
   );
@@ -536,23 +559,27 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
     <tr className={styles.row}>
       <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
       <td className={styles.company}>
-        <strong>{client}</strong>
-        <small>{problem.basis}</small>
+        <strong title={client}>{client}</strong>
+        {problem.basis !== '기업 공개 과제' && <small>{problem.basis}</small>}
       </td>
       <td className={styles.problem}>
         <span className={styles.mobileClient}>
-          {client} · {problem.basis}
+          {client}
+          {problem.basis !== '기업 공개 과제' && ` · ${problem.basis}`}
         </span>
-        <Link href={href} onNavigate={onNavigate} className={styles.link}>
-          {problem.title}
+        <Link
+          href={href}
+          onNavigate={onNavigate}
+          className={styles.link}
+          title={problem.title}
+        >
+          <span>{problem.title}</span>
         </Link>
         <p className={styles.description} title={problem.request}>
           {problem.request}
         </p>
         <div className={styles.details}>
-          <span className={styles.mobileJob}>
-            {job} · {problem.audience}
-          </span>
+          <span className={styles.mobileJob}>{job}</span>
           {timeLimitMinutes !== null && (
             <span>
               <Icon icon={IconClock} size={13} /> 제한 시간 {timeLimitMinutes}분
@@ -561,10 +588,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
           <PublicationDetails problem={problem} />
         </div>
       </td>
-      <td className={styles.job}>
-        {job}
-        <small>{problem.audience}</small>
-      </td>
+      <td className={styles.job}>{job}</td>
       <td className={styles.rank}>
         {best ? (
           <span aria-label={`${best.participants}명 중 ${best.rank}등`}>
