@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { failure } from './local-link.mjs';
-import { sensitive } from './privacy.mjs';
+import { hasMask, redactText, sensitive } from './privacy.mjs';
 import { validPath } from './files.mjs';
 
 export class Raon {
@@ -52,22 +52,26 @@ export class Raon {
     this.active = null;
     this.emit({ type: 'chat.done', requestId, reason });
   }
-  prompt(id, text, previous = [],retryOf) {
+  prompt(id, input, previous = [],retryOf) {
     if (this.seen.has(id))
       return this.emit({ type: 'chat.sync', ...this.sync() });
     if (this.active) throw failure('BUSY');
     if (!this.fixed) throw failure('MODEL');
-    if (sensitive(text)) throw failure('SENSITIVE');
+    const text = redactText(input);
+    if (!text?.trim()) throw failure('SENSITIVE');
     const retried=this.retry===retryOf && this.history.some(e=>e.role==='user' && e.requestId===retryOf && e.text===text);
     this.retry=null;
     this.seen.add(id);
     const history = [...previous, ...this.history]
-      .filter((line) => ['user', 'agent'].includes(line.role) && typeof line.text==='string' && !sensitive(line.text))
+      .filter((line) => ['user', 'agent'].includes(line.role) && typeof line.text==='string')
       .slice(-8)
-      .map((line) => ({
-        role: line.role === 'user' ? 'user' : 'assistant',
-        content: line.text.slice(0, 1800),
-      }));
+      .flatMap((line) => {
+        const content=redactText(line.text);
+        return content ? [{
+          role: line.role === 'user' ? 'user' : 'assistant',
+          content: content.slice(0, 1800),
+        }] : [];
+      });
     const turn = { id, started:Date.now() };
     this.active = turn;
     this.history.push({ requestId: id, role: 'user', text });
@@ -107,11 +111,15 @@ export class Raon {
       if (this.active !== turn) return;
       if (files.length >= 80) break;
       if (size > budget * 3 || path.length > 240 || !validPath(path)) continue;
-      const text = await this.workspace.read(path).catch(() => null);
-      if (text === null || text.length > budget || sensitive(text)) continue;
+      const original = await this.workspace.read(path).catch(() => null);
+      if (original === null || original.length > budget) continue;
+      const text = redactText(original);
+      if (text === null || text.length > budget) continue;
+      // 가린 복사본으로 원본을 덮어쓸 수 없도록 쓰기 허용 목록에서도 제외한다.
+      const editable = original === text && !hasMask(text);
       budget -= text.length;
-      files.push({ name: path, text, editable: true });
-      turn.files.set(path, text);
+      files.push({ name: path, text, editable });
+      if (editable) turn.files.set(path, text);
     }
     if (this.active === turn)
       this.request({ id: turn.id, input: { question, history, files } });
@@ -119,7 +127,8 @@ export class Raon {
   async receive({ id, result }) {
     const turn = this.active;
     if (!turn || turn.id !== id || turn.writing) return;
-    if (!result || typeof result.reply!=='string' || sensitive(result.reply)) return this.cancelTimeout(turn);
+    const reply = typeof result?.reply==='string' ? redactText(result.reply) : null;
+    if (!reply) return this.cancelTimeout(turn);
     turn.usage=result.usage;
     turn.writing = true;
     clearTimeout(turn.timer);
@@ -131,7 +140,7 @@ export class Raon {
       for (const { name, text } of result.edits) {
         if (
           !validPath(name) ||
-          sensitive(text) ||
+          sensitive(text) || hasMask(text) || hasMask(name) ||
           edits.has(name) ||
           (turn.names.has(name)
             ? !turn.files.has(name) ||
@@ -165,7 +174,7 @@ export class Raon {
       }
       this.finish(
         turn,
-        result.reply +
+        reply +
           (written.length ? '\n\n변경한 파일 · ' + written.join(', ') : ''),
       );
     } catch {

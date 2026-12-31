@@ -1,6 +1,6 @@
 // 같은 선별 규칙을 Sidecar의 첫 디스크 기록 전과 Nest의 압축 전 두 번 적용한다.
-import { mask, protectedPath, sensitive } from './privacy.mjs';
-export { mask, protectedPath, sensitive, unsafeInput } from './privacy.mjs';
+import { protectedPath, redactText } from './privacy.mjs';
+export { hasMask, protectedPath, redactText, sensitive, unsafeInput } from './privacy.mjs';
 
 const tools = new Set([
   'run_command',
@@ -72,7 +72,7 @@ export function filterEvidence(event, provider, enhanced) {
   // 가리고 남은 글을 돌려준다. 남길 수 없으면 까닭을 적고 undefined를 돌려준다.
   const masked = (value, limit) => {
     if(value.length>limit) return omit('oversize');
-    const text=mask(value.replace(/[^\P{Cc}\n\r\t]/gu,''));
+    const text=redactText(value.replace(/[^\P{Cc}\n\r\t]/gu,''));
     if(text===null) return omit('sensitive');
     return text;
   };
@@ -84,8 +84,9 @@ export function filterEvidence(event, provider, enhanced) {
       return;
     }
     if(c[key].length>limit) return omit('oversize');
-    if(sensitive(c[key]) || /\p{Cc}/u.test(c[key].replace(/[\n\r\t]/g,''))) return omit('sensitive');
-    out[key]=c[key];
+    const text=redactText(c[key]);
+    if(text===null || text.length>limit) return omit('sensitive');
+    out[key]=text;
   };
   if (!Object.hasOwn(sources,source) || !sources[source].includes(type)) return unknown();
   if (!enhanced && ['session.start','session.end','session.restore','connection.lost','connection.restored','file.excluded','test.result','terminal.error','chat.attempt','chat.failure','chat.cancel'].includes(type)) return null;
@@ -96,7 +97,7 @@ export function filterEvidence(event, provider, enhanced) {
   };
   const copyModel = (...keys) => {
     for(const key of keys)
-      if(typeof c[key]==='string' && /^[\w.:/@-]{1,180}$/.test(c[key]) && mask(c[key])===c[key]) out[key]=c[key];
+      if(typeof c[key]==='string' && /^[\w.:/@-]{1,180}$/.test(c[key]) && redactText(c[key])===c[key]) out[key]=c[key];
   };
   if(piOnly.includes(type) || (source==='runner' && ['chat.cancel','tool.decision'].includes(type))) {
     if(!enhanced) return null;
@@ -173,16 +174,10 @@ export function filterEvidence(event, provider, enhanced) {
         const {added,removed,start,offset}=c.diff;
         if(typeof added !== 'string'||typeof removed !== 'string'||(!number(start)&&!number(offset))) omit('missing');
         else if (added.length+removed.length>changeLimit) omit('oversize');
-        else if(pi) {
-          const change={added:masked(added,changeLimit),removed:masked(removed,changeLimit)};
-          if(change.added!==undefined && change.removed!==undefined) {
-            out.diff={...(number(start)?{start}:{offset}),added:change.added,removed:change.removed};
-            if(enhanced) { out.added=Array.from(added).length; out.removed=Array.from(removed).length; }
-          }
-        }
-        else if(sensitive(added)||sensitive(removed)) omit('sensitive');
         else {
-          out.diff={...(number(start)?{start}:{offset}),added,removed};
+          const after=redactText(added), before=redactText(removed);
+          if(after===null || before===null) omit('sensitive');
+          else out.diff={...(number(start)?{start}:{offset}),added:after,removed:before};
           if(enhanced) {
             out.added=Array.from(added).length;
             out.removed=Array.from(removed).length;

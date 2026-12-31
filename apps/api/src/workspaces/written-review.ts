@@ -20,7 +20,13 @@ import { z } from 'zod';
 import { type Attempt, fail } from './workspace-policy.js';
 import { type WorkspaceStorage } from './workspace-storage.js';
 import { type WorkspaceEvents } from './workspace-events.js';
-import { usable, userPrompts, type GradeRecord } from './raon-feedback.js';
+import { redactText } from '@project-c/contracts/observation';
+import {
+  chatText,
+  usable,
+  userPrompts,
+  type GradeRecord,
+} from './raon-feedback.js';
 
 const date = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
@@ -221,7 +227,12 @@ export async function reviewContext(
     form && input.file === 'PROBLEM.md'
       ? { text: '' }
       : await storage.open(a, input.file);
-  const code = file.text.slice(0, 24000).split('\n').filter(usable).join('\n');
+  // 먼저 전체를 확인해 잘린 키나 다음 줄로 이어지는 인증 값이 노출되지 않도록 한다.
+  const code = (redactText(file.text) ?? '')
+    .slice(0, 24000)
+    .split('\n')
+    .map((line) => chatText(line) ?? '')
+    .join('\n');
   if (!form && !code.trim())
     fail('INPUT', '읽을 수 있는 내용이 있는 파일을 선택해 주세요.', 400);
   return {

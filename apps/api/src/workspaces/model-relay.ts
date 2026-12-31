@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { mask } from '@project-c/contracts/observation';
+import { redactText } from '@project-c/contracts/observation';
 import type { Response as HttpResponse } from 'express';
 import { z } from 'zod';
 import { fail } from './workspace-policy.js';
@@ -103,7 +103,7 @@ export async function relayModel(
       const text = (await upstream.text()).replaceAll(gateway.key, '');
       response.status(upstream.ok ? 502 : upstream.status).json({
         error: {
-          message: mask(text.slice(0, MAX_ERROR_LENGTH)) ?? 'model error',
+          message: redactText(text.slice(0, MAX_ERROR_LENGTH)) ?? 'model error',
           type: 'upstream_error',
         },
       });

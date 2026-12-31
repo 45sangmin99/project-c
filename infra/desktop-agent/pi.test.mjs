@@ -10,7 +10,7 @@ import { describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fakeGateway } from './testing/fake-gateway.mjs';
 import { Journal } from './workspace/journal.mjs';
-import { filterEvidence, mask } from './workspace/evidence.mjs';
+import { filterEvidence } from './workspace/evidence.mjs';
 import { serveModel } from './workspace/model-proxy.mjs';
 import { installPi, Pi } from './workspace/pi.mjs';
 import { summarize } from './workspace/test-evidence.mjs';
@@ -96,21 +96,19 @@ function compare({ gateway, of }) {
   }
 }
 
-test('비밀과 개인정보만 가리고 두 번 가려도 같다', () => {
-  for (const [text, expected] of [
-    ['const port = process.env.PORT || 3000;'], ['if (token === expected) return;'], ['echo $PORT'], ['PORT=3000 npm test'],
-    ['basic validation is done'], ['/home/agent/work'],
-    ['DB_PASS=abc npm test', 'DB_PASS=[가림] npm test'],
-    ['{"password": "hunter2", "a": 1}', '{"password": [가림], "a": 1}'],
-    ['curl -H "Authorization: Bearer abcdefghijk" /x', 'curl -H "Authorization: [가림]" /x'],
-    ['https://user:pw@host/x', 'https://user:[가림]@host/x'], ['키 sk-abcdefgh1234 끝', '키 [가림] 끝'],
-    ['someone@example.org 010-1234-5678', '[가림] [가림]'], ['저는 김가람입니다', '저는 [가림]입니다'],
-    ['-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----\n끝', '[가림]\n끝'],
-  ]) {
-    assert.equal(mask(text), expected ?? text);
-    assert.equal(mask(mask(text)), mask(text));
-  }
-  assert.equal(mask('ｓｋ-abcdefgh1234'), null, '글자 모양을 바꾼 키가 있으면 전체를 버린다');
+test('Pi 기록은 다른 AI와 같은 기준으로 가리고 두 번 걸러도 같다', () => {
+  const pass = (command) => {
+    const event = { type: 'tool.call', source: 'runner', content: { tool: 'run_command', command } };
+    const once = filterEvidence(event, 'pi', true);
+    const twice = filterEvidence({ ...event, content: once.content, omittedReason: once.omittedReason }, 'pi', true);
+    assert.deepEqual(twice.content, once.content);
+    return once;
+  };
+  assert.equal(pass('node -p "process.env.PORT"').content.command, 'node -p "process.env.PORT"');
+  assert.equal(pass('DB_PASS=abc npm test').content.command, '[가림] npm test');
+  // 환경 변수를 출력할 수 있는 명령은 명령어만 빼고 실행했다는 사실은 남긴다.
+  const hidden = pass('printenv');
+  assert.deepEqual([hidden.type, hidden.content, hidden.omittedReason], ['tool.call', { tool: 'run_command' }, 'sensitive']);
 });
 
 test('Node의 새 요약 형식에서도 테스트 결과를 읽는다', () => {
@@ -134,7 +132,7 @@ test('Pi 기록은 Pi 응시에서만 받고 고지 이전 응시에는 남기�
   const edit = (path, added) => filterEvidence({
     type: 'tool.call', source: 'runner', content: { tool: 'edit_file', path, changes: [{ removed: '', added }] },
   }, 'pi', true);
-  assert.deepEqual(edit('a.js', 'api_key = "abc"').content.changes, [{ removed: '', added: 'api_key = [가림]' }]);
+  assert.deepEqual(edit('a.js', 'x = 1\napi_key = "abc"').content.changes, [{ removed: '', added: 'x = 1\n[가림]' }]);
   assert.deepEqual(edit('.env', 'A=1').content, { tool: 'edit_file' });
   assert.equal(edit('.env', 'A=1').omittedReason, 'sensitive');
 });
@@ -296,7 +294,7 @@ test('하위 에이전트의 요청, 재시도, 승인, 수정도 메인과 똑�
     const name = task === '가 파일' ? 'a.txt' : 'b.txt';
     return [
       { calls: [{ id: 'w', name: 'write', input: { path: name, content: name } }] },
-      { calls: [bash('x', `cat ${name}; echo key=$SPHINX_GATEWAY_KEY`)] }, { text: [name + ' 완료'] },
+      { calls: [bash('x', `cat ${name}; node -p "'key=' + process.env.SPHINX_GATEWAY_KEY"`)] }, { text: [name + ' 완료'] },
     ][results.length];
   }, { approval: 'ask' });
   const waiting = run.ask('나눠서 해 줘');
@@ -327,6 +325,7 @@ test('하위 에이전트의 요청, 재시도, 승인, 수정도 메인과 똑�
   }
   assert.equal(run.of('chat.answer')[0].content.usage.outputTokens, 80, '하위 에이전트의 토큰도 더한다');
   assert.ok(!JSON.stringify(run.gateway.calls.map((c) => c.body)).includes(key), '명령에 게이트웨이 키가 보이면 안 된다');
+  assert.match(JSON.stringify(run.gateway.calls.map((c) => c.results)), /key=undefined/);
   assert.ok(run.events.every((e) => e.observation === 'observed'));
 });
 
@@ -375,7 +374,7 @@ test('인증 파일과 실행기 설정을 읽는 요청은 묻지 않고 막는
 test('프롬프트의 비밀은 가린 뒤 보내고 나머지 글은 그대로 전한다', real, async (t) => {
   const run = await start(t, () => ({ text: ['전화는 010-1234-5678이에요'] }));
   await run.ask('비밀번호=hunter2 로 접속하는 process.env.PORT 코드를 고쳐 줘');
-  const sent = '비밀번호=[가림] 로 접속하는 process.env.PORT 코드를 고쳐 줘';
+  const sent = '[가림] 로 접속하는 process.env.PORT 코드를 고쳐 줘';
   assert.equal(run.gateway.calls[0].users.at(-1), sent);
   assert.equal(run.of('chat.send')[0].content.text, sent);
   assert.equal(run.of('chat.answer')[0].content.text, '전화는 [가림]이에요');

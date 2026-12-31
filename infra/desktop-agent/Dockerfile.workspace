@@ -20,7 +20,9 @@ EXPOSE 8787
 ENTRYPOINT ["node","workspace/gateway.mjs"]
 
 FROM common AS sidecar
-COPY workspace/sidecar.mjs workspace/model-proxy.mjs workspace/snapshots.mjs workspace/journal.mjs workspace/evidence.mjs workspace/privacy.mjs workspace/files.mjs ./workspace/
+# Runner, Sidecar, API share the same pre-transfer and pre-storage filter.
+COPY workspace/privacy.mjs ./workspace/
+COPY workspace/sidecar.mjs workspace/model-proxy.mjs workspace/snapshots.mjs workspace/journal.mjs workspace/evidence.mjs workspace/files.mjs ./workspace/
 ENTRYPOINT ["node","workspace/sidecar.mjs"]
 
 # Gateway와 Sidecar가 받은 Node 레이어를 재사용하고 node-pty 빌드용 이미지는 제외한다.
@@ -44,9 +46,10 @@ RUN groupadd -g 10000 sphinx && groupadd -g 12000 work && \
     chmod 0700 /home/agent /home/candidate && \
     install -d -m 2770 -g work /workspace && \
     node -e "require('node-pty')"
+COPY workspace/privacy.mjs ./workspace/
 COPY workspace/antigravity.mjs workspace/hooks.mjs workspace/hook-client.mjs workspace/hook-server.mjs workspace/hook-signal.mjs workspace/install-hooks.mjs ./workspace/
 COPY workspace/native-cli.mjs workspace/hook-command.mjs workspace/install-native-hooks.mjs ./workspace/
-COPY workspace/runner.mjs workspace/pi.mjs workspace/pi-channel.mjs workspace/pi-extension.mjs workspace/model-proxy.mjs workspace/raon.mjs workspace/terminal.mjs workspace/test-evidence.mjs workspace/files.mjs workspace/privacy.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
+COPY workspace/runner.mjs workspace/pi.mjs workspace/pi-channel.mjs workspace/pi-extension.mjs workspace/model-proxy.mjs workspace/raon.mjs workspace/terminal.mjs workspace/test-evidence.mjs workspace/files.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
 RUN sed -i 's/\r$//' workspace/bashrc
 ENTRYPOINT ["node","workspace/runner.mjs"]
 

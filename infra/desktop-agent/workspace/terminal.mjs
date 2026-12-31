@@ -108,7 +108,7 @@ export class Terminals {
         this.record({ type:'terminal.command',source:'terminal',actor:'USER',
           link:this.command.key,runId:this.command.runId,
           ...(this.command.secret?{omittedReason:'sensitive'}:{}),
-          content:this.command.secret?{}:{text},
+          content:this.command.secret?{}:{text:this.command.text},
         });
       } else if (kind === 'end') this.finish(Number(value));
     }

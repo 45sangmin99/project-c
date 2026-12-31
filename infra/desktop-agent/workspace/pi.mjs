@@ -9,7 +9,7 @@ import { cli, environment } from './antigravity.mjs';
 import { root } from './files.mjs';
 import { failure } from './local-link.mjs';
 import { channel, keyVariable } from './pi-channel.mjs';
-import { mask } from './privacy.mjs';
+import { redactText } from './privacy.mjs';
 import { summarize } from './test-evidence.mjs';
 
 const provider = 'gateway';
@@ -65,11 +65,11 @@ export async function installPi(directory, { baseUrl, api, models }) {
   await chmod(directory, 0o1777);
 }
 
-const summarizeTool = (text) => (mask(text) ?? '[가림]').slice(0, 2048);
+const summarizeTool = (text) => (redactText(text) ?? '[가림]').slice(0, 2048);
 // 비밀과 개인정보를 가린 글을 AI에게 보낸다. 화면에도 가린 글을 보여 무엇을 보냈는지 알게 한다.
 function safePrompt(text) {
-  const safe = mask(text);
-  if (safe === null) throw failure('SENSITIVE');
+  const safe = redactText(text);
+  if (!safe?.trim()) throw failure('SENSITIVE');
   return safe;
 }
 function restored(previous) {

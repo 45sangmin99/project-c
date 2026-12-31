@@ -1,6 +1,7 @@
 import { checkTransfer } from './workspace-evidence.js';
 import { codeWithRaon, type RaonUsage } from '@project-c/contracts/raon';
 import { ideInput } from '@project-c/contracts';
+import { hasMask, redactText } from '@project-c/contracts/observation';
 import {
   Body,
   Controller,
@@ -67,24 +68,48 @@ export class CollectorController {
       fail('STATE', '진행 중인 응시에서만 사용할 수 있습니다.', 403);
     const key = process.env.RAON_API_KEY;
     if (!key) fail('MODEL', '라온 설정을 확인해 주세요.', 503);
+    // 이전 실행기나 임의 요청이 원문을 보내도 API 경계에서 같은 필터를 다시 거친다.
+    const question = redactText(body.question);
+    if (!question?.trim())
+      fail('INPUT', '민감한 내용을 제외하고 질문해 주세요.', 400);
+    const history = body.history.flatMap(({ role, content }) => {
+      const text = redactText(content);
+      return text ? [{ role, content: text }] : [];
+    });
+    const locked = new Set<string>();
+    const files = body.files.flatMap((file) => {
+      const text = redactText(file.text);
+      const editable =
+        file.editable && text !== null && text === file.text && !hasMask(text);
+      if (!editable) locked.add(file.name);
+      return text === null ? [] : [{ name: file.name, text, editable }];
+    });
+    const input = { question, history, files };
     checkTransfer(
-      body,
+      input,
       body.files.map((f) => f.name),
     );
     let usage: RaonUsage | undefined;
     const result = await codeWithRaon(
-      body,
+      input,
       key,
       AbortSignal.timeout(55000),
       (value) => {
         usage = value;
       },
     );
+    const reply = redactText(result.reply);
+    if (
+      !reply ||
+      result.edits.some((file) => locked.has(file.name) || hasMask(file.text))
+    )
+      fail('MODEL', '가린 내용을 포함한 수정은 적용할 수 없습니다.', 422);
+    const output = { reply, edits: result.edits };
     checkTransfer(
-      result,
-      result.edits.map((f) => f.name),
+      output,
+      output.edits.map((f) => f.name),
     );
-    return { ...result, ...(usage ? { usage } : {}) };
+    return { ...output, ...(usage ? { usage } : {}) };
   }
 
   // Pi가 모델을 부르는 길이다. 응시 중에만 열고 키는 이 서버를 떠나지 않는다.

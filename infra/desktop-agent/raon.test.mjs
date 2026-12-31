@@ -86,3 +86,35 @@ for (const mode of ['cancel', 'conflict', 'path']) {
     assert.deepEqual(files, expected);
   });
 }
+
+test('라온은 질문과 이력, 파일에서 민감한 값만 지우고 사본을 읽기 전용으로 전달한다',async()=>{
+  const {agent,files,events,promise}=setup();
+  agent.select('raon-1-mini');
+  const raw='MAX_CREDITS=18\n# contact canary@example.org';
+  files.set('main.py',raw);
+  agent.prompt('a','JWT 인증 검증해줘, token=canary',[
+    {role:'user',text:'검증 010-1111-2222'},
+    {role:'agent',text:'Authorization: Bearer canary'}
+  ]);
+  const {input}=await promise;
+  assert.equal(input.question,'JWT 인증 검증해줘, [가림]');
+  assert.deepEqual(input.history,[{role:'user',content:'검증 [가림]'}]);
+  assert.deepEqual(input.files,[{name:'main.py',text:'MAX_CREDITS=18\n# contact [가림]',editable:false}]);
+  assert.ok(!JSON.stringify([events,input,agent.sync()]).includes('canary'));
+  await agent.receive({id:'a',result});
+  assert.equal(files.get('main.py'),raw);
+  assert.ok(!files.has('other.py'));
+  assert.equal(events.at(-1).reason,'interrupted');
+});
+test('가린 응답은 보존하되 치환자가 든 새 파일은 생성하지 않는다',async()=>{
+  for(const edits of [[],[{name:'new.py',text:'key = "[가림]"'}]]) {
+    const {agent,files,events,promise}=setup();
+    agent.select('raon-1-mini');
+    agent.prompt('a','테스트 추가');
+    await promise;
+    await agent.receive({id:'a',result:{reply:'검사 완료 canary@example.org',edits}});
+    assert.ok(!files.has('new.py'));
+    assert.ok(!JSON.stringify(events).includes('canary'));
+    if (!edits.length) assert.equal(agent.history.at(-1).text,'검사 완료 [가림]');
+  }
+});

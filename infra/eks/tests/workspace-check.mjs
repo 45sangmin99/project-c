@@ -70,6 +70,7 @@ const api=createServer({cert,key:readFileSync('/tmp/test.key')},async(req,res)=>
   return reply({batchNumber:input.batchNumber,acceptedThrough:input.events.at(-1).sequence,missing:[]});
  case 'ide':
   assert.equal(provider,'raon');
+  assert.equal(input.question,'read starter.txt [가림] MAX_CREDITS=18');
   assert.ok(input.files.some(f=>f.name==='starter.txt'));
   return reply({reply:'LOCAL_RESPONSE',edits:[{name:'generated.txt',text:'created'}]});
  default:res.writeHead(404);res.end();
@@ -170,7 +171,7 @@ try{
    send('agent.open');
    await until(()=>frames.some(e=>e.type==='terminal.output'&&e.terminal==='agent'&&e.text.includes('TEST CLI '+provider)),'agent PTY');
    send('terminal.resize',{terminal:'agent',cols:90,rows:20});
-   send('terminal.input',{terminal:'agent',text:'prompt-canary\r'});
+   send('chat.send',{text:'read starter.txt canary@example.org MAX_CREDITS=18'},'native-1');
    await until(()=>frames.some(e=>e.terminal==='agent'&&e.text?.includes('TEST BUSY')),'native busy');
    assert.equal((await call('check')).busy,true);
    await until(()=>frames.some(e=>e.terminal==='agent'&&e.text?.includes('TEST RESPONSE')),'native response');
@@ -178,7 +179,7 @@ try{
    send('file.read',{path:'native.txt'},'native-read');
    await until(()=>frames.some(e=>e.type==='file.content'&&e.text==='written by '+provider),'native edit');
  } else {
-   send('chat.send',{text:'read starter.txt'},'prompt-1');
+   send('chat.send',{text:'read starter.txt canary@example.org MAX_CREDITS=18'},'prompt-1');
    if(pi) for(const n of [0,1]) {
      const ask=await until(()=>frames.filter(e=>e.type==='tool.request')[n],'Pi asks before running');
      send('tool.decision',{callId:ask.callId,allow:true});

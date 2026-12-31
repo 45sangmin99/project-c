@@ -11,6 +11,7 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { z } from 'zod';
+import { redactText } from '@project-c/contracts/observation';
 import { api } from './api';
 
 const permission = z.object({ callId: z.string(), summary: z.string() });
@@ -110,7 +111,17 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
       );
       return false;
     }
-    socket.current.send(JSON.stringify(msg));
+    if (msg.type === 'chat.send') {
+      const text = redactText(msg.data.text);
+      if (!text?.trim()) {
+        setNotice('민감한 부분을 제외하고 질문을 입력해 주세요.');
+        return false;
+      }
+      if (text !== msg.data.text) setNotice('민감한 부분을 가리고 보냈어요.');
+      socket.current.send(
+        JSON.stringify({ ...msg, data: { ...msg.data, text } }),
+      );
+    } else socket.current.send(JSON.stringify(msg));
     return true;
   }, []);
   const reconnect = useCallback(() => {
