@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import {
-  workspaceProvider,
-  workspaceConsentVersion,
-} from '@project-c/contracts';
+import { workspaceProvider, hasWorkspaceEvidence } from '@project-c/contracts';
 import { importPKCS8, SignJWT } from 'jose';
 import WebSocket from 'ws';
 import { z } from 'zod';
@@ -11,6 +8,7 @@ import { TaskRuntime } from './task-runtime.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { type Attempt, fail, required } from './workspace-policy.js';
 import { WorkspaceStore } from './workspace-store.js';
+import { cliEvidenceProviders } from './workspace-evidence.js';
 
 const response = z.object({
   type: z.literal('control.result'),
@@ -137,8 +135,8 @@ export class GatewayLink {
                       ? {}
                       : { token: this.store.collectorToken(a) }),
                     sequence: a.lastSequence,
-                    evidenceEnabled:
-                      a.consentVersion === workspaceConsentVersion,
+                    evidenceEnabled: hasWorkspaceEvidence(a.consentVersion),
+                    cliEvidenceProviders: cliEvidenceProviders(a),
                     generation: a.generation,
                     provider: a.provider,
                     batchNumber: a.lastBatch,

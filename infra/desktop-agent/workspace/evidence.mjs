@@ -50,9 +50,10 @@ const reasons = ['sensitive','restricted','unsupported','missing','binary','over
  * @param {{type:string,source:string,content:Record<string,unknown>,omittedReason?:string}} event
  * @param {string} provider
  * @param {boolean} enhanced
+ * @param {boolean} [cliDetails]
  * @returns {{type:string,content:Record<string,unknown>,observation:'observed'|'unobserved',omittedReason?:string}|null}
  */
-export function filterEvidence(event, provider, enhanced) {
+export function filterEvidence(event, provider, enhanced, cliDetails=false) {
   const {type, source, content:c} = event;
   const out = {};
   let reason = reasons.includes(event.omittedReason) ? event.omittedReason : undefined;
@@ -156,6 +157,13 @@ export function filterEvidence(event, provider, enhanced) {
     }
     if(['assertion','timeout','syntax','import','runtime','compile','unknown'].includes(c.failure)) out.failure=c.failure;
     if(typeof c.error==='string') copyText('error',512);
+  }
+  if(source==='hook' && enhanced && cliDetails && ['codex','claude','antigravity'].includes(provider)) {
+    const native=provider==='codex'||provider==='claude';
+    if((native && ['prompt.submit','agent.stop'].includes(type)) ||
+       (['tool.call','tool.result'].includes(type) && !['other','send_command_input','task_boundary','generate_image','browser_subagent'].includes(out.tool))) {
+      copyText('text',128000);
+    }
   }
   return {type,content:out,...(reason ? {observation:'unobserved',omittedReason:reason} : {observation:'observed'})};
 }

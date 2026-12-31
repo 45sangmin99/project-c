@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { redactText } from './privacy.mjs';
+import { redactCommand, redactText, sensitive } from './privacy.mjs';
 
-// 원문이나 임의 문자열은 IPC 경계를 넘기지 않는다. 새 도구 이름도 검토 전에는 other로 묶는다.
+// 검토하지 않은 도구 이름과 임의 필드는 IPC 경계를 넘기지 않는다.
 const names = new Set([
   'run_command', 'command_status', 'send_command_input', 'view_file',
   'read_file', 'list_dir', 'list_directory', 'find_by_name', 'search_file',
@@ -22,7 +22,7 @@ const nativeTools = new Map(Object.entries({
 }));
 const native = (provider) => provider === 'codex' || provider === 'claude';
 
-export function signalFor(hook, provider = 'antigravity') {
+function metadataFor(hook, provider = 'antigravity') {
   const cli = native(provider);
   if (!cli && provider !== 'antigravity') return null;
   const event = cli ? hook?.hook_event_name : hook?.hookEventName;
@@ -47,6 +47,74 @@ export function signalFor(hook, provider = 'antigravity') {
 
 const privateTarget =
   /(?:^|[\\/"'\s])(?:\.codex|\.claude(?:\.json)?|\.credentials\.json|\.gemini|\.antigravity|\.agy|\.ssh|\.aws|\.netrc|\.npmrc|\.env(?:\.[\w.-]+)?|credentials\.json|auth\.json|oauth_creds\.json|\.git-credentials)(?=[\\/"'\s]|$)|\/(?:home\/agent|proc|run\/sphinx(?:-agent)?)(?=[/"'\s]|$)|\b(?:agy|codex|claude)\s+(?:auth|login|logout|setup-token)\b/i;
+
+// CLI 화면과 대화 파일을 읽지 않는다. 동의한 응시에 대해서만 공식 훅의 허용 필드를 선택한다.
+const inputKeys = new Set([
+  'command','CommandLine','command_line','file_path','path','AbsolutePath','TargetFile',
+  'target_file','DirectoryPath','Cwd','cwd','workdir','pattern','query','SearchPath',
+  'start_line','end_line','offset','limit','content','CodeContent','old_string','new_string',
+  'TargetContent','ReplacementContent','patch','replace_all',
+]);
+const outputKeys = new Set([
+  'stdout','stderr','output','aggregated_output','exit_code','exitCode','returncode',
+  'content','text','message','result','filePath','success','is_error','interrupted',
+  'Output','CommandStatus','ExitCode','FileContent','Error',
+]);
+const reasonCodes = new Set(['missing','unsupported','sensitive','oversize','interrupted']);
+const textLimit=128000;
+function fieldText(value, keys) {
+  if(typeof value==='string') return value;
+  if(Array.isArray(value)) {
+    // 이미지, 파일 바이너리, 추론 블록, 하위 대화는 가져오지 않는다.
+    return value.filter(v=>v?.type==='text' && typeof v.text==='string').map(v=>v.text).join('\n');
+  }
+  if(!value || typeof value!=='object')return '';
+  const parts=[];
+  for(const [key,v] of Object.entries(value)) {
+    if(!keys.has(key)) continue;
+    if(typeof v==='string'||typeof v==='number'||typeof v==='boolean') parts.push(key+': '+v);
+    else if(key==='content' && Array.isArray(v)) parts.push(fieldText(v,keys));
+  }
+  return parts.join('\n');
+}
+function sanitizeBody(value, command=false) {
+  if(typeof value!=='string'||!value.trim())return {omittedReason:'missing'};
+  if(value.length>textLimit)return {omittedReason:'oversize'};
+  if(privateTarget.test(value) || /<(?:think|thinking|reasoning)>/i.test(value))return {omittedReason:'sensitive'};
+  const text=command?redactCommand(value):redactText(value);
+  if(!text?.trim())return {omittedReason:'sensitive'};
+  return text.length<=textLimit ? {text}:{omittedReason:'oversize'};
+}
+function bodyFor(hook, signal) {
+  const cli=native(signal.provider);
+  if(signal.event==='UserPromptSubmit')return sanitizeBody(hook.prompt);
+  if(signal.event==='Stop'){
+    if(!cli)return {}; // Antigravity의 질문과 최종 응답은 ACP가 제공한다.
+    return hook.hook_event_name==='Stop'
+      ? sanitizeBody(hook.last_assistant_message)
+      : {omittedReason:'interrupted'};
+  }
+  if(['other','send_command_input','task_boundary','generate_image','browser_subagent'].includes(signal.tool))
+    return {omittedReason:'unsupported'};
+  const args=cli?hook.tool_input:hook.toolCall?.args;
+  if(privateTarget.test(JSON.stringify(args??{}))) return {omittedReason:'sensitive'};
+  const before=signal.event==='PreToolUse';
+  const command=signal.tool==='run_command';
+  const input=fieldText(args,inputKeys);
+  if(before) return sanitizeBody(input,command);
+  // 도구가 인증값을 레이블 없이 다시 출력할 수 있다.
+  if(input && (sensitive(input) || (command && redactCommand(input)!==input)))
+    return {omittedReason:'sensitive'};
+  const result=cli?hook.tool_response:(hook.toolResult??hook.result??hook.toolResponse);
+  return sanitizeBody(fieldText(result??hook.error,outputKeys));
+}
+export function signalFor(hook, provider='antigravity', details=false) {
+  const signal=metadataFor(hook,provider);
+  if(!signal || !details) return signal;
+  const session=hook.session_id??hook.conversationId;
+  const scope=typeof session==='string'&&session ? createHash('sha256').update(session).digest('hex') : undefined;
+  return {...signal,scope,...bodyFor(hook,signal)};
+}
 
 export function responseFor(hook, provider = 'antigravity', model) {
   const cli = native(provider);
@@ -74,7 +142,7 @@ export function responseFor(hook, provider = 'antigravity', model) {
 }
 
 // 소켓으로 수신한 값도 다시 검사하고 허용된 필드로 새 이벤트를 만든다.
-export function eventFor(signal) {
+function metadataEvent(signal) {
   if (!native(signal?.provider) && signal?.provider !== 'antigravity') return null;
   if (signal.event === 'UserPromptSubmit' && native(signal.provider)) {
     return { actor: 'USER', source: 'hook', type: 'prompt.submit', content: {} };
@@ -92,4 +160,16 @@ export function eventFor(signal) {
   return before
     ? { ...base, type: 'tool.call', content: { tool: signal.tool }, link: id }
     : { ...base, type: 'tool.result', content: { tool: signal.tool, outcome: signal.failed ? 'error' : 'success' }, parent: id };
+}
+
+export function eventFor(signal, details=false) {
+  const event=metadataEvent(signal);
+  if(!event||!details)return event;
+  if(event.type==='agent.stop' && signal.provider==='antigravity')return event;
+  const body=reasonCodes.has(signal.omittedReason)
+    ? {omittedReason:signal.omittedReason}
+    : sanitizeBody(signal.text,signal.event==='PreToolUse'&&signal.tool==='run_command');
+  if(body.text)event.content.text=body.text;
+  if(body.omittedReason)event.omittedReason=body.omittedReason;
+  return event;
 }

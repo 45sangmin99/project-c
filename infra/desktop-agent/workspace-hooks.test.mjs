@@ -169,3 +169,58 @@ test('공식 CLI의 읽기 허용 목록 안에서 전송 전 감지가 실행�
   assert.equal(JSON.parse(child.stdout).decision,'block');
   assert.ok(!(child.stdout+child.stderr).includes(marker));
 });
+
+for(const provider of ['codex','claude','antigravity']) {
+  test(provider+'는 동의한 응시에서만 훅 본문을 가려서 전달하고 임의 필드와 인증 파일은 버린다',async()=>{
+    const native=provider!=='antigravity';
+    const mk=(event,overrides={})=>native
+      ? {hook_event_name:event, session_id:marker,tool_name:'Bash',tool_use_id:marker,
+         tool_input:{command:'pytest -q', env:marker},tool_response:{stdout:'1 passed '+marker+'@example.org',headers:marker},
+         prompt:'정원 검사 '+marker+'@example.org',last_assistant_message:'한 건 통과 '+marker+'@example.org',thinking:marker,...overrides}
+      : {hookEventName:event,conversationId:marker,toolCall:{name:'run_command',id:marker,args:{CommandLine:'pytest -q',env:marker}},
+         result:{output:'1 passed '+marker+'@example.org',reasoning:marker},...overrides};
+    const journal=new Journal(()=>{});
+    journal.provider=provider;
+    journal.enhanced=true;
+    journal.cliEvidenceProviders=[provider];
+    journal.enqueue=async()=>{};
+    const types=native?['UserPromptSubmit','PreToolUse','PostToolUse','Stop']:['PreToolUse','PostToolUse'];
+    for(const type of types) {
+      const hook=mk(type);
+      const signal=signalFor(hook,provider,true);
+      assert.ok(!JSON.stringify(signal).includes(marker));
+      assert.equal(signalFor(hook,provider).text,undefined);
+      assert.equal(eventFor(signal).content.text,undefined);
+      const event=eventFor(signal,true);
+      assert.ok(event.content.text);
+      await journal.record(event);
+    }
+    const bodies=journal.buffer.map(e=>e.content.text);
+    assert.ok(bodies.some(text=>text.includes('pytest -q')));
+    assert.ok(bodies.some(text=>text.includes('1 passed [가림]')));
+    if(native){
+      assert.equal(bodies.at(0),'정원 검사 [가림]');
+      assert.equal(bodies.at(-1),'한 건 통과 [가림]');
+      assert.equal(eventFor(signalFor(mk(provider==='codex'?'Interrupt':'StopFailure'),provider,true),true).omittedReason,'interrupted');
+    }
+    journal.cliEvidenceProviders=[];
+    await journal.record(eventFor(signalFor(mk('PostToolUse'),provider,true),true));
+    assert.equal(journal.buffer.at(-1).content.text,undefined);
+    assert.ok(!JSON.stringify(journal.buffer).includes(marker));
+    const privateTool=native?{tool_input:{file_path:'.env'}}:{toolCall:{name:'read_file',id:marker,args:{AbsolutePath:'/workspace/.env'}}};
+    const blocked=signalFor(mk('PostToolUse',privateTool),provider,true);
+    assert.equal(blocked.text,undefined);
+    assert.equal(blocked.omittedReason,'sensitive');
+    assert.equal(eventFor({...blocked,text:'unexpected'},true).content.text,undefined);
+  });
+}
+test('미지원 도구, 과대 출력, 추론 및 비공개 자식 메시지는 상세 수집에서 제외한다',()=>{
+ const input={hook_event_name:'PostToolUse',tool_name:'Bash',tool_input:{command:'npm test'}};
+ const probe=extra=>signalFor({...input,...extra},'codex',true);
+ assert.equal(probe({tool_response:'a'.repeat(128001)}).omittedReason,'oversize');
+ assert.equal(probe({tool_name:'unknown',tool_response:marker}).omittedReason,'unsupported');
+ assert.equal(probe({tool_response:{content:[{type:'thinking',text:marker},{type:'text',text:'ok'}]}}).text,'ok');
+ assert.equal(probe({tool_response:'<think>'+marker+'</think>'}).omittedReason,'sensitive');
+ assert.equal(probe({tool_input:{command:'echo token='+marker},tool_response:'error '+marker}).text,undefined);
+ assert.equal(probe({hook_event_name:'SubagentStop',last_assistant_message:marker}),null);
+});

@@ -96,7 +96,7 @@ async function call(action,args={}){
  const socket=connect('control');
  try{
   await once(socket,'open');
-  socket.send(JSON.stringify({action,args,...(action==='probe'?{collector:{sequence:0,batchNumber:0,limit:10000000,generation:1,evidenceEnabled:true}}:{})}));
+  socket.send(JSON.stringify({action,args,...(action==='probe'?{collector:{sequence:0,batchNumber:0,limit:10000000,generation:1,evidenceEnabled:true,cliEvidenceProviders:['codex','claude','antigravity']}}:{})}));
   const [raw]=await once(socket,'message',{signal:AbortSignal.timeout(30000)});
   const result=JSON.parse(raw);
   if(!result.ok)throw new Error(action+': '+result.code);
@@ -216,10 +216,23 @@ try{
    assert.deepEqual(hooks.map(e=>e.type),['prompt.submit','tool.call','tool.result','agent.stop']);
    assert.equal(hooks[2].parentSequence,hooks[1].sequence);
    assert.equal(hooks[1].content.tool,'edit_file');
+   assert.equal(hooks[0].content.text,'read starter.txt [가림] MAX_CREDITS=18');
+   assert.ok(hooks[1].content.text?.includes('native.txt'));
+   assert.ok(hooks[2].content.text?.includes('updated native.txt [가림]'));
+   assert.equal(hooks[3].content.text,'file updated [가림]');
+   assert.ok(hooks[0].turnId&&hooks.every(e=>e.provider===provider&&e.turnId===hooks[0].turnId));
+   assert.equal(hooks[3].parentSequence,hooks[0].sequence);
    assert.ok(!events.some(e=>e.type.startsWith('chat.')));
  } else {
    assert.ok(events.some(e=>e.type==='chat.send'));
    assert.ok(events.some(e=>e.type==='chat.answer'));
+   if(provider==='antigravity'){
+     const tools=events.filter(e=>e.source==='hook');
+     assert.equal(tools.length,2);
+     assert.ok(tools[0].content.text?.includes('pytest -q'));
+     assert.ok(tools[1].content.text?.includes('2 passed [가림]'));
+     assert.equal(tools[1].parentSequence,tools[0].sequence);
+   }
  }
  assert.equal(events[0].type,'session.start');
  assert.ok(events.some(e=>e.type==='session.end'));

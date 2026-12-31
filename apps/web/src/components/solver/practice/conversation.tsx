@@ -171,8 +171,9 @@ export function AgentWindow({
         </p>
         {nativeProvider(provider) && (
           <p className="text-cell">
-            가운데 창에서 CLI를 직접 사용합니다. 프롬프트를 보낸 시점과 도구
-            실행 내역을 기록해요. CLI 화면과 대화 원문은 저장하지 않아요.
+            아래 입력칸에 질문을 쓰면 민감한 값을 가리고 CLI에 보냅니다. 새
+            고지에 동의한 응시에서는 질문, 최종 답변, 도구 입력과 결과를
+            기록해요. 로그인과 터미널 화면은 저장하지 않아요.
           </p>
         )}
         <label className="label-field grid min-w-0 gap-2">
