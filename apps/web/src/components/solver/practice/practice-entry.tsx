@@ -8,33 +8,47 @@ import {
 import { ProctoredPracticeLink } from '../../attempt/proctored-practice-link';
 import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, latestSchema } from './api';
-import { freePracticeHref, practiceStudio } from './practice-surface';
+import { PracticeGuide } from './practice-guide';
+import type { GuideInfo } from '../../problems/practice-exams';
+import { freePracticeHref, preparationHref } from './practice-surface';
+
+export interface PracticeEntryProps {
+  readonly problemId: string;
+  readonly versionId?: string;
+  readonly canProctor: boolean;
+  readonly workspace?: boolean;
+  readonly guide?: GuideInfo;
+}
 
 export function PracticeEntry({
   problemId,
   versionId,
   canProctor,
-}: {
-  readonly problemId: string;
-  readonly versionId?: string;
-  readonly canProctor: boolean;
-}) {
-  const [latest, setLatest] = useState<WorkspaceStatus | null>(null);
+  workspace = true,
+  guide,
+  onDismiss,
+}: PracticeEntryProps & { readonly onDismiss?: () => void }) {
+  const [isOpen, setOpen] = useState(false);
+  const [latest, setLatest] = useState<WorkspaceStatus | null>();
   useEffect(() => {
+    if (!workspace) return;
     const abort = new AbortController();
     void api(
       '/latest/' + problemId,
       latestSchema,
       undefined,
       undefined,
-      abort.signal,
+      AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
     )
-      .then((result) => setLatest(result.attempt))
-      .catch(() => undefined);
+      .then(({ attempt }) => {
+        if (!abort.signal.aborted) setLatest(attempt);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setLatest(null);
+      });
     return () => abort.abort();
-  }, [problemId]);
-  const preview = practiceStudio(problemId);
-  const { rows } = useHistory(true);
+  }, [problemId, workspace]);
+  const { rows } = useHistory(!onDismiss);
   const submissions = rows?.filter((row) => row.problemId === problemId) ?? [];
   const submitted = latest?.state === 'SUBMITTED' || submissions.length > 0;
   const active =
@@ -42,40 +56,59 @@ export function PracticeEntry({
     !['ABANDONED', 'INVALIDATED', 'INCOMPLETE', 'SUBMITTED'].includes(
       latest.state,
     );
+  const attemptId = active ? latest.attemptId : undefined;
+  const practiceHref = freePracticeHref(problemId, versionId, attemptId);
+  const resumeDirectly = active && latest.state === 'RUNNING';
+  const dialog = guide && (onDismiss || isOpen) && (
+    <PracticeGuide
+      info={guide}
+      onDismiss={onDismiss ?? (() => setOpen(false))}
+      entry={{
+        detailHref: onDismiss ? '/problems/' + problemId : undefined,
+        examHref:
+          workspace && canProctor
+            ? preparationHref(problemId, versionId, attemptId)
+            : undefined,
+        practiceHref: !workspace
+          ? undefined
+          : resumeDirectly
+            ? practiceHref
+            : preparationHref(problemId, versionId, attemptId, 'off'),
+        checkingAttempt: workspace && latest === undefined,
+        resuming: !!attemptId,
+      }}
+    />
+  );
+  if (onDismiss) return dialog;
   return (
     <>
-      {canProctor && (
-        <ProctoredPracticeLink
-          problemId={problemId}
-          query={
-            active
-              ? { attempt: latest.attemptId }
-              : versionId
-                ? { version: versionId }
-                : undefined
-          }
-        />
-      )}
-      <ButtonLink
-        href={freePracticeHref(
-          problemId,
-          versionId,
-          active ? latest.attemptId : undefined,
-        )}
-        variant={canProctor ? 'secondary' : 'primary'}
-        size={canProctor ? 'medium' : 'large'}
-        prefetch={false}
-      >
-        {active && !preview ? '자유 연습 이어 풀기' : '자유 연습하기'}
-      </ButtonLink>
-      {preview && (
-        <p className="text-caption">
-          자유 연습에서는 예시 답변과 리포트를 볼 수 있습니다. 실제 응시 기록은
-          남지 않습니다.
-        </p>
+      {guide ? (
+        <>
+          <Button variant="primary" size="large" onClick={() => setOpen(true)}>
+            응시하기
+          </Button>
+          {dialog}
+        </>
+      ) : (
+        <>
+          {canProctor && (
+            <ProctoredPracticeLink
+              problemId={problemId}
+              versionId={versionId}
+              attemptId={attemptId}
+            />
+          )}
+          <ButtonLink
+            href={practiceHref}
+            variant={canProctor ? 'secondary' : 'primary'}
+            size={canProctor ? 'medium' : 'large'}
+            prefetch={false}
+          >
+            {active ? '자유 연습 이어 풀기' : '자유 연습하기'}
+          </ButtonLink>
+        </>
       )}
       {active &&
-        !preview &&
         latest.pinnedProblem &&
         latest.problemVersionId !== versionId && (
           <p className="text-caption">

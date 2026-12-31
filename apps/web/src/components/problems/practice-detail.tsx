@@ -21,7 +21,7 @@ import { getSubmissionFields } from '../solver/submission-fields';
 import { ExamResources } from './exam-resources';
 import { ExamDetail } from './exam-detail';
 import { VersionReviews } from './version-reviews';
-import { practiceExams } from './practice-exams';
+import { getPracticeGuide, practiceExams } from './practice-exams';
 
 import { PracticeEntry } from '../solver/practice/practice-entry';
 import styles from './practice-detail.module.css';
@@ -178,6 +178,7 @@ export function PracticeDetail({
                   problemId={id}
                   versionId={practice.publication?.versionId}
                   canProctor={canProctor}
+                  guide={getPracticeGuide(id, practice)}
                 />
               ) : pendingAnswers ? (
                 <ButtonLink href={href + '/questions'}>

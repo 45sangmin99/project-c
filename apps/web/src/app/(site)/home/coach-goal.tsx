@@ -1,6 +1,6 @@
 import type { Coach } from '@project-c/contracts';
 import { IconArrowRight } from '@tabler/icons-react';
-import Link from 'next/link';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import styles from './coach-goal.module.css';
 
 type Outcome = NonNullable<Coach['last']>['outcome'];
@@ -38,7 +38,7 @@ export function CoachGoal({
       </p>
       <h3>{goal}</h3>
       <p>{fact}</p>
-      <Link href={action.href} prefetch={false}>
+      <PracticeLink href={action.href} prefetch={false}>
         <span>
           {isWaiting ? (
             '제출한 뒤 질문에 답하면 목표를 해냈는지 확인해 드려요.'
@@ -53,7 +53,7 @@ export function CoachGoal({
           {action.label}
           <IconArrowRight size={17} aria-hidden="true" />
         </span>
-      </Link>
+      </PracticeLink>
     </section>
   );
 }
