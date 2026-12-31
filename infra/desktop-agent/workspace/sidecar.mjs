@@ -122,6 +122,7 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       }
       break;
     case 'begin':
+      journal.provider=data?.provider ?? journal.provider;
       if (!restored) {
         await files.run(() => files.restore());
         restored = true;
@@ -134,25 +135,30 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       }
       break;
     case 'event':
-      await journal.record(data);
+      if(working && !drained) await journal.record(data);
       break;
     case 'direct':
-      files.direct.set(data.path, {
-        hash: data.hash,
-        actor: data.actor === 'AI' ? 'AI' : 'USER',
+      if(working && !drained) await files.run(async()=>{
+        if(!data.scanOnly) files.direct.set(data.path,data);
+        try {
+          await files.scan({immediate:true});
+        } finally {
+          files.direct.delete(data.path);
+        }
       });
-      await files.run(() => files.scan());
       break;
     case 'drain':
       if (!drained) {
-        working = false;
         await files.run(() => files.scan({ final: true }));
+        await journal.record({source:'gateway',actor:'UNKNOWN',type:'session.end',content:{}});
+        working = false;
         drained = true;
       }
       break;
     case 'save':
       return save(true);
     case 'flush': {
+      if(journal.sending) await journal.sending;
       const complete = await journal.flush();
       await beat().catch(() => undefined);
       return { complete: complete && journal.buffer.length === 0 };

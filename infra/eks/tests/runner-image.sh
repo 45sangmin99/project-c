@@ -16,7 +16,9 @@ docker run --rm --network none --entrypoint /bin/sh sphinx-eks-runner:check -ec 
   /opt/python/bin/python -c "import pandas, numpy, requests, pytest, fastapi, uvicorn, matplotlib, openpyxl, PIL"
 '
 docker build -t sphinx-eks-compat:check infra/eks/tests
-docker run --rm --init --network none --pids-limit 192 --memory 1g sphinx-eks-compat:check raon
+for provider in raon antigravity codex claude; do
+  docker run --rm --init --network none --pids-limit 192 --memory 1g sphinx-eks-compat:check "$provider"
+done
 
 # Count shared layers once, with identical compression for both archives.
 if git cat-file -e "HEAD^1:$context/Dockerfile.workspace"; then

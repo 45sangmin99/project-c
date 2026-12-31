@@ -177,6 +177,7 @@ export function WorkDesktopView({
     blocked,
     () => setModal('discard'),
     studio ? 'orca' : 'vsc',
+    !local && attempt.evidenceEnabled === true,
   );
   const { dirty, draft, shared, statement } = work;
   const project = {
@@ -290,6 +291,7 @@ export function WorkDesktopView({
     });
   }
   function askSubmit() {
+    work.finishEdit();
     // 선택·서술 답안에는 코드 빌드 방법을 담은 README가 필요하지 않다.
     setFlags({ stopActiveRun: false, confirmWarnings: assessment });
     setWarning('');
@@ -360,6 +362,7 @@ export function WorkDesktopView({
         statement,
         canSave: dirty && !blocked,
         onSave: work.save,
+        editorEvents: work.editorEvents,
         onPath: work.changePath,
         onPreview: work.previewHtml,
         shellOpen: current.terminals.includes('bash'),

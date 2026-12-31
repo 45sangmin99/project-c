@@ -159,6 +159,18 @@ export class WorkspaceStore {
   async update(a: Attempt, values: Partial<Attempt>): Promise<Attempt> {
     const conditions = [current(a)];
     if (a.lease) conditions.push(eq(w.lease, a.lease));
+    // 색인을 쓰는 사이 늦은 묶음·백업이 도착하면 다시 조립한다.
+    if (values.state === 'SUBMITTED') {
+      conditions.push(
+        eq(w.lastBatch, a.lastBatch),
+        eq(w.lastSequence, a.lastSequence),
+        eq(w.logsIncomplete, a.logsIncomplete),
+        a.lastCheckpoint
+          ? eq(w.lastCheckpoint, a.lastCheckpoint)
+          : isNull(w.lastCheckpoint),
+        a.taskId ? eq(w.taskId, a.taskId) : isNull(w.taskId),
+      );
+    }
     const [updated] = await this.db
       .update(w)
       .set(values)

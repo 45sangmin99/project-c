@@ -112,3 +112,11 @@ rm auth.json
 - 테스트는 저장소 루트에서 `node --test infra/desktop-agent/raon.test.mjs infra/desktop-agent/dev-bridge.test.mjs`로 진행한다.
 - 사용자 과실이 별도로 확인돼 ECS에 `UserInitiated`와 `SPHINX_CONFIRMED_USER_RESOURCE_LIMIT`이 함께 기록된 경우만 복구 횟수를 차감한다. 일반 종료와 원인 미상은 시스템 장애로 본다. 자동 귀책 분류는 보류했다.
 - 이후 별도 승인 단계에서 개인 인증, 동일 파일명으로 두 명 동시 작업, 새로고침, 중복 연결, 파일 및 로그 실패, 태스크 교체, 마감·제출 재시도, 종료 후 제출 파일 열기, 임시 자원 삭제를 실제 환경에서 확인한다.
+
+## 응시 행동 기록
+
+- 응시를 만들 때 저장한 고지 버전이 `attempt-evidence-v2`인 경우에만 상세 수집을 켠다. 기존 응시의 복구나 재접속으로 버전이 올라가지 않는다. 학습 동의는 별도다.
+- 라온은 서비스 계정의 학습·개선 이용 거부를 확인한 환경에서만 `WORKSPACE_RAON_OPT_OUT_CONFIRMED=true`로 설정한다. 공급사에서 확인하지 않은 CLI 원문 필드는 추가하지 않는다.
+- 전송 전과 수집 시 같은 경로·민감정보 검사를 거친다. 인증 구간, 개별 키 입력, 클립보드 원문, 온전한 터미널 출력은 기록하지 않는다. 파일 변경은 저장 전후의 해시와 변경 근거가 일치할 때 주체를 연결한다. 자동으로 연 파일과 주체를 확인할 수 없는 변경은 사용자 행동으로 단정하지 않는다.
+- 제출 시 `activity-index.json`에 배치 순서, 해시, 누락과 충돌을 남긴다. 본인은 서술 평가를 마친 뒤 리포트에서 확인한다. 누락·지원하지 않는 항목은 감점에 쓰지 않는다. 별도 30일 삭제 정책은 적용하지 않았다.
+- 저장소 루트에서 `node --test infra/desktop-agent/workspace-evidence.test.mjs infra/desktop-agent/workspace-hooks.test.mjs infra/desktop-agent/raon.test.mjs`로 합성 입력을 검사한다. Linux 이미지 연결 검사는 `bash infra/eks/tests/runner-image.sh`로 실행한다.

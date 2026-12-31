@@ -1,8 +1,10 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { failure } from './local-link.mjs';
 import { sensitive } from './privacy.mjs';
 import { validPath } from './files.mjs';
 
 export class Raon {
+  agentId=randomUUID();
   models = ['raon-1-mini'];
   history = [];
   seen = new Set();
@@ -43,26 +45,30 @@ export class Raon {
       source: 'runner',
       actor: 'AI',
       parent: 'prompt/' + requestId,
-      content: { requestId, text, reason, model: 'raon-1-mini' },
+      agentId:this.agentId,
+      content: { requestId, text, reason, model: 'raon-1-mini', durationMs:Date.now()-turn.started, usage:turn.usage },
     });
+    this.retry=reason==='interrupted'?requestId:null;
     this.active = null;
     this.emit({ type: 'chat.done', requestId, reason });
   }
-  prompt(id, text, previous = []) {
+  prompt(id, text, previous = [],retryOf) {
     if (this.seen.has(id))
       return this.emit({ type: 'chat.sync', ...this.sync() });
     if (this.active) throw failure('BUSY');
     if (!this.fixed) throw failure('MODEL');
     if (sensitive(text)) throw failure('SENSITIVE');
+    const retried=this.retry===retryOf && this.history.some(e=>e.role==='user' && e.requestId===retryOf && e.text===text);
+    this.retry=null;
     this.seen.add(id);
     const history = [...previous, ...this.history]
-      .filter((line) => ['user', 'agent'].includes(line.role))
+      .filter((line) => ['user', 'agent'].includes(line.role) && typeof line.text==='string' && !sensitive(line.text))
       .slice(-8)
       .map((line) => ({
         role: line.role === 'user' ? 'user' : 'assistant',
         content: line.text.slice(0, 1800),
       }));
-    const turn = { id };
+    const turn = { id, started:Date.now() };
     this.active = turn;
     this.history.push({ requestId: id, role: 'user', text });
     this.emit({ type: 'chat.accepted', requestId: id, text });
@@ -71,7 +77,8 @@ export class Raon {
       source: 'runner',
       actor: 'USER',
       link: 'prompt/' + id,
-      content: { requestId: id, text, model: 'raon-1-mini' },
+      agentId:this.agentId,
+      content: { requestId: id, text, model: 'raon-1-mini',...(retried?{retryOf}:{}) },
     });
     turn.timer = setTimeout(() => this.cancelTimeout(turn), 70000);
     void this.prepare(turn, text, history).catch(() =>
@@ -112,7 +119,8 @@ export class Raon {
   async receive({ id, result }) {
     const turn = this.active;
     if (!turn || turn.id !== id || turn.writing) return;
-    if (!result) return this.cancelTimeout(turn);
+    if (!result || typeof result.reply!=='string' || sensitive(result.reply)) return this.cancelTimeout(turn);
+    turn.usage=result.usage;
     turn.writing = true;
     clearTimeout(turn.timer);
     const written = [];
@@ -135,15 +143,24 @@ export class Raon {
       }
       for (const { name, text } of result.edits) {
         if (!this.workspace.running()) throw failure('STATE');
-        await this.workspace.edit(name, text);
+        const toolCallId=randomUUID();
+        const link='edit/'+toolCallId;
+        const context={source:'runner',actor:'AI',toolCallId,agentId:this.agentId};
+        const tool={tool:'write_file',requestId:id};
+        this.record({...context,type:'tool.call',link,parent:'prompt/'+id,content:tool});
+        let hashes;
+        try {
+          const expected=turn.files.has(name)?createHash('sha256').update(turn.files.get(name)).digest('hex'):null;
+          hashes=await this.workspace.edit(name,text,expected);
+        } catch(error) {
+          this.record({...context,type:'tool.result',parent:link,content:{...tool,outcome:'error'}});
+          throw error;
+        }
         written.push(name);
-        this.record({
-          type: 'file.write',
-          actor: 'AI',
-          source: 'runner',
-          parent: 'prompt/' + id,
-          content: { path: name, requestId: id },
-        });
+        const parent='write/'+toolCallId;
+        this.record({...context,type:'file.write',parent:link,link:parent,content:{path:name,requestId:id,...hashes}});
+        this.workspace.direct?.({path:name,...hashes,actor:'AI',toolCallId,parent,turnId:id,agentId:this.agentId});
+        this.record({...context,type:'tool.result',parent:link,content:{...tool,outcome:'success'}});
         this.emit({ type: 'file.changed', path: name });
       }
       this.finish(

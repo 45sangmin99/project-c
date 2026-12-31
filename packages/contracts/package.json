@@ -16,6 +16,10 @@
       "types": "./dist/site-guide.d.ts",
       "default": "./dist/site-guide.js"
     },
+    "./observation": {
+      "types": "./dist/collector/evidence.d.mts",
+      "default": "./dist/collector/evidence.mjs"
+    },
     "./raon": {
       "types": "./dist/raon.d.ts",
       "default": "./dist/raon.js"
@@ -26,7 +30,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.collector.json",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -95,7 +95,7 @@ async function call(action,args={}){
  const socket=connect('control');
  try{
   await once(socket,'open');
-  socket.send(JSON.stringify({action,args,...(action==='probe'?{collector:{sequence:0,batchNumber:0,limit:10000000}}:{})}));
+  socket.send(JSON.stringify({action,args,...(action==='probe'?{collector:{sequence:0,batchNumber:0,limit:10000000,generation:1,evidenceEnabled:true}}:{})}));
   const [raw]=await once(socket,'message',{signal:AbortSignal.timeout(30000)});
   const result=JSON.parse(raw);
   if(!result.ok)throw new Error(action+': '+result.code);
@@ -141,7 +141,7 @@ try{
  }
  await call('select',{model});
  const deadlineAt=new Date(Date.now()+180000).toISOString();
- await call('start',{model,deadlineAt});
+ await call('start',{model,deadlineAt,provider});
  renew=setInterval(()=>void call('check',{renew:true}).catch(()=>{}),2000);
  send('file.read',{path:'starter.txt'},'read-1');
  await until(()=>frames.find(e=>e.type==='file.content'&&e.text==='start\n'),'restore');
@@ -165,6 +165,18 @@ try{
  } else {
    send('chat.send',{text:'read starter.txt'},'prompt-1');
    await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
+   if(provider==='raon') {
+     // 라온 수정 뒤에도 대기열이 막히지 않고 사용자 저장과 재검증이 이어져야 한다.
+     const path='test_credit.py', source='def test_limit():\n    assert 21 > ';
+     for(const [value,status] of [[21,'1 failed'],[18,'1 passed']]) {
+       const id=randomUUID();
+       send('file.write',{path,text:source+value+'\n'},id);
+       await until(()=>frames.some(e=>e.type==='file.saved'&&e.requestId===id),'post-AI save');
+       const pos=frames.length;
+       send('terminal.input',{terminal:'bash',text:'pytest --color=no -p no:cacheprovider -q test_credit.py::test_limit\r'});
+       await until(()=>frames.slice(pos).filter(e=>e.terminal==='bash').map(e=>e.text).join('').includes(status),'pytest '+status);
+     }
+   }
  }
  const before=browser;
  browser.close();await once(before,'close');
@@ -207,6 +219,27 @@ try{
  } else {
    assert.ok(events.some(e=>e.type==='chat.send'));
    assert.ok(events.some(e=>e.type==='chat.answer'));
+ }
+ assert.equal(events[0].type,'session.start');
+ assert.ok(events.some(e=>e.type==='session.end'));
+ assert.ok(events.every(e=>e.schemaVersion===2&&e.generation===1));
+ const savedEvent=events.find(e=>e.type==='web.file.write'&&e.content.path==='result.txt');
+ assert.ok(savedEvent?.saveId);
+ const fileEvent=events.find(e=>e.source==='file'&&e.content.path==='result.txt');
+ assert.equal(fileEvent?.saveId,savedEvent.saveId);
+ assert.equal(fileEvent.parentSequence,savedEvent.sequence);
+ assert.ok(events.some(e=>e.type==='connection.restored'));
+ if(provider==='raon'){
+   const tests=events.filter(e=>e.type==='test.result');
+   assert.equal(tests.length,2);
+   assert.equal(tests[0].content.failed,1);
+   assert.equal(tests[1].content.passed,1);
+   assert.equal(tests[1].content.rerunOf,tests[0].runId);
+   assert.equal(tests[0].actor,'USER');
+   const applied=events.find(e=>e.source==='file'&&e.content.path==='generated.txt');
+   assert.ok(applied?.toolCallId);
+   assert.equal(applied.actor,'AI');
+   assert.equal(applied.toolCallId,events.find(e=>e.type==='tool.call').toolCallId);
  }
  const recorded=JSON.stringify(events)+[...objects.values()].join('');
  assert.ok(!recorded.includes(collector)&&!recorded.includes('canary'));

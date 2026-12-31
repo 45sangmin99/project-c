@@ -8,6 +8,7 @@ COPY packages/database/package.json packages/database/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN if [ ! -d /app/node_modules ]; then npm ci --ignore-scripts --no-audit --no-fund; fi
+COPY infra/desktop-agent/workspace/privacy.mjs infra/desktop-agent/workspace/evidence.mjs infra/desktop-agent/workspace/
 COPY packages/contracts packages/contracts
 COPY packages/database packages/database
 COPY apps/api apps/api

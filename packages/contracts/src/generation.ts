@@ -253,6 +253,7 @@ export const browserAnswers = z.strictObject({
 });
 export type BrowserAnswers = z.infer<typeof browserAnswers>;
 export const browserChatInput = z.strictObject({
+  retryOf: z.uuid().optional(),
   question: z.string().trim().min(1).max(8000),
   files: z
     .array(generationDetail.shape.attachments.unwrap().element.shape.path)

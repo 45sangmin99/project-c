@@ -7,6 +7,8 @@ sharedMaterialsBucket: ""
 cluster: ""
 region: ap-northeast-2
 followUp: false
+# 해당 환경의 라온 서비스 계정에서 학습·개선 이용 거부 설정을 확인한 경우에만 활성화한다.
+raonOptOutConfirmed: false
 proctoring: false
 replicas: {web: 1, api: 1, relay: 1, worker: 1}
 images: {web: "", api: "", relay: "", worker: ""}

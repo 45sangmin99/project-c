@@ -4,6 +4,7 @@ import type {
   BrowserChatInput,
   WorkspaceBatch,
 } from '@project-c/contracts';
+import { workspaceConsentVersion } from '@project-c/contracts';
 import { completeRaon } from '@project-c/contracts/raon';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askBrowserAgent } from './browser-chat.js';
@@ -16,6 +17,7 @@ import type { WorkspaceStore } from './workspace-store.js';
 vi.mock('@project-c/contracts/raon', () => ({ completeRaon: vi.fn() }));
 const complete = vi.mocked(completeRaon);
 beforeEach(() => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   vi.stubEnv('RAON_API_KEY', 'test-value');
   complete.mockReset().mockResolvedValue('마감 시각을 확인해 주세요.');
 });
@@ -84,7 +86,12 @@ function scenario(assessment: AssessmentType = 'application') {
     db: { execute: vi.fn(async () => ({ rows: [row] })) },
   } as unknown as WorkspaceStore;
   const record = vi.fn();
+  const outcome = vi.fn<WorkspaceEvents['recordBrowserFailure']>(
+    async () => {},
+  );
   const events = {
+    recordBrowserFailure: outcome,
+    hasFailedRequest: vi.fn(async () => true),
     history: vi.fn(async () => [
       { role: 'user', text: '지난 질문' },
       { role: 'agent', text: '지난 답변' },
@@ -94,15 +101,21 @@ function scenario(assessment: AssessmentType = 'application') {
   return {
     attempt,
     row,
+    outcome,
     history: events.history,
     record,
-    ask: (options: Partial<BrowserChatInput> = {}, user = attempt.userId) =>
+    ask: (
+      options: Partial<BrowserChatInput> = {},
+      user = attempt.userId,
+      signal?: AbortSignal,
+    ) =>
       askBrowserAgent(
         store,
         user,
         attempt.id,
         { question, index: 0, files: [], ...options },
         events,
+        signal,
       ),
   };
 }
@@ -248,12 +261,23 @@ test('브라우저 문답은 서버가 묶음과 순번을 정하고 기존 피�
     from: () => ({
       where: () =>
         Object.assign([], {
-          orderBy: () => ({ limit: () => [{ key: 'key' }] }),
+          for: () => [attempt],
+          orderBy: () => Object.assign([], { limit: () => [{ key: 'key' }] }),
         }),
     }),
   });
   const events = new WorkspaceEvents(
-    { db: { select, transaction: vi.fn() } } as unknown as WorkspaceStore,
+    {
+      db: {
+        select,
+        transaction: async (run: (tx: unknown) => unknown) =>
+          run({
+            select,
+            insert: () => ({ values: vi.fn() }),
+            update: () => ({ set: () => ({ where: vi.fn() }) }),
+          }),
+      },
+    } as unknown as WorkspaceStore,
     {
       writeBatch,
       readBatch: async () => writeBatch.mock.calls[0][0],
@@ -281,4 +305,69 @@ test('브라우저 문답은 서버가 묶음과 순번을 정하고 기존 피�
     status: 403,
   });
   expect(writeBatch).toHaveBeenCalledTimes(1);
+});
+
+test('학습 거부 미확인, 자료 원문의 인증 정보, 사용자의 이메일을 라온에 전송하지 않는다', async () => {
+  const s = scenario();
+  s.attempt.consentVersion = workspaceConsentVersion;
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', undefined);
+  await expect(s.ask()).rejects.toMatchObject({ status: 503 });
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  s.row.draft.candidate.rules = ['Authorization: Bearer private-canary'];
+  await expect(s.ask({ files: ['brief.pdf'] })).rejects.toMatchObject({
+    status: 400,
+  });
+  await expect(s.ask({ question: 'sample@example.com' })).rejects.toMatchObject(
+    { status: 400 },
+  );
+  expect(s.record).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+  expect(JSON.stringify(s.outcome.mock.calls)).not.toMatch(
+    /private-canary|sample@/,
+  );
+});
+test('명시적으로 다시 보낸 요청만 실패 당시 발급한 ID와 연결한다', async () => {
+  const s = scenario();
+  s.attempt.consentVersion = workspaceConsentVersion;
+  complete.mockRejectedValueOnce(Error('temporary'));
+  await expect(s.ask()).rejects.toMatchObject({
+    response: { retryId: expect.any(String) },
+  });
+  const id = s.outcome.mock.calls[0]?.[1];
+  if (typeof id !== 'string') throw Error('재시도 식별자 누락');
+  await s.ask({ retryOf: id });
+  expect(s.record.mock.calls[0][1].retryOf).toBe(id);
+  await s.ask();
+  expect(s.record.mock.calls[1][1].retryOf).toBeUndefined();
+});
+
+test('실패와 중단은 본문 없이 사유만 남긴다', async () => {
+  const s = scenario();
+  s.attempt.consentVersion = workspaceConsentVersion;
+  complete.mockRejectedValueOnce(Error('never-store-this-secret'));
+  await expect(s.ask()).rejects.toMatchObject({ status: 503 });
+  const controller = new AbortController();
+  complete.mockImplementationOnce(async () => {
+    controller.abort();
+    return '제외할 응답';
+  });
+  await expect(s.ask({}, undefined, controller.signal)).rejects.toThrow();
+  expect(s.record).not.toHaveBeenCalled();
+  expect(s.outcome).toHaveBeenNthCalledWith(
+    1,
+    s.attempt,
+    expect.any(String),
+    expect.any(Date),
+    'provider',
+  );
+  expect(s.outcome).toHaveBeenNthCalledWith(
+    2,
+    s.attempt,
+    expect.any(String),
+    expect.any(Date),
+    'disconnected',
+  );
+  expect(JSON.stringify(s.outcome.mock.calls)).not.toMatch(
+    /제외할 응답|어떤 문제가|never-store-this-secret/,
+  );
 });

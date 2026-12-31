@@ -1,36 +1,52 @@
-// 인증 PTY 자체는 이 함수로도 보내지 않는다.
-const secret =
-  /(?:-----BEGIN (?:[A-Z ]*PRIVATE KEY|OPENSSH)|\b(?:AKIA|ASIA)[0-9A-Z]{16}|\b(?:gh[pousr]_|github_pat_|sk-|ya29\.|AIza|1\/\/)[A-Za-z0-9_./+-]{12,}|eyJ[\w-]{8,}\.[\w-]+\.[\w-]+|\b(?:bearer|basic)\s+[\w-]{8,}|(?:token|cookie|access[_-]?key|api[_-]?key|password|secret|authorization|refresh[_-]?token)\s*["']?\s*[:=]\s*["']?[^\s"']{4,}|accounts\.google\.com\/|[?&](?:code|access_token|X-Amz-Signature)=|\b(?:agy|codex|claude)\s+(?:auth|login|logout|setup-token)\b|(?:auth\.openai\.com|chatgpt\.com\/(?:activate|device)|claude\.ai\/oauth|(?:console\.anthropic|platform\.claude)\.com\/oauth)|\b\d{6}-[1-4]\d{6}\b)/i;
-export function sensitive(text) {
-  return secret.test(text) ||
-    /(?:\b4(?:\/|%2f)[a-z0-9_.~%+-]{12,}|\b1%2f%2f[\w.%+-]{12,}|[?&](?:device_code|id_token|refresh_token|session_token|x-amz-(?:security-token|credential))=|(?:^|[\\/\s'"])(?:\.codex|\.claude(?:\.json)?|\.credentials\.json|auth\.json|\.gemini|\.antigravity|\.agy|\.ssh|\.aws|oauth_creds\.json|application_default_credentials\.json)(?=[\\/\s'"]|$)|(?:access|refresh|id|session)[_-]?token\s*["']?\s*[:=]|(?:\bauthorization|set-cookie|x-api-key)\s*:)/i.test(text);
+// Agent/Sidecar와 API가 같은 검사를 쓴다. 원문은 예외나 로그에 넣지 않는다.
+const privateName = /^(?:\.env(?:[.-].*)?|\.envrc|\.private|\.secrets?|\.password-store|\.codex|\.claude(?:\.json)?|\.credentials\.json|\.agents|\.git-credentials|\.gitconfig|\.netrc|\.npmrc|\.pypirc|\.gnupg|\.docker|\.kube|\.git|\.ssh|\.aws|\.config|\.azure|\.local|\.gemini|\.antigravity|\.agy|id_(?:rsa|ed25519|ecdsa)(?:\.pub)?|auth\.json|oauth_creds\.json|application_default_credentials\.json|credentials(?:\.json)?|secrets?\.(?:json|toml|yaml|yml)|\.bash_history|\.zsh_history)$|\.(?:key|pem|p12|pfx|jks|kdbx)$/i;
+const skip = /^(?:node_modules|\.cache|__pycache__|\.venv|venv|dist|build|target|coverage|\.next|\.DS_Store|Thumbs\.db|\.sphinx-.*)$|\.pyc$/i;
+const credential =
+  /(?:-----BEGIN (?:[A-Z0-9 ]*PRIVATE KEY|OPENSSH)|\b(?:AKIA|ASIA)[0-9A-Z]{16}|\b(?:gh[pousr]_|github_pat_|sk-|ya29\.|AIza|1\/\/|xox[baprs]-|glpat-)[A-Za-z0-9_./+-]{6,}|eyJ[\w-]{5,}\.[\w-]+\.[\w-]+|\b(?:bearer|basic)\s+[^\s]+|(?:token|cookie|api[-_ ]?key|access[-_ ]?key|password|passwd|secret|authorization|oauth[-_ ]?code|비밀번호|인증[ ]?(?:코드|번호)|비밀[ ]?키|토큰|세션[ ]?키)\s*["']?\s*(?:[:=]|은|는)\s*\S|(?:authorization|set-cookie|x-api-key)\s*:|[\w+.-]{1,16}:\/\/[^/\s:]{1,128}:[^/\s]{1,256}@|[?&](?:code|(?:access|id|refresh|session)_token|device_code|x-(?:amz|goog)-(?:security-token|signature|credential)|signature|sig)=)/i;
+const processData =
+  /(?:^|[\s;|&])(?:printenv|env(?=\s*(?:$|[;|]))|export(?=\s+(?:-[px]|[A-Z_]\w*=)|\s*$)|declare\s+-[xp]|set(?=\s*(?:$|[;|])))(?=$|[\s;|&])|(?:^|[\s;/])(?:process\.env|os\.(?:environ|getenv)|\/?proc\/[^/\s]+\/environ)|\$\{?[A-Z_][A-Z0-9_]{2,}\}?|(?:^|\s)[A-Z_][A-Z0-9_]{2,}=["']?[^\s=]+/m;
+const accountData =
+  /accounts\.google\.com\/|(?:auth\.openai\.com|chatgpt\.com\/(?:activate|device)|claude\.ai\/oauth|(?:console\.anthropic|platform\.claude)\.com\/oauth)|\b(?:agy|codex|claude)\s+(?:auth|login|logout|setup-token)\b|\b4(?:\/|%2f)[a-z0-9_.~%+-]{10,}|\b1%2f%2f[\w.%+-]{10,}|(?:^|[\\/\s'"=])(?:\.env(?:\.[\w.-]+)?|\.codex|\.claude(?:\.json)?|\.credentials\.json|auth\.json|\.gemini|\.antigravity|\.agy|\.ssh|\.aws|oauth_creds\.json|application_default_credentials\.json)(?=[\\/\s'"=:]|$)/i;
+const personal =
+  /(?:^|\D)(?:\+?82[- .]?(?:0)?|0)(?:1[016789]|2|[3-6]\d)[- .]?\d{3,4}[- .]?\d{4}(?!\d)|(?:^|\D)\d{6}[- ]?[1-8]\d{6}(?!\d)|(?:^|\D)(?:\d{4}[- ]){3}\d{4}(?!\d)|(?:성명|실명|이름|지원자명|주민등록번호|여권번호|full[_ ]?name|real[_ ]?name|applicant[_ ]?name|user[_ ]?name)\s*["']?\s*(?:[:=]|은|는)\s*\S|(?:저는|제 이름은|지원자|담당자)\s*[가-힣]{2,4}(?:입니다|이에요|예요)|(?:^|[^\p{L}])(?:김|이|박|최|정|강|조|윤|장|임|한|오|신|서|권|황|안|송|전|고|문|손|홍|유|남|심|백|노|하|배|차|허|양)[가-힣]{1,3}\s*(?:씨|님|지원자|학생)(?:\s|$)|(?:^|[^\w])(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/](?!agent[\\/]|candidate[\\/])[^\s\\/]+[\\/]/iu;
+
+/** @param {string} name */
+export function excluded(name) {
+  return privateName.test(name) || skip.test(name);
 }
+
+/** @param {string} value */
+export function sensitive(value) {
+  const text = value.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '');
+  return credential.test(text) || accountData.test(text) || processData.test(text) ||
+    (text.includes('@') && /[\w.+-]@[\w-]{1,64}(?:\.[\w-]{1,64})+/.test(text)) ||
+    personal.test(text) || /(?:\[(?:민감정보 제외|이메일|전화번호|생략)\])/.test(text);
+}
+
+/** @param {string} path */
+export function protectedPath(path) {
+  return path.length > 1024 || /[\\\p{Cc}]/u.test(path) || sensitive(path) ||
+    path.split('/').some((part) => !part || part === '.' || part === '..' || excluded(part));
+}
+
+/** @param {unknown} value @returns {boolean} */
+export function unsafeInput(value, depth = 0) {
+  if (depth > 12) return true;
+  if (typeof value === 'string') return sensitive(value);
+  if (Array.isArray(value)) return value.some(v => unsafeInput(v,depth+1));
+  return !!value && typeof value === 'object' && Object.entries(value).some(([key,v]) =>
+    /^(?:password|cookie|set-cookie|authorization|headers|credentials|token|secret|api[_-]?key|env|transcript_?path|(?:access|refresh|session|id)[_-]?token|device[_-]?code|client[_-]?secret|reasoning|thinking|chain_of_thought)$/i.test(key) || sensitive(key) || unsafeInput(v,depth+1));
+}
+
 export function clean(value, level = 0) {
   if (level > 12) return '[생략]';
-  if (typeof value === 'string') {
-    if (sensitive(value)) return '[민감정보 제외]';
-    return value
-      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[이메일]')
-      .replace(/\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b/g, '[전화번호]');
-  }
+  if (typeof value === 'string') return sensitive(value) ? '[민감정보 제외]' : value;
   if (Array.isArray(value)) return value.map((v) => clean(v, level + 1));
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.entries(value)
-        .filter(
-          ([key]) =>
-            !sensitive(key) &&
-            !/^(?:password|cookie|set-cookie|authorization|headers|credentials|token|secret|api[_-]?key|env|transcript_?path|(?:access|refresh|session|id)[_-]?token|device[_-]?code|client[_-]?secret)$/i.test(
-              key,
-            ),
-        )
+        .filter(([key]) => !unsafeInput({[key]:null}))
         .map(([key, v]) => [key, clean(v, level + 1)]),
     );
   return value;
-}
-export function excluded(name) {
-  if (/^(?:\.codex|\.claude(?:\.json)?|\.credentials\.json|\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))$/i.test(name)) return true;
-  return /^(?:node_modules|\.git|\.ssh|\.aws|\.config|\.cache|\.local|\.gemini|\.antigravity|\.agy|\.env(?:\..*)?|\.npmrc|\.netrc|auth\.json|credentials(?:\.json)?|__pycache__|\.venv|venv|dist|build|target|coverage|\.next|\.DS_Store|Thumbs\.db|\.sphinx-.*)$|\.(?:key|pem|p12|pfx|pyc)$/i.test(
-    name,
-  );
 }

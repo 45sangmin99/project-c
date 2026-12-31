@@ -1,3 +1,4 @@
+import { sensitive } from '@project-c/contracts/observation';
 import {
   SKILLS,
   asksForExample,
@@ -32,6 +33,7 @@ export const extremes = scoreExtremes;
 export function usable(text: string) {
   return (
     Boolean(text.trim()) &&
+    !sensitive(text) &&
     !/(?:password|passwd|secret|api[_ -]?key|token|bearer|authorization|비밀번호|인증[ 번호코드값키]|access[_ -]?key|private key|https?:\/\/|[\w.-]+@[\w.-]+|(?:\d[ -]?){10}|[a-z0-9_+/=-]{28,})/i.test(
       text,
     )

@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { access, readFile, readdir } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +8,7 @@ import { Raon } from './raon.mjs';
 import { listenForHooks } from './hook-server.mjs';
 import { clean } from './privacy.mjs';
 import {
+  beforeHash,
   details,
   edit,
   initRoot,
@@ -41,10 +43,14 @@ const record = (event) =>
 const raon=new Raon(emit, record, (raon) => broadcast({ raon }), {
   list: async () => (await list(limit)).files,
   read: readText,
-  edit: async (path, text) => {
-    const hash = await edit(path, text);
-    broadcast({ direct: { path, hash, actor: 'AI' } });
+  // ide.result 전체가 쓰기 대기열에서 실행된다. 여기서 다시 대기하면 자기 자신을 기다린다.
+  edit: async (path, text, expected) => {
+    const beforeSha256=await beforeHash(path);
+    if(beforeSha256 !== expected || frozen || paused) throw failure('CONFLICT');
+    const afterSha256 = await edit(path, text);
+    return {beforeSha256,afterSha256};
   },
+  direct: direct => broadcast({direct}),
   running: () => started && !paused && !frozen && Date.now() < deadlineAt,
 });
 const personal=new Antigravity(emit,record);
@@ -173,33 +179,33 @@ async function freeze(args) {
   }
   sync();
 }
-function acceptFiles(message) {
-  const { requestId, type, data } = message;
-  if (requests.has(requestId)) {
-    if (requests.get(requestId) !== type + '\n' + data.path)
-      throw failure('REQUEST_CONFLICT');
-    emit({ type: 'file.saved', requestId, path: data.path });
-    return;
-  }
-  const work = writes.then(async () => {
-    const path = data.path;
-    const hash =
-      type === 'file.write'
-        ? await edit(path, data.text)
-        : await remove(path).then(() => 'deleted');
-    requests.set(requestId, type + '\n' + path);
-    broadcast({ direct: { path, hash } });
-    record({
-      type: 'web.' + type,
-      source: 'web',
-      actor: 'USER',
-      content: { path, requestId },
-    });
-    emit({ type: 'file.saved', requestId, path });
-    emit({ type: 'file.list', ...(await list(limit)) });
-  });
-  writes = work.catch(() => undefined);
+function serialize(fn) {
+  const work = writes.then(fn);
+  writes=work.catch(()=>undefined);
   return work;
+}
+function acceptFiles({ requestId, type, data }) {
+  return serialize(async () => {
+    const {path}=data;
+    const key=createHash('sha256').update(JSON.stringify([type,path,data.text])).digest('hex');
+    if (requests.has(requestId)) {
+      if(requests.get(requestId)!==key) throw failure('REQUEST_CONFLICT');
+      emit({type:'file.saved', requestId, path});
+      return;
+    }
+    const beforeSha256=await beforeHash(path);
+    const afterSha256=type==='file.write' ? await edit(path,data.text) : await remove(path).then(()=>null);
+    requests.set(requestId,key);
+    const saveId=randomUUID();
+    const link='save/'+saveId;
+    record({
+      type:'web.'+type,source:'web',actor:'USER',saveId,link,
+      content:{path,requestId,beforeSha256,afterSha256},
+    });
+    broadcast({direct:{path,beforeSha256,afterSha256,actor:'USER',saveId,parent:link}});
+    emit({type:'file.saved',requestId,path});
+    emit({type:'file.list',...(await list(limit))});
+  });
 }
 async function input(message) {
   const { type, data, requestId } = message;
@@ -234,7 +240,7 @@ async function input(message) {
   switch (type) {
     case 'chat.send':
       if (!loggedIn) throw failure('LOGIN_REQUIRED');
-      return agent.prompt(requestId, data.text, previous);
+      return agent.prompt(requestId, data.text, previous,data.retryOf);
     case 'chat.cancel':
       return agent.cancel(requestId);
     case 'tool.decision':
@@ -260,8 +266,8 @@ async function input(message) {
       record({
         type,
         source: 'web',
-        actor: 'USER',
-        content: { path: data.path },
+        actor: data.automatic === true ? 'UNKNOWN' : 'USER',
+        content: { path: data.path, automatic: data.automatic === true },
       });
       break;
     case 'file.write':
@@ -296,9 +302,7 @@ async function handle({ method, data }) {
   switch (method) {
     case 'ide.result': {
       if(agent!==raon)throw failure('INPUT');
-      const work=writes.then(()=>agent.receive(data));
-      writes=work.catch(()=>undefined);
-      return work;
+      return serialize(() => raon.receive(data));
     }
     case 'attach':
       if (!previous.length && data.history?.length) {
@@ -383,6 +387,7 @@ if (profile !== 'raon') await listenForHooks((event, source) => {
       if (event.type === 'agent.stop') terminals.agentBusy = false;
     }
     record(event);
+    if(event.type==='tool.result') broadcast({direct:{scanOnly:true}});
   }
 }, cli.uid);
 ready = true;

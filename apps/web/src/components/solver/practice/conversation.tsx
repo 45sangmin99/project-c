@@ -502,6 +502,10 @@ function AgentChat({
     (line) => line.role === 'agent' || line.role === 'user',
   );
   const { active, messages: lines } = c;
+  const retry =
+    c.interrupted && c.provider === 'raon'
+      ? lines.findLast((line) => line.role === 'user')
+      : undefined;
   useEffect(() => {
     const node = area.current;
     if (node && (lines.length || previous.length || active))
@@ -671,6 +675,22 @@ function AgentChat({
         {c.interrupted && (
           <p role="status" className="text-cell mt-3">
             이전 작업이 중단됐습니다. 필요한 작업만 다시 요청해 주세요.
+            {retry?.requestId && !active && !draft && !attachment && (
+              <button
+                type="button"
+                className="ml-2 underline"
+                disabled={!connected}
+                onClick={() =>
+                  send({
+                    type: 'chat.send',
+                    requestId: crypto.randomUUID(),
+                    data: { text: retry.text, retryOf: retry.requestId },
+                  })
+                }
+              >
+                이전 요청 다시 보내기
+              </button>
+            )}
           </p>
         )}
       </div>

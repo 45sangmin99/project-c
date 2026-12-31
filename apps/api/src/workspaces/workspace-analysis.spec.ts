@@ -76,6 +76,7 @@ function answer(data: unknown = model, finish = 'stop') {
   });
 }
 function setup(state = 'SUBMITTED', problemId = 'musinsa') {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   vi.stubEnv('RAON_API_KEY', 'fake-test-only');
   const fetcher = vi.fn(async (_url: string, options: RequestInit) =>
     JSON.parse(String(options.body)).tools ? select() : answer(),

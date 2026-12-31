@@ -7,18 +7,22 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { clean } from './privacy.mjs';
+import { filterEvidence } from './evidence.mjs';
 
-const spool = '/var/lib/sphinx/events';
+const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const block = 3 * 1024 * 1024;
 async function persist(path, value) {
-  const temp = spool + '/.' + randomUUID();
+  const temp = path + '.' + randomUUID();
   await writeFile(temp, JSON.stringify(value), { mode: 0o600 });
   await rename(temp, path);
 }
 
 export class Journal {
-  constructor(transport) {
+  constructor(transport, directory = '/var/lib/sphinx/events') {
+    this.spool = directory;
+    this.provider = 'raon';
+    this.enhanced = false;
+    this.identifiers = new Map();
     this.transport = transport;
     this.sequence = 0;
     this.batchNumber = 0;
@@ -26,25 +30,28 @@ export class Journal {
     this.buffer = [];
     this.chain = Promise.resolve();
   }
-  async open({ sequence, batchNumber }) {
-    await mkdir(spool, { recursive: true, mode: 0o700 });
+  async open({ sequence, batchNumber, evidenceEnabled, provider, generation }) {
+    this.enhanced = evidenceEnabled === true;
+    this.generation = generation ?? 0;
+    if(provider) this.provider = provider;
+    await mkdir(this.spool, { recursive: true, mode: 0o700 });
     this.sequence = sequence;
     this.batchNumber = batchNumber;
-    const saved = await readFile(spool + '/cursor', 'utf8').then(
+    const saved = await readFile(this.spool + '/cursor', 'utf8').then(
       JSON.parse,
       () => null,
     );
     let sealed = saved?.sequence ?? 0;
     this.sequence = Math.max(this.sequence, sealed);
     this.batchNumber = Math.max(this.batchNumber, saved?.batchNumber ?? 0);
-    const names = await readdir(spool);
+    const names = await readdir(this.spool);
     for (const name of names.filter((name) => /^\d+\.json$/.test(name))) {
-      const batch = JSON.parse(await readFile(spool + '/' + name, 'utf8'));
+      const batch = JSON.parse(await readFile(this.spool + '/' + name, 'utf8'));
       sealed = Math.max(sealed, batch.events.at(-1).sequence);
       this.sequence = Math.max(this.sequence, sealed);
       this.batchNumber = Math.max(this.batchNumber, batch.batchNumber);
     }
-    const buffered = await readFile(spool + '/pending', 'utf8').then(
+    const buffered = await readFile(this.spool + '/pending', 'utf8').then(
       JSON.parse,
       () => [],
     );
@@ -57,48 +64,46 @@ export class Journal {
     this.chain = work.catch(() => undefined);
     return work;
   }
-  record({
-    type,
-    actor,
-    source,
-    content,
-    timestamp = new Date().toISOString(),
-    link,
-    parent,
-  }) {
-    const safe = clean(content);
-    const serialized = JSON.stringify(safe);
-    const parts = [];
-    if (Buffer.byteLength(serialized) > block) {
-      // 묶음의 크기만 제한한다. 긴 출력은 자르지 않고 순서대로 나누어 저장한다.
-      for (let i = 0; i < serialized.length; i += 256 * 1024) {
-        parts.push({
-          chunk: serialized.slice(i, i + 256 * 1024),
-          offset: i,
-          length: serialized.length,
-        });
+  // 공급사 ID와 Hook의 상관 키는 메모리에서만 사용한다.
+  pseudonym(key) {
+    if(!this.identifiers.has(key)) this.identifiers.set(key,randomUUID());
+    return this.identifiers.get(key);
+  }
+  record(input) {
+    const { actor, source, link, parent }=input;
+    const content={...input.content};
+    if(typeof content.requestId === 'string' && !uuid.test(content.requestId))
+      content.requestId=this.pseudonym('request/'+content.requestId);
+    const safe=filterEvidence({...input,content},this.provider,this.enhanced);
+    if(!safe) return Promise.resolve();
+    const {type}=safe;
+    const parentSequence=this.links.get(parent) ?? null;
+    const context={};
+    if(this.enhanced){
+      context.schemaVersion=2;
+      context.generation=this.generation;
+      context.observation=safe.observation;
+      context.omittedReason=safe.omittedReason;
+      if(parent && parentSequence===null && !safe.omittedReason){
+        context.omittedReason='unlinked';
+        context.observation='unobserved';
       }
-    } else parts.push(safe);
-    const parentSequence = this.links.get(parent) ?? null;
-    for (const part of parts) {
-      const event = {
-        sequence: ++this.sequence,
-        timestamp,
-        type,
-        source,
-        actor,
-        content: part,
-        parentSequence,
-      };
-      if (link && !this.links.has(link)) this.links.set(link, event.sequence);
-      this.buffer.push(event);
+      for(const key of ['turnId','agentId','parentAgentId','toolCallId','fileChangeId','saveId','runId'])
+        if(uuid.test(input[key])) context[key]=input[key];
+      if(uuid.test(safe.content.requestId) && (type.startsWith('chat.')||source==='runner'||source==='acp'))
+        context.turnId=safe.content.requestId;
+      if(source==='hook' && (link || parent)) context.toolCallId=this.pseudonym(link ?? parent);
     }
-    if (
-      parent &&
-      ['tool.result', 'terminal.exit', 'chat.answer'].includes(type)
-    )
+    const event={
+      sequence:++this.sequence,
+      timestamp:input.timestamp ?? new Date().toISOString(),
+      type,source,actor,content:safe.content,parentSequence,...context,
+    };
+    if(link && !this.links.has(link)) this.links.set(link,event.sequence);
+    this.buffer.push(event);
+    if(parent && ['tool.result','terminal.exit','chat.answer','file.modify','file.create','file.delete'].includes(type))
       this.links.delete(parent);
-    return this.enqueue(() => persist(spool + '/pending', this.buffer));
+    return this.enqueue(()=>persist(this.spool+'/pending',this.buffer));
   }
   async seal() {
     await this.enqueue(async () => {
@@ -116,28 +121,28 @@ export class Journal {
           events.push(e);
         }
         const batchNumber = this.batchNumber + 1;
-        await persist(spool + '/' + batchNumber + '.json', {
+        await persist(this.spool + '/' + batchNumber + '.json', {
           attemptId: process.env.ATTEMPT_ID,
           batchNumber,
           events,
         });
         this.batchNumber = batchNumber;
         this.buffer.splice(0, events.length);
-        await persist(spool + '/cursor', {
+        await persist(this.spool + '/cursor', {
           sequence: events.at(-1).sequence,
           batchNumber,
         });
-        await persist(spool + '/pending', this.buffer);
+        await persist(this.spool + '/pending', this.buffer);
       }
     });
   }
   async retryMissing(ranges) {
     if (this.sending || !ranges.length) return;
-    const names = (await readdir(spool)).filter((name) =>
+    const names = (await readdir(this.spool)).filter((name) =>
       /^\d+\.json$/.test(name),
     );
     for (const name of names) {
-      const batch = JSON.parse(await readFile(spool + '/' + name, 'utf8'));
+      const batch = JSON.parse(await readFile(this.spool + '/' + name, 'utf8'));
       if (
         ranges.some(
           ([lo, hi]) =>
@@ -159,11 +164,11 @@ export class Journal {
   }
   async transmit() {
     await this.seal();
-    const files = (await readdir(spool))
+    const files = (await readdir(this.spool))
       .filter((n) => /^\d+\.json$/.test(n))
       .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
     for (const name of files) {
-      const path = spool + '/' + name;
+      const path = this.spool + '/' + name;
       const batch = JSON.parse(await readFile(path, 'utf8'));
       const ack = await this.transport('event-batches', batch);
       if (

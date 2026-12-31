@@ -17,6 +17,7 @@ import { api, describe, formatTime, PracticeFailure } from '../practice/api';
 import { WorkspaceConsentForm } from '../practice/workspace-consent-form';
 import type { AnswerFile } from './assessment-sheet';
 import { AssessmentSolver } from './assessment-solver';
+import { useBrowserEvidence } from './browser-evidence';
 import { browserAnswerStore } from './browser-answers';
 
 interface BrowserAssessmentProps {
@@ -212,6 +213,7 @@ export function BrowserAssessment({
       <BrowserPaper
         key={attempt.attemptId}
         {...paper}
+        evidenceEnabled={attempt.evidenceEnabled === true}
         attemptId={attempt.attemptId}
         deadline={Date.parse(attempt.deadlineAt) - offset}
         notice={notice}
@@ -281,6 +283,7 @@ export function BrowserAssessment({
 }
 
 interface BrowserPaperProps extends Paper {
+  evidenceEnabled: boolean;
   attemptId: string;
   deadline: number;
   notice: string;
@@ -296,6 +299,7 @@ function BrowserPaper({
   notice,
   onExit,
   onSubmitted,
+  evidenceEnabled,
 }: BrowserPaperProps) {
   const [store] = useState(() => browserAnswerStore(attemptId, answers));
   const [now, setNow] = useState(Date.now);
@@ -306,12 +310,21 @@ function BrowserPaper({
   const draft = useRef<AnswerFile[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const expired = now >= deadline;
+  const evidence = useBrowserEvidence(
+    attemptId,
+    evidenceEnabled && !expired && !conflict,
+  );
 
   async function save(next = draft.current, action?: 'submit' | 'exit') {
     clearTimeout(timer.current);
     if (closing || expired || conflict) return;
     if (action) setClosing(true);
     try {
+      // 답안은 관측 서버가 지연돼도 저장한다. 제출 직전에는 미전송 조작을 한 번 더 확인한다.
+      if (evidenceEnabled) {
+        const flushed = evidence.flush().catch(() => undefined);
+        if (action) await flushed;
+      }
       if (next) await store.save(next, action === 'submit');
       if (next === draft.current) {
         draft.current = null;
@@ -352,6 +365,7 @@ function BrowserPaper({
       saving={saving}
       blocked={expired || closing || conflict}
       initialFiles={answers.files}
+      onAction={evidence.report}
       notice={
         expired ? (
           '시간이 종료됐어요. 마지막으로 저장된 답안의 제출 상태를 확인하고 있어요.'
@@ -376,6 +390,8 @@ function BrowserPaper({
               다시 저장
             </button>
           </>
+        ) : evidence.pending ? (
+          '일부 조작 기록의 전송을 다시 시도하고 있어요.'
         ) : (
           notice
         )
@@ -390,14 +406,16 @@ function BrowserPaper({
           deadline - Date.now() < 3500 ? 0 : 1200,
         );
       }}
-      onAsk={async (question, files, index) =>
+      onAsk={async (question, files, index, signal, retryOf) =>
         (
           await api(
             '/' + attemptId + '/agent',
             agentReply,
-            { question, files, index },
+            { question, files, index, retryOf },
             undefined,
-            AbortSignal.timeout(60000),
+            signal
+              ? AbortSignal.any([signal, AbortSignal.timeout(60000)])
+              : AbortSignal.timeout(60000),
           )
         ).answer
       }

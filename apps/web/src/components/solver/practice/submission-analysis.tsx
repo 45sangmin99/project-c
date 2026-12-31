@@ -13,6 +13,7 @@ import {
   type WrittenInput,
   type WrittenResult,
 } from '@project-c/contracts';
+import { ActivityLog } from './activity-log';
 import { FunctionalCheck } from './functional-check';
 import { ResultCoach } from './result-coach';
 import { CoachingReport } from './coaching-report';
@@ -23,11 +24,13 @@ import { api, describe } from './api';
 export function SubmissionAnalysis({
   attemptId,
   followUp,
+  evidenceEnabled,
   problemId,
   children,
 }: {
   readonly attemptId: string;
   readonly followUp?: boolean;
+  readonly evidenceEnabled?: boolean;
   readonly problemId: string;
   readonly children: ReactNode;
 }) {
@@ -136,6 +139,9 @@ export function SubmissionAnalysis({
                     : undefined
                 }
               />
+              {evidenceEnabled && entry.attemptId === attemptId && (
+                <ActivityLog key={attemptId} attemptId={attemptId} />
+              )}
               {problemId === 'musinsa' && entry.attemptId && (
                 <FunctionalCheck
                   key={entry.attemptId}
