@@ -3,7 +3,7 @@
 공용 `dev`의 배포 대상은 서울의 `sphinx-dev` EKS 한 곳이다. PR에서는 [GitHub Actions](../.github/workflows/dev-site.yml)가 코드, 테스트, 빌드, PostgreSQL 17, 컨테이너의 HTTP 응답을 검사한다. 병합 또는 직접 푸시 후 다시 검사해 통과한 웹과 API 이미지만 배포한다.
 
 1. [배포 작업](eks-release.sh)은 아티팩트의 SHA-256과 이미지의 커밋 라벨을 확인한다. GitHub OIDC로 dev 전용 역할을 받아 비공개 ECR에 올리고 다이제스트를 읽는다.
-2. 기존 HTTPS 서버를 거치는 고정 목적지 SSM 세션으로 비공개 EKS API에 접속한다. [설정과 회수 순서](../infra/eks/dev-delivery/README.md)를 참고한다.
+2. 기존 HTTPS 서버를 거치는 고정 목적지 SSM 세션으로 비공개 EKS API에 접속한다. 배포 성공과 실패 모두 이번 실행 번호와 시도 번호에 맞는 세션만 종료한다. 강제 중단이나 종료 경고가 발생하면 Systems Manager에서 해당 배포의 연결 상태를 확인한다. [설정과 회수 순서](../infra/eks/dev-delivery/README.md)를 참고한다.
 3. [교체와 복구](eks_release.py)는 최신 dev 커밋만 허용한다. API, 작업 처리기, 중계 서버, 웹을 차례대로 교체한다. 진행 중인 배포를 다음 푸시로 취소하지 않는다. 준비 검사가 실패하면 이번에 바뀐 이미지부터 역순으로 복구한다. 다른 작업이 변경한 버전은 건드리지 않는다.
 4. 배포 후 `/version.txt`가 dev 커밋과 일치하고 `/health.txt`, `/api/health/ready`가 정상인지 기존 접근망에서 확인한다. 기능 오류는 수정 또는 되돌림 PR로 복구한다. 자동 배포는 데이터베이스, 응시용 이미지, 클러스터 설정을 변경하지 않는다.
 5. 로컬에서 `python3 -B -m unittest discover -s deploy -p 'test_*.py'`와 `bash -n deploy/eks-release.sh`를 실행한다. 앱 검사는 [병합 체크리스트](../agent.md)를 따른다.
