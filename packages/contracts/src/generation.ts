@@ -46,6 +46,7 @@ export const generationAction = z.discriminatedUnion('action', [
     id: z.uuid(),
     changes,
   }),
+  z.strictObject({ action: z.literal('repair'), key: z.uuid(), id: z.uuid() }),
   z.strictObject({ action: z.literal('publish'), key: z.uuid(), id: z.uuid() }),
   z.strictObject({ action: z.literal('retry'), key: z.uuid(), id: z.uuid() }),
   z.strictObject({
@@ -72,6 +73,7 @@ export const generationDashboard = z.object({
   health: z.object({
     preview: z.boolean().optional(),
     assessmentReady: z.boolean().optional(),
+    repairReady: z.boolean().optional(),
     online: z.boolean(),
     fault: z.string().nullable(),
     indexed: z.number(),
@@ -100,6 +102,19 @@ export const generationDashboard = z.object({
 });
 export type GenerationDashboard = z.infer<typeof generationDashboard>;
 export const generationDetail = generationHeading.extend({
+  canRepair: z.boolean().optional(),
+  repairs: z
+    .array(
+      z.object({
+        round: z.int().min(1).max(2),
+        cause: z.string().max(600),
+        evidence: z.string().max(600),
+        plan: z.string().max(600),
+        outcome: z.enum(['CHECKING', 'PASSED', 'HOLD', 'INTERRUPTED']),
+      }),
+    )
+    .max(2)
+    .optional(),
   attachments: z
     .array(
       z.object({

@@ -362,6 +362,58 @@
 .dialog::backdrop {
   background: var(--backdrop);
 }
+.review {
+  margin-block: 16px 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.review p:first-child {
+  margin-top: 0;
+}
+.review p:last-child {
+  margin-bottom: 0;
+}
+.analysis,
+.repair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.review > :is(.analysis, .repair):not(:first-child) {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--control-border);
+}
+.analysis dl {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 7px 14px;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--body);
+  margin: 0;
+}
+.analysis dt {
+  font-weight: 650;
+  color: var(--green);
+}
+.analysis dd {
+  margin: 0;
+}
+.repair p {
+  flex: 1 1 360px;
+  margin: 0;
+  word-break: keep-all;
+}
+.repair small {
+  flex-basis: 100%;
+  color: var(--retry-ink);
+}
 .dialog b,
 .dialog label {
   display: block;
@@ -403,6 +455,20 @@
   background: color-mix(in srgb, var(--ink) 5%, var(--surface));
 }
 @media (max-width: 680px) {
+  .review {
+    padding: 12px;
+  }
+  .repair button {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+  .analysis dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .analysis dd + dt {
+    margin-top: 6px;
+  }
   .composer,
   .dialog {
     padding: 16px;

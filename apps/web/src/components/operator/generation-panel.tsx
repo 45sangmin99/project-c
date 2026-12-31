@@ -21,6 +21,7 @@ import {
   Files,
   Check,
   Download,
+  Sparkles,
 } from 'lucide-react';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '@/components/ui/button';
@@ -79,6 +80,7 @@ const failures: Record<string, string> = {
   LIMIT: '모델 사용 한도 초과',
   BUDGET: '오늘의 출제 한도 초과',
   AUTH: 'RAON 인증 확인 필요',
+  TIMEOUT: 'RAON 응답 시간이 초과됐어요.',
   INTERRUPTED: '이전 작업이 중단됐습니다.',
   FORMAT: '응답 형식을 확인할 수 없습니다.',
   STALE: '공개 목록이 바뀌었습니다. 다시 검수해 주세요.',
@@ -89,6 +91,10 @@ const failures: Record<string, string> = {
 function describe(code: string | null) {
   return code ? (failures[code] ?? '작업을 완료하지 못했습니다. ' + code) : '';
 }
+function isPending(state: string) {
+  return ['QUEUED', 'RUNNING', 'REVIEW'].includes(state);
+}
+const repairResponse = generationDetail.pick({ id: true });
 async function load(suffix = '') {
   const res = await fetch('/api' + path + suffix, { cache: 'no-store' });
   if (!res.ok)
@@ -123,6 +129,8 @@ export function GenerationPanel() {
   const inFlight = useRef(false);
   const lastRead = useRef(0);
   const activeDetail = useRef('');
+  const lastDetailRead = useRef(0);
+  const pendingId = detail && isPending(detail.state) ? detail.id : null;
   const refresh = useCallback(async () => {
     const n = ++lastRead.current;
     try {
@@ -144,22 +152,34 @@ export function GenerationPanel() {
         );
     }
   }, []);
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 7000);
-    return () => clearInterval(timer);
-  }, [refresh]);
-  async function open(id: string) {
+  const open = useCallback(async (id: string) => {
+    const request = ++lastDetailRead.current;
     activeDetail.current = id;
     try {
       const d = generationDetail.parse(await load('/' + id));
-      if (activeDetail.current === id) setDetail(d);
+      if (activeDetail.current === id && lastDetailRead.current === request) {
+        setDetail(d);
+      }
     } catch {
-      setMessage('초안을 열지 못했습니다. 목록을 다시 확인해 주세요.');
+      if (activeDetail.current === id && lastDetailRead.current === request) {
+        setMessage('초안을 열지 못했습니다. 목록을 다시 확인해 주세요.');
+      }
     }
-  }
+  }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void refresh();
+      // 작업 중인 버전만 다시 읽어 직접 편집 중인 내용은 유지한다.
+      if (pendingId && activeDetail.current === pendingId) {
+        void open(pendingId);
+      }
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [refresh, open, pendingId]);
   async function send(action: GenerationAction) {
     const res = await sendJson('POST', path, action);
     if (!res) {
@@ -178,6 +198,18 @@ export function GenerationPanel() {
               ? '다시 로그인해 주세요.'
               : '워커 연결 또는 오늘의 사용 한도를 확인해 주세요.',
       );
+    if (action.action === 'repair') {
+      const result = repairResponse.safeParse(
+        await res.json().catch(() => null),
+      );
+      if (!result.success) {
+        setRetry(action);
+        throw Error(
+          '수정본 번호를 받지 못했어요. 같은 요청으로 다시 확인해 주세요.',
+        );
+      }
+      return result.data.id;
+    }
   }
   async function submit(actions: GenerationAction[], done: string) {
     if (inFlight.current) return;
@@ -186,21 +218,29 @@ export function GenerationPanel() {
     setMessage('');
     setRetry(undefined);
     let count = 0;
+    let repairId: string | undefined;
     try {
       for (const a of actions) {
-        await send(a);
+        repairId = await send(a);
         count++;
       }
       setMessage(done);
+      const followRepair = !detail || activeDetail.current === detail.id;
       activeDetail.current = '';
       setDetail(undefined);
       setTab('draft');
       setQuery('');
       const created = actions[0];
-      if (data?.health.preview && created?.action === 'create') {
+      if (repairId && followRepair) {
+        await open(repairId);
+      } else if (data?.health.preview && created?.action === 'create') {
         await open(created.key);
       }
     } catch (e) {
+      if (actions[0]?.action === 'repair') {
+        activeDetail.current = '';
+        setDetail(undefined);
+      }
       setMessage(
         (count ? count + '건 접수. ' : '') +
           (e instanceof Error ? e.message : '처리 실패'),
@@ -578,7 +618,7 @@ export function GenerationPanel() {
             </div>
           </div>
         )}
-        {tab === 'draft' && !!ready.length && (
+        {!h.preview && tab === 'draft' && !!ready.length && (
           <label className={styles.check}>
             <input
               type="checkbox"
@@ -653,13 +693,22 @@ export function GenerationPanel() {
         <DraftDialog
           key={detail.id}
           item={detail}
-          enabled={online && (!detail.assessment || !!canAssess)}
+          enabled={online && !retry && (!detail.assessment || !!canAssess)}
+          preview={!!h.preview}
+          repairReady={!!h.repairReady && h.online && !h.stopped}
           close={() => {
             activeDetail.current = '';
             setDetail(undefined);
           }}
           revise={(action) =>
-            void submit([action], '수정본을 저장하고 검수를 요청했어요.')
+            void submit(
+              [action],
+              action.action === 'repair'
+                ? h.preview
+                  ? '예시 수정본을 만들었어요.'
+                  : '자동 수정을 요청했어요. 임시 저장함에서 진행 상황을 확인할 수 있어요.'
+                : '수정본을 저장하고 검수를 요청했어요.',
+            )
           }
         />
       )}
@@ -667,14 +716,144 @@ export function GenerationPanel() {
   );
 }
 
+const repairOutcomes = {
+  CHECKING: '수정·재검수 중',
+  PASSED: '검수 통과',
+  HOLD: '검토 필요',
+  INTERRUPTED: '수정 중단',
+};
+
+interface DraftReviewProps {
+  item: GenerationDetail;
+  preview: boolean;
+  enabled: boolean;
+  repairReady: boolean;
+  repair?: () => void;
+}
+
+function DraftReview({
+  item,
+  preview,
+  enabled,
+  repairReady,
+  repair,
+}: DraftReviewProps) {
+  const pending = isPending(item.state);
+  const held = item.state === 'HOLD' && !!item.draft;
+  const { repairs = [], report } = item;
+  const isRepairing = pending && item.parent && report;
+  if (!pending && !held && !report && !repairs.length) {
+    return null;
+  }
+  return (
+    <section className={styles.review} aria-label="검수 결과">
+      {pending && (
+        <p role="status">
+          {isRepairing && '현재는 직전 검수본을 보여드려요. '}
+          작업이 끝나면 결과를 표시해요. 창을 닫아도 작업은 계속돼요.
+        </p>
+      )}
+      {!pending && report && (
+        <>
+          <strong>검수 결과</strong>
+          <p>
+            {report.duplicate.status === 'CLEAR'
+              ? '중복 의심 없음'
+              : '중복 여부 확인 필요'}
+            {report.review?.explanation && ' · ' + report.review.explanation}
+          </p>
+          {report.duplicate.matches.map((match) => (
+            <p key={match.id}>
+              {match.id} · {match.reason} · 유사도 {match.score}% ·{' '}
+              {match.common || match.shared.join(', ')}
+            </p>
+          ))}
+          {[...report.issues, ...(report.review?.issues ?? [])].map(
+            (issue, i) => (
+              <p key={i}>{issue}</p>
+            ),
+          )}
+        </>
+      )}
+      {repairs.map(({ round, cause, evidence, plan, outcome }) => (
+        <div key={round} className={styles.analysis}>
+          <strong>
+            {preview ? 'RAON 분석 예시' : 'RAON 분석'} · {round}차
+          </strong>
+          <span className={styles.badge} data-ok={outcome === 'PASSED'}>
+            {repairOutcomes[outcome]}
+          </span>
+          <dl>
+            <dt>원인</dt>
+            <dd>{cause}</dd>
+            <dt>근거</dt>
+            <dd>{evidence}</dd>
+            <dt>수정 방안</dt>
+            <dd>{plan}</dd>
+          </dl>
+        </div>
+      ))}
+      {repairs.length > 0 && item.state === 'PASSED' && (
+        <p>
+          {preview
+            ? '예시 검수를 통과했어요. 실제로 공개되지는 않아요.'
+            : '수정본을 확인한 뒤 임시 저장함에서 직접 업로드해 주세요.'}
+        </p>
+      )}
+      {held &&
+        repair &&
+        (item.canRepair ? (
+          <div className={styles.repair}>
+            <p>
+              {item.error &&
+                '마지막으로 검수한 초안과 지적 사항을 보관했어요. '}
+              {repairs.length === 2 &&
+                repairs[1].outcome === 'HOLD' &&
+                '두 차례 수정 후에도 검토가 필요해요. '}
+              검수 지적을 원본 자료와 대조해 원인을 찾고, 수정본을 별도로
+              검수해요.
+              <br />
+              {preview
+                ? '예시로만 진행해요. 실제 RAON 호출과 업로드는 없어요.'
+                : '수정 최대 2회 · RAON 최대 6회 호출 · 통과 후 직접 업로드'}
+            </p>
+            <Button
+              variant="primary"
+              disabled={!enabled || !repairReady}
+              onClick={repair}
+            >
+              <Sparkles size={16} aria-hidden="true" />
+              RAON 자동 수정 및 재검수
+            </Button>
+            {!repairReady && (
+              <small>
+                출제 서버가 자동 수정을 처리할 수 있는 상태인지 확인해 주세요.
+              </small>
+            )}
+          </div>
+        ) : (
+          !preview && (
+            <p>
+              자동 수정 대상이 아니에요. 하단의 수정·재검수를 이용해 주세요.
+            </p>
+          )
+        ))}
+    </section>
+  );
+}
+
 function DraftDialog({
   item,
   enabled,
+  preview,
+  repairReady,
   close,
   revise,
 }: {
   item: GenerationDetail;
   enabled: boolean;
+  preview: boolean;
+  repairReady: boolean;
   close: () => void;
   revise: (action: GenerationAction) => void;
 }) {
@@ -683,7 +862,7 @@ function DraftDialog({
   useEffect(() => {
     ref.current?.showModal();
   }, []);
-  const { draft: d, report: r } = item;
+  const { draft: d } = item;
   const type = d?.assessment ?? item.assessment;
   const c = d?.candidate,
     a = d?.instructor;
@@ -745,8 +924,13 @@ function DraftDialog({
       aria-label="초안 상세"
     >
       <div className={styles.row}>
-        <h2 className="title-section">
-          {stages[item.state]} · v{item.revision}
+        <h2 className="title-section" aria-live="polite">
+          {isPending(item.state) && item.parent && item.report
+            ? item.state === 'QUEUED'
+              ? '자동 수정 대기 중'
+              : '자동 수정 및 재검수 중'
+            : stages[item.state]}{' '}
+          · v{item.revision}
         </h2>
         <Button size="small" onClick={close}>
           닫기
@@ -754,6 +938,22 @@ function DraftDialog({
       </div>
       <p>{item.prompt}</p>
       {item.error && <p role="alert">{describe(item.error)}</p>}
+      <DraftReview
+        item={item}
+        preview={preview}
+        enabled={enabled}
+        repairReady={repairReady}
+        repair={
+          edit
+            ? undefined
+            : () =>
+                revise({
+                  action: 'repair',
+                  key: crypto.randomUUID(),
+                  id: item.id,
+                })
+        }
+      />
       {c && a && (
         <form onSubmit={save}>
           <p>
@@ -844,33 +1044,13 @@ function DraftDialog({
               (type === 'knowledge' ? '문항 해설 ' : '이해도 질문 ') + (i + 1),
             ),
           )}
-          {r && (
-            <>
-              <h3>검수 결과</h3>
-              <p>
-                {r.duplicate.status === 'CLEAR'
-                  ? '중복 의심 없음'
-                  : '중복 여부 확인 필요'}{' '}
-                · {r.review?.explanation}
-              </p>
-              {r.duplicate.matches.map((m) => (
-                <p key={m.id}>
-                  {m.id} · {m.reason} · 유사도 {m.score}% ·{' '}
-                  {m.common || m.shared.join(', ')}
-                </p>
-              ))}
-              {[...r.issues, ...(r.review?.issues || [])].map((s, i) => (
-                <p key={i}>{s}</p>
-              ))}
-            </>
-          )}
           {!!d.trace.length && (
             <details>
               <summary>실행한 MCP 도구 {d.trace.length}개</summary>
               <p>{d.trace.map((t) => t.name).join(' · ')}</p>
             </details>
           )}
-          {['PASSED', 'HOLD'].includes(item.state) && (
+          {!preview && ['PASSED', 'HOLD'].includes(item.state) && (
             <div className={styles.row}>
               {edit ? (
                 <>
