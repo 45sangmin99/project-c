@@ -2,6 +2,7 @@
 
 import { IconArrowRight, IconSearch } from '@tabler/icons-react';
 import Image from 'next/image';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import terminal from './musinsa-terminal.svg';
 import musinsa from './musinsa-banner.module.css';
@@ -132,12 +133,12 @@ function MusinsaBanner() {
         </h2>
         <p className={musinsa.schedule}>{banner.schedule}</p>
         <div className={musinsa.actions}>
-          <Link
+          <PracticeLink
             className={musinsa.primary}
             href={`/problems/${banner.practiceId}`}
           >
             1기 기출 풀기 <Icon icon={IconArrowRight} />
-          </Link>
+          </PracticeLink>
           <a href={MUKIES.url} target="_blank" rel="noopener noreferrer">
             공고 보기
           </a>

@@ -1,43 +1,14 @@
 'use client';
 
-import {
-  WORKSPACE_LOGIN_MS,
-  type WorkspacePreparing,
-  type WorkspaceStatus,
-} from '@project-c/contracts';
+import { WORKSPACE_LOGIN_MS, type WorkspaceStatus } from '@project-c/contracts';
 import { IconCheck } from '@tabler/icons-react';
 import { useEffect, useState } from 'react';
 import { joinClassNames } from '../../../lib/class-names';
 import { Icon } from '../../ui/icon';
+import { WORKSPACE_STEPS as STEPS } from './workspace-steps';
 
 const USUAL_SECONDS = 25;
 const SLOW_SECONDS = 45;
-
-const STEPS: readonly {
-  readonly stage: WorkspacePreparing['stage'];
-  readonly todo: string;
-  readonly doing: string;
-  readonly done: string;
-}[] = [
-  {
-    stage: 'placing',
-    todo: '자리 찾기',
-    doing: '실행할 자리를 찾고 있어요',
-    done: '자리를 잡았어요',
-  },
-  {
-    stage: 'downloading',
-    todo: '도구 내려받기',
-    doing: '도구를 내려받고 있어요',
-    done: '도구를 내려받았어요',
-  },
-  {
-    stage: 'connecting',
-    todo: '작업 공간 연결',
-    doing: '작업 공간에 연결하고 있어요',
-    done: '연결했어요',
-  },
-];
 
 interface PreparingWorkspaceProps {
   readonly attempt: Pick<
@@ -72,7 +43,7 @@ export function PreparingWorkspace({
 }
 
 interface PreparingStepsProps {
-  readonly stage: WorkspacePreparing['stage'];
+  readonly stage: (typeof STEPS)[number]['stage'];
   /** 준비하기 시작한 뒤로 지난 시간 */
   readonly seconds: number;
   /** 풀던 응시를 다시 여는지 */

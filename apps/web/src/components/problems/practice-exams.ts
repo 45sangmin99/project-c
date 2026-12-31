@@ -1,3 +1,22 @@
+import type { PracticeManifest } from '@/lib/practice-catalog';
+
+interface GuideContent {
+  readonly role: string;
+  readonly series: string;
+  readonly stage: string;
+  readonly overview: string;
+  readonly criteria: readonly (readonly [string, string])[];
+}
+
+export interface GuideInfo extends GuideContent {
+  readonly title: string;
+  readonly company: string;
+  readonly logo: string;
+  readonly minutes: number | null;
+  readonly instructions: readonly (readonly [string, string])[];
+  readonly submission: string;
+}
+
 export interface Exam {
   date: string;
   dateLabel?: string;
@@ -6,6 +25,7 @@ export interface Exam {
   submission: string;
   tools: string;
   logo?: string;
+  guide?: GuideContent;
   assignment?: Exam['posting'];
   posting: {
     title: string;
@@ -96,6 +116,27 @@ export const practiceExams = new Map<string, Exam>([
       submission: 'GitHub 비공개 저장소',
       tools: 'AI 도구 자유 선택',
       logo: '/companies/musinsa.png',
+      guide: {
+        role: 'AI Native Engineer',
+        series: '루키 1기',
+        stage: '2차 AI 코딩 테스트',
+        overview:
+          '대학 IT팀의 백엔드 개발자로 수강신청 API를 구현합니다. 남은 자리가 하나인 강좌에 100명이 동시에 신청해도 한 명만 등록돼야 합니다.',
+        criteria: [
+          [
+            '서버 구동과 기본 API',
+            '1분 안에 초기 데이터를 만들고 GET /health에 HTTP 200으로 응답해야 합니다. 학생·교수·강좌 조회, 수강신청과 취소, 시간표 조회를 확인합니다.',
+          ],
+          [
+            '학사 규칙과 동시성',
+            '정원과 학기당 18학점 제한, 시간표 충돌을 검증합니다. 남은 한 자리에 100명이 동시에 신청해도 한 명만 등록돼야 합니다.',
+          ],
+          [
+            'AI 활용과 설계 근거',
+            '프롬프트와 에이전트 지침, 설계 결정의 이유, 테스트 범위와 Git 커밋 이력을 확인합니다.',
+          ],
+        ],
+      },
       posting: {
         title: '무신사 루키 1기 · AI Native Engineer',
         url: 'https://www.saramin.co.kr/zf_user/jobs/view?rec_idx=52862820',
@@ -670,3 +711,25 @@ export const practiceExams = new Map<string, Exam>([
     },
   ],
 ]);
+
+/** 과제별로 안내가 준비된 경우에만 공통 응시 단계를 표시한다. */
+export function getPracticeGuide(
+  id: string,
+  practice: PracticeManifest,
+): GuideInfo | undefined {
+  const exam = practiceExams.get(id);
+  if (!exam?.guide || !exam.logo || !exam.assignment) return undefined;
+  const details = exam.assignment.details;
+  return {
+    ...exam.guide,
+    company: practice.client,
+    logo: exam.logo,
+    title: practice.title,
+    minutes: practice.timeLimitMinutes ?? null,
+    instructions: details.filter(
+      ([name]) => name === '시험 전' || name === '시험 중',
+    ),
+    submission:
+      details.find(([name]) => name === '제출 기록')?.[1] ?? exam.submission,
+  };
+}

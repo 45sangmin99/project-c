@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { getPracticeGuide } from '@/components/problems/practice-exams';
 import { getProblem } from '@/lib/practice-catalog';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
@@ -7,6 +8,8 @@ import { BrowserStudio } from '@/components/solver/practice/browser-studio';
 import { StudioPreview } from '@/components/solver/practice/studio-preview';
 import {
   isFreePractice,
+  isNewWorkspacePractice,
+  preparationHref,
   practiceStudio,
 } from '@/components/solver/practice/practice-surface';
 import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
@@ -47,6 +50,19 @@ export default async function SolvePage({
       </main>
     );
   const practice = problem.practice;
+  const versionId =
+    practice?.publication &&
+    (typeof query.version === 'string'
+      ? query.version
+      : practice.publication.versionId);
+  // 직접 연 가상환경 링크도 안내를 거친다. 준비를 마친 응시와 자유 연습은 그대로 연다.
+  if (
+    isNewWorkspacePractice(query) &&
+    practice &&
+    getPracticeGuide(problemId, practice)
+  ) {
+    redirect(preparationHref(problemId, versionId, undefined, 'off'));
+  }
   const studio = practiceStudio(problemId);
   if (studio && preview) {
     const report = assignedCases(user.id).find(
@@ -98,12 +114,7 @@ export default async function SolvePage({
             ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
             : sections
       }
-      versionId={
-        practice?.publication &&
-        (typeof query.version === 'string'
-          ? query.version
-          : practice.publication.versionId)
-      }
+      versionId={versionId}
       initialId={typeof query.attempt === 'string' ? query.attempt : undefined}
     />
   );

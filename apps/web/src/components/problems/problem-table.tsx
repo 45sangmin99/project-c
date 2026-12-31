@@ -12,6 +12,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import Image from 'next/image';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -541,14 +542,14 @@ function ProblemCard({ problem }: ProblemProps) {
         )}
       </div>
       <div className={styles.cardBody}>
-        <Link
+        <PracticeLink
           href={`/problems/${id}`}
           className={styles.link}
           title={title}
           aria-label={title}
         >
           <span>{SHORT_TITLES.get(id) ?? title}</span>
-        </Link>
+        </PracticeLink>
         <div className={styles.cardMeta} title={`${client} · ${job}`}>
           {client} · {job}
         </div>
@@ -588,9 +589,9 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
           {client}
           {problem.basis !== '기업 공개 과제' && ` · ${problem.basis}`}
         </span>
-        <Link href={href} className={styles.link} title={problem.title}>
+        <PracticeLink href={href} className={styles.link} title={problem.title}>
           <span>{problem.title}</span>
-        </Link>
+        </PracticeLink>
         <p className={styles.description} title={problem.request}>
           {problem.request}
         </p>

@@ -1,5 +1,6 @@
 'use client';
 import type { Coach } from '@project-c/contracts';
+import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import { IconArrowRight, IconCheck, IconX } from '@tabler/icons-react';
 import { SkillRadar } from '@/components/report/skill-triangle';
@@ -87,7 +88,7 @@ export function PracticeTrail({
           </p>
         )}
         {current && (
-          <Link className={styles.task} href={destination(current)}>
+          <PracticeLink className={styles.task} href={destination(current)}>
             <div>
               <span>
                 {ongoing(current)
@@ -100,7 +101,7 @@ export function PracticeTrail({
               <h3>{current.title}</h3>
             </div>
             <IconArrowRight size={22} />
-          </Link>
+          </PracticeLink>
         )}
         {coach && <CoachGoal coach={coach} />}
         <section className={styles.skills} aria-label="AI 활용 역량">

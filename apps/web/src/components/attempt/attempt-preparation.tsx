@@ -8,6 +8,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { joinClassNames } from '@/lib/class-names';
+import type { GuideInfo } from '../problems/practice-exams';
+import { PracticeGuide } from '../solver/practice/practice-guide';
 import type { ProblemDetails } from '../problems/problem';
 import { CameraPreview } from '../proctoring/camera-preview';
 import { ConnectButton } from '../proctoring/connect-button';
@@ -38,6 +40,8 @@ import {
   useProctoring,
 } from '../proctoring/proctoring-session';
 import { api } from '../solver/practice/api';
+import { preparedSolveHref } from '../solver/practice/practice-surface';
+import { shouldPrepareEarly } from '../solver/practice/early-workspace';
 import { useEarlyWorkspace } from '../solver/practice/use-early-workspace';
 import { WorkspaceConsentForm } from '../solver/practice/workspace-consent-form';
 import { Button } from '../ui/button';
@@ -68,10 +72,11 @@ interface AttemptPreparationProps {
   readonly workspace?: {
     readonly versionId: string | undefined;
     /** 풀던 응시를 이어 가면 미리 만들지 않는다. */
-    readonly isResuming: boolean;
+    readonly attemptId?: string;
   };
   /** 연습에서 감독을 켠 채로 여는지 */
   readonly startsProctored?: boolean;
+  readonly guide?: GuideInfo;
   /** 기업의 초대로 들어왔을 때만 넣는다. 초대 화면에서 이미 기록에 동의했다. */
   readonly invite?: {
     readonly token: string;
@@ -87,6 +92,7 @@ export function AttemptPreparation({
   canProctor,
   workspace,
   startsProctored = false,
+  guide,
   invite,
 }: AttemptPreparationProps) {
   const router = useRouter();
@@ -95,10 +101,20 @@ export function AttemptPreparation({
   const [hasConsented, setHasConsented] = useState(invite !== undefined);
   /** 가상 환경의 동의는 회원마다 한 번만 받는다. 서버에 물어보는 동안 true다. */
   const [isCheckingConsent, setIsCheckingConsent] = useState(hasWorkspace);
+  const [hasOpenedGuide, setHasOpenedGuide] = useState(false);
   const earlyWorkspace = useEarlyWorkspace({
     problemId: problem.id,
     versionId: workspace?.versionId,
-    isEnabled: hasConsented && workspace?.isResuming === false,
+    existingId:
+      guide && hasConsented && hasOpenedGuide
+        ? workspace?.attemptId
+        : undefined,
+    isEnabled: shouldPrepareEarly({
+      hasConsented,
+      isResuming: workspace && !!workspace.attemptId,
+      hasGuide: !!guide,
+      hasOpenedGuide,
+    }),
   });
   const [scope, setScope] = useState<ProctoringScope>(
     !canProctor
@@ -119,6 +135,7 @@ export function AttemptPreparation({
   const [isPlacementSkipped, setIsPlacementSkipped] = useState(false);
   const [hasPrepareFailed, setHasPrepareFailed] = useState(false);
   const isWorkspaceReady = hasWorkspace || !!solveHref;
+  const [showGuide, setShowGuide] = useState(true);
   const [isStarting, setIsStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   /** 마친 단계 가운데 바꾸려고 다시 연 것 */
@@ -207,11 +224,22 @@ export function AttemptPreparation({
     const abort = new AbortController();
     api('/consent', workspaceConsentStatus, undefined, undefined, abort.signal)
       .then(({ required }) => setHasConsented(!required))
-      // 확인하지 못하면 풀이 화면이 다시 묻는다.
-      .catch(() => !abort.signal.aborted && setHasConsented(true))
+      // 안내 중 환경을 할당하기 전에 동의 여부가 확인돼야 한다.
+      .catch(() => {
+        if (!abort.signal.aborted) setHasConsented(!guide);
+      })
       .finally(() => !abort.signal.aborted && setIsCheckingConsent(false));
     return () => abort.abort();
-  }, [hasWorkspace]);
+  }, [hasWorkspace, guide]);
+
+  function enterWorkspace(): void {
+    start().catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      reportError(error);
+      setIsStarting(false);
+      setStartError('응시를 시작하지 못했습니다. 다시 시도해 주세요.');
+    });
+  }
 
   async function start(): Promise<void> {
     // 준비를 마친 뒤에 모니터를 연결했을 수 있어 시작하기 직전에 다시 확인한다.
@@ -219,7 +247,13 @@ export function AttemptPreparation({
       setStartError('모니터가 두 대 이상입니다. 한 대만 남기고 눌러 주세요.');
       return;
     }
+    const progress = earlyWorkspace.progress;
+    if (guide && progress.phase !== 'ready') return;
     setIsStarting(true);
+    const destination =
+      guide && progress.phase === 'ready'
+        ? preparedSolveHref(solveHref, progress.attemptId)
+        : solveHref;
     if (isProctored && invite) {
       // 누른 직후에만 바꿀 수 있어 서버의 답을 기다리지 않는다. 바꾸지 못하면 풀이 화면이 다시 묻는다.
       await enterFullscreen();
@@ -244,7 +278,7 @@ export function AttemptPreparation({
       }
     }
     earlyWorkspace.keep();
-    router.push(solveHref);
+    router.push(destination);
   }
 
   async function uploadFace(id: string, image: Blob): Promise<void> {
@@ -424,7 +458,7 @@ export function AttemptPreparation({
         ]
       : []),
     {
-      title: START_TITLE,
+      title: guide ? '과제 안내' : START_TITLE,
       heading: isWorkspaceReady
         ? '준비를 마쳤습니다'
         : '작업 공간을 준비하고 있어요',
@@ -432,11 +466,13 @@ export function AttemptPreparation({
       content: (
         <>
           <StepText>
-            {hasWorkspace
-              ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 문제를 시작한 때부터 흐릅니다.'
-              : problem.timeLimitMinutes === null
-                ? '시작하기를 누르면 풀이 화면이 열립니다.'
-                : `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`}
+            {guide
+              ? '과제와 평가 기준을 확인한 뒤 응시를 시작합니다.'
+              : hasWorkspace
+                ? '시작하기를 누르면 작업 공간이 열립니다. 제한 시간은 작업 공간에서 문제를 시작한 때부터 흐릅니다.'
+                : problem.timeLimitMinutes === null
+                  ? '시작하기를 누르면 풀이 화면이 열립니다.'
+                  : `시작하기를 누르면 ${problem.timeLimitMinutes}분이 흐르기 시작합니다.`}
             {invite &&
               isProctored &&
               ' 끝날 때까지 전체 화면에서, 웹캠에 얼굴이 보이게 풀어 주세요. 벗어나면 화면을 가립니다.'}
@@ -446,11 +482,9 @@ export function AttemptPreparation({
             size="large"
             className="min-w-40"
             disabled={!isWorkspaceReady || isStarting}
-            onClick={() => {
-              start().catch(reportError);
-            }}
+            onClick={guide ? () => setShowGuide(true) : enterWorkspace}
           >
-            시작하기
+            {guide ? '과제 안내 보기' : '시작하기'}
           </Button>
           <p role="alert" className="text-chat mt-3 text-red empty:hidden">
             {startError}
@@ -473,6 +507,30 @@ export function AttemptPreparation({
       setOpenedTitle(undefined);
     }
   }, [isOpenedUndone]);
+
+  // 동의와 모드별 준비를 마치면 바로 안내를 연다. 뒤로 가도 할당을 반복하지 않는다.
+  const showingGuide =
+    !!guide && showGuide && !opened && currentIndex === steps.length - 1;
+  useEffect(() => {
+    if (showingGuide) setHasOpenedGuide(true);
+  }, [showingGuide]);
+
+  if (guide && showingGuide) {
+    return (
+      <PracticeGuide
+        info={guide}
+        onDismiss={() => setShowGuide(false)}
+        prepared={{
+          exam: startsProctored,
+          workspace: earlyWorkspace.progress,
+          retry: earlyWorkspace.retry,
+          onStart: enterWorkspace,
+          starting: isStarting,
+          error: startError,
+        }}
+      />
+    );
+  }
 
   return (
     <main

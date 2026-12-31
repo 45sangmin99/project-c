@@ -1,9 +1,12 @@
 import { IconArrowRight, IconExternalLink } from '@tabler/icons-react';
 import type { AssistantReply } from '@project-c/contracts';
-import Link from 'next/link';
+import {
+  PracticeLink,
+  usePracticeNavigation,
+} from '@/components/solver/practice/practice-links';
+import { hasStudioPreview } from '../solver/practice/practice-surface';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
-import { hasStudioPreview } from '../solver/practice/practice-surface';
 
 const PROGRESS_LABELS: Readonly<
   Record<AssistantReply['problems'][number]['progress'], string | null>
@@ -27,6 +30,10 @@ function StartCard({
 }: {
   readonly offer: NonNullable<AssistantReply['start']>;
 }) {
+  const openGuide = usePracticeNavigation(detailHref);
+  const onNavigate = /[?&](attempt=|prepared=1|preview=1)/.test(href)
+    ? undefined
+    : openGuide;
   return (
     <section
       aria-label="연습 시작"
@@ -35,7 +42,9 @@ function StartCard({
       <p className="text-caption text-muted">{client}</p>
       <h3 className="title-sub mt-0.5 text-ink">{title}</h3>
       <p className="text-chat mt-1 text-body">
-        {/[?&](attempt=|workspace=1|prepared=1)/.test(href) ? (
+        {onNavigate ? (
+          '응시 방식을 정하고 과제 안내를 읽는 동안 작업 공간을 준비해요.'
+        ) : /[?&](attempt=|workspace=1|prepared=1)/.test(href) ? (
           <>
             누르면 작업 공간을 준비해요.
             {timeLimitMinutes &&
@@ -50,7 +59,13 @@ function StartCard({
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {/* 풀이 화면은 열기만 해도 작업 공간을 만들므로 미리 불러오지 않는다. */}
-        <ButtonLink href={href} variant="primary" size="small" prefetch={false}>
+        <ButtonLink
+          href={href}
+          onNavigate={onNavigate}
+          variant="primary"
+          size="small"
+          prefetch={false}
+        >
           {isRetry ? '다시 연습 시작' : '연습 시작'}
         </ButtonLink>
         <ButtonLink href={detailHref} size="small">
@@ -172,7 +187,7 @@ export function ReplyCards({
             const progress = PROGRESS_LABELS[problem.progress];
             return (
               <li key={problem.id}>
-                <Link
+                <PracticeLink
                   href={problem.href}
                   className="group block rounded-control border border-line bg-surface px-3.5 py-3 hover:border-control-border-hover"
                 >
@@ -191,7 +206,7 @@ export function ReplyCards({
                   <span className="text-chat mt-1 block text-body">
                     {problem.reason}
                   </span>
-                </Link>
+                </PracticeLink>
               </li>
             );
           })}
