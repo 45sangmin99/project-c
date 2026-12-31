@@ -225,7 +225,7 @@
     },
     {
       "id": 6,
-      "title": "월 비용",
+      "title": "AWS 예산 기간 누적 비용",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -246,7 +246,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sphinx_monthly_cost_usd",
+          "expr": "sphinx_budget_cost_usd",
           "legendFormat": "누적",
           "datasource": {
             "type": "prometheus",
@@ -255,7 +255,7 @@
         },
         {
           "refId": "B",
-          "expr": "sphinx_monthly_limit_usd",
+          "expr": "sphinx_budget_limit_usd",
           "legendFormat": "한도",
           "datasource": {
             "type": "prometheus",

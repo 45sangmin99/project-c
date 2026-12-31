@@ -9,6 +9,8 @@ x-service: &service
 services:
   prometheus:
     <<: *service
+    mem_limit: 352m
+    environment: {GOMEMLIMIT: 255MiB}
     image: prom/prometheus:v3.13.7
     command:
       - --web.listen-address=127.0.0.1:9090
@@ -20,6 +22,7 @@ services:
       - series:/prometheus
   alerts:
     <<: *service
+    mem_limit: 96m
     image: prom/alertmanager:v0.35.1
     command:
       - --web.listen-address=127.0.0.1:9093
@@ -27,13 +30,14 @@ services:
       - --config.file=/etc/alertmanager/config.yml
       - --storage.path=/alertmanager
     volumes:
-      - ./alertmanager.yml:/etc/alertmanager/config.yml:ro
+      - ./alertmanager-local.yml:/etc/alertmanager/config.yml:ro
       - notifications:/alertmanager
-    secrets: [discord]
   grafana:
     <<: *service
+    mem_limit: 576m
     image: grafana/grafana:13.4.1
     environment:
+      GOMEMLIMIT: 430MiB
       GF_SERVER_HTTP_ADDR: 127.0.0.1
       GF_SERVER_HTTP_PORT: "3030"
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/dashboard
@@ -53,5 +57,4 @@ volumes:
   notifications:
   grafana:
 secrets:
-  discord: {file: /etc/sphinx-observe/discord}
   dashboard: {file: /etc/sphinx-observe/dashboard}

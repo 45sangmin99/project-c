@@ -84,6 +84,16 @@ run "post_migration_monitor" {
     error_message = "Only the selected source can observe through the private endpoint."
   }
 }
+run "observe_over_existing_dev_connection" {
+  command = plan
+  variables {
+    monitor = { role = "arn:aws:iam::000000000000:role/PlayGroundObserver", private_cidr = "10.0.0.23/32", use_delivery_path = true }
+  }
+  assert {
+    condition     = length(aws_vpc_security_group_ingress_rule.monitor) == 0 && contains(aws_eks_access_entry.monitor[0].kubernetes_groups, "sphinx:monitor")
+    error_message = "Reuse the existing private edge route without duplicating the security group rule."
+  }
+}
 run "reject_wide_monitor" {
   command = plan
   variables { monitor = { role = "arn:aws:iam::000000000000:role/PlayGroundObserver", private_cidr = "10.0.0.0/24" } }

@@ -1,5 +1,5 @@
 import type { GreetingReply } from '@project-c/contracts';
-import { ProblemLink } from '@/components/problems/musinsa-flow';
+import Link from 'next/link';
 import appear from '@/components/assistant/appear.module.css';
 import styles from './home-agent.module.css';
 
@@ -35,9 +35,9 @@ export function GreetingChoices({
         </button>
       )}
       {link && (
-        <ProblemLink href={link.href} prefetch={false} data-primary="">
+        <Link href={link.href} prefetch={false} data-primary="">
           {link.label}
-        </ProblemLink>
+        </Link>
       )}
       {jobs.map((job) => (
         <button key={job} type="button" onClick={() => onJob(job)}>

@@ -1,0 +1,8 @@
+# Opt in only when the owner has supplied the private webhook on PlayGround.
+services:
+  alerts:
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/config.yml:ro
+    secrets: [discord]
+secrets:
+  discord: {file: /etc/sphinx-observe/discord}

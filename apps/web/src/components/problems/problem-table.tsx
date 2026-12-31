@@ -8,10 +8,6 @@ import {
   IconRotate,
   IconX,
 } from '@tabler/icons-react';
-import {
-  useMusinsaResult,
-  useProblemNavigation,
-} from '@/components/problems/musinsa-flow';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
@@ -67,7 +63,6 @@ interface ProblemTableProps {
 }
 
 export function ProblemTable({ problems, query }: ProblemTableProps) {
-  const musinsaResult = useMusinsaResult();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -135,18 +130,10 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
     .map((problem) => {
       const state = states[problem.id] ?? problem.state;
       const best = ranks[problem.id];
-      const resultHref =
-        problem.id === 'musinsa' && !best && state === 'not-started'
-          ? musinsaResult
-          : undefined;
       return {
         ...problem,
-        state:
-          state === 'not-started' && (best || resultHref)
-            ? ('completed' as const)
-            : state,
+        state: state === 'not-started' && best ? ('completed' as const) : state,
         best,
-        resultHref,
       };
     })
     .filter(
@@ -365,14 +352,12 @@ interface ProblemRowProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
-    readonly resultHref?: string;
   };
 }
 
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
-  const onNavigate = useProblemNavigation(href);
   const { client, job, timeLimitMinutes, publication, best, state } = problem;
   return (
     <tr className={styles.row}>
@@ -385,7 +370,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         <span className={styles.mobileClient}>
           {client} · {problem.basis}
         </span>
-        <Link href={href} onNavigate={onNavigate} className={styles.link}>
+        <Link href={href} className={styles.link}>
           {problem.title}
         </Link>
         <p className={styles.description} title={problem.request}>
@@ -426,17 +411,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         )}
       </td>
       <td className={styles.status} data-state={state}>
-        {problem.resultHref ? (
-          <Link
-            className={styles.resultLink}
-            href={problem.resultHref}
-            aria-label={problem.title + ' 완료 · 평가 결과 보기'}
-          >
-            <AttemptStatus state={state} />
-          </Link>
-        ) : (
-          <AttemptStatus state={state} />
-        )}
+        <AttemptStatus state={state} />
       </td>
       <td className={styles.arrow}>
         <Icon icon={IconChevronRight} size={17} />
