@@ -12,8 +12,14 @@ const photo = prefix + 'photos/' + randomUUID();
 const video = prefix + 'segments/' + randomUUID();
 function setup() {
   vi.stubEnv('S3_BUCKET', 'dev-test');
+  // 이 검사는 콜백 형식 대신 Promise 형식의 두 요청만 사용한다.
+  type StorageClient = {
+    send(
+      command: ListObjectVersionsCommand | DeleteObjectsCommand,
+    ): Promise<unknown>;
+  };
   const send = vi
-    .spyOn(S3Client.prototype, 'send')
+    .spyOn(S3Client.prototype as StorageClient, 'send')
     .mockRejectedValue(new Error('unexpected'));
   return { send, storage: new RecordingStorage() };
 }
