@@ -204,7 +204,10 @@
   max-width: 285px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .radar svg polygon[fill-opacity] {
+  .radar svg path[fill-opacity] {
+    transition: d 360ms cubic-bezier(0.22, 0.75, 0.24, 1);
+  }
+  .radar svg :is(polygon, path)[fill-opacity] {
     transform-origin: 160px 139px;
     transform-box: view-box;
     animation: spread 0.85s cubic-bezier(0.22, 0.72, 0.25, 1) both;
@@ -640,7 +643,7 @@
   margin-top: 0;
 }
 
-.page .radar svg polygon[fill-opacity] {
+.page .radar svg :is(polygon, path)[fill-opacity] {
   fill: #8fae64;
   stroke: #52743e;
 }

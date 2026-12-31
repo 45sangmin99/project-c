@@ -24,12 +24,20 @@ function polygon(values: number | TriangleScores) {
 export function SkillRadar({
   scores,
   users,
+  animateScores = false,
   showScores = true,
 }: {
   scores?: TriangleScores;
   users?: TriangleScores;
+  animateScores?: boolean;
   showScores?: boolean;
 }) {
+  const scoreStyle = {
+    stroke: '#087963',
+    strokeWidth: 2.3,
+    fill: '#17b58a',
+    fillOpacity: '.2',
+  };
   return (
     <svg
       className={styles.radar}
@@ -70,15 +78,12 @@ export function SkillRadar({
           />
         );
       })}
-      {scores && (
-        <polygon
-          points={polygon(scores)}
-          stroke="#087963"
-          strokeWidth="2.3"
-          fill="#17b58a"
-          fillOpacity=".2"
-        />
-      )}
+      {scores &&
+        (animateScores ? (
+          <path d={'M' + polygon(scores) + 'Z'} {...scoreStyle} />
+        ) : (
+          <polygon points={polygon(scores)} {...scoreStyle} />
+        ))}
       {users && (
         <polygon
           points={polygon(users)}
@@ -111,15 +116,22 @@ export function SkillRadar({
 export function SkillTriangle({
   scores,
   users,
+  animateScores = false,
   showScores = true,
 }: {
   scores: TriangleScores;
   users?: TriangleScores;
+  animateScores?: boolean;
   showScores?: boolean;
 }) {
   return (
     <>
-      <SkillRadar scores={scores} users={users} showScores={showScores} />
+      <SkillRadar
+        animateScores={animateScores}
+        scores={scores}
+        users={users}
+        showScores={showScores}
+      />
       <div className={styles.legend}>
         <span>내 점수</span>
         {users && <span>사용자 평균</span>}

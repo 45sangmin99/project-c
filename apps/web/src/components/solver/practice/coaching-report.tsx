@@ -60,7 +60,11 @@ export function CoachingReport({
         </header>
 
         <div>
-          <SkillTriangle scores={scores} users={ranking?.average} />
+          <SkillTriangle
+            animateScores={round !== undefined}
+            scores={scores}
+            users={ranking?.average}
+          />
           {ranking && (
             <dl
               className={styles.skillRanks}
