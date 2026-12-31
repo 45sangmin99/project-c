@@ -7,6 +7,7 @@ import {
 } from '@project-c/contracts';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { joinClassNames } from '@/lib/class-names';
 import type { ProblemDetails } from '../problems/problem';
 import { CameraPreview } from '../proctoring/camera-preview';
 import { ConnectButton } from '../proctoring/connect-button';
@@ -52,6 +53,7 @@ import {
 } from './practice-proctoring';
 import { RecordNotes } from './record-notes';
 import { StepList, type StepListItem } from './step-list';
+import styles from './attempt-preparation.module.css';
 
 const START_TITLE = '응시 시작';
 /** 화면 공유는 누른 직후에만 물을 수 있어 먼저 연결한다. */
@@ -473,14 +475,25 @@ export function AttemptPreparation({
   }, [isOpenedUndone]);
 
   return (
-    <main className="grid grid-cols-[minmax(0,calc(50%+var(--side)-var(--space-64)))_minmax(0,1fr)] max-lg:grid-cols-1">
+    <main
+      className={joinClassNames(
+        'grid grid-cols-[minmax(0,calc(50%+var(--side)-var(--space-64)))_minmax(0,1fr)] max-lg:grid-cols-1',
+        !invite && 'personal-page',
+        !invite && styles.practice,
+      )}
+    >
       <div className="ms-auto w-full max-w-[calc(var(--container-result)-var(--space-80))] ps-10 pe-16 pt-8 pb-14 max-lg:max-w-none max-lg:px-page-margin max-lg:pb-9">
         <BackLink href={invite ? `/invite/${invite.token}` : problemHref}>
           {invite?.examName ?? problem.title}
         </BackLink>
         <div className="mt-8 flex flex-wrap items-baseline gap-x-2.5">
           <h1 className="title-sub">응시 준비</h1>
-          <p className="text-cell text-muted tabular-nums">
+          <p
+            className={joinClassNames(
+              'text-cell text-muted tabular-nums',
+              !invite && styles.progress,
+            )}
+          >
             {steps.length}단계 중 {currentIndex + 1}단계
           </p>
         </div>
