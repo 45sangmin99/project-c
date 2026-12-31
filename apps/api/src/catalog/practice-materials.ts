@@ -80,6 +80,8 @@ export async function stagePracticeMaterials(db: Database | Transaction) {
             briefHash: sha256,
             previousId: prior.id,
             submissionLinks: brief.submissionLinks,
+            deliverables: brief.deliverables,
+            acceptFiles: brief.acceptFiles,
             hasFollowUp: false,
           },
         })

@@ -11,6 +11,10 @@ on:
         description: "검증된 CLI 설치 파일을 응시 이미지에 포함"
         type: boolean
         default: false
+      native_cli:
+        description: "제공사 사용 조건 확인 후 개인 CLI 이미지에 Codex와 Claude Code 추가"
+        type: boolean
+        default: false
 permissions:
   contents: read
   id-token: write
@@ -54,6 +58,7 @@ jobs:
         env:
           GROUP: ${{ inputs.group }}
           PERSONAL: ${{ inputs.personal }}
+          NATIVE_CLI: ${{ inputs.native_cli }}
           REPOSITORY: ${{ vars.EKS_ECR_REPOSITORY }}
           CLI_OBJECT: ${{ vars.EKS_APPROVED_CLI_OBJECT }}
           CLI_SHA: ${{ vars.EKS_APPROVED_CLI_SHA256 }}

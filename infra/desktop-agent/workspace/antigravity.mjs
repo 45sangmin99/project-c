@@ -46,10 +46,10 @@ export const cliOptions = {
   gid: cli.gid,
   env: environment('agent', cli.home),
 };
-export function account(args) {
+export function account(args, executable = cli.executable) {
   return new Promise((resolve) => {
     // 인증 출력은 수집하거나 전달하지 않는다. 로그인 성공 여부는 공식 명령 종료 코드로 확인한다.
-    const child = spawn(cli.executable, args, {
+    const child = spawn(executable, args, {
       ...cliOptions,
       stdio: 'ignore',
       timeout: 10000,

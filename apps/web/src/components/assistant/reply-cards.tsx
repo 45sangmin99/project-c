@@ -35,14 +35,16 @@ function StartCard({
       <p className="text-caption text-muted">{client}</p>
       <h3 className="title-sub mt-0.5 text-ink">{title}</h3>
       <p className="text-chat mt-1 text-body">
-        {hasStudioPreview(detailHref) ? (
-          '바로 자유 연습을 시작해요. 예시 답변과 리포트를 볼 수 있어요.'
-        ) : (
+        {/[?&](attempt=|workspace=1|prepared=1)/.test(href) ? (
           <>
             누르면 작업 공간을 준비해요.
             {timeLimitMinutes &&
               ` 제한 시간 ${timeLimitMinutes}분은 AI 도구를 고르고 시작할 때부터 흘러요.`}
           </>
+        ) : hasStudioPreview(detailHref) ? (
+          '바로 자유 연습을 시작해요. 예시 답변과 리포트를 볼 수 있어요.'
+        ) : (
+          '브라우저에서 자유 연습을 시작해요. 실제 응시 기록은 남지 않아요.'
         )}
         {isRetry && ' 전에 제출한 결과는 지워지지 않아요.'}
       </p>

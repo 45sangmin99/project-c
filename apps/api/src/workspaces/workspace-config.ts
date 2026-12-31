@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { workspaceProblem } from '@project-c/contracts';
+import { workspaceProblem, workspaceProvider } from '@project-c/contracts';
 import { z } from 'zod';
 import { podSettings } from './pod-spec.js';
 import type { Task } from './workspace-policy.js';
@@ -102,10 +102,10 @@ export class WorkspaceConfig {
           : JSON.parse(process.env.WORKSPACE_POD_SPEC ?? '{}'),
       );
       if (spec.provider === 'choice' && selected)
-        spec.provider = z.enum(['antigravity', 'raon']).parse(selected);
+        spec.provider = workspaceProvider.parse(selected);
       if (
         this.role === 'api' &&
-        spec.provider !== 'antigravity' &&
+        (spec.provider === 'raon' || spec.provider === 'choice') &&
         !process.env.RAON_API_KEY?.trim()
       )
         fail('CONFIG', '라온 연결 설정이 필요합니다.', 503);

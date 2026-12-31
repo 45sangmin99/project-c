@@ -1,12 +1,8 @@
 import { chmod, chown, mkdir, writeFile } from 'node:fs/promises';
 
+import { hookCommand as command } from './hook-command.mjs';
+
 const config = '/home/agent/.gemini/config';
-const command = [
-  '/usr/bin/env -i /usr/local/bin/node --permission',
-  '--allow-fs-read=/opt/desktop/workspace/hook-client.mjs',
-  '--allow-fs-read=/opt/desktop/workspace/hook-signal.mjs',
-  '/opt/desktop/workspace/hook-client.mjs',
-].join(' ');
 const hooks = [{ type: 'command', command, timeout: 4 }];
 const tools = [{ matcher: '.*', hooks }];
 const data = {

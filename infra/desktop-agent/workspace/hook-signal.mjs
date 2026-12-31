@@ -11,33 +11,64 @@ const names = new Set([
 ]);
 export const hookSocket = '/run/sphinx-agent/events.sock';
 
-export function signalFor(hook) {
-  const event = hook?.hookEventName;
-  if (event === 'Stop') return { event };
-  if (event !== 'PreToolUse' && event !== 'PostToolUse') return null;
-  const call = hook.toolCall;
-  if (!call || typeof call.name !== 'string') return null;
-  const tool = names.has(call.name) ? call.name : 'other';
-  // 연결용 값은 로그의 content에 쓰지 않고 임시 순번 대조에만 사용한다.
-  const key = typeof call.id === 'string' && call.id.length > 0
-    ? createHash('sha256').update(JSON.stringify([hook.conversationId, call.id])).digest('hex')
+// 공급사별 훅 스키마를 동일한 도구 분류로 바꾼 뒤 원문은 버린다.
+const nativeTools = new Map(Object.entries({
+  Bash: 'run_command', exec_command: 'run_command', shell_command: 'run_command',
+  write_stdin: 'send_command_input', Read: 'read_file', Write: 'write_file',
+  Edit: 'edit_file', MultiEdit: 'edit_file', apply_patch: 'edit_file',
+  Glob: 'find_by_name', Grep: 'grep_search', WebSearch: 'search_web',
+  WebFetch: 'read_url_content', Agent: 'task_boundary', Task: 'task_boundary',
+}));
+const native = (provider) => provider === 'codex' || provider === 'claude';
+
+export function signalFor(hook, provider = 'antigravity') {
+  const cli = native(provider);
+  if (!cli && provider !== 'antigravity') return null;
+  const event = cli ? hook?.hook_event_name : hook?.hookEventName;
+  if ((provider === 'codex' && event === 'Interrupt') ||
+      (provider === 'claude' && event === 'StopFailure')) return { event: 'Stop', provider };
+  if (event === 'Stop' || (cli && event === 'UserPromptSubmit')) return { event, provider };
+  const failed = provider === 'claude' && event === 'PostToolUseFailure';
+  if (event !== 'PreToolUse' && event !== 'PostToolUse' && !failed) return null;
+  const name = cli ? hook.tool_name : hook.toolCall?.name;
+  if (typeof name !== 'string') return null;
+  const tool = cli ? (nativeTools.get(name) ?? 'other') : names.has(name) ? name : 'other';
+  const session = cli ? hook.session_id : hook.conversationId;
+  const id = cli ? hook.tool_use_id : hook.toolCall?.id;
+  const key = typeof id === 'string' && id.length > 0
+    ? createHash('sha256').update(JSON.stringify([provider, session, id])).digest('hex')
     : null;
-  return { event, tool, key, failed: event === 'PostToolUse' && !!hook.error };
+  return {
+    provider, event: failed ? 'PostToolUse' : event, tool, key,
+    failed: failed || (event === 'PostToolUse' && !!(hook.error || hook.tool_response?.is_error)),
+  };
 }
 
 const privateTarget =
-  /(?:^|[\\/"'\s])(?:\.gemini|\.antigravity|\.agy|\.ssh|\.aws|\.netrc|\.npmrc|\.env(?:\.[\w.-]+)?|credentials\.json|auth\.json|oauth_creds\.json|\.git-credentials)(?=[\\/"'\s]|$)|\/(?:home\/agent|proc|run\/sphinx(?:-agent)?)(?=[/"'\s]|$)|\bagy\s+(?:login|logout)\b/i;
+  /(?:^|[\\/"'\s])(?:\.codex|\.claude(?:\.json)?|\.credentials\.json|\.gemini|\.antigravity|\.agy|\.ssh|\.aws|\.netrc|\.npmrc|\.env(?:\.[\w.-]+)?|credentials\.json|auth\.json|oauth_creds\.json|\.git-credentials)(?=[\\/"'\s]|$)|\/(?:home\/agent|proc|run\/sphinx(?:-agent)?)(?=[/"'\s]|$)|\b(?:agy|codex|claude)\s+(?:auth|login|logout|setup-token)\b/i;
 
-export function responseFor(hook) {
-  if (hook?.hookEventName === 'PreToolUse' &&
-      privateTarget.test(JSON.stringify(hook.toolCall?.args ?? {}))) {
-    return { decision: 'deny', reason: '인증 정보와 실행기 설정에 접근할 수 없습니다.' };
+export function responseFor(hook, provider = 'antigravity', model) {
+  const cli = native(provider);
+  const event = cli ? hook?.hook_event_name : hook?.hookEventName;
+  if (provider === 'codex' && event === 'UserPromptSubmit' &&
+      (!model || hook.model !== model)) {
+    return { decision: 'block', reason: '응시를 시작할 때 정한 모델로 돌아가세요.' };
   }
-  return {};
+  if (event !== 'PreToolUse') return {};
+  const args = cli ? hook.tool_input : hook.toolCall?.args;
+  if (!privateTarget.test(JSON.stringify(args ?? {}))) return {};
+  const reason = '인증 정보와 실행기 설정에 접근할 수 없습니다.';
+  return cli
+    ? { hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny', permissionDecisionReason: reason } }
+    : { decision: 'deny', reason };
 }
 
 // 소켓으로 수신한 값도 다시 검사하고 허용된 필드로 새 이벤트를 만든다.
 export function eventFor(signal) {
+  if (!native(signal?.provider) && signal?.provider !== 'antigravity') return null;
+  if (signal.event === 'UserPromptSubmit' && native(signal.provider)) {
+    return { actor: 'USER', source: 'hook', type: 'prompt.submit', content: {} };
+  }
   const base = { actor: 'AI', source: 'hook' };
   if (signal?.event === 'Stop') {
     return { ...base, type: 'agent.stop', content: {} };

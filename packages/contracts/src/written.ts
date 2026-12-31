@@ -4,8 +4,7 @@ import { workspacePath, workspaceProblem } from './workspaces.js';
 
 export const writtenFile =
   /\.(?:[cm]?[jt]sx?|py|java|kt|go|rs|swift|c|cpp|cc|cs|h|rb|php|scala|dart|vue|svelte|html?|css|sql|md|txt|r|ipynb)$/i;
-export const writtenPrompt =
-  '핵심 기능 하나를 골라 어떻게 구현했는지 설명해 주세요. 어떤 값을 확인하고, 조건에 따라 결과가 어떻게 달라지나요?';
+export { writtenPrompt } from './practice-materials.js';
 const explanation = z.strictObject({
   answer: z.string().trim().min(1).max(4000),
   file: workspacePath.regex(writtenFile).optional(),

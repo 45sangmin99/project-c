@@ -86,68 +86,72 @@ type FilesProps = Omit<ComponentProps<typeof ProjectFiles>, 'fileTools'> & {
   readonly limit: number;
 };
 export function FilesWindow({ link, limit, ...props }: FilesProps) {
-  const [removing, setRemoving] = useState<string | null>(null);
-  const bytes = link.files.reduce((total, f) => total + f.size, 0);
   return (
     <ProjectFiles
       {...props}
-      fileTools={(path) => (
-        <>
-          <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 text-caption text-muted">
-            <span className="mr-auto min-w-0 truncate tabular-nums">
-              제출 {formatBytes(bytes)} / {formatBytes(limit)}
-            </span>
-            <IconButton
-              label="파일 목록 새로고침"
-              disabled={!link.connected}
-              onClick={() => link.send({ type: 'file.list' })}
-            >
-              <RefreshCw size={15} />
-            </IconButton>
-            <IconButton
-              label="선택한 파일 삭제"
-              disabled={
-                !link.connected ||
-                !path ||
-                !link.files.some((f) => f.path === path)
-              }
-              onClick={() => path && setRemoving(path)}
-            >
-              <Trash2 size={15} />
-            </IconButton>
-          </div>
-          {removing && (
-            <div className="text-reading flex flex-wrap items-center gap-3 bg-(--sand) px-4 py-3">
-              <span className="mr-auto break-all">
-                {removing}을 삭제할까요?
-              </span>
-              <Button size="small" onClick={() => setRemoving(null)}>
-                취소
-              </Button>
-              <Button
-                size="small"
-                variant="danger"
-                onClick={() => {
-                  link.send({
-                    type: 'file.delete',
-                    requestId: crypto.randomUUID(),
-                    data: { path: removing },
-                  });
-                  setRemoving(null);
-                }}
-              >
-                삭제
-              </Button>
-            </div>
-          )}
-          {link.warnings.length > 0 && (
-            <p role="alert" className="text-cell bg-(--sand) p-3">
-              {link.warnings.join(' ')}
-            </p>
-          )}
-        </>
-      )}
+      fileTools={(path) => <FileTools link={link} limit={limit} path={path} />}
     />
+  );
+}
+
+export function FileTools({
+  link,
+  limit,
+  path,
+}: Pick<FilesProps, 'link' | 'limit'> & { readonly path?: string }) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const bytes = link.files.reduce((total, f) => total + f.size, 0);
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 text-caption text-muted">
+        <span className="mr-auto min-w-0 truncate tabular-nums">
+          제출 {formatBytes(bytes)} / {formatBytes(limit)}
+        </span>
+        <IconButton
+          label="파일 목록 새로고침"
+          disabled={!link.connected}
+          onClick={() => link.send({ type: 'file.list' })}
+        >
+          <RefreshCw size={15} />
+        </IconButton>
+        <IconButton
+          label="선택한 파일 삭제"
+          disabled={
+            !link.connected || !path || !link.files.some((f) => f.path === path)
+          }
+          onClick={() => path && setRemoving(path)}
+        >
+          <Trash2 size={15} />
+        </IconButton>
+      </div>
+      {removing && (
+        <div className="text-reading flex flex-wrap items-center gap-3 bg-(--sand) px-4 py-3">
+          <span className="mr-auto break-all">{removing}을 삭제할까요?</span>
+          <Button size="small" onClick={() => setRemoving(null)}>
+            취소
+          </Button>
+          <Button
+            size="small"
+            variant="danger"
+            onClick={() => {
+              link.send({
+                type: 'file.delete',
+                requestId: crypto.randomUUID(),
+                data: { path: removing },
+              });
+              setRemoving(null);
+            }}
+          >
+            삭제
+          </Button>
+        </div>
+      )}
+      {link.warnings.length > 0 && (
+        <p role="alert" className="text-cell bg-(--sand) p-3">
+          {link.warnings.join(' ')}
+        </p>
+      )}
+    </>
   );
 }
 
