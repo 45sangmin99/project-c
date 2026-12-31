@@ -1,0 +1,265 @@
+.files,
+.dialog {
+  container-type: inline-size;
+  min-width: 0;
+  width: 100%;
+  color-scheme: light;
+  color: var(--body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.frame {
+  height: clamp(260px, 34dvh, 340px);
+  background: var(--surface);
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  display: grid;
+  grid-template-columns: clamp(172px, 21%, 240px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+/* 본문에만 조절 영역을 확보하고 확대 창은 원래 높이를 유지한다. */
+.files > .frame {
+  position: relative;
+  min-height: 180px;
+  max-height: 74dvh;
+  padding-bottom: 12px;
+}
+.tree,
+.viewer {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tree {
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+}
+.tree strong,
+.tools {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.tree strong {
+  justify-content: space-between;
+  color: var(--ink);
+}
+.tree strong span {
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.names,
+.scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border-hover) transparent;
+}
+.names {
+  padding: 0 6px 8px;
+}
+.frame button,
+.names summary {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font: inherit;
+  color: var(--body);
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+}
+.names button,
+.names summary {
+  text-align: left;
+  gap: 8px;
+  padding: 7px 8px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.names details button {
+  padding-left: 23px;
+}
+.names button span,
+.tools > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.names svg {
+  flex: none;
+  color: var(--muted);
+}
+.frame button:where(:enabled:hover),
+.names summary:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.frame button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.frame :is(button, summary, .scroll):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  box-shadow: var(--shadow-focus);
+}
+.names button[aria-pressed='true'] {
+  background: var(--blue-selected);
+  color: var(--ink);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.names button[aria-pressed='true'] svg {
+  color: var(--accent-ink);
+}
+.tools {
+  gap: 2px;
+  padding-right: 6px;
+  background: var(--paper);
+  box-shadow: inset 0 -1px var(--line);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.tools > span {
+  flex: 1;
+  padding-right: 8px;
+}
+.tools button {
+  height: 30px;
+  padding: 0 6px;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.tools .attach {
+  margin-inline: 6px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.tools .attach:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.scroll {
+  flex: 1;
+  background: var(--page-bg);
+}
+.scroll p {
+  margin: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.sheet {
+  margin-inline: auto;
+  max-width: 52em;
+}
+.page {
+  display: block;
+  width: 100%;
+  height: auto;
+  color-scheme: light;
+  background: white;
+  font-family: Arial, 'Malgun Gothic', sans-serif;
+  letter-spacing: normal;
+}
+.page text {
+  white-space: pre;
+}
+.ledger {
+  width: 100%;
+  font-size: 1em;
+  color: #26342c;
+  border-collapse: collapse;
+  text-align: center;
+  background: white;
+  font-variant-numeric: tabular-nums;
+}
+.ledger :is(th, td) {
+  text-align: center;
+  padding: 0.5em 1em;
+  border-right: 1px solid #c8d3c3;
+}
+.ledger th {
+  font-weight: 600;
+}
+.ledger thead th {
+  position: sticky;
+  top: 0;
+  background: #334730;
+  color: white;
+}
+.ledger tbody tr:nth-child(odd) {
+  background: #f3f6f0;
+}
+.ledger tbody th {
+  color: #667c67;
+}
+.log {
+  margin: 0;
+  padding: 1em;
+  font:
+    0.96em/1.85 Consolas,
+    monospace;
+  background: var(--surface);
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dialog {
+  background: var(--surface);
+  margin: auto;
+  padding: 0;
+  width: min(94vw, 1440px);
+  max-width: 96vw;
+  max-height: 95dvh;
+  border: 1px solid var(--divider);
+  box-shadow: var(--shadow-dialog);
+  border-radius: 8px;
+}
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+.dialog .frame {
+  height: 90dvh;
+}
+@container (max-width: 620px) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 324px;
+  }
+  .tree {
+    border: none;
+  }
+  .tree strong {
+    min-height: 30px;
+  }
+  .names {
+    display: flex;
+    gap: 4px;
+    padding-bottom: 5px;
+  }
+  .names button {
+    flex: none;
+    width: auto;
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .names details[open] {
+    display: flex;
+  }
+  .names summary {
+    white-space: nowrap;
+  }
+  .tools {
+    min-height: 38px;
+  }
+  .tools .attach {
+    margin-inline: 2px;
+  }
+  .attach span {
+    display: none;
+  }
+}
