@@ -610,3 +610,87 @@ test('수강신청 예시가 고정 정원과 신청 인원을 혼동할 때만 
   expect(needsDesignExample(invalid)).toBe(true);
   expect(needsDesignExample({ ...invalid, scope: 'general' })).toBe(false);
 });
+
+const functionalKey = root + 'grading/functional-v1.json';
+const receipt = {
+  protocol: 'functional-v1',
+  problemId: 'musinsa',
+  attemptId: 'attempt',
+  submissionId: 'submission',
+  gradedAt: '2026-12-01T12:00:00+00:00',
+  evidence: { hidden: 'internal' },
+};
+test.each([
+  ['NO_RUNNABLE_FILES', 'no-files'],
+  ['UNSUPPORTED_LAYOUT', 'layout'],
+  ['JVM_REQUIRED', 'runtime'],
+  ['GUEST_MEMORY', 'unverified'],
+])(
+  '검토 대상 %s는 점수와 내부 정보를 노출하지 않는다',
+  async (reason, expected) => {
+    const { service, records, fetcher, grade } = setup();
+    records.set(
+      functionalKey,
+      Buffer.from(JSON.stringify({ ...receipt, status: 'REVIEW', reason })),
+    );
+    expect(await service.read('owner', 'attempt', true)).toEqual({
+      state: 'review',
+      reason: expected,
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    grade();
+    expect(await service.read('owner', 'attempt', false)).toEqual({
+      state: 'available',
+      scores,
+    });
+  },
+);
+test.each([
+  [80, 63, 'PARTIAL'],
+  [100, 0, 'COMPLETE'],
+  [100, 87, 'COMPLETE'],
+])(
+  '확인한 배점 %i를 유지하며 역량 점수로 환산하지 않는다',
+  async (observed, points, status) => {
+    const { service, records, fetcher } = setup();
+    records.set(
+      functionalKey,
+      Buffer.from(
+        JSON.stringify({
+          ...receipt,
+          status,
+          base: { points, observed, total: 100 },
+        }),
+      ),
+    );
+    expect(await service.read('owner', 'attempt', false)).toEqual({
+      state: 'functional',
+      points,
+      observed,
+      total: 100,
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  },
+);
+test.each([
+  { attemptId: 'other' },
+  { submissionId: 'other' },
+  { protocol: 'v2' },
+  { problemId: 'other' },
+  { status: 'PARTIAL', base: { points: 80, observed: 10, total: 100 } },
+  { status: 'COMPLETE', base: { points: 60, observed: 90, total: 100 } },
+])('다른 제출이나 잘못된 기능 결과를 거부한다', async (patch) => {
+  const { service, records } = setup();
+  records.set(
+    functionalKey,
+    Buffer.from(JSON.stringify({ ...receipt, status: 'REVIEW', ...patch })),
+  );
+  await expect(service.read('owner', 'attempt', false)).rejects.toThrow();
+});
+test('다른 과제에 수강 신청 전용 파일을 조회하지 않는다', async () => {
+  const { service, get } = setup('SUBMITTED', 'another');
+  expect(await service.read('owner', 'attempt', false)).toEqual({
+    state: 'pending',
+  });
+  expect(get).toHaveBeenCalledTimes(1);
+});

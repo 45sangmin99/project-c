@@ -13,6 +13,7 @@ import {
   type WrittenInput,
   type WrittenResult,
 } from '@project-c/contracts';
+import { FunctionalCheck } from './functional-check';
 import { ResultCoach } from './result-coach';
 import { CoachingReport } from './coaching-report';
 
@@ -121,19 +122,27 @@ export function SubmissionAnalysis({
             </>
           }
           report={(entry) => (
-            <CoachingReport
-              round={multiple ? entry.round : undefined}
-              review={multiple ? undefined : { attemptId, problemId }}
-              retryHref={'/problems/' + problemId}
-              scores={entry.scores}
-              ranking={entry.attemptId === attemptId ? ranking : undefined}
-              feedback={entry.feedback ?? grade.feedback}
-              progress={
-                !multiple && points.length > 1
-                  ? { points, summary: grade.summary, next: grade.next }
-                  : undefined
-              }
-            />
+            <>
+              <CoachingReport
+                round={multiple ? entry.round : undefined}
+                review={multiple ? undefined : { attemptId, problemId }}
+                retryHref={'/problems/' + problemId}
+                scores={entry.scores}
+                ranking={entry.attemptId === attemptId ? ranking : undefined}
+                feedback={entry.feedback ?? grade.feedback}
+                progress={
+                  !multiple && points.length > 1
+                    ? { points, summary: grade.summary, next: grade.next }
+                    : undefined
+                }
+              />
+              {problemId === 'musinsa' && entry.attemptId && (
+                <FunctionalCheck
+                  key={entry.attemptId}
+                  attemptId={entry.attemptId}
+                />
+              )}
+            </>
           )}
           key={attemptId}
           current={index < 0 ? 0 : index}
@@ -164,6 +173,9 @@ export function SubmissionAnalysis({
           {error ||
             '답변 전 10분 연속 연결이 끊기면 미완료로 처리하고 파일과 행동 기록을 삭제합니다.'}
         </p>
+      )}
+      {problemId === 'musinsa' && (
+        <FunctionalCheck key={attemptId} attemptId={attemptId} />
       )}
       <WrittenForm
         material={

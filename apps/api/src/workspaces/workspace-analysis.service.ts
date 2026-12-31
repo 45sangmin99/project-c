@@ -1,3 +1,4 @@
+import { functionalResult } from './functional-result.js';
 import { attemptMaterial } from '../catalog/practice-materials.js';
 import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
 import { workspaces as w, writtenReviews } from '@project-c/database';
@@ -364,7 +365,18 @@ export class WorkspaceAnalysisService {
   ): Promise<WorkspaceAnalysis> {
     // 응시와 제출 ID는 DB에서 가져온다. 사용자가 만든 파일은 objects/ 아래에만 저장된다.
     const { attempt, root, grade } = await this.submission(userId, id);
-    if (!grade) return { state: 'pending' };
+    if (!grade) {
+      if (attempt.problemId === 'musinsa') {
+        const receipt = await this.readObject(
+          root + 'grading/functional-v1.json',
+          attempt,
+        );
+        if (receipt !== undefined) {
+          return functionalResult(receipt, attempt);
+        }
+      }
+      return { state: 'pending' };
+    }
     const { scores } = grade;
     const targets = extremes(scores);
     if (scores[targets.strength] === scores[targets.improvement])
