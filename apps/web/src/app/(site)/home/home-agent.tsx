@@ -194,22 +194,18 @@ export function HomeAgent({
         data-chat={hasConversation}
       >
         {hasConversation && (
-          <>
-            <Mascot typing={isAsking} />
-            <button
-              type="button"
-              className={styles.fresh}
-              onClick={() => {
-                resetConversation();
-                inputRef.current?.focus();
-              }}
-            >
-              <Icon icon={IconMessagePlus} size={17} />새 대화
-            </button>
-          </>
+          <button
+            type="button"
+            className={styles.fresh}
+            onClick={() => {
+              resetConversation();
+              inputRef.current?.focus();
+            }}
+          >
+            <Icon icon={IconMessagePlus} size={17} />새 대화
+          </button>
         )}
         <div ref={feedRef} className={styles.feed}>
-          {!hasConversation && <Mascot typing={isAsking} />}
           {pathname === '/home' && (
             <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
           )}
@@ -328,6 +324,7 @@ export function HomeAgent({
             </div>
           )}
         </div>
+        <Mascot typing={isAsking} />
         <form
           className={styles.composer}
           onSubmit={(event: FormEvent) => {

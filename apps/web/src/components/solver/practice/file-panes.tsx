@@ -1,5 +1,4 @@
 'use client';
-import { Mascot } from '@/app/(site)/home/mascot';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -224,9 +223,6 @@ export function ResultLayout({
     <main className={styles.page} data-practice-result="">
       <div className={styles.dashboard}>
         <header className={styles.header}>
-          <div className={styles.check}>
-            <Mascot typing={false} />
-          </div>
           <div className={styles.intro}>
             <h1>{heading}</h1>
             <p>{title}</p>

@@ -1,5 +1,7 @@
 'use client';
 
+import { Mascot } from '@/app/(site)/home/mascot';
+
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   practiceMaterial,
@@ -226,6 +228,11 @@ export function WrittenForm({
         {(form?.questions ?? [writtenPrompt]).map((question, index) => (
           <label key={question} className="grid gap-2 text-body">
             {question}
+            {index === 0 && (
+              <span className="-mb-2">
+                <Mascot typing={busy} />
+              </span>
+            )}
             <textarea
               className="w-full rounded-control border border-line p-4"
               value={answers[index]}

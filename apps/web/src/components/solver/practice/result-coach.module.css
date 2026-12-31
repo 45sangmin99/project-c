@@ -4,7 +4,8 @@
   flex-direction: column;
   padding: 24px 24px 26px;
   min-width: 0;
-  gap: 14px;
+  --agent-gap: 14px;
+  gap: var(--agent-gap);
   line-height: 1.6;
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -28,18 +29,6 @@
   border: 1px solid var(--line);
   padding: 20px 22px;
   box-shadow: 0 3px 14px #47331804;
-}
-.intro:before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  left: 45px;
-  width: 15px;
-  height: 15px;
-  background: white;
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  transform: rotate(45deg);
 }
 .intro h2 {
   font-weight: 740;
@@ -119,6 +108,7 @@
   border-color: #edbb84;
 }
 .agent form {
+  margin-top: calc(-1 * var(--agent-gap));
   display: flex;
   align-items: flex-end;
   padding: 12px 12px 12px 16px;
@@ -163,10 +153,6 @@
   .feed {
     max-height: 640px;
     flex: auto;
-  }
-  .feed > div:first-child {
-    width: 98px;
-    margin-left: -10px;
   }
   .intro {
     padding: 15px 17px;

@@ -3,19 +3,12 @@ import cat from './musinsa-cat.png';
 import styles from './home-agent.module.css';
 export function Mascot({ typing }: { readonly typing: boolean }) {
   return (
-    <div className={styles.mascot} data-typing={typing} aria-hidden="true">
-      <svg width="0" height="0">
-        <defs>
-          <filter id="home-headset" colorInterpolationFilters="sRGB">
-            <feColorMatrix values="-0.933 1.933 0 0 0  -0.059 1.059 0 0 0  0.714 0.286 0 0 0  0 0 0 1 0" />
-          </filter>
-        </defs>
-      </svg>
+    <span className={styles.mascot} data-typing={typing} aria-hidden="true">
       <Image
         src={cat}
         alt=""
         loading="eager"
-        sizes="222px"
+        sizes="118px"
         className={styles.headset}
       />
       <svg viewBox="0 0 1448 1086">
@@ -55,6 +48,6 @@ export function Mascot({ typing }: { readonly typing: boolean }) {
           <path d="M933 782Q942 765 935 745M869 782Q876 766 870 745" />
         </g>
       </svg>
-    </div>
+    </span>
   );
 }
