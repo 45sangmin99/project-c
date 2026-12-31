@@ -75,7 +75,7 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
           <div className="container">
             <h2 id="todo-title" className="title-list mb-4 max-md:title-dialog">
               수정할 문제{' '}
-              <span className="ms-1 text-[1rem] text-blue-hover">
+              <span className="ms-1 inline-flex min-w-7 justify-center rounded-round bg-(--accent-soft) px-2 py-0.5 align-middle text-[0.9375rem] text-(--accent-ink) tabular-nums">
                 {todoCount}
               </span>
             </h2>
@@ -101,10 +101,14 @@ export function MyProblems({ initialProblems }: MyProblemsProps) {
       {waiting.length > 0 && <WaitingList problems={waiting} />}
       {approved.length > 0 && <ApprovedList problems={approved} />}
       {problems.length === 0 && (
-        <EmptyState
-          title="아직 만든 문제가 없어요"
-          description="새 문제를 만들면 작성부터 승인까지의 상태를 여기에서 볼 수 있습니다."
-        />
+        <div className="container mt-5 mb-10">
+          <div className="rounded-panel border border-line bg-(--paper) shadow-(--panel-shadow)">
+            <EmptyState
+              title="아직 만든 문제가 없어요"
+              description="새 문제를 만들면 작성부터 승인까지의 상태를 여기에서 볼 수 있습니다."
+            />
+          </div>
+        </div>
       )}
       <Dialog
         title="문제를 삭제할까요?"
@@ -138,7 +142,7 @@ function WaitingList({ problems }: WaitingListProps) {
       className="container grid grid-cols-[minmax(260px,0.75fr)_minmax(0,1.25fr)] items-start gap-x-12 gap-y-4 py-8 max-lg:grid-cols-1"
     >
       <h2 id="waiting-title" className="title-dialog flex items-center gap-2">
-        <Icon icon={IconClock} className="text-muted" />
+        <Icon icon={IconClock} className="text-(--accent-ink)" />
         승인 대기
       </h2>
       <ul className="grid gap-5">

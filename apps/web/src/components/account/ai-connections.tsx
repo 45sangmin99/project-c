@@ -16,14 +16,14 @@ export function AiConnections({
   const [session, setSession] = useState<TerminalSession | null>(null);
   return (
     <>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-line rounded-panel border border-line bg-surface px-6 shadow-(--panel-shadow) max-md:px-4">
         {providers.map((provider) => (
           <li
             key={provider}
             className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-5 max-md:grid-cols-2"
           >
             <h2 className="title-panel flex items-center gap-3 max-md:col-span-full">
-              <span className="grid size-10 place-items-center rounded-control bg-soft">
+              <span className="grid size-10 place-items-center rounded-control bg-(--accent-soft) text-(--accent-ink)">
                 <TerminalSquare size={20} aria-hidden />
               </span>
               {labels[provider]}
