@@ -3,13 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, describe } from './api';
 import {
   createEarly,
+  preparationCheckMs,
   scheduleRelease,
   workspaceProgress,
   type WorkspaceProgress,
 } from './early-workspace';
 
-const PREPARING_CHECK_MS = 3000;
-const READY_CHECK_MS = 15_000;
 interface EarlyWorkspaceInput {
   readonly problemId: string;
   readonly versionId: string | undefined;
@@ -27,7 +26,7 @@ interface EarlyWorkspace {
 
 const PREPARING: WorkspaceProgress = {
   phase: 'preparing',
-  message: '작업 공간을 준비하고 있어요. 보통 25초쯤 걸립니다.',
+  message: '작업 공간을 준비하고 있어요.',
 };
 
 /** 안내를 읽는 동안 할당 상태를 확인한다. 기존 응시는 새로 만들거나 정리하지 않는다. */
@@ -72,9 +71,7 @@ export function useEarlyWorkspace({
           retryAction.current = () => void check(id, next.phase === 'paused');
           return;
         }
-        const delay =
-          next.phase === 'ready' ? READY_CHECK_MS : PREPARING_CHECK_MS;
-        timer = setTimeout(() => void check(id), delay);
+        timer = setTimeout(() => void check(id), preparationCheckMs(next));
       } catch (error) {
         failed(error, () => void check(id));
       }

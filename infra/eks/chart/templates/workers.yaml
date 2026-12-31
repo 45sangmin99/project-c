@@ -55,10 +55,15 @@ spec:
     #!/bin/bash
     set -euo pipefail
     cd "$(mktemp -d)"
-    command -v bzip2 >/dev/null || dnf install -y bzip2
     curl -fSs --retry 3 --max-time 180 -o gvisor.tar.bz2 https://storage.googleapis.com/gvisor/releases/release/{{ trimPrefix "release-" .Values.pool.gvisorRelease }}/x86_64/gvisor.tar.bz2
     echo '{{ lower .Values.pool.gvisorSha512 }}  gvisor.tar.bz2' | sha512sum -c -
-    tar -xjf gvisor.tar.bz2 -C /usr/local/bin
+    # Reuse cloud-init's Python on minimal hosts instead of waiting for dnf.
+    if ! command -v bzip2 >/dev/null && python3 -c 'import bz2, tarfile' 2>/dev/null; then
+      python3 -m tarfile -e gvisor.tar.bz2 /usr/local/bin
+    else
+      command -v bzip2 >/dev/null || dnf install -y bzip2
+      tar -xjf gvisor.tar.bz2 -C /usr/local/bin
+    fi
     test -x /usr/local/bin/containerd-shim-runsc-v1
     /usr/local/bin/runsc --version
     --SPHINX--

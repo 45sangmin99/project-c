@@ -53,10 +53,62 @@ test('세 컨테이너에 전용 런타임을 쓰고 수집용 Secret은 Sidecar
     /POD_UID|TOKEN|collector|KEY/,
   );
   expect(JSON.stringify(pod)).not.toContain('PRIVATE KEY');
+  expect(pod.containers[0].readinessProbe).toMatchObject({
+    periodSeconds: 1,
+    failureThreshold: 6,
+  });
   expect(
     podSettings.safeParse({ ...task.podSpec, namespace: 'default' }).success,
   ).toBe(false);
   expect(() => createJob(task, 'public', 'http://api', '')).toThrow();
+});
+test('새 Job은 생성 응답의 UID를 쓰고 늦게 보이는 Pod만 한 번 더 확인한다', async () => {
+  const { config, task } = fixture();
+  const cluster = new TestCluster();
+  const calls: string[] = [];
+  let visible = false;
+  const runtime = new PodRuntime(config, {
+    async send(method, path, body) {
+      calls.push(method + ' ' + path.split('?')[0].split('/').at(-1));
+      if (path.includes('/pods?') && !visible) {
+        visible = true;
+        return { code: 200, data: { items: [] } };
+      }
+      return cluster.send(method, path, body);
+    },
+  });
+  expect(await runtime.launch(task)).toBe(cluster.uid);
+  expect(calls).toEqual(['POST jobs', 'POST secrets', 'GET pods', 'GET pods']);
+  expect(cluster.created).toBe(1);
+  expect(cluster.secrets).toBe(1);
+});
+test('생성 응답의 세대가 다르면 수집용 Secret을 만들지 않는다', async () => {
+  const { config, task } = fixture();
+  const cluster = new TestCluster();
+  const runtime = new PodRuntime(config, {
+    async send(method, path, body) {
+      const res = await cluster.send(method, path, body);
+      if (method === 'POST' && path.endsWith('/jobs')) {
+        return {
+          code: 201,
+          data: {
+            metadata: {
+              uid: cluster.jobUid,
+              name: 'attempt-' + task.launchId,
+              labels: {
+                'sphinx.run/launch': task.launchId,
+                'sphinx.run/attempt': task.attemptId,
+                'sphinx.run/generation': String(task.generation + 1),
+              },
+            },
+          },
+        };
+      }
+      return res;
+    },
+  });
+  await expect(runtime.launch(task)).rejects.toThrow();
+  expect(cluster.secrets).toBe(0);
 });
 test('응답 유실 재시도, 준비 상태, 소유권 충돌 및 실제 회수 확인', async () => {
   const { config, task } = fixture();

@@ -7,7 +7,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  workspaceConsentStatus,
   workspaceCreated,
   workspaceStatus,
   type WorkspaceStatus,
@@ -31,6 +30,7 @@ export interface PracticeProps extends ProblemBrief {
   readonly problemId: string;
   readonly sectionVersionId?: string;
   readonly initialId?: string;
+  readonly prepared?: boolean;
   readonly versionId?: string;
 }
 function Page({
@@ -63,7 +63,7 @@ const labels = {
 };
 
 export function PracticeWorkspace(props: PracticeProps) {
-  const { problemId, initialId, versionId } = props;
+  const { problemId, initialId, versionId, prepared } = props;
   const [changed, setChanged] = useState(false);
   const [attempt, setAttempt] = useState<WorkspaceStatus | null>(null);
   const [consent, setConsent] = useState(false);
@@ -93,18 +93,9 @@ export function PracticeWorkspace(props: PracticeProps) {
         'practice.request.' + problemId + (versionId ? '.' + versionId : '');
       let id = current.current;
       if (!id) {
-        const choice = await api(
-          '/consent',
-          workspaceConsentStatus,
-          undefined,
-          undefined,
-          signal,
-        );
-        if (signal?.aborted) return;
-        if (choice.required) {
-          setConsent(true);
-          return;
-        }
+        // 생성 API가 동의 버전을 먼저 확인한다. 이미 동의한 사람에게는
+        // 같은 검사를 위한 별도 왕복이 필요 없다.
+        if (signal?.aborted || !mounted.current) return;
         setConsent(false);
         const key = sessionStorage.getItem(slot) ?? crypto.randomUUID();
         sessionStorage.setItem(slot, key);
@@ -115,6 +106,10 @@ export function PracticeWorkspace(props: PracticeProps) {
           key,
           signal,
         ).catch((error: unknown) => {
+          if (error instanceof PracticeFailure && error.code === 'CONSENT') {
+            if (!signal?.aborted && mounted.current) setConsent(true);
+            return null;
+          }
           if (
             error instanceof PracticeFailure &&
             error.code === 'VERSION_CHANGED'
@@ -124,9 +119,14 @@ export function PracticeWorkspace(props: PracticeProps) {
           }
           throw error;
         });
+        if (!result || signal?.aborted || !mounted.current) return;
         id = result.attemptId;
       }
-      const result = await openWorkspace(id, signal);
+      const result = await openWorkspace(
+        id,
+        signal,
+        prepared && id === initialId,
+      );
       if (signal?.aborted || !mounted.current) return;
       current.current = id;
       sessionStorage.removeItem(slot);
@@ -138,7 +138,7 @@ export function PracticeWorkspace(props: PracticeProps) {
       }
       adopt(result);
     },
-    [problemId, versionId, adopt],
+    [problemId, versionId, initialId, prepared, adopt],
   );
 
   useEffect(() => {

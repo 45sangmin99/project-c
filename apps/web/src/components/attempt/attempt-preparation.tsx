@@ -251,7 +251,7 @@ export function AttemptPreparation({
     if (guide && progress.phase !== 'ready') return;
     setIsStarting(true);
     const destination =
-      guide && progress.phase === 'ready'
+      workspace && progress.phase === 'ready'
         ? preparedSolveHref(solveHref, progress.attemptId)
         : solveHref;
     if (isProctored && invite) {

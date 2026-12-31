@@ -1,4 +1,5 @@
 import { createPublicKey } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 import { collectorCredential } from './collector-credential.js';
 import { ClusterClient, type KubernetesApi } from './kube-client.js';
@@ -90,8 +91,11 @@ export class PodRuntime {
     const { code, data } = await this.api.send('GET', path.job);
     if (code === 404) return null;
     expectCode(code, 200);
+    return this.owner(t, data);
+  }
+  private owner(t: Task, data: unknown) {
     const { metadata } = job.parse(data);
-    if (metadata.name !== path.name) conflict();
+    if (metadata.name !== nameOf(t)) conflict();
     verify(t, metadata.labels);
     return metadata;
   }
@@ -111,7 +115,9 @@ export class PodRuntime {
   }
   async launch(t: Task) {
     const path = paths(t);
-    let owner = await this.job(t);
+    // 신규 배정은 이름이 고정된 Job을 바로 만든다. 응답 유실·경합 시에는
+    // 기존 Job을 조회해서 이름, 응시, 세대, 실행 ID를 다시 검증한다.
+    let owner = t.requestedAt ? await this.job(t) : null;
     if (!owner) {
       const key = createPublicKey(this.config.signingKey)
         .export({ type: 'spki', format: 'pem' })
@@ -122,9 +128,9 @@ export class PodRuntime {
         this.config.internalOrigin,
         this.config.internalCA,
       );
-      const { code } = await this.api.send('POST', path.jobs, body);
+      const { code, data } = await this.api.send('POST', path.jobs, body);
       expectCode(code, 201, 409);
-      owner = await this.job(t);
+      owner = code === 201 && data ? this.owner(t, data) : await this.job(t);
     }
     if (!owner || owner.deletionTimestamp) return null;
     const result = await this.api.send('POST', path.secrets, {
@@ -154,6 +160,11 @@ export class PodRuntime {
     });
     // Secret 조회 권한이 없다. 충돌 시에도 올바른 자격으로 첫 heartbeat가 도착해야 READY가 된다.
     expectCode(result.code, 201, 409);
+    const assigned = await this.pod(t, owner.uid);
+    if (assigned) return assigned.metadata.uid;
+    // Job 직후 Pod가 아직 보이지 않으면 다음 작업 주기까지 기다리기 전에
+    // 한 번만 재조회한다. Secret과 Job은 다시 만들지 않는다.
+    await wait(120);
     return (await this.pod(t, owner.uid))?.metadata.uid ?? null;
   }
   async findRequested(t: Task) {

@@ -115,6 +115,7 @@ export default async function SolvePage({
             : sections
       }
       versionId={versionId}
+      prepared={query.prepared === '1'}
       initialId={typeof query.attempt === 'string' ? query.attempt : undefined}
     />
   );

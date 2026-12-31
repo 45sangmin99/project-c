@@ -146,8 +146,8 @@ export function createJob(
               ports: [{ name: 'gateway', containerPort: 8787 }],
               readinessProbe: {
                 tcpSocket: { port: 8787 },
-                periodSeconds: 2,
-                failureThreshold: 3,
+                periodSeconds: 1,
+                failureThreshold: 6,
               },
             },
             {
