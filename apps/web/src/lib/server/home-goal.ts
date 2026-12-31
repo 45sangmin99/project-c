@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { type Goal, goalSchema } from '../../app/(site)/home/home-schema';
+import {
+  correctGoal,
+  type Goal,
+  goalSchema,
+} from '../../app/(site)/home/home-schema';
 import { chooseHomeTools } from './home-tool-call';
 
 const TOOLS = [
@@ -23,6 +27,9 @@ const TOOLS = [
   },
 ];
 
+const normalize = (text: string): string =>
+  text.normalize('NFKC').toLowerCase().replace(/\s/g, '');
+
 /** 준비 중인 기업이나 직무를 밝힌 말이면 그 목표, 아니면 null */
 export async function findGoal(
   question: string,
@@ -30,5 +37,12 @@ export async function findGoal(
   signal: AbortSignal,
 ): Promise<Goal | null> {
   const [call] = await chooseHomeTools(key, signal, TOOLS, { question });
-  return call.name === 'set_target' ? goalSchema.parse(call.arguments) : null;
+  if (call.name !== 'set_target') {
+    return null;
+  }
+  const { company, role } = correctGoal(goalSchema.parse(call.arguments));
+  // 모델이 말하지 않은 회사를 지어내는 일이 있었다. 직무만 말했으면 직무만 남긴다.
+  return role && company && !normalize(question).includes(normalize(company))
+    ? { role }
+    : { company, role };
 }

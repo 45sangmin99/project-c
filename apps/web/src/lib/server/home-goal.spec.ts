@@ -37,6 +37,13 @@ it('준비 중인 기업과 직무를 밝히면 목표를 돌려준다', async (
   });
 });
 
+it('말하지 않은 회사를 지어내거나 직무를 회사로 적으면 직무만 남긴다', async () => {
+  mockTool('set_target', { company: '무신사', role: '백엔드' });
+  expect(await find('백엔드 준비 중이야')).toEqual({ role: '백엔드' });
+  mockTool('set_target', { company: '백엔드' });
+  expect(await find('백엔드 준비 중이야')).toEqual({ role: '백엔드' });
+});
+
 it('목표를 밝힌 말이 아니면 null이다', async () => {
   mockTool('keep_target', {});
   expect(await find('토스 문제 찾아줘')).toBeNull();
