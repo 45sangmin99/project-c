@@ -241,7 +241,6 @@ export function ResultCoach({
         aria-label="라온과 풀이 복기"
       >
         <div ref={feed} className={styles.feed}>
-          <Mascot typing={busy} />
           <div className={styles.intro}>
             <h2>{active.focus ?? lead}</h2>
             <p>{active.summary}</p>
@@ -292,6 +291,7 @@ export function ResultCoach({
             </button>
           )}
         </div>
+        <Mascot typing={busy} />
         <form
           onSubmit={(e) => {
             e.preventDefault();
