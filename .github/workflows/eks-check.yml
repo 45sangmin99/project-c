@@ -41,7 +41,7 @@ jobs:
           version: 'v3.19.0'
       - name: Simulate Terraform without connecting a backend
         run: |
-          for area in foundation runtime; do
+          for area in foundation runtime dev-delivery; do
             terraform -chdir=infra/eks/$area init -backend=false -lockfile=readonly -input=false
             terraform -chdir=infra/eks/$area fmt -recursive -check
             terraform -chdir=infra/eks/$area validate
