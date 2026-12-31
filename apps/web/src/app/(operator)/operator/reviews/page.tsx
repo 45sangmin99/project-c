@@ -14,7 +14,7 @@ export default async function ReviewsPage() {
   await requireAdmin('/operator/reviews');
   const { waiting, decided } = await findProblemsToReview();
   return (
-    <main className="container pt-11 pb-18">
+    <main className="operator-reviews container pt-11 pb-18">
       <h1 className="title-page">문제 승인</h1>
       <p className="text-reading mt-2">
         승인해도 문제 목록에는 아직 나오지 않습니다.

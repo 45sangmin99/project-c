@@ -18,16 +18,25 @@
 .panel input[type='checkbox'] {
   width: 17px;
   height: 17px;
-  accent-color: var(--primary, #315bc9);
+  margin: 0;
+  accent-color: var(--body);
   flex-shrink: 0;
 }
 .composer,
+.archive,
 .notice {
-  padding: 22px 24px;
+  padding: clamp(18px, 2.3vw, 28px);
   background: var(--surface);
-  border: 1px solid var(--control-border);
-  border-radius: 16px;
-  margin-block: 16px 30px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--panel-shadow);
+  margin-block: 16px 24px;
+}
+.archive {
+  padding-bottom: 8px;
+}
+.archive > .row {
+  margin-bottom: 18px;
 }
 .notice {
   margin: 16px 0;
@@ -52,6 +61,18 @@
 .row h2 + .meta {
   text-align: right;
 }
+.meta[data-ready]::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.meta[data-ready='true']::before {
+  background: var(--green);
+}
 .meta,
 .item small,
 .panel details,
@@ -69,8 +90,24 @@
   margin: 15px 0;
   line-height: 1.65;
 }
+.composer textarea {
+  background: var(--paper);
+  padding: 14px 16px;
+}
+.panel textarea::placeholder,
+.panel input::placeholder {
+  color: var(--placeholder);
+}
+.panel :is(input:not([type='checkbox']), textarea, select):focus-visible,
+.dialog textarea:focus-visible {
+  border-color: var(--input-focus);
+  box-shadow: var(--shadow-focus);
+  outline: 2px solid transparent;
+}
 .panel details {
-  margin-top: 16px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-row);
 }
 .panel details p,
 .dialog p,
@@ -85,28 +122,48 @@
 }
 .tabs {
   margin-right: auto;
-  gap: 20px;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 .tabs button {
-  font-size: 1.05rem;
-  color: var(--body);
-  font-weight: 550;
-  padding: 9px 0;
-  border-bottom: 2px solid transparent;
+  font-size: 0.9375rem;
+  color: var(--muted);
+  font-weight: 620;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+}
+.tabs button:hover {
+  background: var(--soft);
 }
 .tabs button[aria-pressed='true'] {
-  border-color: currentColor;
+  background: var(--accent-soft);
   color: var(--ink);
-  font-weight: 720;
 }
 .check {
-  margin: 22px 0 8px;
+  padding: 12px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  background: var(--soft);
   gap: 16px;
 }
 .item {
-  padding: 17px 0;
+  padding: 16px 12px;
   gap: 16px;
-  border-top: 1px solid var(--control-border);
+  border-radius: 10px;
+}
+.item + .item {
+  box-shadow: 0 -1px var(--line-row);
+}
+.item:hover {
+  background: var(--row-hover);
+}
+.item:has(input:checked) {
+  background: var(--blue-selected);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .item {
+    transition: background-color 150ms ease;
+  }
 }
 .title {
   flex: 1;
@@ -126,12 +183,15 @@
 }
 .badge {
   padding: 5px 10px;
-  background: color-mix(in srgb, #e2a52c 14%, transparent);
+  background: var(--retry-bg);
+  color: var(--retry-ink);
+  font-weight: 600;
   font-size: 0.8rem;
   border-radius: 20px;
 }
 .badge[data-ok='true'] {
-  background: color-mix(in srgb, #23ae83 14%, transparent);
+  background: var(--pass-bg);
+  color: var(--pass-ink);
 }
 .dialog {
   margin: auto;
@@ -144,9 +204,10 @@
   background: var(--surface);
   color: var(--ink);
   overflow-y: auto;
+  box-shadow: var(--shadow-dialog);
 }
 .dialog::backdrop {
-  background: rgba(12, 20, 36, 0.52);
+  background: var(--backdrop);
 }
 .dialog b,
 .dialog label {
@@ -193,15 +254,33 @@
   .dialog {
     padding: 16px;
   }
+  .archive {
+    padding: 14px 10px 4px;
+  }
+  .tabs button {
+    padding: 9px 10px;
+    font-size: 0.875rem;
+  }
+  .row select {
+    flex: 1;
+  }
   .item {
     gap: 8px;
+    padding-inline: 8px;
     flex-wrap: wrap;
   }
   .item .title {
     min-width: 68%;
   }
   .item .badge {
-    margin-left: 26px;
+    margin-left: 25px;
+  }
+  .item:not(:has(input)) .badge {
+    margin-left: 0;
+  }
+  .check {
+    padding-inline: 8px;
+    gap: 8px;
   }
   .item button:last-child {
     margin-left: auto;

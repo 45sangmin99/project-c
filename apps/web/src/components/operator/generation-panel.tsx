@@ -226,7 +226,7 @@ export function GenerationPanel() {
       <form className={styles.composer} onSubmit={generate}>
         <div className={styles.row}>
           <h2 className="title-section">새 문제 만들기</h2>
-          <span className={styles.meta}>
+          <span className={styles.meta} data-ready={h.online && !h.stopped}>
             {h.stopped
               ? '중지됨'
               : h.online
@@ -339,149 +339,152 @@ export function GenerationPanel() {
           )}
         </div>
       )}
-      <div className={styles.row}>
-        <div className={styles.tabs}>
-          {[
-            ['draft', '임시 저장함', drafts.length],
-            ['public', '업로드 완료', published.length],
-          ].map(([id, title, count]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={tab === id}
-              onClick={() => {
-                setTab(String(id));
-                change([]);
-                setQuery('');
-              }}
-            >
-              {title} {count}
-            </button>
-          ))}
-        </div>
-        <input
-          type="search"
-          placeholder="제목 검색"
-          aria-label="문제 검색"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            change([]);
-          }}
-        />
-        {tab === 'draft' && (
-          <Button
-            variant="primary"
-            disabled={
-              busy || !chosen.length || h.stopped || !!failure || !!retry
-            }
-            onClick={() => setConfirm(true)}
-          >
-            문제 업로드{chosen.length ? ' · ' + chosen.length : ''}
-          </Button>
-        )}
-      </div>
-      {confirm && (
-        <div className={styles.notice}>
-          <strong>{chosen.length}개를 공개 목록에 올릴까요?</strong>
-          <p>
-            {ready
-              .filter((j) => chosen.includes(j.id))
-              .map((j) => j.title)
-              .join(' · ')}
-          </p>
-          <div className={styles.row}>
-            <Button disabled={busy} onClick={() => setConfirm(false)}>
-              취소
-            </Button>
+      <section className={styles.archive} aria-label="생성한 문제">
+        <div className={styles.row}>
+          <div className={styles.tabs}>
+            {[
+              ['draft', '임시 저장함', drafts.length],
+              ['public', '업로드 완료', published.length],
+            ].map(([id, title, count]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tab === id}
+                onClick={() => {
+                  setTab(String(id));
+                  change([]);
+                  setQuery('');
+                }}
+              >
+                {title} {count}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            placeholder="제목 검색"
+            aria-label="문제 검색"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              change([]);
+            }}
+          />
+          {tab === 'draft' && (
             <Button
               variant="primary"
-              disabled={busy || !chosen.length || !!failure || h.stopped}
-              onClick={() =>
-                void submit(
-                  chosen.map((id) => ({
-                    id,
-                    action: 'publish',
-                    key: crypto.randomUUID(),
-                  })),
-                  '업로드를 접수했어요. 자료 검증이 끝나면 목록에 표시됩니다.',
-                )
+              disabled={
+                busy || !chosen.length || h.stopped || !!failure || !!retry
               }
+              onClick={() => setConfirm(true)}
             >
-              공개하기
+              문제 업로드{chosen.length ? ' · ' + chosen.length : ''}
             </Button>
+          )}
+        </div>
+        {confirm && (
+          <div className={styles.notice}>
+            <strong>{chosen.length}개를 공개 목록에 올릴까요?</strong>
+            <p>
+              {ready
+                .filter((j) => chosen.includes(j.id))
+                .map((j) => j.title)
+                .join(' · ')}
+            </p>
+            <div className={styles.row}>
+              <Button disabled={busy} onClick={() => setConfirm(false)}>
+                취소
+              </Button>
+              <Button
+                variant="primary"
+                disabled={busy || !chosen.length || !!failure || h.stopped}
+                onClick={() =>
+                  void submit(
+                    chosen.map((id) => ({
+                      id,
+                      action: 'publish',
+                      key: crypto.randomUUID(),
+                    })),
+                    '업로드를 접수했어요. 자료 검증이 끝나면 목록에 표시됩니다.',
+                  )
+                }
+              >
+                공개하기
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
-      {tab === 'draft' && !!ready.length && (
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={all}
-            onChange={() => change(all ? [] : ready.map((j) => j.id))}
-          />
-          검수 통과 {ready.length}개 전체 선택
-        </label>
-      )}
-      {!list.length && (
-        <div className={styles.notice}>
-          {query ? '검색 결과가 없습니다.' : '아직 문제가 없습니다.'}
-        </div>
-      )}
-      {list.map((j) => (
-        <div className={styles.item} key={j.id}>
-          {tab === 'draft' && (
+        )}
+        {tab === 'draft' && !!ready.length && (
+          <label className={styles.check}>
             <input
               type="checkbox"
-              aria-label={j.title + ' 선택'}
-              checked={chosen.includes(j.id)}
-              disabled={j.state !== 'PASSED' || busy}
-              onChange={(e) =>
-                change(
-                  e.target.checked
-                    ? [...chosen, j.id]
-                    : chosen.filter((id) => id !== j.id),
-                )
-              }
+              checked={all}
+              onChange={() => change(all ? [] : ready.map((j) => j.id))}
             />
-          )}
-          <button
-            type="button"
-            className={styles.title}
-            onClick={() => void open(j.id)}
-          >
-            {j.title}
-            <small>
-              v{j.revision} · {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
-              {describe(j.error)}
-            </small>
-          </button>
-          <span
-            className={styles.badge}
-            data-ok={['PASSED', 'PUBLISHED'].includes(j.state)}
-          >
-            {stages[j.state] || j.state}
-          </span>
-          {j.state === 'UPLOAD_FAILED' ? (
-            <Button
-              size="small"
-              disabled={busy || h.stopped}
-              onClick={() =>
-                void submit(
-                  [{ action: 'retry', key: crypto.randomUUID(), id: j.id }],
-                  '같은 자료로 다시 준비합니다.',
-                )
-              }
+            검수 통과 {ready.length}개 전체 선택
+          </label>
+        )}
+        {!list.length && (
+          <div className={styles.notice}>
+            {query ? '검색 결과가 없습니다.' : '아직 문제가 없습니다.'}
+          </div>
+        )}
+        {list.map((j) => (
+          <div className={styles.item} key={j.id}>
+            {tab === 'draft' && (
+              <input
+                type="checkbox"
+                aria-label={j.title + ' 선택'}
+                checked={chosen.includes(j.id)}
+                disabled={j.state !== 'PASSED' || busy}
+                onChange={(e) =>
+                  change(
+                    e.target.checked
+                      ? [...chosen, j.id]
+                      : chosen.filter((id) => id !== j.id),
+                  )
+                }
+              />
+            )}
+            <button
+              type="button"
+              className={styles.title}
+              onClick={() => void open(j.id)}
             >
-              업로드 재시도
-            </Button>
-          ) : (
-            <Button size="small" onClick={() => void open(j.id)}>
-              상세 보기
-            </Button>
-          )}
-        </div>
-      ))}
+              {j.title}
+              <small>
+                v{j.revision} ·{' '}
+                {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
+                {describe(j.error)}
+              </small>
+            </button>
+            <span
+              className={styles.badge}
+              data-ok={['PASSED', 'PUBLISHED'].includes(j.state)}
+            >
+              {stages[j.state] || j.state}
+            </span>
+            {j.state === 'UPLOAD_FAILED' ? (
+              <Button
+                size="small"
+                disabled={busy || h.stopped}
+                onClick={() =>
+                  void submit(
+                    [{ action: 'retry', key: crypto.randomUUID(), id: j.id }],
+                    '같은 자료로 다시 준비합니다.',
+                  )
+                }
+              >
+                업로드 재시도
+              </Button>
+            ) : (
+              <Button size="small" onClick={() => void open(j.id)}>
+                상세 보기
+              </Button>
+            )}
+          </div>
+        ))}
+      </section>
       {detail && (
         <DraftDialog
           key={detail.id}
