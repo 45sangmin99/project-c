@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "css:types": "node scripts/css-types.mjs",
+    "dev": "npm run css:types && next dev",
+    "build": "npm run css:types && next build",
     "start": "node start.mjs",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "npm run css:types && next typegen && tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
@@ -40,6 +41,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "0.188.0",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "typed-css-modules": "^0.9.1"
   }
 }

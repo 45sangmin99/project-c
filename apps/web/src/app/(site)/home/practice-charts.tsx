@@ -84,7 +84,7 @@ export function TowerMonth({
     view.current?.highlight(hovered);
   }, [ready, hovered]);
   return (
-    <div className={styles.activity}>
+    <div>
       <header className={styles.heading}>
         <h2>{Number(today.slice(5, 7))}월 연습</h2>
         {sample && <small>예시 기록</small>}
