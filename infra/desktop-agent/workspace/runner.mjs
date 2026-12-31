@@ -28,6 +28,8 @@ if (profile !== 'choice' && !available.includes(profile)) throw failure('MODEL')
 const providers = profile === 'choice' ? available : [profile];
 if (providers.includes('antigravity')) await access(cli.executable, constants.X_OK);
 let provider=profile==='choice'?null:profile;
+let hookDetails=false;
+const hookTurns=new Map();
 let loggedIn = provider==='raon',
   started = false,
   paused = false,
@@ -342,6 +344,7 @@ async function handle({ method, data }) {
       if (!loggedIn || agent.fixed !== data.model)
         throw failure('LOGIN_REQUIRED');
       if(agent===personal)agent.newTask = data.restore;
+      hookDetails=data.hookDetails===true;
       started = true;
       limit = data.limit;
       deadlineAt = Date.parse(data.deadlineAt);
@@ -382,18 +385,34 @@ async function handle({ method, data }) {
 }
 let freezeJob;
 const broadcast = await listen(runnerSocket, handle);
-if (profile !== 'raon') await listenForHooks((event, source) => {
-  if (provider === source && started && !paused && !frozen && loggedIn &&
-      Date.now() < deadlineAt && !terminals.handles.has('login') &&
-      (agent === personal || terminals.handles.has('agent'))) {
+function hookReady() {
+  return started && !paused && !frozen && loggedIn && Date.now() < deadlineAt &&
+    !terminals.handles.has('login') && (agent === personal || terminals.handles.has('agent'));
+}
+if (profile !== 'raon') await listenForHooks((event, source, scope) => {
+  if (provider === source && hookReady()) {
     if (agent instanceof NativeCli) {
       if (event.type === 'prompt.submit') terminals.agentBusy = true;
       if (event.type === 'agent.stop') terminals.agentBusy = false;
     }
+    if(hookDetails && agent instanceof NativeCli && scope) {
+      if(event.type==='prompt.submit') {
+        if(hookTurns.size>=128) hookTurns.delete(hookTurns.keys().next().value);
+        hookTurns.set(scope,randomUUID());
+      }
+      const turnId=hookTurns.get(scope);
+      if(turnId) {
+        event.turnId=turnId;
+        if(event.type==='prompt.submit') event.link='prompt/'+turnId;
+        if(event.type==='agent.stop'||event.type==='tool.call') event.parent='prompt/'+turnId;
+      }
+      if(event.type==='agent.stop') hookTurns.delete(scope);
+    }
+    if(hookDetails && agent===personal && agent.active) event.turnId=agent.active.id;
     record(event);
     if(event.type==='tool.result') broadcast({direct:{scanOnly:true}});
   }
-}, cli.uid);
+}, cli.uid, undefined, () => hookDetails && hookReady() ? provider : null);
 ready = true;
 setInterval(() => {
   if (ready && started && !paused && !frozen && Date.now() >= deadlineAt) {

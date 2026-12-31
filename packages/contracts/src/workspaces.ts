@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
-export const workspaceConsentVersion = 'attempt-evidence-v2';
+export const workspaceConsentVersion = 'attempt-evidence-v3';
+export function hasWorkspaceEvidence(version: string | null | undefined) {
+  return (
+    version === 'attempt-evidence-v2' || version === workspaceConsentVersion
+  );
+}
 /** 환경이 준비된 뒤 AI 도구를 선택할 수 있는 시간. 이보다 많이 남았으면 미리 만들어 두고 아직 열지 않은 것이다. */
 export const WORKSPACE_LOGIN_MS = 5 * 60_000;
 export const workspaceProblem = z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/);
@@ -282,7 +287,9 @@ export const workspaceManifest = z
       files.reduce((s, f) => s + f.size, 0) <= 1073741824,
   );
 export type WorkspaceManifest = z.infer<typeof workspaceManifest>;
-// Hook은 실행 메타데이터만 허용한다. 잘못 구성된 수집기가 원문을 보내도 저장하지 않는다.
+// Hook 본문은 선택된 도구의 공식 인터페이스가 제공한 정제된 텍스트 한 필드만 허용한다.
+// 고지 버전과 실제 공급사는 수집 API가 해당 응시에서 다시 확인한다.
+const hookText = z.string().max(128000).optional();
 const hookTool = z.enum([
   'run_command',
   'command_status',
@@ -312,17 +319,24 @@ const hookTool = z.enum([
 const hookPayload = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('tool.call'),
-    content: z.strictObject({ tool: hookTool }),
+    content: z.strictObject({ tool: hookTool, text: hookText }),
   }),
   z.object({
     type: z.literal('tool.result'),
     content: z.strictObject({
       tool: hookTool,
+      text: hookText,
       outcome: z.enum(['success', 'error']),
     }),
   }),
-  z.object({ type: z.literal('agent.stop'), content: z.strictObject({}) }),
-  z.object({ type: z.literal('prompt.submit'), content: z.strictObject({}) }),
+  z.object({
+    type: z.literal('agent.stop'),
+    content: z.strictObject({ text: hookText }),
+  }),
+  z.object({
+    type: z.literal('prompt.submit'),
+    content: z.strictObject({ text: hookText }),
+  }),
 ]);
 export const workspaceEvent = z
   .strictObject({
@@ -375,7 +389,13 @@ export const workspaceEvent = z
     (event) =>
       event.source !== 'hook' ||
       (event.actor === (event.type === 'prompt.submit' ? 'USER' : 'AI') &&
-        hookPayload.safeParse(event).success),
+        hookPayload.safeParse(event).success &&
+        (event.content.text === undefined ||
+          (event.schemaVersion === 2 &&
+            (event.provider === 'codex' ||
+              event.provider === 'claude' ||
+              (event.provider === 'antigravity' &&
+                event.type.startsWith('tool.')))))),
   );
 export const workspaceBatch = z
   .strictObject({

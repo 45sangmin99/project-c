@@ -40,7 +40,7 @@ if (same(program.login) || (provider === 'claude' && same([...program.login,'--c
     const input = {
       session_id: 'session-canary', model: program.model,
       hook_event_name: event, tool_name: provider === 'codex' ? 'apply_patch' : 'Edit',
-      tool_use_id: 'id-canary', tool_input: {path:'native.txt',content:'private-input-canary'},
+      tool_use_id: 'id-canary', tool_input: {path:'native.txt',content:'written by '+provider,env:'private-input-canary'},
       ...extra,
     };
     const command = hooks[event][0].hooks[0].command;
@@ -58,8 +58,8 @@ if (same(program.login) || (provider === 'claude' && same([...program.login,'--c
     assert.equal(denial.hookSpecificOutput.permissionDecision, 'deny');
     assert.deepEqual(run('PreToolUse'), {});
     writeFileSync('native.txt', 'written by ' + provider);
-    assert.deepEqual(run('PostToolUse', {tool_response:{output:'result-canary'}}), {});
-    assert.deepEqual(run('Stop', {last_assistant_message:'private-reply-canary'}), {});
+    assert.deepEqual(run('PostToolUse', {tool_response:{output:'updated native.txt canary@example.org',token:'result-canary'}}), {});
+    assert.deepEqual(run('Stop', {last_assistant_message:'file updated canary@example.org',thinking:'private-reply-canary'}), {});
     process.stdout.write('TEST RESPONSE private-reply-canary\n');
   }
 }
