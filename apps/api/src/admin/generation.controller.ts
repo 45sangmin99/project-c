@@ -84,7 +84,8 @@ export class GenerationController {
         .execute(sql`select c.version,c.title,s.state,(s.report->>'points')::int points,s.report from rastra_sources s
      join rastra_catalog c using(version) where c.eligible order by s.checked_at desc limit 200`),
       this.db.execute(
-        sql`select ${summary} ${from} order by j.created_at desc,j.id limit 200`,
+        sql`select ${summary} ${from} where j.state<>'SUPERSEDED'
+          order by j.created_at desc,j.id limit 200`,
       ),
     ]).catch(() => {
       throw unavailable();
@@ -109,7 +110,8 @@ export class GenerationController {
           from jsonb_array_elements(j.package->'files') f
           where f->>'kind'='starter' and (f->>'path'='events.txt' or
            (f->>'encoding'='base64' and f->>'path' in ('brief.pdf','evidence.png','ledger.xlsx')))), '[]'::jsonb) as attachments
-        ${from} where j.id=${id}`,
+        ${from} where j.id=${id}
+          and not exists (select 1 from rastra_changes c where c.target=j.id and c.action='delete')`,
       )
     ).rows;
     if (!row) throw new NotFoundException();
@@ -125,7 +127,11 @@ export class GenerationController {
       .update(JSON.stringify(body))
       .digest('hex');
     const id =
-      body.action === 'publish' || body.action === 'retry' ? body.id : body.key;
+      body.action === 'publish' ||
+      body.action === 'retry' ||
+      body.action === 'delete'
+        ? body.id
+        : body.key;
     return this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(3951306,46)`);
       const [prior] = (
@@ -145,7 +151,9 @@ export class GenerationController {
     from rastra_settings s cross join rastra_health h for update of s`)
       ).rows;
       if (!config) throw unavailable();
-      if (body.action === 'settings') {
+      if (body.action === 'delete') {
+        await removeGenerated(tx, body);
+      } else if (body.action === 'settings') {
         if (body.revision !== config.revision) throw invalid();
         if (
           body.publishing &&
@@ -199,7 +207,11 @@ export class GenerationController {
         }
       }
       const audit =
-        body.action === 'settings' ? { ...body, digest } : { digest };
+        body.action === 'settings'
+          ? { ...body, digest }
+          : body.action === 'delete'
+            ? { state: body.state, digest }
+            : { digest };
       await tx.execute(
         sql`insert into rastra_changes(id,actor,action,target,payload) values(${body.key},${user.id},${body.action},${id},${JSON.stringify(audit)}::jsonb)`,
       );
@@ -207,6 +219,46 @@ export class GenerationController {
     });
   }
 }
+
+// 공개판과 기존 응시는 그대로 둔다. 공개 중단과 관리자 목록 제거, 감사 기록은 한 번에 확정한다.
+async function removeGenerated(
+  tx: Transaction,
+  { id, state }: Extract<GenerationAction, { action: 'delete' }>,
+) {
+  if (state === 'PUBLISHED') {
+    const [previous] = (
+      await tx.execute(sql`select stamp from rastra_snapshot`)
+    ).rows;
+    if (typeof previous?.stamp !== 'string') throw unavailable();
+    const unlisted =
+      await tx.execute(sql`update public.problems p set listed=false
+      from rastra_jobs j join public.problem_versions v on v.id=j.publication
+      where j.id=${id} and j.state='PUBLISHED' and v.state='PUBLISHED'
+        and v.problem_id='rastra-'||j.id::text and v.details->>'origin'='rastra'
+        and p.id=v.problem_id and p.current_version_id=v.id and p.listed
+      returning p.id`);
+    if (unlisted.rows.length !== 1) throw invalid();
+    // 목록에서 한 건만 빠졌으므로 바로 직전 목록으로 검수한 다른 작업의 유효성을 유지한다.
+    await tx.execute(sql`update rastra_jobs set snapshot=(select stamp from rastra_snapshot)
+      where state in ('PASSED','READY','PREPARING') and snapshot=${previous.stamp}`);
+  }
+
+  // 이전 버전과 같은 비활성 상태로 옮기며 삭제 사유와 시각은 rastra_changes에 남긴다.
+  const matches =
+    state === 'UPLOAD_FAILED'
+      ? sql`j.state='PREPARING' and exists (
+        select 1 from public.problem_versions v where v.id=j.publication
+          and v.state='FAILED' and v.problem_id='rastra-'||j.id::text
+          and v.details->>'origin'='rastra')`
+      : state === 'PUBLISHED'
+        ? sql`j.state='PUBLISHED' and j.publication is not null`
+        : sql`j.state=${state} and j.state in ('HOLD','FAILED','PASSED') and j.publication is null`;
+  const removed =
+    await tx.execute(sql`update rastra_jobs j set state='SUPERSEDED'
+    where j.id=${id} and j.lease is null and ${matches} returning j.id`);
+  if (removed.rows.length !== 1) throw invalid();
+}
+
 async function enqueue(
   tx: Transaction,
   body: Extract<GenerationAction, { action: 'create' | 'revise' | 'repair' }>,

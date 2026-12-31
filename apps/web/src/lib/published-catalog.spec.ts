@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
 import { practiceReviews } from '@project-c/contracts/practice-review';
+import { fetchApi } from './server/api';
 import {
   getProblem,
   getProblemWithStatement,
   listProblems,
 } from './practice-catalog';
+
+vi.mock('./server/api', () => ({ fetchApi: vi.fn() }));
 
 const sample = {
   id: 'musinsa',
@@ -46,6 +49,40 @@ const member = {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.mocked(fetchApi).mockReset();
+});
+
+test('삭제된 생성 문제는 목록·상세에 나타나지 않고 기존 응시자의 요청만 따로 확인한다', async () => {
+  vi.stubEnv('PROBLEM_CATALOG_ENABLED', 'true');
+  const removed = { ...member, id: 'rastra-' + randomUUID() };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: URL) =>
+      input.pathname === '/api/practice-problems'
+        ? Response.json({
+            problems: [],
+            migrated: [...practiceReviews.keys(), removed.id],
+          })
+        : new Response(null, { status: 404 }),
+    ),
+  );
+  expect(await listProblems()).toEqual([]);
+  expect(await getProblem(removed.id)).toBeUndefined();
+  expect(fetchApi).not.toHaveBeenCalled();
+  const resume = () => getProblem(removed.id, false, { forAttempt: true });
+  for (const status of [401, 403, 404]) {
+    vi.mocked(fetchApi).mockResolvedValueOnce(new Response(null, { status }));
+    expect(await resume()).toBeUndefined();
+  }
+  vi.mocked(fetchApi).mockResolvedValueOnce(Response.json(removed));
+  expect((await resume())?.practice?.publication?.versionId).toBe(
+    removed.versionId,
+  );
+  expect(fetchApi).toHaveBeenLastCalledWith(
+    '/practice-problems/' + removed.id + '/attempt-copy',
+  );
+  expect(await getProblem(removed.id)).toBeUndefined();
+  expect(fetchApi).toHaveBeenCalledTimes(4);
 });
 
 test('부분 이관 중 기존 ID는 중복 없이 대체하고 미이관 풀이와 과거 숫자 링크를 보존한다', async () => {

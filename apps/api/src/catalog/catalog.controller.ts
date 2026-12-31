@@ -66,9 +66,22 @@ export class CatalogController {
     return this.readDetails(id, version);
   }
 
+  // 공개가 끝난 생성 문제는 기존 응시자의 풀이와 결과 화면에서만 읽는다.
+  @Get(':problem/attempt-copy')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(UserGuard)
+  async attemptCopy(
+    @User() user: CurrentUser,
+    @Param('problem', { schema: workspaceProblem }) id: string,
+  ) {
+    if (!id.startsWith('rastra-')) throw new NotFoundException();
+    return this.readDetails(id, undefined, user.id);
+  }
+
   private async readDetails(
     id: string,
     version?: string,
+    member?: string,
   ): Promise<PublicProblem> {
     const stats = averages(this.db);
     const [row] = await this.db
@@ -103,7 +116,18 @@ export class CatalogController {
           : versionJoin,
       )
       .leftJoin(stats, eq(stats.versionId, v.id))
-      .where(eq(p.id, id));
+      .where(
+        and(
+          eq(p.id, id),
+          id.startsWith('rastra-') ? eq(p.listed, !member) : undefined,
+          member
+            ? sql`exists (select 1 from ${w}
+                where ${w.userId}=${member} and ${w.problemId}=${p.id}
+                and ${w.problemVersionId}=${v.id}
+                and (${w.endedAt} is null or ${w.state}='SUBMITTED'))`
+            : undefined,
+        ),
+      );
     if (!row) throw new NotFoundException();
     const material = bundledMaterial({
       problemId: row.id,
@@ -127,7 +151,11 @@ export class CatalogController {
   @Header('Cache-Control', 'no-store')
   async reviews(@Param('problem', { schema: workspaceProblem }) id: string) {
     const stats = averages(this.db);
-    const filter = and(eq(v.problemId, id), eq(v.state, 'PUBLISHED'));
+    const filter = and(
+      eq(v.problemId, id),
+      eq(v.state, 'PUBLISHED'),
+      id.startsWith('rastra-') ? eq(p.listed, true) : undefined,
+    );
     const [versions, rows] = await Promise.all([
       this.db
         .select({
@@ -151,6 +179,7 @@ export class CatalogController {
         .from(r)
         .innerJoin(w, and(eq(w.id, r.attemptId), eq(w.state, 'SUBMITTED')))
         .innerJoin(v, eq(v.id, w.problemVersionId))
+        .innerJoin(p, eq(p.id, v.problemId))
         .where(filter)
         .orderBy(desc(r.createdAt))
         .limit(100),

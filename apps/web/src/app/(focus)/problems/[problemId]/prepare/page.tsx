@@ -15,7 +15,9 @@ export default async function PreparePage({
   searchParams,
 }: PageProps<'/problems/[problemId]/prepare'>) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId);
+  const problem = await getProblem(problemId, false, {
+    forAttempt: true,
+  });
   if (!problem) {
     notFound();
   }

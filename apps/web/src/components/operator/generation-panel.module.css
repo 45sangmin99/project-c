@@ -313,6 +313,22 @@
 .item:has(input:checked) {
   background: var(--blue-selected);
 }
+.itemActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.itemActions .deleteButton {
+  color: var(--retry-ink);
+  background: transparent;
+  border-color: transparent;
+}
+.itemActions .deleteButton:not(:disabled):hover {
+  border-color: var(--retry-border);
+  background: var(--retry-bg);
+}
 @media (prefers-reduced-motion: no-preference) {
   .item {
     transition: background-color 150ms ease;
@@ -361,6 +377,23 @@
 }
 .dialog::backdrop {
   background: var(--backdrop);
+}
+.deleteDialog {
+  max-width: min(460px, 94vw);
+  overflow-wrap: anywhere;
+}
+.deleteDialog strong {
+  display: block;
+  padding: 12px 14px;
+  margin-block: 18px 12px;
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+.deleteDialog .itemActions {
+  margin-top: 22px;
+}
+.deleteDialog p[role='alert'] {
+  color: var(--retry-ink);
 }
 .review {
   margin-block: 16px 24px;
@@ -489,7 +522,10 @@
     flex-wrap: wrap;
   }
   .item .title {
-    min-width: 68%;
+    flex-basis: calc(100% - 25px);
+  }
+  .item:not(:has(input)) .title {
+    flex-basis: 100%;
   }
   .item .badge {
     margin-left: 25px;
@@ -501,7 +537,7 @@
     padding-inline: 8px;
     gap: 8px;
   }
-  .item button:last-child {
+  .item .itemActions {
     margin-left: auto;
   }
   .tabs {
