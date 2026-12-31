@@ -15,6 +15,7 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import { PracticeFailure } from '../practice/api';
 import type { PracticeLink } from '../practice/use-practice-link';
 import type { AssessmentSheet } from './assessment-sheet';
 import styles from './assessment-assist.module.css';
@@ -177,9 +178,12 @@ export function AssessmentAssist({
       current.messages.length > 0 ||
       !!current.active
     : turns.length > 0;
-  const suggestions = isReport
-    ? ['과제를 어떻게 나눠 진행할까?', '제출할 내용을 정리해 줘']
-    : ['어떤 기준부터 살펴볼까?', '결과를 어떻게 검산할까?'];
+  const singleTurn = !!onAsk && !link;
+  const suggestions = singleTurn
+    ? []
+    : isReport
+      ? ['과제를 어떻게 나눠 진행할까?', '제출할 내용을 정리해 줘']
+      : ['어떤 기준부터 살펴볼까?', '결과를 어떻게 검산할까?'];
 
   useEffect(() => setTarget(index), [index]);
   useEffect(() => {
@@ -262,12 +266,16 @@ export function AssessmentAssist({
         : exampleReply(problem, turn);
       if (!answer.trim()) throw new Error();
       setTurns([...turns, { ...turn, answer }]);
-    } catch {
+    } catch (error) {
       setTurns(turns);
       setTarget(turn.index);
       setText(turn.question);
       setAttached((paths) => [...new Set([...turn.files, ...paths])]);
-      setError('답변을 받지 못했어요. 다시 보내 주세요.');
+      setError(
+        error instanceof PracticeFailure
+          ? error.message
+          : '답변을 받지 못했어요. 다시 보내 주세요.',
+      );
     }
   }
 
@@ -287,9 +295,11 @@ export function AssessmentAssist({
         {!hasMessages && (
           <>
             <p className={styles.intro}>
-              {isReport
-                ? '과제와 제공 자료에 관해 질문해 보세요.'
-                : `1~${problem.questions.length}번 문제에 관해 질문해 보세요.`}
+              {singleTurn
+                ? 'AI는 이번 질문과 첨부한 자료만 볼 수 있어요. 이전 대화는 참고하지 않아요.'
+                : isReport
+                  ? '과제와 제공 자료에 관해 질문해 보세요.'
+                  : `1~${problem.questions.length}번 문제에 관해 질문해 보세요.`}
             </p>
             {suggestions.map((message) => (
               <button
@@ -368,7 +378,7 @@ export function AssessmentAssist({
           {!isReport && (
             <label>
               <select
-                aria-label="질문할 문제"
+                aria-label={singleTurn ? '질문을 기록할 문제' : '질문할 문제'}
                 value={target}
                 onChange={(e) => setTarget(Number(e.target.value))}
               >
@@ -417,7 +427,13 @@ export function AssessmentAssist({
             rows={2}
             maxLength={8000}
             value={text}
-            placeholder="무엇을 도와드릴까요?"
+            placeholder={
+              singleTurn
+                ? problem.files.length
+                  ? '필요한 자료는 매번 첨부해 주세요.'
+                  : '필요한 내용과 요청을 함께 적어 주세요.'
+                : '무엇을 도와드릴까요?'
+            }
             readOnly={isBusy}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {

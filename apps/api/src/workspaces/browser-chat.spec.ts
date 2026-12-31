@@ -23,6 +23,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const ledger =
+  'ledger.xlsx · 원장 시트\nID,PERIOD,COUNT\nA,BEFORE,401\nA,AFTER,311';
 const question = '원장에 어떤 문제가 있나요?';
 function scenario(assessment: AssessmentType = 'application') {
   const job = randomUUID();
@@ -45,7 +47,11 @@ function scenario(assessment: AssessmentType = 'application') {
   const row = {
     id: job,
     assessment,
-    text: '원장 자료 원문',
+    columns: ['ID', 'BEFORE', 'AFTER'],
+    rows: [
+      ['B', 100, 115],
+      ['C', 99, 300],
+    ],
     attachments: paths.map((path) => ({
       path,
       body: Buffer.from(path === 'events.txt' ? '정정 이력' : '첨부').toString(
@@ -59,8 +65,8 @@ function scenario(assessment: AssessmentType = 'application') {
         minutes: 60,
         background: '제출 기록을 확인해 주세요.',
         submission: '답안 제출',
-        rules: [],
-        materials: '',
+        rules: ['이전 건수 100 미만 제외'],
+        materials: ledger + '\n\nevents.txt\n정정 이력',
         questions: [0, 1, 2].map((i) =>
           assessment === 'knowledge' || (assessment === 'application' && !i)
             ? '어떤 항목인가요?\n① A\n② B\n③ C\n④ D'
@@ -87,6 +93,8 @@ function scenario(assessment: AssessmentType = 'application') {
   } as unknown as WorkspaceEvents;
   return {
     attempt,
+    row,
+    history: events.history,
     record,
     ask: (options: Partial<BrowserChatInput> = {}, user = attempt.userId) =>
       askBrowserAgent(
@@ -99,27 +107,83 @@ function scenario(assessment: AssessmentType = 'application') {
   };
 }
 
-test('공개 문항과 제공 자료의 원문만 포함하고 사용자 질문과 답변을 저장한다', async () => {
+function received(call = 0) {
+  const { messages } = complete.mock.calls[call][0];
+  expect(messages.map(({ role }) => role)).toEqual(['system', 'user']);
+  expect(messages[0].content).not.toMatch(
+    /지난 질문|지난 답변|공개 문제|채점 기준 비공개|정정 이력/,
+  );
+  return JSON.parse(messages[1].content);
+}
+
+test.each(['application', 'professional'] as const)(
+  '%s에서 이전 대화와 첨부는 재전송하지 않고 문답은 저장한다',
+  async (type) => {
+    const s = scenario(type);
+    const first = await s.ask({ files: ['brief.pdf', 'evidence.png'] });
+    expect(received()).toEqual({
+      question,
+      attachments: [
+        {
+          name: 'brief.pdf',
+          text: 'ID는 항목 코드, BEFORE는 이전 건수, AFTER는 이번 건수입니다.\n이전 건수 100 미만 제외',
+        },
+        { name: 'evidence.png', text: 'ID,BEFORE,AFTER\nB,100,115\nC,99,300' },
+      ],
+    });
+    const next = '아까 evidence.png에서 본 수치는?';
+    await s.ask({ question: next });
+    expect(received(1)).toEqual({ question: next, attachments: [] });
+    expect(s.history).not.toHaveBeenCalled();
+    expect(s.record).toHaveBeenCalledTimes(2);
+    expect(s.record).toHaveBeenCalledWith(s.attempt, {
+      question,
+      answer: first.answer,
+      askedAt: expect.any(Date),
+    });
+  },
+);
+
+test.each([
+  [
+    'brief.pdf',
+    'ID는 항목 코드, BEFORE는 이전 건수, AFTER는 이번 건수입니다.\n이전 건수 100 미만 제외',
+  ],
+  ['evidence.png', 'ID,BEFORE,AFTER\nB,100,115\nC,99,300'],
+  ['ledger.xlsx', ledger],
+  ['events.txt', '정정 이력'],
+] as const)('선택한 %s의 본문만 한 번 보낸다', async (name, text) => {
   const s = scenario('professional');
-  const response = await s.ask({ files: ['ledger.xlsx'] });
-  const serialized = JSON.stringify(complete.mock.calls[0][0].messages);
-  for (const value of [
-    question,
-    '공개 문제',
-    '원장 자료 원문',
-    '정정 이력',
-    'ledger.xlsx',
-    '지난 질문',
-    '지난 답변',
-  ])
-    expect(serialized).toContain(value);
-  expect(serialized).not.toContain('채점 기준 비공개');
-  expect(serialized).not.toContain(Buffer.from('첨부').toString('base64'));
-  expect(s.record).toHaveBeenCalledWith(s.attempt, {
-    question,
-    answer: response.answer,
-    askedAt: expect.any(Date),
+  await s.ask({ files: [name, name] });
+  expect(received()).toEqual({ question, attachments: [{ name, text }] });
+});
+
+test('표를 해석할 수 없을 때 전체 자료로 대체하지 않는다', async () => {
+  const s = scenario('professional');
+  s.row.draft.candidate.materials = '구분되지 않은 자료';
+  s.row.rows = [];
+  for (const file of ['evidence.png', 'ledger.xlsx'] as const)
+    await expect(s.ask({ files: [file] })).rejects.toMatchObject({
+      status: 503,
+      response: { code: 'ATTACHMENT' },
+    });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+test('숫자열만 입력하면 외부 전송이나 기록 없이 작업을 되묻는다', async () => {
+  const s = scenario();
+  const input: Partial<BrowserChatInput> = {
+    question: '123 456 789 10 1112 131415',
+    files: ['brief.pdf'],
+  };
+  await expect(s.ask(input)).resolves.toEqual({
+    answer: '입력한 숫자로 어떤 작업을 할까요?',
   });
+  await expect(s.ask({ ...input, index: 4 })).rejects.toMatchObject({
+    status: 400,
+  });
+  expect(complete).not.toHaveBeenCalled();
+  expect(s.record).not.toHaveBeenCalled();
 });
 
 test('지식형 및 권한·시간·유형 위반을 모두 모델 호출 전에 거부한다', async () => {
