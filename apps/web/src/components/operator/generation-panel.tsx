@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from 'react';
 import {
+  type AssessmentType,
   generationDashboard,
   generationDetail,
   generationKinds,
@@ -14,12 +15,54 @@ import {
   type GenerationDashboard,
   type GenerationDetail,
 } from '@project-c/contracts';
+import {
+  BookOpenCheck,
+  BriefcaseBusiness,
+  Files,
+  Check,
+  Download,
+} from 'lucide-react';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '@/components/ui/button';
 import styles from './generation-panel.module.css';
 
 const path = '/admin/generation';
+const ASSESSMENTS = {
+  knowledge: {
+    name: 'AI 지식평가',
+    format: '4지선다 3문항',
+    description: 'AI 개념과 개발 상황에서의 판단을 평가해요.',
+    example:
+      '상담 챗봇의 최신 문서 검색과 답변 품질 평가, 데이터 분리를 묻는 개발자용 문제',
+    icon: BookOpenCheck,
+  },
+  application: {
+    name: 'AI 활용평가',
+    format: '객관식 1 + 주관식 2',
+    description: '에이전트로 PDF와 PNG를 대조해요.',
+    example:
+      '배송 지연 현황과 운영 기준을 비교해 우선 대응할 지역을 선정하는 문제',
+    icon: Files,
+  },
+  professional: {
+    name: 'AI 전문평가',
+    format: '실무 과제 3단계',
+    description: '여러 자료를 분석하거나 직접 구현해요.',
+    example:
+      '결제 요청이 중복되어도 한 번만 처리되는 API를 구현하고 예외를 검증하는 과제',
+    icon: BriefcaseBusiness,
+  },
+} as const;
+const TYPES = ['knowledge', 'application', 'professional'] as const;
+const FILE_TYPES = {
+  'brief.pdf': 'application/pdf',
+  'evidence.png': 'image/png',
+  'ledger.xlsx':
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'events.txt': 'text/plain',
+};
 const stages: Record<string, string> = {
+  PREVIEW: '예시 초안',
   QUEUED: '대기 중',
   RUNNING: '생성 중',
   REVIEW: '검수 중',
@@ -59,6 +102,13 @@ async function load(suffix = '') {
   return res.json() as Promise<unknown>;
 }
 export function GenerationPanel() {
+  const [assessment, setAssessment] = useState<AssessmentType>('knowledge');
+  const [legacy, setLegacy] = useState(false);
+  const [audit, setAudit] = useState(true);
+  const withFiles = assessment === 'professional' && audit;
+  const topicExample = withFiles
+    ? '월말 반품 원장과 승인 내역에서 보고서 오류를 찾아 정정본을 제출하는 과제'
+    : ASSESSMENTS[assessment].example;
   const [data, setData] = useState<GenerationDashboard>();
   const [detail, setDetail] = useState<GenerationDetail>();
   const [chosen, setChosen] = useState<string[]>([]);
@@ -146,6 +196,10 @@ export function GenerationPanel() {
       setDetail(undefined);
       setTab('draft');
       setQuery('');
+      const created = actions[0];
+      if (data?.health.preview && created?.action === 'create') {
+        await open(created.key);
+      }
     } catch (e) {
       setMessage(
         (count ? count + '건 접수. ' : '') +
@@ -161,7 +215,9 @@ export function GenerationPanel() {
   function generate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const prompt = String(f.get('prompt')).trim();
+    const prompt =
+      String(f.get('prompt')).trim() ||
+      (data?.health.preview ? topicExample : '');
     if (prompt.length < 2) {
       setMessage('주제를 두 글자 이상 입력하세요.');
       return;
@@ -174,11 +230,14 @@ export function GenerationPanel() {
           key: crypto.randomUUID(),
           prompt,
           level: level === '초급' || level === '고급' ? level : '중급',
-          kind: String(f.get('kind')),
+          kind: legacy ? String(f.get('kind')) : withFiles ? 'audit' : 'auto',
+          assessment: legacy ? undefined : assessment,
           ids: references,
         },
       ],
-      '출제를 요청했어요. 창을 닫아도 작업은 계속됩니다.',
+      data?.health.preview
+        ? '임시 저장함에 예시를 추가했어요.'
+        : '출제를 요청했어요. 창을 닫아도 작업은 계속됩니다.',
     );
   }
   if (!data)
@@ -190,6 +249,7 @@ export function GenerationPanel() {
     );
   const { health: h, jobs, sources } = data;
   const online = h.online && !h.stopped && !busy && !failure;
+  const canAssess = h.preview || h.assessmentReady;
   const drafts = jobs.filter(
     (j) => !['PUBLISHED', 'SUPERSEDED'].includes(j.state),
   );
@@ -226,106 +286,210 @@ export function GenerationPanel() {
       <form className={styles.composer} onSubmit={generate}>
         <div className={styles.row}>
           <h2 className="title-section">새 문제 만들기</h2>
-          <span className={styles.meta} data-ready={h.online && !h.stopped}>
-            {h.stopped
-              ? '중지됨'
-              : h.online
-                ? 'RAON 연결 준비됨'
-                : '워커 대기 중'}{' '}
-            · 오늘 {h.calls} / {h.limit}회 · 비교 대상 {h.indexed}개
+          <span
+            className={styles.meta}
+            data-ready={h.online && !h.stopped && (legacy || !!canAssess)}
+          >
+            {h.preview ? (
+              '평가 유형을 선택하세요'
+            ) : (
+              <>
+                {h.stopped
+                  ? '중지됨'
+                  : !legacy && !canAssess
+                    ? '평가 유형 워커 연결 대기 중'
+                    : h.online
+                      ? 'RAON 연결 준비됨'
+                      : '워커 대기 중'}{' '}
+                · 오늘 {h.calls} / {h.limit}회 · 비교 대상 {h.indexed}개
+              </>
+            )}
           </span>
         </div>
+        {!legacy && (
+          <fieldset className={styles.types}>
+            <legend className="visually-hidden">평가 유형</legend>
+            {TYPES.map((key) => {
+              const {
+                name,
+                format,
+                description,
+                icon: Icon,
+              } = ASSESSMENTS[key];
+              return (
+                <label key={key} className={styles.type}>
+                  <input
+                    type="radio"
+                    name="assessment"
+                    value={key}
+                    checked={assessment === key}
+                    onChange={() => setAssessment(key)}
+                  />
+                  <span className={styles.symbol}>
+                    <Icon size={21} aria-hidden="true" />
+                  </span>
+                  <span className={styles.typeTitle}>{name}</span>
+                  <span className={styles.marker}>
+                    <Check size={13} strokeWidth={3} aria-hidden="true" />
+                  </span>
+                  <span className={styles.format}>{format}</span>
+                  <span className={styles.description}>{description}</span>
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
+        {!legacy && assessment === 'professional' && (
+          <div className={styles.subtype}>
+            <div
+              className={styles.tabs}
+              role="group"
+              aria-label="전문평가 출제 방식"
+            >
+              <button
+                type="button"
+                aria-pressed={audit}
+                onClick={() => setAudit(true)}
+              >
+                자료 분석형
+              </button>
+              <button
+                type="button"
+                aria-pressed={!audit}
+                onClick={() => setAudit(false)}
+              >
+                개발·구현형
+              </button>
+            </div>
+            <span className={styles.meta}>
+              {audit
+                ? '엑셀 원장 · PDF 기준서 · PNG 집계표 · TXT 변경 기록'
+                : '요구사항 · 원본 사례 · 결과물 및 테스트'}
+            </span>
+          </div>
+        )}
+        <div className={styles.row}>
+          <label className={styles.topic} htmlFor="generation-topic">
+            {h.preview ? '예시 주제' : '출제 주제'}
+          </label>
+          {!h.preview && (
+            <button
+              type="button"
+              className={styles.switchMode}
+              onClick={() => setLegacy(!legacy)}
+            >
+              {legacy ? '평가 유형으로 출제' : '기존 업무 유형으로 출제'}
+            </button>
+          )}
+        </div>
         <textarea
+          id="generation-topic"
           name="prompt"
-          required
+          readOnly={h.preview}
+          value={h.preview ? topicExample : undefined}
+          required={!h.preview}
           minLength={2}
           maxLength={7000}
-          rows={3}
-          aria-label="출제 주제"
-          placeholder="예) 주문 기록에서 누락된 환불을 찾고, 고객에게 처리 결과를 설명하는 문제를 만들어 줘."
+          rows={h.preview ? 2 : 3}
+          aria-label={h.preview ? '예시 주제' : '출제 주제'}
+          placeholder={
+            legacy
+              ? '예) 주문 기록에서 누락된 환불을 찾는 문제'
+              : '예) ' + topicExample
+          }
         />
         <div className={styles.row}>
-          <select name="kind" aria-label="출제 유형">
-            {Object.entries(generationKinds).map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
+          {legacy && (
+            <select name="kind" aria-label="출제 유형">
+              {Object.entries(generationKinds).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
           <select name="level" defaultValue="중급" aria-label="난이도">
             <option value="초급">초급 · 60분</option>
             <option value="중급">중급 · 90분</option>
             <option value="고급">고급 · 120분</option>
           </select>
           <span className={styles.meta}>
-            주제는 RAON에 전송됩니다. 개인정보와 비밀키는 제외하세요.
+            {h.preview
+              ? '예시 주제로 형식만 확인해요. RAON 호출과 실제 업로드는 없어요.'
+              : '주제는 RAON에 전송됩니다. 개인정보와 비밀키는 제외하세요.'}
           </span>
-          <Button type="submit" variant="primary" disabled={!online || !!retry}>
-            문제 생성
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!online || !!retry || (!legacy && !canAssess)}
+          >
+            {busy ? '처리 중…' : h.preview ? '예시 생성' : '문제 생성'}
           </Button>
         </div>
-        <details>
-          <summary>
-            참고 원본 및 자동화 ·{' '}
-            {sources.filter((s) => s.state === 'SELECTED').length} / 5개 선정 ·
-            자동 출제 {h.automatic ? '켜짐' : '꺼짐'}
-          </summary>
-          <p>
-            재사용과 외부 전송이 허용된 회원 문제만 선정합니다. 5개가 모이면
-            3개를 출제합니다. 직접 입력한 주제와 초기 초안은 직접 업로드해야
-            합니다.
-          </p>
-          {sources.map((s) => (
-            <label key={s.version} className={styles.row}>
-              <input
-                type="checkbox"
+        {!h.preview && (
+          <details>
+            <summary>
+              참고 원본 및 자동화 ·{' '}
+              {sources.filter((s) => s.state === 'SELECTED').length} / 5개 선정
+              · 자동 출제 {h.automatic ? '켜짐' : '꺼짐'}
+            </summary>
+            <p>
+              재사용과 외부 전송이 허용된 회원 문제만 선정합니다. 5개가 모이면
+              3개를 출제합니다. 직접 입력한 주제와 초기 초안은 직접 업로드해야
+              합니다.
+            </p>
+            {sources.map((s) => (
+              <label key={s.version} className={styles.row}>
+                <input
+                  type="checkbox"
+                  disabled={
+                    s.state !== 'SELECTED' ||
+                    (!references.includes(s.version) && references.length >= 3)
+                  }
+                  checked={references.includes(s.version)}
+                  onChange={(e) =>
+                    setReferences(
+                      e.target.checked
+                        ? [...references, s.version]
+                        : references.filter((x) => x !== s.version),
+                    )
+                  }
+                />
+                {s.title} · {s.points}점 ·{' '}
+                {s.report.observations
+                  .map((o) => o.name + ' ' + o.score)
+                  .join(' / ')}
+              </label>
+            ))}
+            <div className={styles.row}>
+              <Button
+                disabled={busy || h.stopped}
+                onClick={() =>
+                  settings({ automatic: !h.automatic, publishing: false })
+                }
+              >
+                자동 출제 {h.automatic ? '끄기' : '켜기'}
+              </Button>
+              <Button
                 disabled={
-                  s.state !== 'SELECTED' ||
-                  (!references.includes(s.version) && references.length >= 3)
+                  busy || h.stopped || !h.automatic || !h.validated.length
                 }
-                checked={references.includes(s.version)}
-                onChange={(e) =>
-                  setReferences(
-                    e.target.checked
-                      ? [...references, s.version]
-                      : references.filter((x) => x !== s.version),
-                  )
+                onClick={() => settings({ publishing: !h.publishing })}
+              >
+                자동 공개 {h.publishing ? '끄기' : '켜기'}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  settings({ stopped: !h.stopped, publishing: false })
                 }
-              />
-              {s.title} · {s.points}점 ·{' '}
-              {s.report.observations
-                .map((o) => o.name + ' ' + o.score)
-                .join(' / ')}
-            </label>
-          ))}
-          <div className={styles.row}>
-            <Button
-              disabled={busy || h.stopped}
-              onClick={() =>
-                settings({ automatic: !h.automatic, publishing: false })
-              }
-            >
-              자동 출제 {h.automatic ? '끄기' : '켜기'}
-            </Button>
-            <Button
-              disabled={
-                busy || h.stopped || !h.automatic || !h.validated.length
-              }
-              onClick={() => settings({ publishing: !h.publishing })}
-            >
-              자동 공개 {h.publishing ? '끄기' : '켜기'}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() =>
-                settings({ stopped: !h.stopped, publishing: false })
-              }
-            >
-              {h.stopped ? '출제 재개' : '출제·업로드 중지'}
-            </Button>
-          </div>
-          {!h.validated.length && <p>자동 공개를 허용한 유형이 없습니다.</p>}
-        </details>
+              >
+                {h.stopped ? '출제 재개' : '출제·업로드 중지'}
+              </Button>
+            </div>
+            {!h.validated.length && <p>자동 공개를 허용한 유형이 없습니다.</p>}
+          </details>
+        )}
       </form>
       {(message || failure || h.fault) && (
         <div className={styles.notice} role="status">
@@ -370,7 +534,7 @@ export function GenerationPanel() {
               change([]);
             }}
           />
-          {tab === 'draft' && (
+          {!h.preview && tab === 'draft' && (
             <Button
               variant="primary"
               disabled={
@@ -431,7 +595,7 @@ export function GenerationPanel() {
         )}
         {list.map((j) => (
           <div className={styles.item} key={j.id}>
-            {tab === 'draft' && (
+            {!h.preview && tab === 'draft' && (
               <input
                 type="checkbox"
                 aria-label={j.title + ' 선택'}
@@ -453,8 +617,8 @@ export function GenerationPanel() {
             >
               {j.title}
               <small>
-                v{j.revision} ·{' '}
-                {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
+                {j.assessment && ASSESSMENTS[j.assessment].name + ' · '}v
+                {j.revision} · {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
                 {describe(j.error)}
               </small>
             </button>
@@ -489,7 +653,7 @@ export function GenerationPanel() {
         <DraftDialog
           key={detail.id}
           item={detail}
-          enabled={online}
+          enabled={online && (!detail.assessment || !!canAssess)}
           close={() => {
             activeDetail.current = '';
             setDetail(undefined);
@@ -520,6 +684,7 @@ function DraftDialog({
     ref.current?.showModal();
   }, []);
   const { draft: d, report: r } = item;
+  const type = d?.assessment ?? item.assessment;
   const c = d?.candidate,
     a = d?.instructor;
   function save(event: FormEvent<HTMLFormElement>) {
@@ -592,15 +757,37 @@ function DraftDialog({
       {c && a && (
         <form onSubmit={save}>
           <p>
+            {type && ASSESSMENTS[type].name + ' · '}
             {c.level} · {c.minutes}분 · 응시자에게 보이는 내용
           </p>
           {field('title', c.title, '제목', 60)}
           {field('background', c.background, '업무 상황', 1000)}
-          <b>판단 기준</b>
+          <b>{type === 'knowledge' ? '답안 작성 안내' : '판단 기준'}</b>
           {c.rules.map((rule) => (
             <p key={rule}>{rule}</p>
           ))}
-          {c.materials && <p>{c.materials}</p>}
+          {c.materials && !c.rows.length && (
+            <p className={styles.materials}>{c.materials}</p>
+          )}
+          {!!item.attachments?.length && (
+            <div className={styles.attachments}>
+              {item.attachments.map(({ path: file, body }) => (
+                <a
+                  key={file}
+                  href={'data:' + FILE_TYPES[file] + ';base64,' + body}
+                  download={file}
+                >
+                  <Download size={15} aria-hidden="true" /> {file}
+                </a>
+              ))}
+            </div>
+          )}
+          {c.materials && !!c.rows.length && (
+            <details>
+              <summary>원장과 변경 기록 펼쳐 보기</summary>
+              <p className={styles.materials}>{c.materials}</p>
+            </details>
+          )}
           {!!c.columns.length && (
             <div className={styles.table}>
               <table>
@@ -624,17 +811,38 @@ function DraftDialog({
             </div>
           )}
           {c.questions.map((text, i) =>
-            field('q' + i, text, '과제 ' + (i + 1), 1600, true),
+            field(
+              'q' + i,
+              text,
+              (type === 'knowledge' || type === 'application'
+                ? '문항 '
+                : '과제 ') +
+                (i + 1),
+              1600,
+              true,
+            ),
           )}
-          {field('submission', c.submission, '제출 방법')}
+          {field('submission', c.submission, '제출 방법', 500, !!type)}
           <h3>관리자 전용 · 채점 자료</h3>
-          <pre>{JSON.stringify(a.answer, null, 2)}</pre>
+          {type ? (
+            Object.entries(a.answer).map(([name, answer]) => (
+              <p key={name}>
+                <strong>{name}</strong>　{String(answer)}
+              </p>
+            ))
+          ) : (
+            <pre>{JSON.stringify(a.answer, null, 2)}</pre>
+          )}
           {field('example', a.example, '풀이 근거')}
           {a.rubric.map(([name, points, text], i) =>
             field('r' + i, text, name + ' · ' + points + '점'),
           )}
           {a.interview.map((text, i) =>
-            field('i' + i, text, '이해도 질문 ' + (i + 1)),
+            field(
+              'i' + i,
+              text,
+              (type === 'knowledge' ? '문항 해설 ' : '이해도 질문 ') + (i + 1),
+            ),
           )}
           {r && (
             <>
