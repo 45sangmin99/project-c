@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: root,
   outputFileTracingIncludes: {
+    '/solution/review': [
+      './.local/prototype-a/work.html',
+      './src/components/solver/replay/review.js',
+      './src/components/solver/replay/review.css',
+    ],
     '/problems/*/review': [
       './.local/prototype-a/work.html',
       './src/components/solver/replay/review.js',

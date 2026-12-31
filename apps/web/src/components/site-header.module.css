@@ -197,3 +197,7 @@
     padding-inline: 16px;
   }
 }
+
+.header:has(~ main[data-landing-page]) {
+  display: none;
+}
