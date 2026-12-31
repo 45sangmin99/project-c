@@ -284,7 +284,7 @@ def install_secrets(values):
                 not any("RAON" in key for key in env),
                 "AI key must not be on worker or relay",
             )
-        if role == "api" and values["attempt"]["provider"] != "antigravity":
+        if role == "api" and values["attempt"]["provider"] in ("raon", "choice"):
             require(
                 env.get("RAON_API_KEY", "").strip(),
                 "missing server-side AI configuration",

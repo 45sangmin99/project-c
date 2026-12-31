@@ -2,6 +2,7 @@
 ARG NODE_IMAGE=node:24-bookworm
 ARG SLIM_IMAGE=node:24-bookworm-slim
 FROM scratch AS agy
+FROM scratch AS native
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /opt/desktop
 COPY package.json package-lock.json ./
@@ -39,6 +40,7 @@ RUN groupadd -g 10000 sphinx && groupadd -g 12000 work && \
     install -d -m 2770 -g work /workspace && \
     node -e "require('node-pty')"
 COPY workspace/antigravity.mjs workspace/hooks.mjs workspace/hook-client.mjs workspace/hook-server.mjs workspace/hook-signal.mjs workspace/install-hooks.mjs ./workspace/
+COPY workspace/native-cli.mjs workspace/hook-command.mjs workspace/install-native-hooks.mjs ./workspace/
 COPY workspace/runner.mjs workspace/raon.mjs workspace/terminal.mjs workspace/files.mjs workspace/privacy.mjs workspace/local-link.mjs workspace/bashrc ./workspace/
 RUN sed -i 's/\r$//' workspace/bashrc
 ENTRYPOINT ["node","workspace/runner.mjs"]
@@ -52,5 +54,20 @@ RUN --mount=type=bind,from=agy,target=/mnt/cli,ro \
     install -D -o root -g root -m 0555 /mnt/cli/agy /opt/cli/bin/agy && \
     node workspace/install-hooks.mjs
 ENV WORKSPACE_PROVIDER=antigravity
+
+# 두 공급사의 배포 조건을 확인한 경우에만 선택한다. 일반·Antigravity 이미지는 바뀌지 않는다.
+FROM personal AS multi-cli
+RUN --mount=type=bind,from=native,target=/mnt/cli,ro \
+    cd /mnt/cli && \
+    echo '237ce4730665925c4d49d870daf3a26605a24fdc60987abc939c47085ab44571  openai-codex-0.180.0-linux-x64.tgz' | sha256sum -c - && \
+    echo '2da49c7c61ec87f27789f9f2e0cbd40b39a1dffa156f10df74c3e674cd83368a  anthropic-ai-claude-code-linux-x64-2.1.358.tgz' | sha256sum -c - && \
+    mkdir /opt/cli/codex /opt/cli/claude && \
+    tar --no-same-owner -xzf openai-codex-0.180.0-linux-x64.tgz -C /opt/cli/codex --strip-components=1 && \
+    tar --no-same-owner -xzf anthropic-ai-claude-code-linux-x64-2.1.358.tgz -C /opt/cli/claude --strip-components=1 && \
+    ln -s /opt/cli/codex/vendor/x86_64-unknown-linux-musl/bin/codex /opt/cli/bin/codex && \
+    ln -s /opt/cli/claude/claude /opt/cli/bin/claude && \
+    test -x /opt/cli/bin/codex && test -x /opt/cli/bin/claude && \
+    node /opt/desktop/workspace/install-native-hooks.mjs
+ENV WORKSPACE_PROVIDER=choice
 
 FROM runner AS default-runner

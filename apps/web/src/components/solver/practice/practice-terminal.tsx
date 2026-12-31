@@ -1,31 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import type { WorkspaceProvider } from '@project-c/contracts';
+import { loginUrl, studioAssistant } from './studio-session';
 import type { ILinkProvider, Terminal } from '@xterm/xterm';
 import type { PracticeLink, TerminalKind } from './use-practice-link';
 import { Button } from '../../ui/button';
 import '@xterm/xterm/css/xterm.css';
 
-function openLogin(_event: MouseEvent, url: string): void {
-  try {
-    const login = new URL(url);
-    if (
-      login.protocol === 'https:' &&
-      !login.username &&
-      !login.password &&
-      !login.port &&
-      (login.hostname === 'accounts.google.com' ||
-        login.hostname === 'antigravity.google' ||
-        login.hostname.endsWith('.antigravity.google'))
-    ) {
-      window.open(login.href, '_blank', 'noopener,noreferrer');
-    }
-  } catch {
-    /* 일반 터미널 링크는 열지 않는다. */
-  }
-}
-
 // 일반 텍스트로 표시된 긴 인증 주소도 PTY의 줄바꿈을 제거해 직접 연다.
-function loginLinks(terminal: Terminal): ILinkProvider {
+function loginLinks(
+  terminal: Terminal,
+  openLogin: (event: MouseEvent, url: string) => void,
+): ILinkProvider {
   return {
     provideLinks(row, reply) {
       const buffer = terminal.buffer.active;
@@ -59,15 +45,26 @@ interface Props {
   readonly kind: TerminalKind;
   readonly live: boolean;
   readonly autoLogin?: boolean;
+  readonly provider?: WorkspaceProvider;
 }
 export function PracticeTerminal({
   link,
   kind,
   live,
   autoLogin = false,
+  provider = 'antigravity',
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const login = kind === 'login';
+  const agent = kind === 'agent';
+  const name = studioAssistant(provider)?.name;
+  const openType = login
+    ? 'login.open'
+    : agent
+      ? 'agent.open'
+      : 'terminal.open';
   const [ready, setReady] = useState(false);
+  const [method, setMethod] = useState<'' | 'console' | 'sso'>('');
   const { send, attach, connected, setNotice } = link;
   const initial = useRef(link.current.shellTail);
   const active = link.current.terminals.includes(kind);
@@ -80,7 +77,7 @@ export function PracticeTerminal({
         type: 'terminal.resize',
         data: { terminal: kind, ...bounds.current },
       });
-  }, [active, connected, send, kind]);
+  }, [active, connected, send, kind, ready]);
   useEffect(() => {
     const node = root.current;
     if (!node) return;
@@ -92,8 +89,17 @@ export function PracticeTerminal({
         import('@xterm/addon-fit'),
       ]);
       if (cancelled) return;
+      const openLogin = (_event: MouseEvent, url: string) => {
+        const official = loginUrl(provider, url);
+        if (official) window.open(official, '_blank', 'noopener,noreferrer');
+      };
       const terminal = new Terminal({
         cursorBlink: true,
+        theme: {
+          background: '#17181c',
+          foreground: '#f5f7ff',
+          cursor: '#f5f7ff',
+        },
         fontSize: 14,
         fontFamily: 'ui-monospace, monospace',
         scrollback: kind === 'login' ? 300 : 2000,
@@ -102,13 +108,18 @@ export function PracticeTerminal({
           activate: kind === 'login' ? openLogin : () => undefined,
         },
       });
-      if (kind === 'login') terminal.registerLinkProvider(loginLinks(terminal));
+      if (kind === 'login')
+        terminal.registerLinkProvider(loginLinks(terminal, openLogin));
       const addon = new FitAddon();
       terminal.loadAddon(addon);
       terminal.open(target);
+      let focused = false;
       const detach = attach(kind, (value) => {
         terminal.write(value);
-        if (kind === 'login') terminal.focus();
+        if (!focused && kind !== 'bash' && target.clientWidth > 0) {
+          focused = true;
+          terminal.focus();
+        }
       });
       if (kind === 'bash' && initial.current) terminal.write(initial.current);
       const resize = () => {
@@ -148,47 +159,80 @@ export function PracticeTerminal({
       cancelled = true;
       dispose?.();
     };
-  }, [attach, send, kind, setNotice]);
-  const login = kind === 'login';
+  }, [attach, send, kind, setNotice, provider]);
   const requested = useRef(false);
   // 출력 수신기를 붙인 뒤 한 번만 시작한다. 재연결이나 인증 실패 때는 수동 재시도를 유지한다.
   useEffect(() => {
     if (
-      !autoLogin ||
-      !login ||
+      !(agent || (login && autoLogin)) ||
       !ready ||
       !connected ||
       !live ||
       requested.current
     )
       return;
-    requested.current = active || send({ type: 'login.open' });
-  }, [autoLogin, login, ready, connected, live, active, send]);
+    requested.current = active || send({ type: openType });
+  }, [autoLogin, login, agent, ready, connected, live, active, send, openType]);
   function open() {
-    send({ type: login ? 'login.open' : 'terminal.open' });
+    if (login && provider === 'claude' && method)
+      send({ type: 'login.open', data: { method } });
+    else send({ type: openType });
     root.current?.querySelector('textarea')?.focus();
   }
   return (
     <section
       className="flex min-h-0 flex-1 flex-col bg-[#17181c] text-[#f5f7ff]"
-      aria-label={login ? '개인 계정 로그인' : 'Bash 터미널'}
+      aria-label={
+        login
+          ? '개인 계정 로그인'
+          : agent
+            ? name + ' 작업 터미널'
+            : 'Bash 터미널'
+      }
     >
       <div className="flex flex-wrap items-center gap-3 border-b border-[#ffffff28] px-4 py-2 text-sm">
-        <strong>{login ? 'Antigravity 로그인' : 'Bash'}</strong>
+        <strong>
+          {login
+            ? name + ' 로그인'
+            : agent
+              ? (link.current.model ?? name)
+              : 'Bash'}
+        </strong>
         <span
           className={
             login ? 'text-[#c9cedc] @max-[560px]:hidden' : 'text-[#c9cedc]'
           }
         >
           {login
-            ? '공식 링크에서 승인한 뒤 이곳에 코드를 붙여 넣으세요.'
+            ? provider === 'codex'
+              ? '기기 코드는 공식 페이지에 입력하세요.'
+              : '공식 링크에서 승인한 뒤 이곳에 코드를 붙여 넣으세요.'
             : '/workspace'}
         </span>
+        {login && provider === 'claude' && (
+          <select
+            aria-label="Claude Code 로그인 방식"
+            className="rounded border border-[#ffffff40] bg-[#17181c] px-2 py-1"
+            value={method}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'console' || value === 'sso' || value === '')
+                setMethod(value);
+            }}
+          >
+            <option value="">Claude 계정</option>
+            <option value="console">Claude Console</option>
+            <option value="sso">조직 SSO</option>
+          </select>
+        )}
         <div className="ml-auto">
           {!login && active ? (
             <Button
               size="small"
-              onClick={() => send({ type: 'terminal.close' })}
+              disabled={!connected || !live}
+              onClick={() =>
+                send({ type: agent ? 'agent.close' : 'terminal.close' })
+              }
             >
               종료
             </Button>
@@ -202,7 +246,9 @@ export function PracticeTerminal({
                 ? active
                   ? '인증 다시 시작'
                   : '로그인 시작'
-                : '터미널 열기'}
+                : agent
+                  ? 'CLI 다시 열기'
+                  : '터미널 열기'}
             </Button>
           )}
         </div>

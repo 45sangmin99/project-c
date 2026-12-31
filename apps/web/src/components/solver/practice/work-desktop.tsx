@@ -11,7 +11,7 @@ import { finishPractice } from '../../proctoring/proctoring-session';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
 import { LiveStudio } from './live-studio';
-import { activeProvider } from './studio-session';
+import { activeProvider, nativeProvider } from './studio-session';
 import { AppIcon } from '../desktop-art';
 import { CodeWindow } from '../code-window';
 import { BrowserWindow, Repository } from '../project-apps';
@@ -579,7 +579,9 @@ export function WorkDesktopView({
           <p>
             {ready && !attempt.model
               ? '준비를 종료하면 새로 응시할 수 있습니다.'
-              : '파일과 대화를 저장하고 나갑니다. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'}
+              : nativeProvider(provider)
+                ? '파일을 저장하고 나갑니다. CLI 화면은 저장하지 않아요. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'
+                : '파일과 대화를 저장하고 나갑니다. 풀이 시간은 계속 흐르며 10분 동안 돌아오지 않으면 자동 제출됩니다.'}
           </p>
           {dirty && <p>저장하지 않은 편집 내용은 보관되지 않습니다.</p>}
           <div className="flex flex-wrap gap-2">

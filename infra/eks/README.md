@@ -59,7 +59,7 @@ bash infra/eks/tests/system/check.sh
 | 역할별 비밀 | `/sphinx/dev/eks/{web,api,relay,worker}-env`의 JSON에 역할별 DATABASE_URL을 넣는다. DB 호스트와 역할, verify-full, sslrootcert 경로를 검사한다. 웹 인증 설정은 web, 라온 키는 api, WORKSPACE_SIGNING_KEY는 api·worker·relay에 둔다. `/sphinx/dev/eks/collector`에는 ca.crt, tls.crt, tls.key를 넣는다. collector.dev.svc의 SAN과 신뢰 체인, 키 일치를 검사한다. |
 | `EKS_CHECK` | origin, problemId, problemVersionId와 rates. 서울 지역, USD, effectiveOn 일자, instances별 시간 단가, cluster·nat·cache·alb·publicIpv4 시간 단가를 직접 확인한다. 추정치에는 트래픽·스토리지·과금 단위 등이 빠질 수 있어 실제 청구서를 대체하지 않는다. |
 
-1. `eks-images.yml`은 services 또는 attempts 이미지를 각각 빌드하고 비공개 ECR digest를 남긴다. 일반 runner는 라온 전용이다. personal을 켜면 승인받은 CLI 바이너리와 SHA-256을 별도로 검사한다. `choice`와 `antigravity`에는 personal 이미지가 필요하다. 사용자의 로그인 파일을 이미지에 넣지 않는다.
+1. `eks-images.yml`은 services 또는 attempts 이미지를 각각 빌드하고 비공개 ECR digest를 남긴다. 일반 runner는 라온 전용이다. personal을 켜면 승인받은 CLI 바이너리와 SHA-256을 별도로 검사한다. `choice`와 `antigravity`에는 personal 또는 multi-cli 이미지가 필요하다. 사용자의 로그인 파일을 이미지에 넣지 않는다.
 2. `eks-dev.yml`에서 status로 공유 클러스터를 먼저 확인한다. 승인된 start만 사용하고 기존 환경이 있으면 재사용한다. 일부만 생성된 상태, 미확인 자원, 잘못된 계정에서 자동 생성과 삭제를 중단한다. 새 ALB의 주소에 맞춰 승인된 DNS를 연결한 뒤 HTTPS·API·WS를 확인한다.
 3. release-services는 API, Worker, 중계, 웹의 준비 상태를 순차 확인한다. 실패하면 변경한 Deployment를 역순으로 되돌린다. release-attempts는 새 작업의 이미지 명세만 교체한다. 이전 버전이 저장한 배정과 이미지 digest를 유지한다. relay는 개발 중계만 1대 또는 2대로 조절한다.
 4. 유료 테스트는 건마다 생성과 종료를 함께 승인받는다. test는 필수 기록 동의만 마친 전용 세션 1개, load는 서로 다른 16개를 보호 환경의 JSON 배열로 받는다. 16번째는 정원 초과 거절 확인용이다. 세션을 직접 발급하거나 개인 AI 로그인을 대신하지 않는다. 운영 100명 부하를 이 동작으로 실행하지 않는다.
@@ -82,3 +82,18 @@ aws ssm start-session --region ap-northeast-2 --target $instanceId --document-na
 ```
 
 Prometheus 데이터는 최대 30일과 5GB 중 먼저 도달한 한도에 맞춰 정리한다. 24시간이 지난 뒤 대시보드의 블록 순증가량과 루트 볼륨 여유를 함께 확인한다. 클러스터를 회수할 때 모니터링 볼륨은 보존한다. 기존 서버를 삭제하면 이 루트 볼륨도 사라질 수 있다.
+
+### 개인 CLI가 있는 응시 이미지
+
+| 이미지 대상 | 지원하는 AI | 비고 |
+| --- | --- | --- |
+| `runner` 또는 `default-runner` | RAON | 서버의 기존 라온 연동 사용 |
+| `personal` | RAON, Antigravity | 기존 Antigravity 설치 파일과 체크섬 필요 |
+| `multi-cli` | RAON, Antigravity, Codex, Claude Code | Linux x86-64 전용, 공급사 제공 조건과 인증 방식 확인 후 별도 선택 |
+
+- `attempt.provider=choice`일 때 실행기가 지원하는 목록을 브라우저로 보낸다. 고정 설정은 `raon`, `antigravity`, `codex`, `claude` 중 하나로 지정하며 재개 시 저장된 도구와 모델을 유지한다. 프로필을 바꾸기 전에 기존 응시가 사용하던 이미지와 설정을 보존한다.
+- 새 대상은 `group=attempts`, `personal=true`, `native_cli=true`로 명시한 경우에만 빌드한다. `ops/images.sh`가 공식 npm Linux 배포 아카이브를 가져오고 `Dockerfile.workspace`가 고정 SHA-256을 검사한다. 버전을 올릴 때 두 파일의 버전, 설치 경로, 해시와 실제 로그인 명령을 함께 확인한다. 새 이미지를 적용할 때는 호환되는 API·웹·중계·Worker와 Runner·Sidecar를 함께 준비해야 한다. 예전 실행기는 기존 두 가지 선택지만 노출한다.
+- 두 CLI는 가운데 창에서 직접 실행한다. 시작 모델은 [Codex](https://developers.openai.com/codex/models)의 `gpt-6.2-sol`과 [Claude Code](https://code.claude.com/docs/en/model-config)의 `claude-sonnet-5-6`이다. Codex는 UserPromptSubmit에서 다른 모델의 요청을 차단하고 Claude Code는 관리 설정의 허용 모델을 고정한다. 계정의 사용 권한을 미리 확인한다. 사용자 로그인과 실제 호출은 별도 검증이 필요하다.
+- 인증과 작업용 의사 터미널의 입출력은 브라우저로만 보낸다. 명령 이력이나 저장된 대화에서 재생하지 않는다. [Codex 훅](https://developers.openai.com/codex/hooks)과 [Claude Code 훅](https://code.claude.com/docs/en/hooks)은 입력 시점, 도구 분류와 성공 여부, 종료만 남긴다. 인증 디렉터리는 작업 폴더 밖에 두고 백업과 제출에서 제외한다. 작업 파일에 직접 비밀값을 쓰면 노출될 수 있다. 인증 정보는 작업 파일이나 Bash에 입력하지 않는다.
+- 이 설정은 호스팅 승인을 의미하지 않는다. 서비스 제공 전에 [OpenAI 인증 안내](https://developers.openai.com/siwc)와 [Anthropic의 호스팅 및 인증 조건](https://code.claude.com/docs/en/legal-and-compliance)을 확인한다. CLI 자체의 인증을 사용하며 서비스가 구독 토큰을 받아 모델 호출을 대행하지 않는다.
+- 로컬 `tests/compat.sh`는 외부 공급사에 로그인하지 않는다. 네 도구의 대역으로 실제 Gateway, Runner, Sidecar 사이의 입출력, 작업 중 제출, 저장, 재접속과 종료를 검증한다.

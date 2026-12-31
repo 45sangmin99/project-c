@@ -23,7 +23,12 @@ import desktop from '../desktop.module.css';
 import styles from '../studio.module.css';
 
 import type { PracticeLink } from './use-practice-link';
-import { activeProvider, studioAssistant } from './studio-session';
+import {
+  activeProvider,
+  nativeProvider,
+  studioAssistant,
+  studioChoices,
+} from './studio-session';
 
 function assistant(personal: boolean) {
   return personal
@@ -57,68 +62,77 @@ export function AgentWindow({
 }: AgentProps) {
   const { current, connected, send } = link;
   const provider = activeProvider(current, attempt);
-  const personal = provider === 'antigravity';
-  const { icon, name } = assistant(personal);
+  const ai = studioAssistant(provider);
+  const personal = provider !== null && provider !== 'raon';
   const [attachment, setAttachment] = useState('');
 
   const ready = attempt.state === 'READY';
   if (ready && !provider)
     return (
-      <section className="m-auto grid w-full max-w-md gap-4 p-6">
+      <section
+        data-ai-choices
+        className="m-auto grid w-full max-w-md gap-3 overflow-auto p-5"
+      >
         <h2 className="title-dialog">어떤 AI로 풀까요?</h2>
         <p className="text-cell">
           선택한 AI로 로그인과 모델 설정을 진행합니다. 문제를 시작하면 풀이
           시간이 흐릅니다.
         </p>
-        {(['raon', 'antigravity'] as const).map((provider) => {
-          const info = assistant(provider === 'antigravity');
+        {studioChoices(current.providers).map(({ provider, ...info }) => {
           return (
             <button
               key={provider}
               disabled={!connected}
-              className="flex items-center gap-3 rounded-control border border-(--edge) p-4 text-left hover:bg-(--hover) focus-visible:outline-2"
+              className="flex items-center gap-3 rounded-control border border-(--edge) p-3 text-left hover:bg-(--hover) focus-visible:outline-2"
               onClick={() => send({ type: 'login.choose', data: { provider } })}
             >
               <AppIcon app={info.icon} size={32} />
               <span className="min-w-0">
                 <strong>{info.name}</strong>
-                <span className="text-cell mt-1 block">
-                  {provider === 'antigravity'
-                    ? inline
-                      ? 'CLI에서 내 Google 계정으로 로그인'
-                      : '내 Google 계정으로 연결'
-                    : '별도 로그인 없이 raon-1-mini 사용'}
-                </span>
+                <span className="text-cell mt-1 block">{info.detail}</span>
               </span>
             </button>
           );
         })}
       </section>
     );
+  if (!provider || !ai)
+    return (
+      <p role="status" className="m-auto">
+        선택한 AI를 확인하고 있어요.
+      </p>
+    );
+  const { icon, name } = ai;
   if (personal && !current.loginReady)
     return (
       <>
         <div className="shrink-0 bg-(--paper) p-5">
-          <h2 className="title-dialog">Antigravity에 로그인하세요</h2>
+          <h2 className="title-dialog">{name}에 로그인하세요</h2>
           <p className="text-cell mt-2">
-            Google 승인 코드는 아래 로그인 터미널에만 붙여 넣으세요. 로그인
-            터미널은 풀이 기록에 포함되지 않습니다. AI 사용량은 본인 계정에서
+            {provider === 'codex'
+              ? '공식 로그인 페이지에 아래 기기 코드를 입력하세요.'
+              : '승인 코드는 아래 로그인 터미널에만 붙여 넣으세요.'}{' '}
+            로그인 내용은 풀이 기록에 포함되지 않아요. AI 사용량은 본인 계정에서
             차감됩니다.
           </p>
         </div>
         <PracticeTerminal
           kind="login"
+          provider={provider}
           link={link}
           live={connected}
           autoLogin={inline}
         />
       </>
     );
-  if (!ready && inline && !provider)
+  if (!ready && nativeProvider(provider))
     return (
-      <p role="status" className="m-auto">
-        선택한 AI를 확인하고 있어요.
-      </p>
+      <PracticeTerminal
+        kind="agent"
+        provider={provider}
+        link={link}
+        live={connected && current.state === 'RUNNING' && !disabled}
+      />
     );
   if (!ready && inline)
     return (
@@ -146,13 +160,21 @@ export function AgentWindow({
       <div className="m-auto grid w-full max-w-md gap-4">
         <h2 className="title-dialog flex items-center gap-3">
           <AppIcon app={icon} size={32} />
-          {name}으로 {attempt.model ? '이어 풀기' : '문제 풀기'}
+          {name}
+          {provider === 'raon' ? '으로' : '로'}{' '}
+          {attempt.model ? '이어 풀기' : '문제 풀기'}
         </h2>
         <p className="text-cell">
           {attempt.model
             ? '저장한 파일과 처음 선택한 모델로 작업을 이어갑니다.'
             : '문제 시작을 누르면 자료가 열리고 풀이 시간이 흐릅니다. 시작 후에는 AI와 모델을 바꿀 수 없습니다.'}
         </p>
+        {nativeProvider(provider) && (
+          <p className="text-cell">
+            가운데 창에서 CLI를 직접 사용합니다. 프롬프트를 보낸 시점과 도구
+            실행 내역을 기록해요. CLI 화면과 대화 원문은 저장하지 않아요.
+          </p>
+        )}
         <label className="label-field grid min-w-0 gap-2">
           사용할 모델
           <select

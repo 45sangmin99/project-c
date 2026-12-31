@@ -442,6 +442,17 @@
 .root :global(.yl-composer) button:disabled {
   opacity: 0.72;
 }
+.ai [data-ai-choices] > button {
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 14px 18px;
+  text-align: left;
+}
+.ai [data-ai-choices] > button:hover,
+.ai [data-ai-choices] > button:focus-visible {
+  background: #24344b;
+  border-color: #7592b6;
+}
 .ai :global(.title-dialog) {
   color: #fff;
 }

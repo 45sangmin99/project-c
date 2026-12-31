@@ -10,7 +10,8 @@ export const podSettings = z.strictObject({
     .string()
     .max(63)
     .regex(/^sphinx-attempts-[a-z0-9-]*[a-z0-9]$/),
-  provider: z.enum(['raon', 'antigravity', 'choice']),
+  // 배포 검사는 계약 패키지 빌드 전에도 이 파일을 직접 불러온다.
+  provider: z.enum(['raon', 'antigravity', 'codex', 'claude', 'choice']),
   gateway: container,
   runner: container,
   sidecar: container,
