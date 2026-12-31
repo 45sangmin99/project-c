@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { hookCommand } from './workspace/hook-command.mjs';
 import { hookRecord } from './workspace/hooks.mjs';
 import { eventFor, responseFor, signalFor } from './workspace/hook-signal.mjs';
 import { Journal } from './workspace/journal.mjs';
@@ -151,4 +154,18 @@ test('Antigravity ACP의 실제 전송 직전 본문과 기록에 정제된 질�
   assert.equal(frames.find(f=>f.method==='session/prompt').data.prompt.at(-1).text,'MAX_CREDITS=18 검사, [가림]');
   assert.ok(!JSON.stringify([frames,agent.sync()]).includes(marker));
   await assert.rejects(agent.prompt('next','Authorization: Bearer '+marker),{code:'SENSITIVE'});
+});
+
+test('공식 CLI의 읽기 허용 목록 안에서 전송 전 감지가 실행된다',()=>{
+  const base=fileURLToPath(new URL('./workspace/',import.meta.url));
+  const argv=hookCommand.split(' ').slice(3).map(arg=>arg.replace('/opt/desktop/workspace/',base));
+  assert.ok(argv.includes('--permission'));
+  assert.ok(argv.filter(arg=>arg.startsWith('--allow-fs-read=')).every(arg=>arg.endsWith('.mjs')));
+  const child=spawnSync(process.execPath,[...argv,'codex','test'],{
+    input: JSON.stringify({hook_event_name:'UserPromptSubmit',model:'test',prompt:'검증 token='+marker}),
+    encoding:'utf8',timeout:8000,
+  });
+  assert.equal(child.status,0,child.stderr);
+  assert.equal(JSON.parse(child.stdout).decision,'block');
+  assert.ok(!(child.stdout+child.stderr).includes(marker));
 });
