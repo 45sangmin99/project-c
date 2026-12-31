@@ -254,8 +254,11 @@ export function AttemptPreparation({
       workspace && progress.phase === 'ready'
         ? preparedSolveHref(solveHref, progress.attemptId)
         : solveHref;
-    if (isProctored && invite) {
-      // 누른 직후에만 바꿀 수 있어 서버의 답을 기다리지 않는다. 바꾸지 못하면 풀이 화면이 다시 묻는다.
+    if (
+      isProctored &&
+      (invite || (workspace && problemId.startsWith('rastra-')))
+    ) {
+      // 생성 평가는 준비 직후 열리므로 사용자 클릭이 유효한 이 시점에 전체 화면을 요청한다.
       await enterFullscreen();
     }
     if (scope === 'computer' && !isInProgress) {

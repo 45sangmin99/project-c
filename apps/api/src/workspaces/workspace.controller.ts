@@ -42,6 +42,8 @@ import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
 import { WorkspaceService } from './workspace.service.js';
 import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
+import { WorkspaceStore } from './workspace-store.js';
+import { readWorkspaceAssessment } from './workspace-assessment.js';
 
 const idSchema = z.uuid();
 const output = z.object({
@@ -89,6 +91,7 @@ export class WorkspaceController {
   constructor(
     private readonly service: WorkspaceService,
     private readonly analysis: WorkspaceAnalysisService,
+    private readonly store: WorkspaceStore,
   ) {}
   @Get('best-ranks')
   @Header('Cache-Control', 'private, no-store')
@@ -148,6 +151,15 @@ export class WorkspaceController {
   @Get(':id')
   get(@User() u: CurrentUser, @Param('id', { schema: idSchema }) id: string) {
     return this.service.get(u.id, id);
+  }
+
+  @Get(':id/assessment')
+  @Header('Cache-Control', 'private, no-store')
+  assessment(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return readWorkspaceAssessment(this.store, u.id, id);
   }
 
   @Post(':id/tickets')

@@ -1,5 +1,11 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   workspaceCreated,
   workspaceStatus,
@@ -11,6 +17,7 @@ import { finishPractice } from '../../proctoring/proctoring-session';
 import { Button } from '../../ui/button';
 import { Desktop } from '../desktop';
 import { LiveStudio } from './live-studio';
+import { LiveAssessment } from '../assessment/live-assessment';
 import { activeProvider, nativeProvider } from './studio-session';
 import { AppIcon } from '../desktop-art';
 import { CodeWindow } from '../code-window';
@@ -147,6 +154,15 @@ export function WorkDesktopView({
   const choosing =
     ready && remaining <= 0 && !attempt.extended && !attempt.model;
   const provider = activeProvider(current, attempt);
+  const [legacy, setLegacy] = useState(false);
+  const onLegacy = useCallback(() => setLegacy(true), []);
+  // 기존 기업 과제·자유 연습·개인 CLI로 이미 시작한 응시는 기존 작업 공간을 유지한다.
+  const assessment =
+    !local &&
+    !legacy &&
+    !!attempt.problemVersionId &&
+    attempt.problemId.startsWith('rastra-') &&
+    (!provider || provider === 'raon');
   const personal = provider === 'antigravity';
   const model =
     attempt.model ??
@@ -157,7 +173,7 @@ export function WorkDesktopView({
   const work = useWorkFiles(
     link,
     windows,
-    !ready,
+    !ready && !assessment,
     blocked,
     () => setModal('discard'),
     studio ? 'orca' : 'vsc',
@@ -274,7 +290,8 @@ export function WorkDesktopView({
     });
   }
   function askSubmit() {
-    setFlags({ stopActiveRun: false, confirmWarnings: false });
+    // 선택·서술 답안에는 코드 빌드 방법을 담은 README가 필요하지 않다.
+    setFlags({ stopActiveRun: false, confirmWarnings: assessment });
     setWarning('');
     if (bytes > attempt.submissionLimit) {
       setModal('oversize');
@@ -377,7 +394,19 @@ export function WorkDesktopView({
       onDropCapture={(e) => e.preventDefault()}
     >
       <div className="contents" inert={!connected || link.blocked}>
-        {studio ? (
+        {assessment && adopt ? (
+          <LiveAssessment
+            attempt={attempt}
+            prepared={!!problem.prepared}
+            link={link}
+            blocked={blocked || !!modal}
+            clock={formatTime(remaining)}
+            adopt={adopt}
+            onLegacy={onLegacy}
+            onExit={() => setModal('exit')}
+            onSubmit={askSubmit}
+          />
+        ) : studio ? (
           <LiveStudio
             isExample={!!local}
             {...{
@@ -670,7 +699,7 @@ export function WorkDesktopView({
                 ? '확인 중…'
                 : flags.stopActiveRun
                   ? '작업 중단 후 제출'
-                  : flags.confirmWarnings
+                  : flags.confirmWarnings && modal === 'warning'
                     ? '그대로 제출'
                     : '제출하기'}
             </Button>
