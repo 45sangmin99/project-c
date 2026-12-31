@@ -26,11 +26,13 @@ import type { PracticeLink } from './use-practice-link';
 import {
   activeProvider,
   nativeProvider,
+  needsLogin,
   studioAssistant,
   studioChoices,
 } from './studio-session';
 
-function assistant(personal: boolean) {
+function assistant(personal: boolean, provider?: string | null) {
+  if (provider === 'pi') return { icon: 'vsc' as const, name: 'Pi' };
   return personal
     ? { icon: 'antigravity' as const, name: 'Antigravity' }
     : { icon: 'orca' as const, name: 'RAON' };
@@ -63,7 +65,7 @@ export function AgentWindow({
   const { current, connected, send } = link;
   const provider = activeProvider(current, attempt);
   const ai = studioAssistant(provider);
-  const personal = provider !== null && provider !== 'raon';
+  const personal = needsLogin(provider);
   const [attachment, setAttachment] = useState('');
 
   const ready = attempt.state === 'READY';
@@ -451,11 +453,13 @@ export function StaffWindow({
 function Line({
   line,
   personal,
+  provider,
 }: {
   readonly line: WorkspaceChatLine;
   readonly personal: boolean;
+  readonly provider?: string | null;
 }) {
-  const { icon, name } = assistant(personal);
+  const { icon, name } = assistant(personal, provider);
   return line.role === 'user' ? (
     <article>
       <div className={styles.user + ' yl-question'}>{line.text}</div>
@@ -497,13 +501,13 @@ function AgentChat({
   const { current: c, send, connected } = link;
   const info = studioAssistant(provider ?? c.provider ?? null);
   const personal = info?.icon === 'antigravity';
-  const { icon, name } = assistant(personal);
+  const { icon, name } = info?.name === 'Pi' ? info : assistant(personal);
   const previous = c.history.filter(
     (line) => line.role === 'agent' || line.role === 'user',
   );
   const { active, messages: lines } = c;
   const retry =
-    c.interrupted && c.provider === 'raon'
+    c.interrupted && !needsLogin(c.provider ?? null)
       ? lines.findLast((line) => line.role === 'user')
       : undefined;
   useEffect(() => {
@@ -614,7 +618,12 @@ function AgentChat({
           </article>
         )}
         {previous.map((line, i) => (
-          <Line personal={personal} key={i} line={line} />
+          <Line
+            provider={provider ?? c.provider}
+            personal={personal}
+            key={i}
+            line={line}
+          />
         ))}
         {!!previous.length && (
           <p className="text-caption my-3 border-t border-divider pt-3">
@@ -622,7 +631,12 @@ function AgentChat({
           </p>
         )}
         {lines.map((line, i) => (
-          <Line personal={personal} key={i} line={line} />
+          <Line
+            provider={provider ?? c.provider}
+            personal={personal}
+            key={i}
+            line={line}
+          />
         ))}
         {!!c.progress.length && (
           <div className="text-cell my-2 grid gap-2">
@@ -635,6 +649,7 @@ function AgentChat({
         )}
         {active && (
           <Line
+            provider={provider ?? c.provider}
             personal={personal}
             line={{ role: 'agent', text: c.partial || '작업 중…' }}
           />

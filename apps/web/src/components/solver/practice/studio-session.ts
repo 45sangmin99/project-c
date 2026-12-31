@@ -22,6 +22,11 @@ const assistants = {
     icon: 'claude',
     detail: '내 계정으로 Claude Code CLI 사용',
   },
+  pi: {
+    name: 'Pi',
+    icon: 'vsc',
+    detail: '별도 로그인 없이 파일 수정과 명령 실행까지 맡기기',
+  },
 } as const;
 
 export function activeProvider(
@@ -36,6 +41,11 @@ export function activeProvider(
 
 export function nativeProvider(provider: WorkspaceProvider | null) {
   return provider === 'codex' || provider === 'claude';
+}
+
+/** 우리 서버를 거치는 AI는 응시자가 로그인하지 않는다. */
+export function needsLogin(provider: WorkspaceProvider | null) {
+  return provider !== null && provider !== 'raon' && provider !== 'pi';
 }
 
 export function studioAssistant(provider: WorkspaceProvider | null) {
