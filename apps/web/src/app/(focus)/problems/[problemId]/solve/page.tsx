@@ -3,6 +3,12 @@ import { notFound, redirect } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
 import { usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
+import { StudioPreview } from '@/components/solver/practice/studio-preview';
+import {
+  isFreePractice,
+  practiceStudio,
+} from '@/components/solver/practice/practice-surface';
+import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
 import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '문제 풀이' };
@@ -38,6 +44,23 @@ export default async function SolvePage({
       </main>
     );
   const practice = problem.practice;
+  const studio = practiceStudio(problemId);
+  if (studio && isFreePractice(query)) {
+    const report = assignedCases(user.id).find(
+      (item) => item.problemId === problemId,
+    );
+    const problemHref = '/problems/' + problemId;
+    return (
+      <StudioPreview
+        key={problem.id}
+        src={studio}
+        title={problem.title}
+        problemHref={problemHref}
+        resultHref={report ? exampleLink(report).href : problemHref}
+      />
+    );
+  }
+  if (query.preview !== undefined) redirect('/problems/' + problem.id);
   const sections = practice?.sections ?? [];
   return (
     <PracticeWorkspace

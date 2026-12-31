@@ -38,7 +38,7 @@ export default async function PreparePage({
           timeLimitMinutes:
             publication?.timeLimitMinutes ?? problem.timeLimitMinutes,
         }}
-        solveHref={`/problems/${problem.id}/solve${toSearch({ attempt, version })}`}
+        solveHref={`/problems/${problem.id}/solve${toSearch({ attempt, version, prepared: '1' })}`}
         canProctor={canProctor}
         workspace={{
           versionId:

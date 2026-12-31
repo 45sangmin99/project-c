@@ -8,6 +8,7 @@ import {
 import { ProctoredPracticeLink } from '../../attempt/proctored-practice-link';
 import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, latestSchema } from './api';
+import { freePracticeHref, practiceStudio } from './practice-surface';
 
 export function PracticeEntry({
   problemId,
@@ -32,7 +33,7 @@ export function PracticeEntry({
       .catch(() => undefined);
     return () => abort.abort();
   }, [problemId]);
-  const url = '/problems/' + problemId + '/solve';
+  const preview = practiceStudio(problemId);
   const { rows } = useHistory(true);
   const submissions = rows?.filter((row) => row.problemId === problemId) ?? [];
   const submitted = latest?.state === 'SUBMITTED' || submissions.length > 0;
@@ -56,20 +57,25 @@ export function PracticeEntry({
         />
       )}
       <ButtonLink
-        href={
-          active
-            ? url + '?attempt=' + latest.attemptId
-            : versionId
-              ? url + '?version=' + versionId
-              : url
-        }
+        href={freePracticeHref(
+          problemId,
+          versionId,
+          active ? latest.attemptId : undefined,
+        )}
         variant={canProctor ? 'secondary' : 'primary'}
         size={canProctor ? 'medium' : 'large'}
         prefetch={false}
       >
-        {active ? '자유 연습 이어 풀기' : '자유 연습하기'}
+        {active && !preview ? '자유 연습 이어 풀기' : '자유 연습하기'}
       </ButtonLink>
+      {preview && (
+        <p className="text-caption">
+          자유 연습에서는 예시 답변과 리포트를 볼 수 있습니다. 실제 응시 기록은
+          남지 않습니다.
+        </p>
+      )}
       {active &&
+        !preview &&
         latest.pinnedProblem &&
         latest.problemVersionId !== versionId && (
           <p className="text-caption">
