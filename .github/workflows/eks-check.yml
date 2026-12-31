@@ -7,6 +7,7 @@ on:
       - 'infra/eks/**'
       - 'infra/desktop-agent/**'
       - 'apps/api/src/workspaces/**'
+      - 'apps/api/src/proctoring/**'
       - 'packages/database/src/schema/workspaces.ts'
 permissions:
   contents: read
@@ -64,14 +65,23 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL -v "$PWD:/cfg:ro" --entrypoint /bin/amtool prom/alertmanager:v0.35.1 check-config /cfg/alertmanager.yml
       - name: Verify changed workspace startup paths without AWS
         run: |
-          if ! git diff --quiet HEAD^1 HEAD -- apps/api/src/catalog/ apps/api/src/workspaces/; then
+          if ! git diff --quiet HEAD^1 HEAD -- apps/api/src/catalog/ apps/api/src/workspaces/ apps/api/src/proctoring/; then
             npm ci --no-fund --no-audit
             db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:17-alpine)
             trap 'docker rm -fv "$db" >/dev/null' EXIT
             until docker exec "$db" pg_isready -q -h 127.0.0.1; do sleep 1; done
             export DATABASE_URL="postgres://postgres:test@$(docker port "$db" 5432/tcp)/test"
             npm run db:migrate
-            (cd apps/api && ../../node_modules/.bin/vitest run src/catalog/catalog.db.spec.ts src/workspaces/kubernetes.db.spec.ts)
+            if ! git diff --quiet HEAD^1 HEAD -- apps/api/src/proctoring/ apps/api/src/workspaces/workspace-storage.ts; then
+              # The API fixtures use a throwaway local S3 endpoint. Never load AWS credentials here.
+              export COMPOSE_PROJECT_NAME="sphinx-storage-$GITHUB_RUN_ID"
+              trap 'docker compose down -v; docker rm -fv "$db" >/dev/null' EXIT
+              docker compose up -d storage
+              curl -sS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:9190/ >/dev/null
+              (cd apps/api && ../../node_modules/.bin/vitest run db.spec --maxWorkers=2)
+            else
+              (cd apps/api && ../../node_modules/.bin/vitest run src/catalog/catalog.db.spec.ts src/workspaces/kubernetes.db.spec.ts)
+            fi
           fi
           if ! git diff --quiet HEAD^1 HEAD -- infra/desktop-agent/Dockerfile.workspace; then
             bash infra/eks/tests/runner-image.sh
