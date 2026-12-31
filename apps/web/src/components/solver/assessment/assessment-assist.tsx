@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -17,7 +23,7 @@ interface AssessmentAssistProps {
   problem: AssessmentSheet;
   index: number;
   attached: string[];
-  setAttached: (paths: string[]) => void;
+  setAttached: Dispatch<SetStateAction<string[]>>;
   onClose: () => void;
   link?: PracticeLink;
   onAsk?: (question: string, files: string[], index: number) => Promise<string>;
@@ -149,7 +155,10 @@ export function AssessmentAssist({
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isReport = problem.assessment === 'professional';
-  const [pending, setPending] = useState('');
+  const [pending, setPending] = useState<{
+    requestId: string;
+    files: string[];
+  } | null>(null);
   const current = link?.current;
   const available =
     !link ||
@@ -188,16 +197,19 @@ export function AssessmentAssist({
   useEffect(() => {
     if (!pending) return;
     if (
-      current?.active === pending ||
-      current?.messages.some((line) => line.requestId === pending)
+      current?.active === pending.requestId ||
+      current?.messages.some((line) => line.requestId === pending.requestId)
     ) {
-      setPending('');
+      setPending(null);
       setText('');
-      setAttached([]);
+      // 접수 확인을 기다리며 다음 질문에 추가한 자료는 남겨 둔다.
+      setAttached((paths) =>
+        paths.filter((path) => !pending.files.includes(path)),
+      );
       return;
     }
     const timer = setTimeout(() => {
-      setPending('');
+      setPending(null);
       setError(
         '질문 접수를 확인하지 못했어요. 대화 내역을 확인하고 다시 보내 주세요.',
       );
@@ -229,7 +241,7 @@ export function AssessmentAssist({
           data: { text: liveQuestion(turn, isReport, link) },
         })
       ) {
-        setPending(requestId);
+        setPending({ requestId, files: turn.files });
         setText(turn.question);
         setError('');
         setIsOpen(false);
@@ -254,7 +266,7 @@ export function AssessmentAssist({
       setTurns(turns);
       setTarget(turn.index);
       setText(turn.question);
-      setAttached(turn.files);
+      setAttached((paths) => [...new Set([...turn.files, ...paths])]);
       setError('답변을 받지 못했어요. 다시 보내 주세요.');
     }
   }

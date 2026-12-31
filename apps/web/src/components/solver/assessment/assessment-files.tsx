@@ -2,11 +2,13 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Check,
   FileImage,
   FileSpreadsheet,
   FileText,
   FolderOpen,
   Maximize,
+  MessageSquarePlus,
   Minus,
   Paperclip,
   Plus,
@@ -20,6 +22,7 @@ export type AssessmentFile = { path: string; body: string };
 
 interface AssessmentFilesProps {
   files: readonly AssessmentFile[];
+  attached?: readonly string[];
   onAttach?: (path: string) => void;
 }
 
@@ -185,7 +188,11 @@ function fileIcon(path: string) {
   return FileText;
 }
 
-export function AssessmentFiles({ files, onAttach }: AssessmentFilesProps) {
+export function AssessmentFiles({
+  files,
+  attached = [],
+  onAttach,
+}: AssessmentFilesProps) {
   const [selected, setSelected] = useState('');
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
@@ -202,23 +209,48 @@ export function AssessmentFiles({ files, onAttach }: AssessmentFilesProps) {
     group.push(entry);
     groups.set(folder, group);
   }
+  function attach(path: string) {
+    if (dialogRef.current?.open) dialogRef.current.close();
+    onAttach?.(path);
+  }
+
   function list(entries: AssessmentFile[]) {
     return entries.map(({ path }) => {
       const Icon = fileIcon(path);
+      const added = attached.includes(path);
+      const label = added ? '채팅에 추가됨' : '채팅에 추가';
       return (
-        <button
-          type="button"
-          key={path}
-          title={path}
-          aria-pressed={path === file.path}
-          onClick={() => {
-            setSelected(path);
-            setZoom(100);
-          }}
-        >
-          <Icon size={15} aria-hidden="true" />
-          <span>{path.split('/').pop()}</span>
-        </button>
+        <div className={styles.fileRow} key={path}>
+          <button
+            type="button"
+            className={styles.fileName}
+            title={path}
+            aria-pressed={path === file.path}
+            onClick={() => {
+              setSelected(path);
+              setZoom(100);
+            }}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span>{path.split('/').pop()}</span>
+          </button>
+          {onAttach && (
+            <button
+              type="button"
+              className={styles.addToChat}
+              aria-label={path + ' ' + label}
+              data-added={added}
+              onClick={() => attach(path)}
+            >
+              {added ? (
+                <Check size={16} aria-hidden="true" />
+              ) : (
+                <MessageSquarePlus size={16} aria-hidden="true" />
+              )}
+              <span aria-hidden="true">{label}</span>
+            </button>
+          )}
+        </div>
       );
     });
   }
@@ -276,17 +308,12 @@ export function AssessmentFiles({ files, onAttach }: AssessmentFilesProps) {
               <button
                 type="button"
                 className={styles.attach}
-                title="AI에 첨부"
-                aria-label={file.path + ' AI에 첨부'}
-                onClick={() => {
-                  if (full) {
-                    dialogRef.current?.close();
-                  }
-                  onAttach(file.path);
-                }}
+                title="채팅에 추가"
+                aria-label={file.path + ' 채팅에 추가하기'}
+                onClick={() => attach(file.path)}
               >
                 <Paperclip size={15} />
-                <span>AI에 첨부</span>
+                <span>채팅에 추가</span>
               </button>
             )}
             {full ? (

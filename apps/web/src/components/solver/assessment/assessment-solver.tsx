@@ -367,6 +367,7 @@ function AssessmentContent(props: Props) {
       </h3>
       <AssessmentFiles
         files={problem.files}
+        attached={attached}
         onAttach={
           readOnly || !hasAssist
             ? undefined
