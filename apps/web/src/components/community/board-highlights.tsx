@@ -33,7 +33,7 @@ export function BoardHighlights({
           : 'grid min-w-0 items-start gap-5 md:grid-cols-2'
       }
     >
-      <section className="min-w-0 rounded-panel border border-line p-5 max-md:p-4">
+      <section className="min-w-0 rounded-panel border border-line bg-(--paper) p-5 shadow-(--panel-shadow) max-md:p-4">
         <h2 className="title-section">
           <button
             type="button"
@@ -41,7 +41,12 @@ export function BoardHighlights({
             onClick={() => onSelect('공지사항')}
           >
             <span className="flex items-center gap-2">
-              <Icon icon={IconSpeakerphone} size={19} /> Sphinx 공지
+              <Icon
+                icon={IconSpeakerphone}
+                size={19}
+                className="text-(--accent)"
+              />{' '}
+              Sphinx 공지
             </span>
             <Icon icon={IconChevronRight} className="text-muted" size={17} />
           </button>
@@ -49,7 +54,7 @@ export function BoardHighlights({
         <ol className="mt-3 grid gap-3">
           {notices.slice(0, 5).map((post, index) => (
             <li key={post.id} className="flex items-center gap-2">
-              <strong className="shrink-0 text-caption font-semibold text-muted tabular-nums">
+              <strong className="shrink-0 text-caption font-semibold text-(--accent-ink) tabular-nums">
                 {String(index + 1).padStart(2, '0')}
               </strong>
               <PostLink post={post} />
@@ -58,9 +63,10 @@ export function BoardHighlights({
         </ol>
       </section>
       <div className="grid min-w-0 content-start gap-5">
-        <section className="min-w-0 rounded-panel border border-line p-5 max-md:p-4">
+        <section className="min-w-0 rounded-panel border border-line bg-surface p-5 shadow-(--panel-shadow) max-md:p-4">
           <h2 className="title-section flex min-h-8 items-center gap-2">
-            <Icon icon={IconBuilding} size={19} /> 기업별 최신 글
+            <Icon icon={IconBuilding} size={19} className="text-(--accent)" />{' '}
+            기업별 최신 글
           </h2>
           <ul className="mt-1 grid divide-y divide-line-row">
             {COMPANIES.map((name) => {
@@ -75,7 +81,7 @@ export function BoardHighlights({
                     type="button"
                     aria-pressed={section === name}
                     onClick={() => onSelect(name)}
-                    className="flex items-center justify-between gap-1 text-left text-sm font-semibold text-ink hover:text-blue-hover aria-pressed:text-blue-hover"
+                    className="flex items-center justify-between gap-1 text-left text-sm font-semibold text-ink hover:text-(--accent-ink) aria-pressed:text-(--accent-ink)"
                   >
                     {name}
                     <Icon
@@ -107,7 +113,7 @@ function PostLink({ post }: { readonly post: PostSummary }) {
     <Link
       href={`/community/${post.id}`}
       title={post.title}
-      className="flex min-w-0 items-center gap-1 text-sm text-body hover:text-blue-hover"
+      className="flex min-w-0 items-center gap-1 text-sm text-body hover:text-(--accent-ink)"
     >
       <span className="truncate">{post.title}</span>
       {post.preview === null && (
@@ -117,7 +123,7 @@ function PostLink({ post }: { readonly post: PostSummary }) {
         </>
       )}
       {post.replyCount > 0 && (
-        <span className="text-caption shrink-0 font-medium text-blue-hover">
+        <span className="text-caption shrink-0 font-medium text-(--accent-ink)">
           <span className="visually-hidden">답글 </span>({post.replyCount})
         </span>
       )}

@@ -107,6 +107,7 @@
 
 .header[data-area='operator'],
 .header:has(
+  ~ main:global(.personal-page),
   ~ main[data-agent-home],
   ~ [data-result-shell] [data-practice-result]
 ) {
@@ -122,6 +123,7 @@
 }
 .header[data-area='operator'] .nav a[aria-current],
 .header:has(
+    ~ main:global(.personal-page),
     ~ main[data-agent-home],
     ~ [data-result-shell] [data-practice-result]
   )
@@ -177,6 +179,7 @@
 }
 
 .header:has(
+    ~ main:global(.personal-page),
     ~ main[data-agent-home],
     ~ [data-result-shell] [data-practice-result]
   )
@@ -186,6 +189,7 @@
 }
 @media (max-width: 1040px) {
   .header:has(
+      ~ main:global(.personal-page),
       ~ main[data-agent-home],
       ~ [data-result-shell] [data-practice-result]
     )

@@ -82,7 +82,7 @@ export function BoardSidebar({
                 title={link.title}
                 aria-pressed={isActive}
                 onClick={() => select(link.filter)}
-                className="h-10 min-w-0 flex-1 truncate text-left hover:text-blue-hover aria-pressed:font-semibold aria-pressed:text-blue-hover"
+                className="h-10 min-w-0 flex-1 truncate text-left hover:text-(--accent-ink) aria-pressed:font-semibold aria-pressed:text-(--accent-ink)"
               >
                 {link.title}
               </button>
@@ -91,7 +91,7 @@ export function BoardSidebar({
                 aria-pressed={isFavorite}
                 aria-label={`${link.title} 즐겨찾기`}
                 onClick={() => toggleFavorite(link.id)}
-                className="grid size-9 shrink-0 place-items-center rounded-control text-control-border-hover hover:bg-soft hover:text-blue-hover aria-pressed:text-blue-hover"
+                className="grid size-9 shrink-0 place-items-center rounded-control text-control-border-hover hover:bg-(--accent-soft) hover:text-(--accent-ink) aria-pressed:text-(--accent-ink)"
               >
                 <Icon icon={isFavorite ? IconStarFilled : IconStar} size={17} />
               </button>
@@ -142,7 +142,9 @@ export function BoardSidebar({
             <Icon
               icon={IconStarFilled}
               size={16}
-              className={starred.length ? 'text-blue' : 'text-control-border'}
+              className={
+                starred.length ? 'text-(--accent)' : 'text-control-border'
+              }
             />
             <Icon
               icon={IconChevronDown}
@@ -165,7 +167,7 @@ export function BoardSidebar({
         <button
           type="button"
           aria-pressed={filter.section === '전체글' && filter.problem === 'all'}
-          className="title-sub my-2 min-h-10 w-full rounded-control px-3 text-left text-ink hover:text-blue-hover aria-pressed:bg-blue-selected aria-pressed:text-blue-hover"
+          className="title-sub my-2 min-h-10 w-full rounded-control px-3 text-left text-ink hover:text-(--accent-ink) aria-pressed:bg-(--accent-soft) aria-pressed:text-(--accent-ink)"
           onClick={() => select(ALL_POSTS)}
         >
           전체글

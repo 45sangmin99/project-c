@@ -21,7 +21,7 @@ export function SavePost({ post, isSaved, onSave }: SavePostProps) {
       aria-pressed={isSaved}
       aria-label={`${post.title} 스크랩`}
       onClick={() => onSave(post.id)}
-      className="relative grid size-9 place-items-center justify-self-center rounded-control text-muted hover:text-blue-hover aria-pressed:text-blue-hover"
+      className="relative grid size-9 place-items-center justify-self-center rounded-control text-muted hover:bg-(--accent-soft) hover:text-(--accent-ink) aria-pressed:text-(--accent-ink)"
     >
       <Icon icon={isSaved ? IconBookmarkFilled : IconBookmark} size={18} />
     </button>

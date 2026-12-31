@@ -3,6 +3,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface);
+  box-shadow: var(--panel-shadow);
   font-variant-numeric: tabular-nums;
 }
 
@@ -45,6 +46,7 @@
 
 .picker svg:first-child {
   left: 13px;
+  color: var(--accent-ink);
 }
 .picker svg:last-child {
   right: 12px;
@@ -69,7 +71,7 @@
   border-color: var(--control-border-hover);
 }
 .reportLink {
-  color: var(--blue-hover);
+  color: var(--accent-ink);
   font-size: 0.9rem;
   font-weight: 620;
   gap: 4px;
@@ -84,11 +86,12 @@
 }
 
 .balance {
-  --green: var(--blue);
+  --improve: var(--accent-ink);
+  --improve-mark: var(--accent);
   display: grid;
   justify-items: center;
   align-content: center;
-  background: linear-gradient(155deg, var(--blue-selected), var(--surface) 93%);
+  background: linear-gradient(155deg, var(--blue-selected), var(--paper) 93%);
   border-right: 1px solid var(--line);
   padding: 24px 16px;
 }
@@ -140,14 +143,14 @@
   width: 20px;
   height: 9px;
   border-radius: 2px;
-  background: var(--blue);
+  background: var(--green);
 }
 .previousKey,
 .marker {
   width: 3px;
   height: 16px;
   border-radius: 1px;
-  background: var(--ink);
+  background: var(--accent);
 }
 .axis,
 .row {
@@ -192,12 +195,12 @@
 .track {
   position: relative;
   height: 14px;
-  background: #eff3f8;
+  background: var(--track);
   border-radius: 3px;
 }
 .bar {
   height: 100%;
-  background: var(--blue);
+  background: var(--green);
   border-radius: 3px;
 }
 
@@ -252,7 +255,7 @@
 .tick[data-reference='true'] {
   height: 26px;
   width: 1px;
-  background: #94b6de;
+  background: var(--control-border-hover);
 }
 .marker {
   height: 22px;
@@ -276,7 +279,7 @@
   color: var(--muted);
 }
 .delta[data-direction='1'] {
-  color: var(--blue-hover);
+  color: var(--pass-ink);
 }
 .delta[data-direction='-1'] {
   color: var(--red-hover);
@@ -296,7 +299,7 @@
   font-weight: 680;
 }
 .summary svg {
-  color: var(--blue-hover);
+  color: var(--accent-ink);
 }
 .gains {
   margin-left: auto;

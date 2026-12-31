@@ -10,10 +10,10 @@ import { Icon } from '../ui/icon';
 import { SavePost, type PostListProps } from './save-post';
 
 const AVATAR_COLORS = [
-  'bg-[#e5f0ff] text-[#234e97]',
-  'bg-[#e1f3ec] text-[#236454]',
-  'bg-[#eeeafa] text-[#584992]',
-  'bg-[#ffeddb] text-[#91521f]',
+  'bg-blue-selected text-blue-hover',
+  'bg-(--accent-soft) text-(--accent-ink)',
+  'bg-blue-bg-hover text-blue',
+  'bg-(--sand) text-(--accent-ink)',
 ];
 
 export function StoryFeed({ posts, saved, onSave }: PostListProps) {
@@ -25,7 +25,7 @@ export function StoryFeed({ posts, saved, onSave }: PostListProps) {
           AVATAR_COLORS[initial.charCodeAt(0) % AVATAR_COLORS.length];
         return (
           <li key={post.id} className="min-w-0">
-            <article className="group relative rounded-panel border border-line bg-surface px-6 py-5 transition-colors hover:border-control-border-hover max-md:p-4">
+            <article className="group relative rounded-panel border border-line bg-surface px-6 py-5 shadow-(--panel-shadow) transition-colors hover:border-control-border-hover max-md:p-4">
               <div className="flex items-center gap-2.5">
                 <span
                   aria-hidden="true"
@@ -60,7 +60,7 @@ export function StoryFeed({ posts, saved, onSave }: PostListProps) {
               <h3 className="mt-4 text-[1.1875rem] leading-snug font-bold tracking-[-0.025em] break-words max-md:text-[1.0625rem]">
                 <Link
                   href={`/community/${post.id}`}
-                  className="after:absolute after:inset-0 after:rounded-panel hover:text-blue-hover"
+                  className="after:absolute after:inset-0 after:rounded-panel hover:text-(--accent-ink)"
                 >
                   {post.title}
                 </Link>
@@ -80,8 +80,8 @@ export function StoryFeed({ posts, saved, onSave }: PostListProps) {
                   className={joinClassNames(
                     'shrink-0 font-semibold',
                     post.category === '질문'
-                      ? 'text-blue-hover'
-                      : 'text-[#19715d]',
+                      ? 'text-(--accent-ink)'
+                      : 'text-pass-ink',
                   )}
                 >
                   {post.category}

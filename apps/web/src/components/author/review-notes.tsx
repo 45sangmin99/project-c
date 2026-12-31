@@ -20,7 +20,7 @@ export function ReviewNotes({ notes }: ReviewNotesProps) {
             </p>
           </div>
           <div className="grid grid-cols-[22px_minmax(0,1fr)] content-start gap-x-3 py-6 pl-5 max-lg:pt-0 max-lg:pb-6 max-lg:pl-0">
-            <span className="inline-grid size-[22px] place-items-center rounded-small bg-(--accent) text-[0.8125rem] leading-none font-bold tracking-normal text-on-fill tabular-nums">
+            <span className="inline-grid size-[22px] place-items-center rounded-small bg-(--accent-ink) text-[0.8125rem] leading-none font-bold tracking-normal text-on-fill tabular-nums">
               {index + 1}
             </span>
             <p className="leading-[1.65] font-semibold whitespace-pre-line text-ink">

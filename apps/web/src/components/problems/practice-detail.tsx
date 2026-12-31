@@ -97,7 +97,7 @@ export function PracticeDetail({
         ],
   ];
   return (
-    <main className={styles.page}>
+    <main className={`personal-page ${styles.page}`}>
       <div className="container">
         <nav className={styles.back} aria-label="상위 페이지">
           <BackLink href="/problems">문제 목록</BackLink>
