@@ -1,4 +1,5 @@
 import 'server-only';
+import { verdicts } from './verdicts';
 import { readFile } from 'node:fs/promises';
 export async function renderReplay(data: object) {
   const [template, css, script] = await Promise.all([
@@ -6,7 +7,10 @@ export async function renderReplay(data: object) {
     readFile('src/components/solver/replay/review.css', 'utf8'),
     readFile('src/components/solver/replay/review.js', 'utf8'),
   ]);
-  const payload = JSON.stringify(data).replaceAll('<', '\\u003c');
+  const payload = JSON.stringify({ ...data, verdicts }).replaceAll(
+    '<',
+    '\\u003c',
+  );
   const html = template
     .replace(
       '</head>',

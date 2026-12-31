@@ -559,7 +559,7 @@ export class WorkspaceService {
         403,
       );
     if (path) return this.files.open(a, path);
-    const list = await this.files.manifest(a.submissionRef);
+    const list = await this.files.manifest(a.submissionRef, a);
     return { files: list.files.map(({ path, size }) => ({ path, size })) };
   }
 }

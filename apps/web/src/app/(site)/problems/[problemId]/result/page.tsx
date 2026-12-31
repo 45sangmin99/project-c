@@ -118,7 +118,6 @@ export default async function ResultPage({
         problemId={problemId}
         title={problem.title}
         caseId={item.id}
-        analysis={item.analysis}
         score={mean(item)}
         maximum={item.grade.maximum}
       />

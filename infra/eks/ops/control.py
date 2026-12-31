@@ -80,6 +80,19 @@ def resource(kind, name=None, namespace=None, labels=None):
     return json.loads(data) if data else None
 
 
+def dev_database():
+    # Existing dev uses a different database name. Pin both the specific host
+    # and the database before admitting this migration path.
+    host = os.environ.get("SPHINX_EXISTING_DEV_HOST")
+    if host:
+        require(
+            host == os.environ.get("PGHOST") and os.environ.get("PGDATABASE") == "sphinx",
+            "existing dev database and host must match",
+        )
+        return "sphinx"
+    return "sphinx_dev"
+
+
 def operator():
     account = os.environ["AWS_ACCOUNT_ID"]
     require(re.fullmatch(r"[0-9]{12}", account), "account missing")
@@ -87,7 +100,7 @@ def operator():
         aws("sts", "get-caller-identity")["Account"] == account, "wrong AWS account"
     )
     require(
-        os.environ.get("PGDATABASE") == "sphinx_dev"
+        os.environ.get("PGDATABASE") == dev_database()
         and os.environ.get("PGUSER") == "sphinx_dev_ops"
         and os.environ.get("PGSSLMODE") == "verify-full"
         and os.environ.get("PGSSLROOTCERT")
@@ -141,7 +154,7 @@ def sql(source, **params):
         args.extend(["-v", f"{name}={value}"])
     prefix = (
         "SET statement_timeout='40s'; SET lock_timeout='5s'; SET TIME ZONE 'UTC';\n"
-        "DO $$ BEGIN IF current_database()<>'sphinx_dev' OR current_user<>'sphinx_dev_ops' "
+        f"DO $$ BEGIN IF current_database()<>'{dev_database()}' OR current_user<>'sphinx_dev_ops' "
         "THEN RAISE EXCEPTION 'invalid scope'; END IF; END $$;\n"
     )
     result = command(

@@ -8,6 +8,7 @@ import styles from './round-history.module.css';
 export type Entry = Omit<ReviewRound, 'attemptId'> & {
   attemptId?: string;
   href: string;
+  focus?: string;
   marks?: readonly string[];
 };
 const colors = { 기술: '#52743e', 의도: '#d96c1b', 인지: '#79669d' };
@@ -45,7 +46,7 @@ export function RoundHistory({
       <div className={styles.left}>
         <div className={styles.heading}>
           <h2>풀이 변화</h2>
-          {example && <small>{entries.length}회 연습 예시</small>}
+          {example && <small>{entries.length}회</small>}
           {entries.length > 5 && (
             <div className={styles.pager}>
               <button
@@ -150,49 +151,90 @@ export function RoundHistory({
       </div>
       <div className={styles.detail} aria-live="polite">
         <div className={styles.heading}>
-          <h3>{selected.round}회차</h3>
-          <small>{selected.label}</small>
-          {previous && (
+          <h3>{example ? '역량별 점수' : selected.round + '회차'}</h3>
+          {!example && <small>{selected.label}</small>}
+          {!example && previous && (
             <small className={styles.compare}>{base.round}회차 대비</small>
           )}
         </div>
-        <div className={styles.metrics}>
-          {axes.map((a) => {
-            const n = selected.scores[a] - base.scores[a];
-            return (
-              <div key={a}>
-                <span>
-                  <i style={{ background: colors[a] }} />
-                  {a}
-                </span>
-                <b>{selected.scores[a]}</b>
-                {previous && (
-                  <em data-sign={Math.sign(n)}>
-                    {n > 0 ? '+' : ''}
-                    {n}
-                  </em>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        <p>{selected.summary}</p>
-        <p className={styles.next}>
-          <strong>다음 목표</strong> {selected.next}
-        </p>
-        <a
-          href={selected.href}
-          onClick={() => {
-            if (selected.attemptId)
-              try {
-                sessionStorage.setItem('review:' + selected.attemptId, 'open');
-              } catch {
-                /* 기존 해설은 그대로 읽을 수 있다. */
-              }
-          }}
-        >
-          {selected.round}회차 리뷰 보기 <ArrowRight size={16} />
-        </a>
+        {example ? (
+          <table className={styles.changes}>
+            <thead>
+              <tr>
+                <th scope="col">역량</th>
+                {previous && <th scope="col">{base.round}회차</th>}
+                <th scope="col">{selected.round}회차</th>
+                {previous && <th scope="col">변화</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {axes.map((axis) => {
+                const delta = selected.scores[axis] - base.scores[axis];
+                return (
+                  <tr key={axis}>
+                    <th scope="row">
+                      <i style={{ background: colors[axis] }} />
+                      {axis}
+                    </th>
+                    {previous && <td>{base.scores[axis]}</td>}
+                    <td>
+                      <b>{selected.scores[axis]}</b>
+                    </td>
+                    {previous && (
+                      <td data-sign={Math.sign(delta)}>
+                        {delta > 0 ? '+' : ''}
+                        {delta}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <>
+            <div className={styles.metrics}>
+              {axes.map((a) => {
+                const n = selected.scores[a] - base.scores[a];
+                return (
+                  <div key={a}>
+                    <span>
+                      <i style={{ background: colors[a] }} />
+                      {a}
+                    </span>
+                    <b>{selected.scores[a]}</b>
+                    {previous && (
+                      <em data-sign={Math.sign(n)}>
+                        {n > 0 ? '+' : ''}
+                        {n}
+                      </em>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <p>{selected.summary}</p>
+            <p className={styles.next}>
+              <strong>다음 목표</strong> {selected.next}
+            </p>
+            <a
+              href={selected.href}
+              onClick={() => {
+                if (selected.attemptId)
+                  try {
+                    sessionStorage.setItem(
+                      'review:' + selected.attemptId,
+                      'open',
+                    );
+                  } catch {
+                    /* 기존 해설은 그대로 읽을 수 있다. */
+                  }
+              }}
+            >
+              {selected.round}회차 리뷰 보기 <ArrowRight size={16} />
+            </a>
+          </>
+        )}
       </div>
     </section>
   );

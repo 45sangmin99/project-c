@@ -1,10 +1,8 @@
 'use client';
 import type { exampleRounds } from '@/lib/server/replays/example-rounds';
-import { ResultCoach } from './result-coach';
-import type { ReplayCase } from '@/lib/server/replays/catalog';
-import { axes } from '../../report/triangle-scores';
-import { ResultLayout } from './file-panes';
 import { CoachingReport } from './coaching-report';
+import { ResultCoach } from './result-coach';
+import { ResultLayout } from './file-panes';
 
 export function ExampleReport({
   entries,
@@ -12,7 +10,6 @@ export function ExampleReport({
   title,
   problemId,
   caseId,
-  analysis,
   score,
   maximum,
 }: {
@@ -21,7 +18,6 @@ export function ExampleReport({
   title: string;
   problemId: string;
   caseId: string;
-  analysis: ReplayCase['analysis'];
   score: number;
   maximum: number;
 }) {
@@ -30,8 +26,7 @@ export function ExampleReport({
     <ResultLayout
       heading={title}
       title={
-        (entries.length > 1 ? entries.length + '회차 · ' : '') +
-        '공개 풀이 재구성 · 자체 채점 ' +
+        (entries.length > 1 ? entries.length + '회차 점수 ' : '평가 점수 ') +
         score +
         ' / ' +
         maximum
@@ -44,13 +39,11 @@ export function ExampleReport({
             round={entry.round}
             scores={entry.scores}
             feedback={
-              entry.round === entries.length
-                ? {
-                    기술: analysis.기술.feedback,
-                    의도: analysis.의도.feedback,
-                    인지: analysis.인지.feedback,
-                  }
-                : { 기술: entry.next, 의도: entry.next, 인지: entry.next }
+              entry.feedback ?? {
+                기술: entry.next,
+                의도: entry.next,
+                인지: entry.next,
+              }
             }
           />
         )}
@@ -58,19 +51,6 @@ export function ExampleReport({
         current={selected >= 0 ? selected : entries.length - 1}
         exampleId={caseId}
       />
-      <details className="text-cell">
-        <summary className="cursor-pointer">공개 풀이 역량별 환산 기준</summary>
-        <p className="my-2">
-          세 번의 자체 채점에서 공통으로 받은 기본 항목 점수를 역량별로 묶어
-          100점 만점으로 환산했어요. 총점은 추가 구현을 포함한 세 번의
-          평균이에요.
-        </p>
-        {axes.map((axis) => (
-          <p key={axis}>
-            {axis}　{analysis[axis].basis}
-          </p>
-        ))}
-      </details>
     </ResultLayout>
   );
 }

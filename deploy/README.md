@@ -1,8 +1,18 @@
 # dev 배포
 
-`dev` 대상 PR에서는 [GitHub Actions](../.github/workflows/dev-site.yml)가 코드 검사, 앱 테스트, 빌드, 컨테이너의 HTTP 응답을 확인한다. PR을 병합하거나 `dev`에 직접 푸시하면 같은 검사를 하고 통과한 웹과 API 컨테이너를 EC2에 배포한다. API는 서버에 [설정 파일](#시험-감독-api)이 있을 때만 켠다. 다른 브랜치에 푸시하는 것만으로는 서버가 바뀌지 않는다.
+공용 `dev`의 배포 대상은 서울의 `sphinx-dev` EKS 한 곳이다. PR에서는 [GitHub Actions](../.github/workflows/dev-site.yml)가 코드, 테스트, 빌드, PostgreSQL 17, 컨테이너의 HTTP 응답을 검사한다. 병합 또는 직접 푸시 후 다시 검사해 통과한 웹과 API 이미지만 배포한다.
 
-## 배포 과정
+1. [배포 작업](eks-release.sh)은 아티팩트의 SHA-256과 이미지의 커밋 라벨을 확인한다. GitHub OIDC로 dev 전용 역할을 받아 비공개 ECR에 올리고 다이제스트를 읽는다.
+2. 기존 HTTPS 서버를 거치는 고정 목적지 SSM 세션으로 비공개 EKS API에 접속한다. [설정과 회수 순서](../infra/eks/dev-delivery/README.md)를 참고한다.
+3. [교체와 복구](eks_release.py)는 최신 dev 커밋만 허용한다. API, 작업 처리기, 중계 서버, 웹을 차례대로 교체한다. 진행 중인 배포를 다음 푸시로 취소하지 않는다. 준비 검사가 실패하면 이번에 바뀐 이미지부터 역순으로 복구한다. 다른 작업이 변경한 버전은 건드리지 않는다.
+4. 배포 후 `/version.txt`가 dev 커밋과 일치하고 `/health.txt`, `/api/health/ready`가 정상인지 기존 접근망에서 확인한다. 기능 오류는 수정 또는 되돌림 PR로 복구한다. 자동 배포는 데이터베이스, 응시용 이미지, 클러스터 설정을 변경하지 않는다.
+5. 로컬에서 `python3 -B -m unittest discover -s deploy -p 'test_*.py'`와 `bash -n deploy/eks-release.sh`를 실행한다. 앱 검사는 [병합 체크리스트](../agent.md)를 따른다.
+
+## 전환 이전 EC2 배포 기록
+
+아래의 EC2 설치와 교체 절차는 기존 서버 복구용이다. 현재 EKS 배포에는 적용하지 않는다.
+
+### 당시 배포 과정
 
 1. GitHub의 Linux 실행기에서 Node.js 24로 워크스페이스를 빌드한다. [Dockerfile](../apps/web/Dockerfile)은 Next.js standalone 결과와 정적 파일, public 파일만 담는다. [API 이미지](../apps/api/Dockerfile)는 [빈 PostgreSQL 17](build-api.sh)로 확인하고, 두 이미지를 파일 하나로 묶는다. PostgreSQL은 별도로 운영한다. PlayGround에서 SQLite를 쓰는 이미지는 Node.js 24의 `node:sqlite`를 사용한다.
 2. 검증을 통과한 이미지를 GitHub Actions 아티팩트로 하루 보관한다. EC2로 보낼 때는 저장소 토큰 대신 [짧게 유효한 다운로드 주소](https://docs.github.com/en/rest/actions/artifacts#download-an-artifact)를 사용한다. GitHub에서 서버의 공개 인증서로 주소를 암호화한다.

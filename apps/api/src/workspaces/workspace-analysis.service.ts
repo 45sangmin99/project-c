@@ -112,7 +112,10 @@ export class WorkspaceAnalysisService {
     if (!usable(input.answer))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
     return this.withCoach(id, async (key) => {
-      const { files } = await this.storage.manifest(required(a.submissionRef));
+      const { files } = await this.storage.manifest(
+        required(a.submissionRef),
+        a,
+      );
       const candidates = files.filter(
         (f) =>
           f.size > 0 &&
@@ -133,7 +136,7 @@ export class WorkspaceAnalysisService {
       )[0]?.path;
       if (!file)
         fail('INPUT', '제출본에 평가할 수 있는 소스 파일이 없어요.', 400);
-      const raw = await this.readObject(submitted(a) + 'assessment.json');
+      const raw = await this.readObject(submitted(a) + 'assessment.json', a);
       const official = raw === undefined ? undefined : gradeRecord.parse(raw);
 
       const context = await reviewContext(db, this.storage, this.events, a, {
@@ -175,7 +178,7 @@ export class WorkspaceAnalysisService {
     const input = coachingTurns(turns);
     const cacheKey =
       submitted(a) +
-      'replay-v1-' +
+      'replay-v4-' +
       hash(JSON.stringify([grade, input])) +
       '.json';
     const cached = input.length ? await this.readObject(cacheKey) : undefined;
@@ -245,7 +248,7 @@ export class WorkspaceAnalysisService {
     )
       fail('PENDING', '제출이 확정된 뒤 분석을 볼 수 있습니다.');
     const root = submitted(attempt);
-    const raw = await this.readObject(root + 'assessment.json');
+    const raw = await this.readObject(root + 'assessment.json', attempt);
     return {
       attempt,
       root,
@@ -330,9 +333,9 @@ export class WorkspaceAnalysisService {
     }
   }
 
-  private async readObject(key: string): Promise<unknown> {
+  private async readObject(key: string, source?: Attempt): Promise<unknown> {
     try {
-      return JSON.parse((await this.storage.get(key)).toString('utf8'));
+      return JSON.parse((await this.storage.get(key, source)).toString('utf8'));
     } catch (error) {
       if (error instanceof NoSuchKey) return undefined;
       throw error;

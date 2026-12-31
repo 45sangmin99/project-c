@@ -1,0 +1,92 @@
+# Installed by the operator, never by the GitHub role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  namespace: dev
+  name: update-service-images
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [api, worker, relay, web]
+    verbs: [get, patch]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sphinx-dev-service-images
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments]
+  matchConditions:
+    - name: release-only
+      expression: "'sphinx:dev-release' in request.userInfo.groups"
+  variables:
+    - name: pod
+      expression: object.spec.template.spec
+    - name: oldPod
+      expression: oldObject.spec.template.spec
+    - name: container
+      expression: variables.pod.containers[0]
+    - name: oldContainer
+      expression: variables.oldPod.containers[0]
+  validations:
+    - expression: >-
+        request.namespace == 'dev' && request.name in ['api','worker','relay','web'] &&
+        variables.pod.containers.size() == 1 && variables.container.name == request.name &&
+        variables.container.image.matches('^ACCOUNT_ID[.]dkr[.]ecr[.]ap-northeast-2[.]amazonaws[.]com/sphinx/dev-eks@sha256:[0-9a-f]{64}$')
+      message: "Use a pinned dev service image."
+    - expression: >-
+        object.spec.replicas == oldObject.spec.replicas && object.spec.strategy == oldObject.spec.strategy &&
+        object.spec.template.metadata.labels == oldObject.spec.template.metadata.labels &&
+        object.spec.template.metadata.?annotations == oldObject.spec.template.metadata.?annotations &&
+        variables.pod.serviceAccountName == request.name &&
+        variables.pod.serviceAccountName == variables.oldPod.serviceAccountName &&
+        variables.pod.automountServiceAccountToken == variables.oldPod.automountServiceAccountToken &&
+        variables.pod.nodeSelector == variables.oldPod.nodeSelector &&
+        variables.pod.securityContext == variables.oldPod.securityContext &&
+        variables.pod.?volumes == variables.oldPod.?volumes &&
+        !has(variables.pod.initContainers) && !has(variables.pod.ephemeralContainers) &&
+        !has(variables.pod.nodeName) && !has(variables.pod.hostAliases) &&
+        !has(variables.pod.hostNetwork) && !has(variables.pod.hostPID) &&
+        !has(variables.pod.hostIPC) && !has(variables.pod.imagePullSecrets)
+      message: "Keep the reviewed service identity, scheduling and volumes."
+    - expression: >-
+        variables.container.securityContext == variables.oldContainer.securityContext &&
+        variables.container.env == variables.oldContainer.env &&
+        variables.container.envFrom == variables.oldContainer.envFrom &&
+        variables.container.resources == variables.oldContainer.resources &&
+        variables.container.ports == variables.oldContainer.ports &&
+        variables.container.livenessProbe == variables.oldContainer.livenessProbe &&
+        variables.container.readinessProbe == variables.oldContainer.readinessProbe &&
+        variables.container.?lifecycle == variables.oldContainer.?lifecycle &&
+        variables.container.?volumeMounts == variables.oldContainer.?volumeMounts &&
+        !has(variables.container.volumeDevices) && !has(variables.container.startupProbe) &&
+        !has(variables.container.command) && !has(variables.container.args)
+      message: "Keep the reviewed service process, probes and environment."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sphinx-dev-service-images
+spec:
+  policyName: sphinx-dev-service-images
+  validationActions: [Deny]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  namespace: dev
+  name: update-service-images
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: update-service-images
+subjects:
+  - kind: Group
+    name: sphinx:dev-release
+    apiGroup: rbac.authorization.k8s.io

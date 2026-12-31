@@ -1,8 +1,13 @@
 'use client';
 
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, ChevronRight, LoaderCircle } from 'lucide-react';
-import { coachingAction, type WrittenQuestion } from '@project-c/contracts';
+import { ArrowRight, ArrowUp, LoaderCircle } from 'lucide-react';
+import {
+  attemptReplay,
+  coachingAction,
+  type WrittenQuestion,
+} from '@project-c/contracts';
+import { verdicts } from '../replay/verdicts';
 import { Mascot } from '@/app/(site)/home/mascot';
 import { axes } from '../../report/triangle-scores';
 import { CoachingMarkdown } from './coaching-markdown';
@@ -26,70 +31,43 @@ function openReview(entry: Entry) {
   location.assign(entry.href);
 }
 
-const verdicts = [
-  { mark: '!!', label: '탁월' },
-  { mark: '!', label: '좋은 수' },
-  { mark: '✓', label: '무난한 수' },
-  { mark: '?!', label: '아쉬운 수' },
-  { mark: '??', label: '블런더' },
-];
-
-function VerdictSummary({
-  entry,
-  marks,
-}: {
-  entry: Entry;
-  marks: readonly string[];
-}) {
-  const groups = verdicts
-    .map(({ mark, label }) => ({
-      mark,
-      label,
-      count: marks.filter((value) => value === mark).length,
-      step: marks.indexOf(mark) + 1,
-    }))
-    .filter(({ count }) => count > 0);
-  const highlights = groups.filter(
-    ({ mark }) => mark === '!!' || mark === '??',
-  );
-  const headline = highlights.length ? highlights : groups.slice(0, 2);
+function VerdictCounts({ entry }: { entry: Entry }) {
+  const [saved, setSaved] = useState<string[]>([]);
+  const id = entry.attemptId;
+  useEffect(() => {
+    if (!id) return;
+    const controller = new AbortController();
+    // 이미 생성한 리뷰만 읽는다. 새 분석은 리뷰를 시작할 때 요청한다.
+    api(
+      '/' + id + '/analysis/replay',
+      attemptReplay,
+      undefined,
+      undefined,
+      controller.signal,
+    )
+      .then(({ notes }) => setSaved(notes.map(({ mark }) => mark)))
+      .catch(() => setSaved([]));
+    return () => controller.abort();
+  }, [id]);
+  const marks = entry.marks ?? saved;
+  if (!marks.length) return null;
   return (
-    <>
-      <h2>
-        {headline
-          .map(({ label, count }) => label + ' ' + count + '개')
-          .join(', ')}
-        !
-      </h2>
-      <p>
-        {marks.length === 1
-          ? '이 장면을 같이 볼까요?'
-          : '어떤 장면부터 볼까요?'}
-      </p>
-      <div
-        className={styles.verdicts}
-        aria-label={entry.round + '회차 판정'}
-        role="group"
-      >
-        {groups.map(({ mark, label, count, step }) => (
-          <button
-            key={mark}
-            type="button"
-            aria-label={label + ' ' + count + '개, 첫 장면 보기'}
-            onClick={() =>
-              openReview({ ...entry, href: entry.href + '&step=' + step })
-            }
-          >
-            <span data-mark={mark} aria-hidden="true">
-              {mark}
-            </span>
-            {label}
-            <b>{count}개</b>
-            <ChevronRight size={16} />
-          </button>
-        ))}
-      </div>
-    </>
+    <dl className={styles.counts} aria-label="판정별 횟수">
+      {verdicts.map(({ mark, label, color }) => {
+        const count = marks.filter((value) => value === mark).length;
+        return (
+          <div key={mark}>
+            <dt>
+              <span style={{ backgroundColor: color }} aria-hidden="true">
+                {mark}
+              </span>
+              {label}
+            </dt>
+            <dd>{count}회</dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -265,14 +243,10 @@ export function ResultCoach({
         <div ref={feed} className={styles.feed}>
           <Mascot typing={busy} />
           <div className={styles.intro}>
-            {active.marks?.length ? (
-              <VerdictSummary entry={active} marks={active.marks} />
-            ) : (
-              <>
-                <h2>{lead}</h2>
-                <p>{active.next}</p>
-              </>
-            )}
+            <h2>{active.focus ?? lead}</h2>
+            <p>{active.summary}</p>
+            {!exampleId && <p>{active.next}</p>}
+            <VerdictCounts key={active.href} entry={active} />
             <button
               type="button"
               className={styles.startReview}
@@ -354,8 +328,8 @@ export function ResultCoach({
         current={index}
         select={select}
         entries={entries}
-        baseline={baseline}
         example={!!exampleId}
+        baseline={baseline}
       />
       {index === current ? (
         files

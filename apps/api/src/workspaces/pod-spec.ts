@@ -40,9 +40,20 @@ export function createJob(
     'sphinx.run/attempt': task.attemptId,
     'sphinx.run/generation': String(task.generation),
   };
-  const volumes = ['work', 'runner-link', 'collector-link', 'journal'].map(
-    (name) => ({ name, emptyDir: {} }),
-  );
+  // 한 sandbox 안에서 여러 컨테이너가 사용하는 볼륨만 공유한다.
+  // gVisor가 별도 tmpfs를 만들면 Gateway가 두 Unix 소켓을 찾지 못한다.
+  const shared = ['work', 'runner-link', 'collector-link'];
+  const volumes = [...shared, 'journal'].map((name) => ({
+    name,
+    emptyDir: {},
+  }));
+  const mounts: Record<string, string> = {};
+  for (const volume of shared) {
+    const hint = 'dev.gvisor.spec.mount.' + volume;
+    mounts[hint + '.share'] = 'pod';
+    mounts[hint + '.type'] = 'tmpfs';
+    mounts[hint + '.options'] = 'rw,rprivate';
+  }
   const mount = (name: string, mountPath: string, readOnly = false) => ({
     name,
     mountPath,
@@ -99,6 +110,7 @@ export function createJob(
         metadata: {
           labels,
           annotations: {
+            ...mounts,
             'karpenter.sh/do-not-disrupt': 'true',
             'cluster-autoscaler.kubernetes.io/safe-to-evict': 'false',
           },

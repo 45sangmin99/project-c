@@ -51,6 +51,9 @@ spec:
             {{- if $web }}
             - {name: AUTH_URL, value: {{ $.Values.origin | quote }}}
             - {name: API_ORIGIN, value: "http://api:4000"}
+            {{- if $.Values.proctoring }}
+            - {name: PROCTORING, value: "on"}
+            {{- end }}
             {{- else }}
             - {name: WORKSPACE_RUNTIME, value: kubernetes}
             - {name: WORKSPACE_RUNTIME_ID, value: {{ $.Values.runtimeId | quote }}}
@@ -60,6 +63,9 @@ spec:
             - {name: WEB_ORIGIN, value: "http://web:3000"}
             - {name: WORKSPACE_PRIVATE_BUCKET, value: {{ required "bucket" $.Values.bucket | quote }}}
             - {name: WORKSPACE_REQUIRE_FOLLOWUP, value: {{ $.Values.followUp | quote }}}
+            {{- if and (eq $role "api") (eq $.Values.environment "dev") $.Values.legacyWorkspaceBucket }}
+            - {name: WORKSPACE_LEGACY_BUCKET, value: {{ $.Values.legacyWorkspaceBucket | quote }}}
+            {{- end }}
             {{- if ne $role "relay" }}
             {{- if and (eq $.Values.environment "dev") $.Values.sharedMaterialsBucket }}
             - {name: WORKSPACE_SHARED_MATERIALS_BUCKET, value: {{ $.Values.sharedMaterialsBucket | quote }}}
