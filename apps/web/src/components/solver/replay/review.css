@@ -159,6 +159,24 @@
 #aiThread .userMsg {
   max-height: none;
 }
+#aiThread .userMsg mark {
+  background: #ffe783;
+  color: #28230e;
+  border-radius: 0.16em;
+  box-shadow:
+    0.13em 0 #ffe783,
+    -0.13em 0 #ffe783;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+#aiThread.caution .userMsg mark {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  text-decoration: underline solid #ff817b 0.15em;
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: none;
+}
 #work.stepping :focus-visible {
   outline: none;
 }

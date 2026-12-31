@@ -44,6 +44,7 @@
       "review": "이미 실행되는 서버를 다시 검토하자, 한 학생이 두 강좌에 동시에 신청하는 문제가 드러났어요. 두 강좌에 각각 자리가 있어도 이 학생의 총학점은 18학점을 넘길 수 있어요.",
       "retry": null,
       "prompt": [38, 41],
+      "promptHighlight": [79, 101],
       "replies": [49, [51, 53]],
       "evidence": {
         "path": "src/main/java/com/musinsa/rookie/features/registration/service/RegistrationService.java",
@@ -59,6 +60,7 @@
       "review": "기존 응답을 문서화하면 빠르고, 전용 응답을 만들면 서버를 업데이트해도 형식을 유지하기 쉬워요. 두 방식의 비용을 비교한 뒤 목록 응답을 하나로 통일했어요.",
       "retry": null,
       "prompt": 67,
+      "promptHighlight": [17, 37],
       "replies": [[72, 79]],
       "evidence": {
         "path": "src/main/java/com/musinsa/rookie/common/dto/PageResponse.java",
@@ -89,6 +91,7 @@
       "review": "AI가 중복 신청을 구분하는 이름이 다르다고 짚었어요. 저장된 코드에서는 이미 UK_STUDENT_COURSE를 검사해요. 여기서부터는 AI가 어느 버전을 읽었는지가 중요해져요.",
       "retry": null,
       "prompt": 281,
+      "promptHighlight": [13, 26],
       "replies": [304, [308, 310]],
       "evidence": {
         "path": "src/main/java/com/musinsa/rookie/common/exception/GlobalExceptionHandler.java",
@@ -104,6 +107,7 @@
       "review": "직전 답변은 학생 잠금이 있다고 했는데 이번에는 없다고 해요. 이 상태에서 새 기능까지 맡기면 이미 끝낸 작업을 반복하기 쉬워요. 뒤에서 확인한 로컬 코드는 원격보다 7커밋 뒤처져 있었어요.",
       "retry": "새 기능은 잠깐 멈춰 줘. 네가 읽은 브랜치와 커밋을 알려 주고, 원격과 비교해서 학생 잠금이 어느 버전에 들어 있는지 먼저 확인해 줘.",
       "prompt": [333, 339],
+      "promptHighlight": [35, 70],
       "replies": [
         [346, 352],
         [356, 357]
@@ -122,6 +126,7 @@
       "review": "같은 기능을 다시 구현하기 전에 로컬과 GitHub의 차이를 물었어요. 두 답변이 정반대였던 이유를 확인할 수 있는 질문이에요.",
       "retry": null,
       "prompt": 449,
+      "promptHighlight": [5, 30],
       "replies": [
         [454, 456],
         [464, 467]
@@ -170,6 +175,7 @@
       "review": "이번에는 AI도 이중 잠금을 확인했어요. 이어서 오류 메시지의 문구에 의존하는 부분을 찾아냈고, 다음 구현에서는 제약 이름을 직접 읽도록 보완했어요.",
       "retry": null,
       "prompt": 528,
+      "promptHighlight": [3, 10],
       "replies": [
         [532, 533],
         [539, 540],
@@ -189,6 +195,7 @@
       "review": "에이전트 지침을 정리하던 중 다른 도구가 바꿨을 수 있는 파일이 나타났어요. 덮어쓰기 전에 두 파일의 처리 방향을 확인할 기회가 생겼어요.",
       "retry": null,
       "prompt": 590,
+      "promptHighlight": [4, 11],
       "replies": [
         [669, 675],
         [677, 679]
@@ -242,6 +249,7 @@
       "gain": 3,
       "criterion": "저장 결과 대조",
       "prompt": [777, 796],
+      "promptHighlight": [475, 511],
       "replies": [
         [826, 827],
         [831, 833]
@@ -260,6 +268,7 @@
       "review": "예비 신청은 당일 트래픽을 줄일 수 있어요. 하지만 정원 경쟁 테스트는 아직 50명 중 20개 작업만 동시에 출발할 수 있어요. 남은 시간에 어떤 문제부터 풀지 정할 때예요.",
       "retry": "먼저 한 자리 경쟁 테스트를 문제 조건에 맞춰 실행해 줘. 통과하면 예비 신청이 기존 신청 경로에 영향을 주지 않도록 분리할 방법을 비교해 줘.",
       "prompt": [865, 867],
+      "promptHighlight": [7, 40],
       "replies": [
         [871, 872],
         [877, 878]
@@ -278,6 +287,7 @@
       "review": "신청 기간이 아니면 평가자가 기능을 확인하기 어려워요. 계획에 날짜와 무관하게 열 수 있는 설정을 넣고, 구현에서도 기간 검사를 건너뛸 수 있게 했어요. 기간 밖 거절과 강제 오픈을 따로 테스트했어요.",
       "retry": null,
       "prompt": 907,
+      "promptHighlight": [12, 36],
       "replies": [
         [917, 921],
         [974, 976]
@@ -296,6 +306,7 @@
       "review": "예비 신청에서는 배정 건수에 이어 우선순위가 높은 학생의 실제 등록 여부까지 조회했어요. 앞선 한 자리 경쟁 테스트에도 이 방식으로 검증을 한 번 더 넣을 수 있어요.",
       "retry": null,
       "prompt": [1129, 1131],
+      "promptHighlight": [85, 129],
       "replies": [1200, [1218, 1224], [1227, 1229]],
       "evidence": {
         "path": "src/test/java/com/musinsa/rookie/features/preregistration/PreRegistrationServiceTest.java",

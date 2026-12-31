@@ -1,3 +1,4 @@
+import { MusinsaPreview } from '@/components/problems/musinsa-preview';
 import { completedExamples } from '@/lib/server/replays/assigned';
 import { SiteFooter } from '@/components/site-footer';
 import { connection } from 'next/server';
@@ -18,12 +19,14 @@ export default async function PersonalHome() {
   if (getIdentityConfig() && !user) redirect('/login');
   if (user)
     return (
-      <HomeAgent
-        examples={await completedExamples(user.id)}
-        owner={user.id}
-        name={user.name}
-        footer={<SiteFooter />}
-      />
+      <MusinsaPreview>
+        <HomeAgent
+          examples={await completedExamples(user.id)}
+          owner={user.id}
+          name={user.name}
+          footer={<SiteFooter />}
+        />
+      </MusinsaPreview>
     );
   const problems = (await listProblems()).map(
     ({ id, title, client, job, hasFollowUp }) => ({
@@ -35,7 +38,7 @@ export default async function PersonalHome() {
     }),
   );
   return (
-    <>
+    <MusinsaPreview>
       <main className="sphinx-page personal-home container pb-16">
         <h1 className="visually-hidden">내 홈</h1>
         <FeaturedJobs />
@@ -43,6 +46,6 @@ export default async function PersonalHome() {
         <HiringBoard />
       </main>
       <SiteFooter />
-    </>
+    </MusinsaPreview>
   );
 }
