@@ -32,10 +32,10 @@ type SavedAttempt = Pick<Attempt, 'id'>;
 export function prefix(id: string): string {
   return 'workspaces/' + id + '/';
 }
-function objectKey(root: string, sha: string): string {
+export function objectKey(root: string, sha: string): string {
   return root + 'objects/' + sha;
 }
-function backup(id: string): string {
+export function backup(id: string): string {
   return prefix(id) + 'backup/';
 }
 export function submitted(w: Attempt): string {

@@ -1,4 +1,5 @@
 'use client';
+import { redirect } from 'next/navigation';
 import {
   useCallback,
   useEffect,
@@ -269,6 +270,9 @@ export function PracticeWorkspace(props: PracticeProps) {
       />
     );
   if (attempt.state === 'READY' || attempt.state === 'RUNNING') {
+    // 내 활동의 기존 이어 풀기 주소도 서버가 확인한 브라우저 응시로 돌려보낸다.
+    if (attempt.provider === 'assessment')
+      redirect('/problems/' + problemId + '/exam?attempt=' + attempt.attemptId);
     return (
       <ProctoringGate isFullHeight>
         <WorkDesktop

@@ -1,11 +1,20 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  workspaceBatch,
   type WorkspaceBatch,
   type WorkspaceChatLine,
 } from '@project-c/contracts';
 import { workspaceBatches as b, workspaces as w } from '@project-c/database';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
-import { type Attempt, fail, hash, required } from './workspace-policy.js';
+import {
+  type Attempt,
+  fail,
+  hash,
+  required,
+  isBrowserAssessment,
+  isWorking,
+} from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore, type Transaction } from './workspace-store.js';
 
@@ -56,8 +65,59 @@ export class WorkspaceEvents {
   ) {}
 
   async receive(a: Attempt, batch: WorkspaceBatch): Promise<Ack> {
-    if (a.id !== batch.attemptId)
+    if (!a.taskId || a.id !== batch.attemptId)
       fail('FORBIDDEN', '응시가 일치하지 않습니다.', 403);
+    return this.persist(a, batch, 'collector');
+  }
+
+  // 직접 응시는 서버가 검증한 문답으로만 묶음을 만든다. 외부에서 순번·기록을 지정할 수 없다.
+  async recordBrowserTurn(
+    a: Attempt,
+    turn: { question: string; answer: string; askedAt: Date },
+  ): Promise<void> {
+    if (
+      !isBrowserAssessment(a) ||
+      !isWorking(a) ||
+      !a.deadlineAt ||
+      !a.startedAt ||
+      a.endedAt
+    ) {
+      fail('FORBIDDEN', '진행 중인 웹 평가가 아닙니다.', 403);
+    }
+    const sequence = a.lastSequence + 1;
+    const requestId = randomUUID();
+    const batch = workspaceBatch.parse({
+      attemptId: a.id,
+      batchNumber: a.lastBatch + 1,
+      events: [
+        {
+          sequence,
+          timestamp: turn.askedAt.toISOString(),
+          type: 'chat.send',
+          source: 'web',
+          actor: 'USER',
+          parentSequence: null,
+          content: { requestId, text: turn.question },
+        },
+        {
+          sequence: sequence + 1,
+          timestamp: new Date().toISOString(),
+          type: 'chat.answer',
+          source: 'web',
+          actor: 'AI',
+          parentSequence: sequence,
+          content: { requestId, text: turn.answer },
+        },
+      ],
+    });
+    await this.persist(a, batch, 'browser');
+  }
+
+  private async persist(
+    a: Attempt,
+    batch: WorkspaceBatch,
+    origin: 'collector' | 'browser',
+  ): Promise<Ack> {
     const digest = hash(JSON.stringify(batch));
     const same = and(
       eq(b.attemptId, a.id),
@@ -75,7 +135,16 @@ export class WorkspaceEvents {
           and(
             eq(w.id, a.id),
             eq(w.generation, a.generation),
-            eq(w.taskId, required(a.taskId)),
+            origin === 'browser'
+              ? and(
+                  eq(w.userId, a.userId),
+                  eq(w.provider, 'assessment'),
+                  isNull(w.taskId),
+                  eq(w.state, 'RUNNING'),
+                  isNull(w.pausedAt),
+                  sql`${w.deadlineAt} > clock_timestamp()`,
+                )
+              : eq(w.taskId, required(a.taskId)),
             isNull(w.endedAt),
           ),
         )
@@ -122,11 +191,11 @@ export class WorkspaceEvents {
       high,
     );
   }
-  async history(a: Attempt): Promise<WorkspaceChatLine[]> {
-    return (await this.conversation(a, true)).lines.slice(-100);
+  async history(a: Attempt, batches = 40): Promise<WorkspaceChatLine[]> {
+    return (await this.conversation(a, true, batches)).lines.slice(-100);
   }
-  async conversation(a: Attempt, recent = false) {
-    const limit = recent ? 40 : 200;
+  async conversation(a: Attempt, recent = false, batches = 40) {
+    const limit = recent ? batches : 200;
     const rows = await this.store.db
       .select({ key: b.objectKey })
       .from(b)

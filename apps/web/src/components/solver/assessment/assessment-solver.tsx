@@ -50,7 +50,8 @@ type AttemptProps = {
   saving: boolean;
   blocked: boolean;
   notice?: ReactNode;
-  link: PracticeLink;
+  link?: PracticeLink;
+  onAsk?: PreviewProps['onAsk'];
   initialFiles?: Answers;
   onExit: () => void;
   onSubmit: (files: Answers) => void | Promise<void>;
@@ -146,7 +147,8 @@ function AssessmentContent(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [marks, setMarks] = useState<(boolean | null)[]>();
-  const hasAssist = !knowledge && !!(preview || live?.link);
+  const browser = !!live && !live.link;
+  const hasAssist = !knowledge && !!(preview || live?.link || live?.onAsk);
   const [assist, setAssist] = useState(hasAssist);
   const [attached, setAttached] = useState<string[]>([]);
   const [file, setFile] = useState('report.md');
@@ -311,7 +313,7 @@ function AssessmentContent(props: Props) {
     setError('');
     try {
       if (live) {
-        // 실제 제출 확인과 결과 전환은 기존 작업 공간이 담당한다.
+        if (browser) close();
         await live.onSubmit(reportFiles);
         return;
       }
@@ -398,6 +400,7 @@ function AssessmentContent(props: Props) {
       data-type={problem.assessment}
       data-open={assist && hasAssist}
       data-live={!!live}
+      data-proctored={!!live?.link}
     >
       <div className={s.heading}>
         <header className={s.top}>
@@ -430,7 +433,7 @@ function AssessmentContent(props: Props) {
           <button
             className={s.exit}
             disabled={busy}
-            onClick={() => (live ? live.onExit() : setAction('exit'))}
+            onClick={() => (live?.link ? live.onExit() : setAction('exit'))}
           >
             <LogOut size={15} />
             {previewSwitcher ? '미리보기 종료' : '나가기'}
@@ -690,7 +693,7 @@ function AssessmentContent(props: Props) {
               index={index}
               attached={attached}
               setAttached={setAttached}
-              onAsk={preview?.onAsk}
+              onAsk={props.onAsk}
               link={live?.link}
               onClose={() => setAssist(false)}
             />
@@ -740,7 +743,9 @@ function AssessmentContent(props: Props) {
                 ? '저장 확인 필요'
                 : live.saving
                   ? '저장 중…'
-                  : '작업 공간 연결됨'}
+                  : browser
+                    ? '자동 저장됨'
+                    : '작업 공간 연결됨'}
             </small>
           )}
         </div>
@@ -774,7 +779,7 @@ function AssessmentContent(props: Props) {
             className={s.primary}
             disabled={blocked}
             onClick={() => {
-              if (live && done === count) void submit();
+              if (live?.link && done === count) void submit();
               else setAction(marks ? 'result' : 'submit');
             }}
           >
@@ -797,6 +802,12 @@ function AssessmentContent(props: Props) {
                   : '자료를 클릭해 확대하거나 AI 어시스트에 첨부할 수 있어요.'}
               </p>
               <p>{problem.submission}</p>
+              {browser && (
+                <p>
+                  답안은 자동 저장돼요. 나가도 시간은 계속 흐르며 마감 시
+                  마지막으로 저장된 답안이 제출돼요.
+                </p>
+              )}
               {previewSwitcher && (
                 <p>
                   미리보기에서는 응시 시간이 차감되지 않아요. 답안은 이 브라우저
@@ -817,6 +828,26 @@ function AssessmentContent(props: Props) {
                 <a className={s.primary} href={preview.exitHref}>
                   나가기
                 </a>
+              </div>
+            </>
+          )}
+          {action === 'exit' && browser && (
+            <>
+              <p>
+                답안을 저장하고 나갑니다. 남은 시간은 계속 줄어들며 마감 전까지
+                이어 풀 수 있어요.
+              </p>
+              <div>
+                <button onClick={close}>계속 풀기</button>
+                <button
+                  className={s.primary}
+                  onClick={() => {
+                    close();
+                    live.onExit();
+                  }}
+                >
+                  저장하고 나가기
+                </button>
               </div>
             </>
           )}

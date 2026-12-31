@@ -3,7 +3,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { GatewayLink } from './gateway-link.js';
 import { WorkspaceEvents } from './workspace-events.js';
-import { type Attempt, elapsed, minute } from './workspace-policy.js';
+import {
+  type Attempt,
+  elapsed,
+  isBrowserAssessment,
+  minute,
+} from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore } from './workspace-store.js';
 
@@ -55,7 +60,8 @@ export class WorkspaceSubmission {
     const gaps = await this.events.gaps(current);
     const waiting = elapsed(a.submittingAt) < minute;
     const missing = !!gaps.length || (attached && !logs?.complete);
-    const needsFallback = !files?.valid;
+    // 웹 평가는 마지막으로 저장한 답안이 정본이다. 실행기의 저장 응답을 기다리지 않는다.
+    const needsFallback = !isBrowserAssessment(current) && !files?.valid;
     if (waiting && (missing || (attached && needsFallback))) {
       await this.store.update(current, {
         notice: '제출 파일 또는 행동 기록을 다시 저장하고 있습니다.',

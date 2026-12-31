@@ -28,6 +28,15 @@ export default async function PreparePage({
     token === undefined && (await usesWorkspace(problem.id, publication));
   if (typeof token === 'string')
     redirect('/invite/' + encodeURIComponent(token));
+  if (publication?.assessmentType) {
+    redirect(
+      '/problems/' +
+        problem.id +
+        (typeof attempt === 'string'
+          ? '/solve?attempt=' + encodeURIComponent(attempt)
+          : ''),
+    );
+  }
   const guide = problem.practice
     ? getPracticeGuide(problemId, problem.practice)
     : undefined;

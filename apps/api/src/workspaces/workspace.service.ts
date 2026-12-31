@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import {
+  assessmentType,
   workspaceConsentVersion,
   type PracticeHistory,
   type WorkspaceConsent,
@@ -10,6 +11,7 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import {
+  problemVersions as v,
   writtenReviews,
   workspaces as w,
   workspaceConsents as consent,
@@ -19,6 +21,7 @@ import {
 } from '@project-c/database';
 import { and, count, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import { admission } from './workspace-admission.js';
+import { prepareBrowserAnswers } from './browser-answers.js';
 import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
 import {
@@ -34,6 +37,7 @@ import {
   fail,
   hash,
   holdWindow,
+  isBrowserAssessment,
   isHeld,
   isWorking,
   loginExpired,
@@ -51,6 +55,38 @@ import {
 } from './workspace-store.js';
 
 type Receipt = (typeof r.$inferSelect)['result'];
+
+// 클라이언트가 보낸 유형은 사용하지 않는다. settingsForAttempt가 확정한 공개판만 확인한다.
+async function browserProblem(
+  tx: Transaction,
+  problemId: string,
+  versionId: string,
+): Promise<boolean> {
+  if (!problemId.startsWith('rastra-')) return false;
+  const [version] = await tx
+    .select({ details: v.details })
+    .from(v)
+    .where(
+      and(
+        eq(v.id, versionId),
+        eq(v.problemId, problemId),
+        eq(v.state, 'PUBLISHED'),
+        eq(v.rights, 'serve'),
+      ),
+    );
+  return (
+    version?.details.origin === 'rastra' &&
+    assessmentType.safeParse(version.details.rastraKind).success
+  );
+}
+
+function answerConflict(): never {
+  fail(
+    'ANSWER_CONFLICT',
+    '다른 화면에서 답안이 변경됐어요. 새로고침한 뒤 확인해 주세요.',
+  );
+}
+
 function signature(
   key: string | undefined,
   body: unknown,
@@ -164,7 +200,17 @@ export class WorkspaceService {
           problemId,
           problemVersionId,
         );
-        const state = await admission(tx, this.config, true);
+        const browser =
+          'problemVersionId' in problem &&
+          (await browserProblem(tx, problemId, problem.problemVersionId));
+        const state = browser
+          ? 'READY'
+          : await admission(tx, this.config, true);
+        const prepareUntil = hold
+          ? new Date(Date.now() + holdWindow)
+          : browser
+            ? new Date(Date.now() + loginWindow)
+            : null;
         const [created] = await tx
           .insert(w)
           .values({
@@ -176,19 +222,26 @@ export class WorkspaceService {
               this.config.runtime === 'kubernetes'
                 ? this.config.runtimeId
                 : null,
-            wakeAt: state === 'QUEUED' ? null : new Date(),
-            prepareUntil: hold ? new Date(Date.now() + holdWindow) : null,
+            wakeAt: browser
+              ? prepareUntil
+              : state === 'QUEUED'
+                ? null
+                : new Date(),
+            prepareUntil,
+            ...(browser ? { provider: 'assessment', loginReady: true } : {}),
             ...problem,
             consentAt: choice.acceptedAt,
             consentVersion: choice.version,
             training: choice.training,
           })
           .returning({ attemptId: w.id, state: w.state });
-        await tx.insert(tasks).values({
-          attemptId: created.attemptId,
-          generation: 1,
-          ...this.config.settings(),
-        });
+        if (!browser) {
+          await tx.insert(tasks).values({
+            attemptId: created.attemptId,
+            generation: 1,
+            ...this.config.settings(),
+          });
+        }
         result = created;
       }
       await tx
@@ -301,12 +354,14 @@ export class WorkspaceService {
   async enter(userId: string, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (!isHeld(a)) return this.describe(a);
+    const prepareUntil =
+      a.state === 'READY' ? new Date(Date.now() + loginWindow) : null;
     const updated = await this.store.update(
       { ...a, lease: null },
       {
         // 아직 준비하는 중이면 준비를 마쳤을 때 정한다.
-        prepareUntil:
-          a.state === 'READY' ? new Date(Date.now() + loginWindow) : null,
+        prepareUntil,
+        ...(isBrowserAssessment(a) ? { wakeAt: prepareUntil } : {}),
       },
     );
     return this.describe(updated);
@@ -327,9 +382,14 @@ export class WorkspaceService {
     ) {
       fail('EXTENSION', '선택 시간에 한 번만 연장할 수 있습니다.');
     }
+    const prepareUntil = new Date(Date.now() + loginWindow);
     const [updated] = await this.store.db
       .update(w)
-      .set({ extended: true, prepareUntil: new Date(Date.now() + loginWindow) })
+      .set({
+        extended: true,
+        prepareUntil,
+        ...(isBrowserAssessment(a) ? { wakeAt: prepareUntil } : {}),
+      })
       .where(and(current(a), eq(w.extended, false)))
       .returning();
     return status(required(updated));
@@ -340,11 +400,45 @@ export class WorkspaceService {
     body: WorkspaceStart,
   ): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
-    if (a.model && (a.model !== body.model || a.provider !== body.provider))
+    const browser = isBrowserAssessment(a);
+    if (browser && (body.provider !== 'raon' || body.model !== 'raon-1-mini'))
+      fail('MODEL', '사용 가능한 도구를 선택해 주세요.');
+    if (
+      !browser &&
+      a.model &&
+      (a.model !== body.model || a.provider !== body.provider)
+    )
       fail('FIXED', '처음 선택한 AI와 모델로만 재개할 수 있습니다.');
     if (a.state === 'RUNNING') return this.describe(a);
     if (a.state !== 'READY' || expired(a.prepareUntil))
       fail('NOT_READY', '시작 가능 시간을 확인해 주세요.');
+    if (browser) {
+      // 무응답으로 마감되더라도 제출 가능한 초기 답안을 확보한 뒤 시간을 잰다.
+      const checkpoint = await prepareBrowserAnswers(this.files, a, this.store);
+      const startedAt = new Date();
+      if (expired(a.prepareUntil, startedAt.getTime()))
+        fail('TIMEOUT', '준비 시간이 만료됐습니다.');
+      const deadlineAt = new Date(
+        startedAt.getTime() + a.durationSeconds * 1000,
+      );
+      return this.describe(
+        await this.store.update(
+          { ...a, lease: null },
+          {
+            state: 'RUNNING',
+            model: body.model,
+            startedAt,
+            deadlineAt,
+            prepareUntil: null,
+            lastCheckpoint: checkpoint,
+            lastValid: checkpoint,
+            lastValidAt: startedAt,
+            wakeAt: deadlineAt,
+            notice: null,
+          },
+        ),
+      );
+    }
     const check = await this.gateway.check(a);
     if (!check.loginReady)
       fail('LOGIN_REQUIRED', 'AI 연결을 먼저 확인해 주세요.');
@@ -409,7 +503,7 @@ export class WorkspaceService {
   }
   async resume(userId: string, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
-    if (a.state !== 'AWAY') {
+    if (a.state !== 'AWAY' || isBrowserAssessment(a)) {
       if (a.endedAt) fail('ENDED', '종료된 응시입니다.');
       return status(a);
     }
@@ -451,6 +545,7 @@ export class WorkspaceService {
     if (a.state === 'SAVING' || a.state === 'AWAY') return status(a);
     if (!isWorking(a))
       fail('NOT_RUNNING', '풀이 중에만 임시로 나갈 수 있습니다.');
+    if (isBrowserAssessment(a)) return status(a);
     return status(
       await this.store.update(
         { ...a, lease: null },
@@ -494,24 +589,37 @@ export class WorkspaceService {
     const a = await this.store.owned(userId, id);
     if (!isWorking(a))
       fail('NOT_RUNNING', '진행 중인 응시만 제출할 수 있습니다.');
-    const info = await this.gateway.check(a);
-    if (info.bytes > a.submissionLimit)
-      fail('OVERSIZE', '제출 용량을 초과했습니다. 파일을 삭제해 주세요.', 413);
-    if (info.busy && !body.stopActiveRun)
-      fail('BUSY', 'AI가 작업 중입니다. 작업을 중단하고 제출할까요?');
-    if (info.warnings.length && !body.confirmWarnings)
-      fail('README', info.warnings.join(' '));
-    await this.gateway.command(a, 'freeze', { manual: true, ...body });
+    const browser = isBrowserAssessment(a);
+    if (browser) {
+      if (!a.lastCheckpoint || body.revision !== hash(a.lastCheckpoint))
+        answerConflict();
+    } else {
+      const info = await this.gateway.check(a);
+      if (info.bytes > a.submissionLimit)
+        fail(
+          'OVERSIZE',
+          '제출 용량을 초과했습니다. 파일을 삭제해 주세요.',
+          413,
+        );
+      if (info.busy && !body.stopActiveRun)
+        fail('BUSY', 'AI가 작업 중입니다. 작업을 중단하고 제출할까요?');
+      if (info.warnings.length && !body.confirmWarnings)
+        fail('README', info.warnings.join(' '));
+      await this.gateway.command(a, 'freeze', { manual: true, ...body });
+    }
     try {
       return await this.store.db.transaction(async (tx) => {
         const [locked] = await tx
-          .select({ id: w.id })
+          .select({ id: w.id, lastCheckpoint: w.lastCheckpoint })
           .from(w)
           .where(and(eq(w.id, id), eq(w.userId, userId)))
           .for('update');
         assertOwner(locked);
         const retry = await this.cached(tx, userId, request);
         if (retry) return retry;
+        // 소유 행을 잠그는 동안 다른 탭에서 저장을 마쳤다면 새 답안을 덮지 않는다.
+        if (browser && locked.lastCheckpoint !== a.lastCheckpoint)
+          answerConflict();
         const submissionId = randomUUID();
         const [changed] = await tx
           .update(w)
@@ -522,7 +630,12 @@ export class WorkspaceService {
             wakeAt: new Date(),
             notice: '제출 파일과 기록을 저장하고 있습니다.',
           })
-          .where(current(a))
+          .where(
+            and(
+              current(a),
+              browser ? sql`${w.deadlineAt} > clock_timestamp()` : undefined,
+            ),
+          )
           .returning({ attemptId: w.id, state: w.state });
         if (!changed) fail('CHANGED', '제출 상태를 확인해 주세요.');
         const result = { ...changed, submissionId };
@@ -532,6 +645,7 @@ export class WorkspaceService {
         return result;
       });
     } catch (error) {
+      if (browser) throw error;
       // DB 응답이 유실됐다면 다시 읽어서 확정 전이라고 확인되는 경우만 편집을 재개한다.
       const fresh = await this.store.owned(userId, id).catch(() => null);
       if (fresh && fresh.taskId === a.taskId && isWorking(fresh)) {
