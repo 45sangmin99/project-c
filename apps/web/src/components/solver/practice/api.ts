@@ -6,6 +6,7 @@ export class PracticeFailure extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly retryId?: string,
   ) {
     super(message);
   }
@@ -32,7 +33,11 @@ export async function api<T>(
   if (!response.ok) {
     const value = workspaceError.safeParse(result);
     if (value.success)
-      throw new PracticeFailure(value.data.code, value.data.message);
+      throw new PracticeFailure(
+        value.data.code,
+        value.data.message,
+        value.data.retryId,
+      );
     throw new PracticeFailure(
       'CONNECTION',
       '응시 서버에 연결할 수 없습니다. 다시 시도해 주세요.',

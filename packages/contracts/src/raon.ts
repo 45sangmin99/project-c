@@ -30,11 +30,19 @@ export async function readLimitedText(
     reader.releaseLock();
   }
 }
-const tokens=z.int().nonnegative().optional();
-const reported = z.object({prompt_tokens:tokens,completion_tokens:tokens,total_tokens:tokens});
-export interface RaonUsage {inputTokens?:number;outputTokens?:number;totalTokens?:number}
+const tokens = z.int().nonnegative().optional();
+const reported = z.object({
+  prompt_tokens: tokens,
+  completion_tokens: tokens,
+  total_tokens: tokens,
+});
+export interface RaonUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}
 const eventSchema = z.object({
-  usage:z.unknown().optional(),
+  usage: z.unknown().optional(),
   error: z.null().optional(),
   choices: z.array(
     z.object({
@@ -45,7 +53,11 @@ const eventSchema = z.object({
 });
 
 // 전송이 끊기거나 길이 제한에 걸린 응답은 사용자에게 확정본으로 넘기지 않는다.
-function parseReply(stream: string, maxLength: number,onUsage?: (value:RaonUsage)=>void): string {
+function parseReply(
+  stream: string,
+  maxLength: number,
+  onUsage?: (value: RaonUsage) => void,
+): string {
   let answer = '';
   let completed = false;
   for (const line of stream.split(/\r?\n/)) {
@@ -57,11 +69,21 @@ function parseReply(stream: string, maxLength: number,onUsage?: (value:RaonUsage
       completed = true;
       break;
     }
-    const event=eventSchema.parse(JSON.parse(payload));
-    const entry=event.choices[0];
-    const usage=reported.safeParse(event.usage);
-    if(usage.success&&Object.keys(usage.data).length)
-      onUsage?.({inputTokens:usage.data.prompt_tokens,outputTokens:usage.data.completion_tokens,totalTokens:usage.data.total_tokens});
+    const event = eventSchema.parse(JSON.parse(payload));
+    const entry = event.choices[0];
+    const usage = reported.safeParse(event.usage);
+    if (usage.success && Object.keys(usage.data).length)
+      onUsage?.({
+        ...(usage.data.prompt_tokens !== undefined && {
+          inputTokens: usage.data.prompt_tokens,
+        }),
+        ...(usage.data.completion_tokens !== undefined && {
+          outputTokens: usage.data.completion_tokens,
+        }),
+        ...(usage.data.total_tokens !== undefined && {
+          totalTokens: usage.data.total_tokens,
+        }),
+      });
     answer += entry?.delta?.content ?? '';
     if (entry?.finish_reason === 'stop') {
       completed = true;
@@ -74,7 +96,7 @@ function parseReply(stream: string, maxLength: number,onUsage?: (value:RaonUsage
 }
 
 interface ChatOptions {
-  readonly onUsage?: (value:RaonUsage)=>void;
+  readonly onUsage?: (value: RaonUsage) => void;
   readonly key: string;
   readonly messages: readonly {
     readonly role: string;
@@ -131,7 +153,7 @@ export async function completeRaon({
   if (!stream) {
     throw new Error('응답 형식이 올바르지 않습니다.');
   }
-  return parseReply(stream, maxLength,onUsage);
+  return parseReply(stream, maxLength, onUsage);
 }
 
 import { ideInput, ideOutput } from './ide.js';
@@ -139,7 +161,7 @@ export async function codeWithRaon(
   input: z.infer<typeof ideInput>,
   key: string,
   signal: AbortSignal,
-  onUsage?:(value:RaonUsage)=>void,
+  onUsage?: (value: RaonUsage) => void,
 ) {
   const text = await completeRaon({
     onUsage,

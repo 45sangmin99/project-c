@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import {type WorkspaceBatch,workspaceConsentVersion } from '@project-c/contracts';
+import {
+  type WorkspaceBatch,
+  workspaceConsentVersion,
+} from '@project-c/contracts';
 import {
   workspaceRuntimeControls as controls,
   workspaces as w,
@@ -215,13 +218,16 @@ test('응시 요청, 준비, 저장 요청 인증, 시작과 재접속, 10분 �
   const finalize = vi
     .spyOn(files, 'finalize')
     .mockResolvedValue('verified/manifest.json');
-  const index=vi.spyOn(files,'put').mockResolvedValue(undefined);
-  vi.spyOn(files,'manifest').mockResolvedValue({files:[]});
+  const index = vi.spyOn(files, 'put').mockResolvedValue(undefined);
+  vi.spyOn(files, 'manifest').mockResolvedValue({ files: [] });
   await worker.step(await read());
   expect(index).toHaveBeenCalledTimes(1);
   expect(index.mock.calls[0][0]).toMatch(/activity-index\.json$/);
   expect(JSON.parse(index.mock.calls[0][1].toString())).toMatchObject({
-    attemptId:id,manifest:'verified/manifest.json',fallbackAt:expect.any(String),schemaVersion:2,
+    attemptId: id,
+    manifest: 'verified/manifest.json',
+    fallbackAt: expect.any(String),
+    schemaVersion: 2,
   });
   expect(finalize).toHaveBeenCalledWith(
     expect.objectContaining({ id }),
@@ -313,59 +319,132 @@ test('명시적으로 역질문을 켠 응시만 미접속 후 미완료로 전�
   );
 }, 30000);
 
-test('실제 DB에서 역순 묶음·재전송·충돌·이전 세대 거절·정리를 구별한다',async()=>{
-  const {register,create,store,api,worker,events,files}=setup();
-  const user=await register();
-  const {attemptId:id}=await create(user);
-  const read=()=>store.owned(user,id);
+test('실제 DB에서 역순 묶음·재전송·충돌·이전 세대 거절·정리를 구별한다', async () => {
+  const { register, create, store, api, worker, events, files } = setup();
+  const user = await register();
+  const { attemptId: id } = await create(user);
+  const read = () => store.owned(user, id);
   await worker.step(await read());
-  const initial=await read();
-  const time=new Date().toISOString();
-  const batch=(n:number,sequence:number,action='tab.hidden'):WorkspaceBatch=>({
-    attemptId:id,batchNumber:n,events:[{sequence,timestamp:time,type:'web.action',actor:'USER',source:'web',parentSequence:null,content:{action,secret:'never-keep'}}],
+  const initial = await read();
+  const time = new Date().toISOString();
+  const batch = (
+    n: number,
+    sequence: number,
+    action = 'tab.hidden',
+  ): WorkspaceBatch => ({
+    attemptId: id,
+    batchNumber: n,
+    events: [
+      {
+        sequence,
+        timestamp: time,
+        type: 'web.action',
+        actor: 'USER',
+        source: 'web',
+        parentSequence: null,
+        content: { action, secret: 'never-keep' },
+      },
+    ],
   });
-  const save=vi.spyOn(files,'writeBatch').mockImplementation(async(_,digest)=>'workspaces/'+id+'/logs/'+digest);
-  const put=vi.spyOn(files,'put').mockResolvedValue(undefined);
-  await expect(events.receive(initial,batch(1,1))).rejects.toThrow();
-  await api.start(user,id,{model:'raon-1-mini',provider:'raon'});
-  const live=await read();
-  await expect(events.receive(live,batch(2,2))).resolves.toMatchObject({acceptedThrough:0,missing:[[1,1]]});
-  await Promise.all([events.receive(live,batch(1,1)),events.receive(live,batch(1,1))]);
-  await expect(events.receive(live,batch(3,1))).resolves.toMatchObject({acceptedThrough:2,missing:[]});
+  const save = vi
+    .spyOn(files, 'writeBatch')
+    .mockImplementation(
+      async (_, digest) => 'workspaces/' + id + '/logs/' + digest,
+    );
+  const put = vi.spyOn(files, 'put').mockResolvedValue(undefined);
+  await expect(events.receive(initial, batch(1, 1))).rejects.toThrow();
+  await api.start(user, id, { model: 'raon-1-mini', provider: 'raon' });
+  const live = await read();
+  await expect(events.receive(live, batch(2, 2))).resolves.toMatchObject({
+    acceptedThrough: 0,
+    missing: [[1, 1]],
+  });
+  await Promise.all([
+    events.receive(live, batch(1, 1)),
+    events.receive(live, batch(1, 1)),
+  ]);
+  await expect(events.receive(live, batch(3, 1))).resolves.toMatchObject({
+    acceptedThrough: 2,
+    missing: [],
+  });
   expect(save).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(save.mock.calls)).not.toContain('never-keep');
-  await expect(events.receive(live,batch(1,1,'focus.returned'))).rejects.toThrow();
+  await expect(
+    events.receive(live, batch(1, 1, 'focus.returned')),
+  ).rejects.toThrow();
   expect(put).toHaveBeenCalledOnce();
   expect(put.mock.calls[0][1].toString()).toBe('[[1,1]]');
   expect((await read()).logsIncomplete).toBe(true);
   expect(await events.gaps(await read())).toEqual([]);
-  await expect(events.receive({...live,generation:live.generation+1},batch(4,3))).rejects.toThrow();
-  await expect(events.receive({...live,taskId:randomUUID()},batch(4,3))).rejects.toThrow();
-  await expect(events.recordActions(await register(),id,{id:randomUUID(),actions:[{action:'tab.hidden'}]})).rejects.toThrow();
-  await api.abandon(user,id);
+  await expect(
+    events.receive({ ...live, generation: live.generation + 1 }, batch(4, 3)),
+  ).rejects.toThrow();
+  await expect(
+    events.receive({ ...live, taskId: randomUUID() }, batch(4, 3)),
+  ).rejects.toThrow();
+  await expect(
+    events.recordActions(await register(), id, {
+      id: randomUUID(),
+      actions: [{ action: 'tab.hidden' }],
+    }),
+  ).rejects.toThrow();
+  await api.abandon(user, id);
   await worker.step(await read());
   expect((await read()).lastSequence).toBe(0);
   expect((await read()).lastBatch).toBe(0);
   expect(files.cleanup).toHaveBeenCalled();
   expect(await events.gaps(await read())).toEqual([]);
 });
-test('웹 조작을 중복 전송하거나 채팅 응답과 동시에 기록해도 순번은 한 번씩 확정된다',async()=>{
-  const {register,create,store,db,files,events}=setup();
-  const user=await register();
-  const {attemptId:id}=await create(user);
-  await db.update(w).set({provider:'assessment',taskId:null,model:'raon-1-mini',state:'RUNNING',startedAt:new Date(),deadlineAt:new Date(Date.now()+minute)}).where(eq(w.id,id));
-  const a=await store.owned(user,id);
-  let prior:Buffer|null=null;
-  vi.spyOn(files,'reserveActions').mockImplementation(async(_,bytes)=>{const old=prior;prior??=bytes;return old;});
-  const save=vi.spyOn(files,'writeBatch').mockImplementation(async(_,digest)=>'workspaces/'+id+'/logs/'+digest);
-  const request={id:randomUUID(),actions:[{action:'paste' as const,characters:30,slot:0}]};
-  await Promise.all([events.recordActions(user,id,request),events.recordActions(user,id,request),
-    events.recordBrowserTurn(a,{question:'질문',answer:'답변',askedAt:new Date()})]);
-  const all=save.mock.calls.flatMap(([batch])=>batch.events);
-  expect(all.map(e=>e.sequence)).toEqual([1,2,3]);
-  const [question,answer]=all.filter(e=>e.type.startsWith('chat.'));
+test('웹 조작을 중복 전송하거나 채팅 응답과 동시에 기록해도 순번은 한 번씩 확정된다', async () => {
+  const { register, create, store, db, files, events } = setup();
+  const user = await register();
+  const { attemptId: id } = await create(user);
+  await db
+    .update(w)
+    .set({
+      provider: 'assessment',
+      taskId: null,
+      model: 'raon-1-mini',
+      state: 'RUNNING',
+      startedAt: new Date(),
+      deadlineAt: new Date(Date.now() + minute),
+    })
+    .where(eq(w.id, id));
+  const a = await store.owned(user, id);
+  let prior: Buffer | null = null;
+  vi.spyOn(files, 'reserveActions').mockImplementation(async (_, bytes) => {
+    const old = prior;
+    prior ??= bytes;
+    return old;
+  });
+  const save = vi
+    .spyOn(files, 'writeBatch')
+    .mockImplementation(
+      async (_, digest) => 'workspaces/' + id + '/logs/' + digest,
+    );
+  const request = {
+    id: randomUUID(),
+    actions: [{ action: 'paste' as const, characters: 30, slot: 0 }],
+  };
+  await Promise.all([
+    events.recordActions(user, id, request),
+    events.recordActions(user, id, request),
+    events.recordBrowserTurn(a, {
+      question: '질문',
+      answer: '답변',
+      askedAt: new Date(),
+    }),
+  ]);
+  const all = save.mock.calls.flatMap(([batch]) => batch.events);
+  expect(all.map((e) => e.sequence)).toEqual([1, 2, 3]);
+  const [question, answer] = all.filter((e) => e.type.startsWith('chat.'));
   expect(answer.parentSequence).toBe(question.sequence);
   expect(answer.turnId).toBe(question.turnId);
-  await expect(events.recordActions(user,id,{...request,actions:[{action:'edit.start'}]})).rejects.toThrow();
-  expect((await store.owned(user,id)).lastSequence).toBe(3);
+  await expect(
+    events.recordActions(user, id, {
+      ...request,
+      actions: [{ action: 'edit.start' }],
+    }),
+  ).rejects.toThrow();
+  expect((await store.owned(user, id)).lastSequence).toBe(3);
 });

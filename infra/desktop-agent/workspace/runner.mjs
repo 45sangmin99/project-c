@@ -239,7 +239,7 @@ async function input(message) {
   switch (type) {
     case 'chat.send':
       if (!loggedIn) throw failure('LOGIN_REQUIRED');
-      return agent.prompt(requestId, data.text, previous);
+      return agent.prompt(requestId, data.text, previous,data.retryOf);
     case 'chat.cancel':
       return agent.cancel(requestId);
     case 'tool.decision':
@@ -265,7 +265,7 @@ async function input(message) {
       record({
         type,
         source: 'web',
-        actor: 'USER',
+        actor: data.automatic === true ? 'UNKNOWN' : 'USER',
         content: { path: data.path, automatic: data.automatic === true },
       });
       break;

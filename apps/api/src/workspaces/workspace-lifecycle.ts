@@ -180,7 +180,16 @@ export class WorkspaceLifecycle {
             lastCheckpoint: null,
             previousCheckpoint: null,
             lastValid: null,
-            ...(a.state==='SUBMITTED'?{}:{lastBatch:0,lastSequence:0,lastValidAt:null,submissionRef:null,fallbackAt:null,logsIncomplete:false}),
+            ...(a.state === 'SUBMITTED'
+              ? {}
+              : {
+                  lastBatch: 0,
+                  lastSequence: 0,
+                  lastValidAt: null,
+                  submissionRef: null,
+                  fallbackAt: null,
+                  logsIncomplete: false,
+                }),
             taskId: null,
             loginReady: false,
             wakeAt: null,

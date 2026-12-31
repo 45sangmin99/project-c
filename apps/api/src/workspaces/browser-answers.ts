@@ -22,7 +22,11 @@ import {
   sizeOf,
   type WorkspaceStorage,
 } from './workspace-storage.js';
-import { current, type WorkspaceStore,type Transaction } from './workspace-store.js';
+import {
+  current,
+  type WorkspaceStore,
+  type Transaction,
+} from './workspace-store.js';
 
 type Answers = BrowserAnswers['files'];
 type Storage = Pick<
@@ -92,7 +96,8 @@ async function write(
   const objects = new Map<string, Buffer>();
   const manifest = {
     files: files.map(({ path, text }) => {
-      if(protectedPath(path)||sensitive(text)) fail('INPUT','인증 정보와 개인정보를 지운 후 저장해 주세요.',400);
+      if (protectedPath(path) || sensitive(text))
+        fail('INPUT', '인증 정보와 개인정보를 지운 후 저장해 주세요.', 400);
       const bytes = Buffer.from(text);
       const sha256 = hash(bytes);
       objects.set(sha256, bytes);
@@ -143,7 +148,7 @@ export async function saveBrowserAnswers(
   userId: string,
   id: string,
   input: BrowserAnswers,
-  events?:WorkspaceEvents,
+  events?: WorkspaceEvents,
 ): Promise<BrowserAnswers> {
   const a = await store.owned(userId, id);
   const checkpoint = check(a);
@@ -165,52 +170,74 @@ export async function saveBrowserAnswers(
   if (input.revision !== hash(checkpoint)) conflict();
   const next = await write(storage, a, files, previous);
   // 외부 저장이 끝난 시점에도 본인·버전·마감을 다시 확인한다. 다른 탭의 저장이나 제출이 먼저 끝나면 중단한다.
-  const drafts:Draft[]=[];
-  if(enabled(a)){
-    for(const [i,file] of files.entries()){
-      const before=previous.files[i];
-      const afterSha256=hash(file.text);
-      if(before.sha256===afterSha256) continue;
-      const content={path:file.path,beforeSha256:before.sha256,afterSha256};
-      const bytes=await storage.get(objectKey(backup(a.id),before.sha256));
-      if(hash(bytes)!==before.sha256) fail('INTEGRITY','이전 답안의 해시가 달라졌습니다.',503);
-      const prior=bytes.toString('utf8');
-      const saveId=randomUUID();
-      const parent=drafts.length;
-      drafts.push({type:'web.file.write',source:'web',actor:'USER',saveId,content});
-      drafts.push({type:'file.modify',source:'file',actor:'USER',saveId,fileChangeId:randomUUID(),parent,
-        content:{...content,size:Buffer.byteLength(file.text),previousSize:before.size,binary:false,
-          ...(!sensitive(prior)?{diff:textDiff(prior,file.text)}:{})},
-        ...(sensitive(prior)?{omittedReason:'sensitive'}:{}),
+  const drafts: Draft[] = [];
+  if (enabled(a)) {
+    for (const [i, file] of files.entries()) {
+      const before = previous.files[i];
+      const afterSha256 = hash(file.text);
+      if (before.sha256 === afterSha256) continue;
+      const content = {
+        path: file.path,
+        beforeSha256: before.sha256,
+        afterSha256,
+      };
+      const bytes = await storage.get(objectKey(backup(a.id), before.sha256));
+      if (hash(bytes) !== before.sha256)
+        fail('INTEGRITY', '이전 답안의 해시가 달라졌습니다.', 503);
+      const prior = bytes.toString('utf8');
+      const saveId = randomUUID();
+      const parent = drafts.length;
+      drafts.push({
+        type: 'web.file.write',
+        source: 'web',
+        actor: 'USER',
+        saveId,
+        content,
+      });
+      drafts.push({
+        type: 'file.modify',
+        source: 'file',
+        actor: 'USER',
+        saveId,
+        fileChangeId: randomUUID(),
+        parent,
+        content: {
+          ...content,
+          size: Buffer.byteLength(file.text),
+          previousSize: before.size,
+          binary: false,
+          ...(!sensitive(prior) ? { diff: textDiff(prior, file.text) } : {}),
+        },
+        ...(sensitive(prior) ? { omittedReason: 'sensitive' } : {}),
       });
     }
   }
-  const advance=async(db:Transaction|WorkspaceStore['db'])=>{
-  const [saved] = await db
-    .update(w)
-    .set({
-      previousCheckpoint: checkpoint,
-      lastCheckpoint: next,
-      lastValid: next,
-      lastValidAt: new Date(),
-    })
-    .where(
-      and(
-        current(a),
-        eq(w.lastCheckpoint, checkpoint),
-        isNull(w.endedAt),
-        isNull(w.pausedAt),
-        gt(w.deadlineAt, sql`now()`),
-      ),
-    )
-    .returning({ id: w.id });
-  if (!saved) conflict();
+  const advance = async (db: Transaction | WorkspaceStore['db']) => {
+    const [saved] = await db
+      .update(w)
+      .set({
+        previousCheckpoint: checkpoint,
+        lastCheckpoint: next,
+        lastValid: next,
+        lastValidAt: new Date(),
+      })
+      .where(
+        and(
+          current(a),
+          eq(w.lastCheckpoint, checkpoint),
+          isNull(w.endedAt),
+          isNull(w.pausedAt),
+          gt(w.deadlineAt, sql`now()`),
+        ),
+      )
+      .returning({ id: w.id });
+    if (!saved) conflict();
   };
-  if(enabled(a)){
-    if(!events) fail('UNAVAILABLE','답안 기록을 저장할 수 없습니다.',503);
-    await store.db.transaction(async tx=>{
+  if (enabled(a)) {
+    if (!events) fail('UNAVAILABLE', '답안 기록을 저장할 수 없습니다.', 503);
+    await store.db.transaction(async (tx) => {
       await advance(tx);
-      await events.recordSaves(tx,a,drafts);
+      await events.recordSaves(tx, a, drafts);
     });
   } else await advance(store.db);
   return { files, revision: hash(next) };

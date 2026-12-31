@@ -27,7 +27,13 @@ interface AssessmentAssistProps {
   setAttached: Dispatch<SetStateAction<string[]>>;
   onClose: () => void;
   link?: PracticeLink;
-  onAsk?: (question: string, files: string[], index: number,signal?:AbortSignal) => Promise<string>;
+  onAsk?: (
+    question: string,
+    files: string[],
+    index: number,
+    signal?: AbortSignal,
+    retryOf?: string,
+  ) => Promise<string>;
 }
 
 interface Turn {
@@ -155,8 +161,14 @@ export function AssessmentAssist({
   const [error, setError] = useState('');
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const inFlight=useRef<AbortController|null>(null);
-  useEffect(()=>()=>inFlight.current?.abort(),[]);
+  const [retry, setRetry] = useState<{
+    id: string;
+    message: string;
+    files: string[];
+    index: number;
+  }>();
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
   const isReport = problem.assessment === 'professional';
   const [pending, setPending] = useState<{
     requestId: string;
@@ -231,7 +243,7 @@ export function AssessmentAssist({
     );
   }
 
-  async function ask(message: string) {
+  async function ask(message: string, retryOf?: string) {
     if (!message.trim() || isBusy || !available) return;
     const turn = {
       question: message.trim(),
@@ -256,31 +268,49 @@ export function AssessmentAssist({
       }
       return;
     }
+    setRetry(undefined);
     setTurns([...turns, turn]);
     setText('');
     setAttached([]);
     setError('');
     setIsOpen(false);
     inputRef.current?.focus();
-    const request=new AbortController();
-    inFlight.current=request;
+    const request = new AbortController();
+    inFlight.current = request;
     try {
       const answer = onAsk
-        ? await onAsk(turn.question, turn.files, turn.index,request.signal)
+        ? await onAsk(
+            turn.question,
+            turn.files,
+            turn.index,
+            request.signal,
+            retryOf,
+          )
         : exampleReply(problem, turn);
       if (!answer.trim()) throw new Error();
       setTurns([...turns, { ...turn, answer }]);
     } catch (error) {
+      if (error instanceof PracticeFailure && error.retryId)
+        setRetry({
+          id: error.retryId,
+          message: turn.question,
+          files: turn.files,
+          index: turn.index,
+        });
       setTurns(turns);
       setTarget(turn.index);
       setText(turn.question);
       setAttached((paths) => [...new Set([...turn.files, ...paths])]);
       setError(
-        request.signal.aborted?'답변 생성을 중단했어요.':error instanceof PracticeFailure
-          ? error.message
-          : '답변을 받지 못했어요. 다시 보내 주세요.',
+        request.signal.aborted
+          ? '답변 생성을 중단했어요.'
+          : error instanceof PracticeFailure
+            ? error.message
+            : '답변을 받지 못했어요. 다시 보내 주세요.',
       );
-    } finally {inFlight.current=null;}
+    } finally {
+      inFlight.current = null;
+    }
   }
 
   return (
@@ -359,7 +389,24 @@ export function AssessmentAssist({
         }}
       >
         {!available && <p role="status">RAON 연결을 확인하고 있어요.</p>}
-        {error && <p role="alert">{error}</p>}
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            {retry &&
+              !isBusy &&
+              text.trim() === retry.message &&
+              (isReport || target === retry.index) &&
+              JSON.stringify(attached) === JSON.stringify(retry.files) && (
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => void ask(text, retry.id)}
+                >
+                  같은 요청 다시 보내기
+                </button>
+              )}
+          </p>
+        )}
         {isOpen && (
           <div
             className={styles.files}

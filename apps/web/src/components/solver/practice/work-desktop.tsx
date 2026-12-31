@@ -177,7 +177,7 @@ export function WorkDesktopView({
     blocked,
     () => setModal('discard'),
     studio ? 'orca' : 'vsc',
-    !local && attempt.evidenceEnabled===true,
+    !local && attempt.evidenceEnabled === true,
   );
   const { dirty, draft, shared, statement } = work;
   const project = {

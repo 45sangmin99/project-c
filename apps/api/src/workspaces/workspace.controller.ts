@@ -57,6 +57,7 @@ import { WorkspaceEvents } from './workspace-events.js';
 
 const idSchema = z.uuid();
 const output = z.object({
+  retryId: z.uuid().optional(),
   code: z.string(),
   message: z.string(),
   retryable: z.boolean(),
@@ -189,21 +190,37 @@ export class WorkspaceController {
     @Param('id', { schema: idSchema }) id: string,
     @Body({ schema: browserAnswers }) body: BrowserAnswers,
   ) {
-    return saveBrowserAnswers(this.store,this.storage,u.id,id,body,this.events);
+    return saveBrowserAnswers(
+      this.store,
+      this.storage,
+      u.id,
+      id,
+      body,
+      this.events,
+    );
   }
 
   @Post(':id/actions')
   @HttpCode(200)
-  actions(@User() u:CurrentUser,@Param('id',{schema:idSchema}) id:string,
-    @Body({schema:browserActions}) body:BrowserActions){
-    return this.events.recordActions(u.id,id,body);
+  actions(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: browserActions }) body: BrowserActions,
+  ) {
+    return this.events.recordActions(u.id, id, body);
   }
 
   @Get(':id/activity')
-  @Header('Cache-Control','private, no-store')
-  activity(@User() u:CurrentUser,@Param('id',{schema:idSchema}) id:string,
-    @Query('after',{schema:z.coerce.number().int().min(0).max(2147483647).optional()}) after?:number){
-    return this.analysis.activity(u.id,id,after??0);
+  @Header('Cache-Control', 'private, no-store')
+  activity(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Query('after', {
+      schema: z.coerce.number().int().min(0).max(2147483647).optional(),
+    })
+    after?: number,
+  ) {
+    return this.analysis.activity(u.id, id, after ?? 0);
   }
 
   @Post(':id/agent')
@@ -212,14 +229,23 @@ export class WorkspaceController {
     @User() u: CurrentUser,
     @Param('id', { schema: idSchema }) id: string,
     @Body({ schema: browserChatInput }) body: BrowserChatInput,
-    @Res({passthrough:true}) res:Response,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const abort=new AbortController();
-    const cancel=()=>abort.abort();
-    res.once('close',cancel);
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
+    res.once('close', cancel);
     try {
-      return await askBrowserAgent(this.store,u.id,id,body,this.events,abort.signal);
-    } finally { res.off('close',cancel); }
+      return await askBrowserAgent(
+        this.store,
+        u.id,
+        id,
+        body,
+        this.events,
+        abort.signal,
+      );
+    } finally {
+      res.off('close', cancel);
+    }
   }
 
   @Post(':id/tickets')

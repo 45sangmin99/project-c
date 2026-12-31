@@ -48,15 +48,18 @@ export class Raon {
       agentId:this.agentId,
       content: { requestId, text, reason, model: 'raon-1-mini', durationMs:Date.now()-turn.started, usage:turn.usage },
     });
+    this.retry=reason==='interrupted'?requestId:null;
     this.active = null;
     this.emit({ type: 'chat.done', requestId, reason });
   }
-  prompt(id, text, previous = []) {
+  prompt(id, text, previous = [],retryOf) {
     if (this.seen.has(id))
       return this.emit({ type: 'chat.sync', ...this.sync() });
     if (this.active) throw failure('BUSY');
     if (!this.fixed) throw failure('MODEL');
     if (sensitive(text)) throw failure('SENSITIVE');
+    const retried=this.retry===retryOf && this.history.some(e=>e.role==='user' && e.requestId===retryOf && e.text===text);
+    this.retry=null;
     this.seen.add(id);
     const history = [...previous, ...this.history]
       .filter((line) => ['user', 'agent'].includes(line.role) && typeof line.text==='string' && !sensitive(line.text))
@@ -75,7 +78,7 @@ export class Raon {
       actor: 'USER',
       link: 'prompt/' + id,
       agentId:this.agentId,
-      content: { requestId: id, text, model: 'raon-1-mini' },
+      content: { requestId: id, text, model: 'raon-1-mini',...(retried?{retryOf}:{}) },
     });
     turn.timer = setTimeout(() => this.cancelTimeout(turn), 70000);
     void this.prepare(turn, text, history).catch(() =>

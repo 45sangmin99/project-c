@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sensitive } from '@project-c/contracts/observation';
-import { checkTransfer,enabled } from './workspace-evidence.js';
+import { checkTransfer, enabled } from './workspace-evidence.js';
 import { HttpException } from '@nestjs/common';
 import type { AssessmentSheet, BrowserChatInput } from '@project-c/contracts';
 import { completeRaon, type RaonUsage } from '@project-c/contracts/raon';
@@ -51,7 +51,8 @@ function checkAttempt(a: Attempt) {
 
 function safeText(text: string) {
   return (
-    usable(text) && !sensitive(text) &&
+    usable(text) &&
+    !sensitive(text) &&
     !/(?:\b(?:AKIA|ASIA)[A-Z0-9]{16}|\b(?:sk-|gh[pousr]_|github_pat_|ya29\.|AIza)[\w./+-]{12,}|\b\d{6}-[1-4]\d{6}\b)/i.test(
       text,
     )
@@ -173,7 +174,7 @@ async function readContext(
     if (!text.trim()) missingFile();
     attachments.push({ name, text });
   }
-  checkTransfer({attachments,question:input.question},input.files);
+  checkTransfer({ attachments, question: input.question }, input.files);
   const context = JSON.stringify({ attachments, question: input.question });
   if (context.length > 48_000) {
     fail('INPUT', '질문과 자료가 너무 깁니다. 질문을 줄여 주세요.', 400);
@@ -187,17 +188,23 @@ export async function askBrowserAgent(
   id: string,
   input: BrowserChatInput,
   events: WorkspaceEvents,
-  disconnect?:AbortSignal,
+  disconnect?: AbortSignal,
 ): Promise<{ answer: string }> {
   const attempt = await store.owned(userId, id);
   const deadline = checkAttempt(attempt);
   const numbersOnly = /^\d[\d\s]*$/.test(input.question.trim());
-  const requestId=randomUUID();
-  const askedAt=new Date();
-  let reason:'invalid'|'timeout'|'provider'|'sensitive'='invalid';
-  let recording=false;
+  const requestId = randomUUID();
+  const askedAt = new Date();
+  let reason: 'invalid' | 'timeout' | 'provider' | 'sensitive' = 'invalid';
+  let recording = false;
   if (!numbersOnly && !safeText(input.question)) {
-    if(enabled(attempt)) await events.recordBrowserFailure(attempt,requestId,askedAt,'sensitive');
+    if (enabled(attempt))
+      await events.recordBrowserFailure(
+        attempt,
+        requestId,
+        askedAt,
+        'sensitive',
+      );
     fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
   }
   reserve(userId);
@@ -209,20 +216,29 @@ export async function askBrowserAgent(
     checkSelection(sheet, input);
     // 숫자만 있는 입력은 개인정보일 수도 있으므로 모델이나 행동 기록으로 보내지 않는다.
     if (numbersOnly) return { answer: '입력한 숫자로 어떤 작업을 할까요?' };
+    // 재시도는 이전에 이 응시에서 실패한 서버 ID로 명시한 경우에만 연결한다.
+    const retryOf =
+      input.retryOf &&
+      enabled(attempt) &&
+      (await events.hasFailedRequest(attempt, input.retryOf))
+        ? input.retryOf
+        : undefined;
     const key = process.env.RAON_API_KEY?.trim();
     if (!key) fail('DISABLED', '지금은 RAON을 사용할 수 없어요.', 503);
     const context = await readContext(store, attempt, sheet, input);
     const remaining = deadline - Date.now();
     if (remaining <= 0) fail('NOT_RUNNING', '풀이 시간이 끝났어요.', 403);
-    const limit=AbortSignal.timeout(Math.min(remaining,30_000));
-    const signal=disconnect ? AbortSignal.any([limit,disconnect]):limit;
-    let usage:RaonUsage|undefined;
+    const limit = AbortSignal.timeout(Math.min(remaining, 30_000));
+    const signal = disconnect ? AbortSignal.any([limit, disconnect]) : limit;
+    let usage: RaonUsage | undefined;
     let answer: string;
     try {
-      reason='provider';
+      reason = 'provider';
       signal.throwIfAborted();
       answer = await completeRaon({
-        onUsage:value=>{usage=value;},
+        onUsage: (value) => {
+          usage = value;
+        },
         key,
         signal,
         // 제출 피드백을 위해 문답은 보관하되 다음 질문의 모델 입력과는 분리한다.
@@ -235,7 +251,7 @@ export async function askBrowserAgent(
       });
       signal.throwIfAborted();
     } catch {
-      if(limit.aborted) reason='timeout';
+      if (limit.aborted) reason = 'timeout';
       fail(
         'MODEL',
         signal.aborted
@@ -255,23 +271,43 @@ export async function askBrowserAgent(
     }
     // 지문·첨부를 덧붙인 모델 입력 대신 사용자가 직접 입력한 질문만 피드백에 전달한다.
     signal.throwIfAborted();
-    recording=true;
-    const safeAnswer=safeText(answer)?answer:'[민감정보 제외]';
+    recording = true;
+    const safeAnswer = safeText(answer) ? answer : '[민감정보 제외]';
     await events.recordBrowserTurn(latest, {
-      ...(enabled(latest)?{requestId,usage}:{}),
+      ...(enabled(latest) ? { requestId, usage, retryOf } : {}),
       question: input.question,
       answer: safeAnswer,
       askedAt,
     });
-    return { answer:safeAnswer };
+    return { answer: safeAnswer };
   } catch (error) {
     // 종료·소유권 변경은 저장 트랜잭션이 다시 차단한다. 오류 객체와 본문은 넘기지 않는다.
-    if(!recording && enabled(attempt) && isWorking(attempt)) {
-      await events.recordBrowserFailure(attempt,requestId,askedAt,disconnect?.aborted?'disconnected':reason)
-        .catch((failure:unknown)=>{
-          if(!(failure instanceof HttpException && failure.getStatus()===403))
-            fail('UNAVAILABLE','요청 시도를 기록하지 못했습니다.',503);
+    if (!recording && enabled(attempt) && isWorking(attempt)) {
+      await events
+        .recordBrowserFailure(
+          attempt,
+          requestId,
+          askedAt,
+          disconnect?.aborted ? 'disconnected' : reason,
+        )
+        .catch((failure: unknown) => {
+          if (!(
+            failure instanceof HttpException && failure.getStatus() === 403
+          ))
+            fail('UNAVAILABLE', '요청 시도를 기록하지 못했습니다.', 503);
         });
+      if (
+        error instanceof HttpException &&
+        (reason === 'provider' || reason === 'timeout') &&
+        !disconnect?.aborted
+      ) {
+        const response = error.getResponse();
+        if (typeof response === 'object')
+          throw new HttpException(
+            { ...response, retryId: requestId },
+            error.getStatus(),
+          );
+      }
     }
     if (error instanceof HttpException) throw error;
     fail(

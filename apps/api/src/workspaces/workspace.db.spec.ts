@@ -513,7 +513,7 @@ test('서술형은 한 번만 확정하고 본인 재응시만 날짜순으로, 
           '\n\ndata: [DONE]\n',
       );
     });
-  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED','true');
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   vi.stubEnv('RAON_API_KEY', 'test');
   const get = vi
     .spyOn(storage, 'get')

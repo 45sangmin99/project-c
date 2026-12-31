@@ -24,7 +24,7 @@ interface AssessmentFilesProps {
   files: readonly AssessmentFile[];
   attached?: readonly string[];
   onAttach?: (path: string) => void;
-  onView?: (slot:number)=>void;
+  onView?: (slot: number) => void;
 }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
@@ -229,7 +229,7 @@ export function AssessmentFiles({
             title={path}
             aria-pressed={path === file.path}
             onClick={() => {
-              onView?.(files.findIndex(f=>f.path===path));
+              onView?.(files.findIndex((f) => f.path === path));
               setSelected(path);
               setZoom(100);
             }}

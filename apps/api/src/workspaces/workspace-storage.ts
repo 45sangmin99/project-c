@@ -46,9 +46,7 @@ export function sizeOf(manifest: WorkspaceManifest): number {
   return manifest.files.reduce((s, f) => s + f.size, 0);
 }
 export function safeFile(f: Entry): boolean {
-  return (
-    f.size <= 100 * 1024 * 1024 && !protectedPath(f.path)
-  );
+  return f.size <= 100 * 1024 * 1024 && !protectedPath(f.path);
 }
 async function each<T>(
   items: T[],
@@ -119,21 +117,27 @@ export class WorkspaceStorage implements OnApplicationShutdown {
 
   async put(key: string, data: Buffer, batchDigest?: string): Promise<void> {
     const sha = hash(data);
-    try { await this.s3.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: data,
-        ...(this.versioned && batchDigest
-          ? { Metadata: { 'batch-sha256': batchDigest }, IfNoneMatch:'*' }
-          : {}),
-        ChecksumSHA256: checksum(sha),
-        CacheControl: 'private, no-store',
-      }),
-    );
-    } catch(error){
+    try {
+      await this.s3.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: data,
+          ...(this.versioned && batchDigest
+            ? { Metadata: { 'batch-sha256': batchDigest }, IfNoneMatch: '*' }
+            : {}),
+          ChecksumSHA256: checksum(sha),
+          CacheControl: 'private, no-store',
+        }),
+      );
+    } catch (error) {
       // 업로드 응답 유실 후 재시도해도 같은 배치의 이전 버전을 만들지 않는다.
-      if(!batchDigest || !(error instanceof Error) || error.name!=='PreconditionFailed') throw error;
+      if (
+        !batchDigest ||
+        !(error instanceof Error) ||
+        error.name !== 'PreconditionFailed'
+      )
+        throw error;
     }
     await this.verify(key, sha, data.length);
   }
@@ -214,15 +218,22 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     }
   }
   // 본문을 복제하지 않는 조작 묶음 영수증. DB 커밋 전에 응답이 끊겨도 실제 저장된 행과 대조한다.
-  async reserveActions(key:string,body:Buffer):Promise<Buffer|null>{
+  async reserveActions(key: string, body: Buffer): Promise<Buffer | null> {
     try {
-      await this.s3.send(new PutObjectCommand({
-        Bucket:this.bucket, Key:key,Body:body,IfNoneMatch:'*',
-        ChecksumSHA256:checksum(hash(body)),CacheControl:'private, no-store',
-      }));
+      await this.s3.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: body,
+          IfNoneMatch: '*',
+          ChecksumSHA256: checksum(hash(body)),
+          CacheControl: 'private, no-store',
+        }),
+      );
       return null;
-    } catch(error) {
-      if(!(error instanceof Error)||error.name!=='PreconditionFailed') throw error;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'PreconditionFailed')
+        throw error;
       return this.get(key);
     }
   }
@@ -241,11 +252,17 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     key: string,
     attempt?: SavedAttempt,
   ): Promise<WorkspaceBatch> {
-    const bytes = await decompress(await this.get(key,attempt),{maxOutputLength:16*1024*1024});
-    const batch=workspaceBatch.parse(JSON.parse(bytes.toString()));
-    const match=key.match(/\/logs\/(\d+)-([0-9a-f]{64})\.json\.gz$/);
-    if((attempt && batch.attemptId!==attempt.id) || (match && (batch.batchNumber!==Number(match[1]) || hash(bytes)!==match[2])))
-      fail('INTEGRITY','행동 기록의 응시 또는 해시가 일치하지 않습니다.',503);
+    const bytes = await decompress(await this.get(key, attempt), {
+      maxOutputLength: 16 * 1024 * 1024,
+    });
+    const batch = workspaceBatch.parse(JSON.parse(bytes.toString()));
+    const match = key.match(/\/logs\/(\d+)-([0-9a-f]{64})\.json\.gz$/);
+    if (
+      (attempt && batch.attemptId !== attempt.id) ||
+      (match &&
+        (batch.batchNumber !== Number(match[1]) || hash(bytes) !== match[2]))
+    )
+      fail('INTEGRITY', '행동 기록의 응시 또는 해시가 일치하지 않습니다.', 503);
     return batch;
   }
   async manifest(

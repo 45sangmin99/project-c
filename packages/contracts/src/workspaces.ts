@@ -129,17 +129,55 @@ export const workspacePath = z
         .every((p) => p !== '' && p !== '.' && p !== '..' && p.length <= 255),
   );
 // 브라우저는 관측한 조작만 보낸다. 본문·키 입력·클립보드·임의 순번은 받지 않는다.
-const characterCount = z.int().min(0).max(16 * 1024 * 1024);
-const actionTarget = { path: workspacePath.optional(), slot: z.int().min(0).max(10000).optional() };
+const characterCount = z
+  .int()
+  .min(0)
+  .max(16 * 1024 * 1024);
+const actionTarget = {
+  path: workspacePath.optional(),
+  slot: z.int().min(0).max(10000).optional(),
+};
 export const workspaceAction = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.enum(['fullscreen.exit','tab.hidden','focus.lost','focus.returned','preview','staff.open']) }),
-  z.strictObject({ action: z.enum(['material.open','edit.start','edit.undo','edit.redo','edit.discard','edit.compare','edit.accept','edit.reject','edit.partial']), ...actionTarget }),
-  z.strictObject({ action:z.literal('paste'),characters:characterCount,...actionTarget }),
-  z.strictObject({ action:z.literal('edit.end'),added:characterCount,removed:characterCount,...actionTarget }),
+  z.strictObject({
+    action: z.enum([
+      'fullscreen.exit',
+      'tab.hidden',
+      'focus.lost',
+      'focus.returned',
+      'preview',
+      'staff.open',
+    ]),
+  }),
+  z.strictObject({
+    action: z.enum([
+      'material.open',
+      'edit.start',
+      'edit.undo',
+      'edit.redo',
+      'edit.discard',
+      'edit.compare',
+      'edit.accept',
+      'edit.reject',
+      'edit.partial',
+    ]),
+    ...actionTarget,
+  }),
+  z.strictObject({
+    action: z.literal('paste'),
+    characters: characterCount,
+    ...actionTarget,
+  }),
+  z.strictObject({
+    action: z.literal('edit.end'),
+    added: characterCount,
+    removed: characterCount,
+    ...actionTarget,
+  }),
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 export const browserActions = z.strictObject({
-  id: z.uuid(), actions: z.array(workspaceAction).min(1).max(64),
+  id: z.uuid(),
+  actions: z.array(workspaceAction).min(1).max(64),
 });
 export type BrowserActions = z.infer<typeof browserActions>;
 const requestId = z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/);
@@ -183,7 +221,10 @@ export const workspaceInput = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('chat.send'),
     requestId,
-    data: z.strictObject({ text: z.string().trim().min(1).max(64000) }),
+    data: z.strictObject({
+      text: z.string().trim().min(1).max(64000),
+      retryOf: z.uuid().optional(),
+    }),
   }),
   z.strictObject({ type: z.literal('chat.cancel'), requestId, data: empty }),
   z.strictObject({
@@ -197,7 +238,10 @@ export const workspaceInput = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('file.read'),
     requestId,
-    data: z.strictObject({ path: workspacePath, automatic: z.boolean().optional() }),
+    data: z.strictObject({
+      path: workspacePath,
+      automatic: z.boolean().optional(),
+    }),
   }),
   z.strictObject({
     type: z.literal('file.write'),
@@ -283,18 +327,30 @@ const hookPayload = z.discriminatedUnion('type', [
 export const workspaceEvent = z
   .strictObject({
     schemaVersion: z.literal(2).optional(),
-    generation:z.int().nonnegative().optional(),
-    provider:workspaceProvider.optional(),
-    model:z.string().max(180).optional(),
-    observation:z.enum(['observed','unobserved']).optional(),
-    omittedReason:z.enum(['sensitive','restricted','unsupported','missing','binary','oversize','changed','unlinked','interrupted']).optional(),
-    turnId:z.uuid().optional(),
-    agentId:z.uuid().optional(),
-    parentAgentId:z.uuid().optional(),
-    toolCallId:z.uuid().optional(),
-    fileChangeId:z.uuid().optional(),
-    saveId:z.uuid().optional(),
-    runId:z.uuid().optional(),
+    generation: z.int().nonnegative().optional(),
+    provider: workspaceProvider.optional(),
+    model: z.string().max(180).optional(),
+    observation: z.enum(['observed', 'unobserved']).optional(),
+    omittedReason: z
+      .enum([
+        'sensitive',
+        'restricted',
+        'unsupported',
+        'missing',
+        'binary',
+        'oversize',
+        'changed',
+        'unlinked',
+        'interrupted',
+      ])
+      .optional(),
+    turnId: z.uuid().optional(),
+    agentId: z.uuid().optional(),
+    parentAgentId: z.uuid().optional(),
+    toolCallId: z.uuid().optional(),
+    fileChangeId: z.uuid().optional(),
+    saveId: z.uuid().optional(),
+    runId: z.uuid().optional(),
     sequence: z.int().positive(),
     timestamp: z.iso.datetime({ offset: true }),
     type: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/),
@@ -334,16 +390,16 @@ export const workspaceBatch = z
   );
 export type WorkspaceBatch = z.infer<typeof workspaceBatch>;
 export const workspaceActivity = z.object({
-  events:z.array(workspaceEvent),
-  next:z.int().positive().nullable(),
-  missing:z.array(z.tuple([z.int(),z.int()])),
-  conflicts:z.array(z.tuple([z.int(),z.int()])),
-  incomplete:z.boolean(),
-  fallbackAt:z.iso.datetime().nullable(),
-  unknown:z.array(z.string()),
-  files:z.array(fileEntry),
+  events: z.array(workspaceEvent),
+  next: z.int().positive().nullable(),
+  missing: z.array(z.tuple([z.int(), z.int()])),
+  conflicts: z.array(z.tuple([z.int(), z.int()])),
+  incomplete: z.boolean(),
+  fallbackAt: z.iso.datetime().nullable(),
+  unknown: z.array(z.string()),
+  files: z.array(fileEntry),
 });
-export type WorkspaceActivity=z.infer<typeof workspaceActivity>;
+export type WorkspaceActivity = z.infer<typeof workspaceActivity>;
 export const workspaceObjects = z.strictObject({
   hashes: z.array(fileEntry.shape.sha256).max(100),
 });
@@ -374,6 +430,7 @@ export const workspaceCreated = z.object({
   state: workspaceState,
 });
 export const workspaceError = z.object({
+  retryId: z.uuid().optional(),
   code: z.string(),
   message: z.string(),
   retryable: z.boolean(),
