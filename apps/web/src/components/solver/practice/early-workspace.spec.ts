@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api } from './api';
 import {
   createEarly,
+  preparationCheckMs,
   scheduleRelease,
   shouldPrepareEarly,
   workspaceProgress,
@@ -31,6 +32,22 @@ afterEach(async () => {
 });
 
 const current = { problemId: 'musinsa', attemptId: 'a1', notice: null };
+
+test('안내에서 준비 완료를 확인한 응시는 상태를 다시 조회하지 않고 입장한다', async () => {
+  await openWorkspace('a1', undefined, true);
+  expect(paths).toEqual(['/a1/enter']);
+});
+
+test('준비 마지막 단계만 빠르게 확인하고 대기열과 입장 후에는 조회를 줄인다', () => {
+  const pending = { phase: 'preparing', message: '' } as const;
+  expect(preparationCheckMs(pending)).toBe(3000);
+  expect(preparationCheckMs({ ...pending, stage: 'placing' })).toBe(3000);
+  expect(preparationCheckMs({ ...pending, stage: 'downloading' })).toBe(1000);
+  expect(preparationCheckMs({ ...pending, stage: 'connecting' })).toBe(500);
+  expect(
+    preparationCheckMs({ phase: 'ready', attemptId: 'a1', message: '' }),
+  ).toBe(15000);
+});
 
 test.each(['placing', 'downloading', 'connecting'] as const)(
   '서버의 %s 단계에서는 진행도만 표시하고 입장할 수 없다',

@@ -29,6 +29,16 @@ export type WorkspaceProgress =
     }
   | { readonly phase: 'failed' | 'paused'; readonly message: string };
 
+/** 노드 배정 대기는 기존 간격을 유지하고, 입장이 가까워지면 더 자주 확인한다. */
+export function preparationCheckMs(progress: WorkspaceProgress): number {
+  if (progress.phase === 'ready') return 15000;
+  if (progress.phase === 'preparing') {
+    if (progress.stage === 'connecting') return 500;
+    if (progress.stage === 'downloading') return 1000;
+  }
+  return 3000;
+}
+
 /** 현재 문제와 응시가 모두 일치하고 바로 입장할 수 있을 때만 ID를 넘긴다. */
 export function workspaceProgress(
   problemId: string,

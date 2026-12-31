@@ -9,8 +9,12 @@ import { api } from './api';
 export async function openWorkspace(
   id: string,
   signal?: AbortSignal,
+  prepared = false,
 ): Promise<WorkspaceStatus> {
   const path = '/' + id;
+  // 안내에서 확인한 응시는 서버가 소유자와 보류 상태를 다시 검사하고 최신 상태를 돌려준다.
+  if (prepared)
+    return api(path + '/enter', workspaceStatus, {}, undefined, signal);
   const result = await api(path, workspaceStatus, undefined, undefined, signal);
   return isHeld(result)
     ? api(path + '/enter', workspaceStatus, {}, undefined, signal)

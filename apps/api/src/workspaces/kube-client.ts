@@ -39,6 +39,10 @@ export class ClusterClient implements KubernetesApi {
         },
         (res) => {
           const code = res.statusCode ?? 0;
+          // 생성된 Job의 UID를 바로 사용한다. Secret 생성 결과와 오류 본문은 읽지 않는다.
+          const readResponse =
+            (method === 'GET' && code === 200) ||
+            (method === 'POST' && code === 201 && path.endsWith('/jobs'));
           const chunks: Buffer[] = [];
           let size = 0;
           res.on('error', reject);
@@ -46,7 +50,7 @@ export class ClusterClient implements KubernetesApi {
             size += chunk.length;
             if (size > 2 * 1024 * 1024)
               res.destroy(new Error('Oversized Kubernetes response'));
-            else if (method === 'GET' && code === 200) chunks.push(chunk);
+            else if (readResponse) chunks.push(chunk);
           });
           res.on('end', () => {
             try {
