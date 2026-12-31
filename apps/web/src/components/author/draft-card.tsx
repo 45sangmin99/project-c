@@ -21,7 +21,7 @@ export function DraftCard({ problem, onDelete }: DraftCardProps) {
     ? content.conditions.findIndex(({ id }) => id === failure.conditionId) + 1
     : 0;
   return (
-    <article className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_auto] items-center gap-x-8 gap-y-5 rounded-panel border border-divider bg-(--paper) px-8 py-6 max-lg:grid-cols-1 max-lg:justify-items-start max-md:p-5">
+    <article className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_auto] items-center gap-x-8 gap-y-5 rounded-panel border border-line bg-surface px-8 py-6 shadow-(--panel-shadow) max-lg:grid-cols-1 max-lg:justify-items-start max-md:p-5">
       <div>
         <h3 className="title-part">{title}</h3>
         <p className="text-cell mt-1.5 flex items-start gap-[7px]">
@@ -29,7 +29,9 @@ export function DraftCard({ problem, onDelete }: DraftCardProps) {
             icon={failedChecks.length > 0 ? IconCircleX : IconPencil}
             size={17}
             className={
-              failedChecks.length > 0 ? 'mt-0.5 text-red' : 'mt-0.5 text-muted'
+              failedChecks.length > 0
+                ? 'mt-0.5 text-red'
+                : 'mt-0.5 text-(--accent-ink)'
             }
           />
           {failedChecks.length > 0

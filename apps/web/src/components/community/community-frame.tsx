@@ -103,7 +103,7 @@ export function CommunityFrame({
               </ButtonLink>
             )}
           </div>
-          <div className="rounded-panel border border-line px-10 py-11 max-md:border-none max-md:p-0">
+          <div className="rounded-panel border border-line px-10 py-11 md:bg-surface md:shadow-(--panel-shadow) max-md:border-none max-md:p-0">
             {content()}
           </div>
         </div>

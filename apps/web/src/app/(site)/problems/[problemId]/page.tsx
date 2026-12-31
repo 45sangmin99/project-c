@@ -88,7 +88,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     );
   }
   return (
-    <main className="sphinx-page pt-9 max-md:pt-6">
+    <main className="sphinx-page personal-page pt-9 max-md:pt-6">
       <div className="container">
         <BackLink href="/problems">문제 목록</BackLink>
         <div className="mt-6 grid grid-cols-[minmax(0,1fr)_356px] items-start gap-x-14 gap-y-6 max-lg:grid-cols-1">

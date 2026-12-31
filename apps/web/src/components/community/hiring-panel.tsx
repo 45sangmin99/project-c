@@ -38,11 +38,12 @@ export function HiringPanel() {
   return (
     <section
       aria-label="채용 공고"
-      className="min-w-0 rounded-panel border border-line p-5 max-md:p-4"
+      className="min-w-0 rounded-panel border border-line bg-surface p-5 shadow-(--panel-shadow) max-md:p-4"
     >
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h2 className="title-section flex items-center gap-2">
-          <Icon icon={IconBriefcase} size={19} /> 채용 공고
+          <Icon icon={IconBriefcase} size={19} className="text-(--accent)" />{' '}
+          채용 공고
         </h2>
         {jobs.length > 3 && (
           <button
@@ -104,7 +105,7 @@ function JobList({
                 <strong className="font-semibold text-ink">
                   {job.company}
                 </strong>
-                <span className="text-caption text-blue-hover">
+                <span className="text-caption text-(--accent-ink)">
                   {schedule(job, today)}
                 </span>
               </span>
