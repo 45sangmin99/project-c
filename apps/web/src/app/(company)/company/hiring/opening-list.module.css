@@ -28,12 +28,13 @@
   font-weight: 620;
 }
 .tabs span {
+  color: var(--accent-ink);
   margin-left: 4px;
   font-size: 13px;
 }
 .tabs button[aria-pressed='true'] {
   color: var(--blue-hover);
-  border-color: var(--blue);
+  border-color: var(--accent);
 }
 .controls {
   gap: 8px;
@@ -52,6 +53,7 @@
   padding: 0 10px;
 }
 .search {
+  background: var(--surface);
   gap: 8px;
   min-width: 0;
   padding: 0 11px;
@@ -116,7 +118,7 @@ table.openings {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--accent);
 }
 .inactive:before {
   background: var(--muted);
@@ -131,12 +133,12 @@ table.openings {
   background: var(--soft);
 }
 .intake[data-status='접수 중'] {
-  color: #126648;
-  background: #e8f7f0;
+  color: var(--pass-ink);
+  background: var(--pass-bg);
 }
 .intake[data-status='접수 예정'] {
-  color: var(--blue-hover);
-  background: var(--blue-bg);
+  color: var(--accent-ink);
+  background: var(--accent-soft);
 }
 .more {
   position: relative;
@@ -164,7 +166,7 @@ table.openings {
   width: 138px;
   padding: 5px;
   background: var(--surface);
-  box-shadow: 0 4px 18px #10244d26;
+  box-shadow: var(--shadow-menu);
   border-radius: 9px;
 }
 .more div button {

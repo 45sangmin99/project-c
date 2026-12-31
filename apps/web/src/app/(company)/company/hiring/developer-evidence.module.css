@@ -56,7 +56,7 @@
   color: #a03b25;
 }
 .check strong[data-pass='true'] {
-  color: #147653;
+  color: var(--pass-ink);
 }
 .check + p {
   margin-top: 10px;

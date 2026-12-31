@@ -8,6 +8,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source('..');
 @import './tokens.css';
 @import './theme.css';
+@import './service-theme.css';
 
 /* 아래에서 직접 정한 container를 쓴다. */
 @source not inline('container');
