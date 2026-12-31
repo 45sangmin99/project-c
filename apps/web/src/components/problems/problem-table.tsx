@@ -57,12 +57,25 @@ function toProgress(state: AttemptState): Progress {
 }
 
 type BestRanks = z.infer<typeof bestPracticeRanks>;
+const GROUPS = [
+  { id: 'company', label: '기업 과제' },
+  { id: 'sphinx', label: 'Sphinx 과제' },
+] as const;
+
 interface ProblemTableProps {
+  readonly group: 'company' | 'sphinx';
+  readonly counts: Readonly<Record<'company' | 'sphinx', number>>;
   readonly query: string;
   readonly problems: readonly CatalogEntry[];
 }
 
-export function ProblemTable({ problems, query }: ProblemTableProps) {
+export function ProblemTable({
+  problems,
+  query,
+  group,
+  counts,
+}: ProblemTableProps) {
+  const groupHref = group === 'sphinx' ? '/problems?group=sphinx' : '/problems';
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -159,15 +172,36 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
   return (
     <>
       <div className={styles.heading}>
-        <h1 id="problem-list-title">문제 목록</h1>
-        <span role="status" aria-live="polite">
-          총 {visibleProblems.length.toLocaleString('ko-KR')}문제
-        </span>
+        <h1 id="problem-list-title" className="visually-hidden">
+          문제 목록
+        </h1>
+        <nav aria-label="과제 구분" className={styles.groups}>
+          {GROUPS.map(({ id, label }) => (
+            <Link
+              key={id}
+              href={{
+                pathname: '/problems',
+                query: {
+                  ...(id === 'sphinx' ? { group: id } : {}),
+                  ...(query ? { q: query } : {}),
+                },
+              }}
+              scroll={false}
+              aria-current={group === id ? 'page' : undefined}
+            >
+              {label}
+              <span>{counts[id].toLocaleString('ko-KR')}</span>
+            </Link>
+          ))}
+        </nav>
+        {hasFilter && (
+          <span role="status">조건에 맞는 문제 {visibleProblems.length}개</span>
+        )}
         {query && (
           <Link
-            href="/problems"
+            href={groupHref}
             className={styles.query}
-            aria-label="검색어 지우고 전체 문제 보기"
+            aria-label="검색어 지우기"
           >
             <span>“{query}”</span>
             <Icon icon={IconX} size={14} />
@@ -243,9 +277,25 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
       )}
       {!problems.length ? (
         <EmptyState
-          title="맞는 문제가 없어요"
-          description="다른 출제처나 직무로 검색해 보세요."
-          action={<ButtonLink href="/problems">전체 문제 보기</ButtonLink>}
+          title={query ? '검색 결과가 없어요' : '아직 공개된 과제가 없어요'}
+          description={
+            query
+              ? '다른 검색어를 입력하거나 옆 탭을 확인해 보세요.'
+              : '새 과제가 공개되면 이곳에 표시돼요.'
+          }
+          action={
+            query ? (
+              <ButtonLink href={groupHref}>검색어 지우기</ButtonLink>
+            ) : (
+              <ButtonLink
+                href={
+                  group === 'sphinx' ? '/problems' : '/problems?group=sphinx'
+                }
+              >
+                {group === 'sphinx' ? '기업 과제 보기' : 'Sphinx 과제 보기'}
+              </ButtonLink>
+            )
+          }
         />
       ) : !visibleProblems.length ? (
         <EmptyState
