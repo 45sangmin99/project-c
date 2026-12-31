@@ -177,13 +177,15 @@ test('문법·인증 관련 질문을 보존하고 양쪽 변경 내용과 이�
     '요청 token='+canary, '토큰은 '+canary, '키 ghp_'+canary,
     '환경 NODE_ENV='+canary, '인증 --password "'+canary+' space"', '인증 "api_key":"'+canary+'"',
     '로그 https://test.invalid/object?X-Amz-Signature='+canary, '요청 Authorization: Bearer '+canary,
+    '검사 이름: 김가람, 처리', '검사 Authorization: Token '+canary,
+    '인사 저는 김가람입니다', '요청 Authorization: Digest nonce="'+canary+'"',
     '요청 Set-Cookie: id='+canary+'; Path=/', '코드 const password = "'+canary+' extra";',
     '인증 to\u200bken='+canary, '인증 token＝'+canary, '코드 api_key='+canary+' password='+canary,
   ]) {
     const input=value+'\nMAX_CREDITS=18로 검증해줘';
     const copy=redactText(input);
     assert.ok(copy?.includes('MAX_CREDITS=18로 검증해줘'),value);
-    assert.ok(copy.includes('[가림]')&&!copy.includes(canary),value);
+    assert.ok(copy.includes('[가림]')&&!copy.includes(canary)&&!copy.includes('김가람'),value);
     assert.equal(redactText(copy),copy);
     assert.ok(!unsafeInput({question:copy}));
   }
@@ -209,5 +211,11 @@ test('테스트 명령의 환경값은 제외하고 테스트 종류와 결과�
   assert.equal(recorded[0].type,'test.result');
   assert.equal(recorded[0].content.framework,'vitest');
   assert.equal(recorded[0].content.passed,2);
+  assert.equal(redactText('Authorization: Bearer private-canary, 최대 학점 검증해줘'),'[가림], 최대 학점 검증해줘');
+  const numeric=runs.start('PORT=8765 pytest');
+  assert.equal(numeric.text,'[가림] pytest');
+  numeric.output='FAILED '+canary+'::test\nAssertionError: '+canary+'\n1 failed';
+  runs.finish(numeric,1,event=>recorded.push(event));
+  assert.equal(recorded[2].content.failed,1);
   assert.ok(!JSON.stringify(recorded).includes(canary));
 });

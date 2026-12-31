@@ -18,7 +18,7 @@ const accountData =
 const mailbox = /[\w.+-]@[\w-]{1,64}(?:\.[\w-]{1,64})+/;
 const number = /(?<!\d)(?:(?:\+?82[- .]?(?:0)?|0)(?:1[016789]|2|[3-6]\d)[- .]?\d{3,4}[- .]?\d{4}|\d{6}[- ]?[1-8]\d{6}|(?:\d{4}[- ]){3}\d{4})(?!\d)/;
 const personal =
-  /(?:성명|실명|이름|지원자명|주민등록번호|여권번호|full[_ ]?name|real[_ ]?name|applicant[_ ]?name|user[_ ]?name)\s*["']?\s*(?:[:=]|은|는)\s*\S|(?:저는|제 이름은|지원자|담당자)\s*[가-힣]{2,4}(?:입니다|이에요|예요)|(?:^|[^\p{L}])(?:김|이|박|최|정|강|조|윤|장|임|한|오|신|서|권|황|안|송|전|고|문|손|홍|유|남|심|백|노|하|배|차|허|양)[가-힣]{1,3}\s*(?:씨|님|지원자|학생)(?:\s|$)|(?:^|[^\w])(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/](?!agent[\\/]|candidate[\\/])[^\s\\/]+[\\/]/iu;
+  /(?:성명|실명|이름|지원자명|주민등록번호|여권번호|full[_ ]?name|real[_ ]?name|applicant[_ ]?name|user[_ ]?name)(?:\s*["'])?\s*(?:[:=]|은|는)\s*\S|(?:저는|제 이름은|지원자|담당자)\s*[가-힣]{2,4}(?:입니다|이에요|예요)|(?:^|[^\p{L}])(?:김|이|박|최|정|강|조|윤|장|임|한|오|신|서|권|황|안|송|전|고|문|손|홍|유|남|심|백|노|하|배|차|허|양)[가-힣]{1,3}\s*(?:씨|님|지원자|학생)(?:\s|$)|(?:^|[^\w])(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/](?!agent[\\/]|candidate[\\/])[^\s\\/]+[\\/]/iu;
 
 const mask = '[가림]';
 const normalize = value => value.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '');
@@ -73,7 +73,11 @@ export function redactText(value) {
 
   const result = text
     .replace(credentialUrl, url => privateUrl.test(url) ? mask : url)
-    .replace(/(?:set-cookie|cookie)[ \t]*:[^\r\n]*/gi,mask)
+    .replace(/\bauthorization[ \t]*:[ \t]*(?:bearer|basic|token)[ \t]+[a-z0-9._~+\/=-]+(?=[\s,;'"|]|$)/gi,mask)
+    // 다른 인증 스킴과 쿠키는 여러 개의 값이 한 행에 올 수 있다.
+    .replace(/(?:authorization|set-cookie|cookie)[ \t]*["']?[ \t]*[:=][^\r\n]*/gi,mask)
+    .replace(/(?:성명|실명|이름|지원자명)[ \t]*(?:[:=]|은|는)[ \t]*[가-힣]{2,4}(?=[,;.!?\r\n]|$)/g,mask)
+    .replace(/(?:저는|제 이름은|지원자|담당자)[ \t]*[가-힣]{2,4}(?:입니다|이에요|예요)/g,mask)
     .replace(pair,mask)
     .replace(/\b(?:bearer|basic)[ \t]+[^\s,;]+/gi,mask)
     .replace(envPair,(entry,prefix) => setting.test(entry) ? prefix+mask : entry)
@@ -81,6 +85,14 @@ export function redactText(value) {
     .replace(/[\w.+-]{1,256}@[\w-]{1,64}(?:\.[\w-]{1,64})+/g,mask)
     .replace(globalNumber,mask);
   return !sensitive(result) && useful(result) ? result : null;
+}
+
+// 셸 맨 앞의 대입은 숫자와 불리언도 실행 환경값이다. 소스의 수치 상수와 구분한다.
+export function redactCommand(value) {
+  const text = redactText(value);
+  if (text === null) return null;
+  const command = text.replace(envPair, (entry, prefix) => prefix+mask);
+  return hasMask(command) && !useful(command) ? null : command;
 }
 
 function useful(value) {
