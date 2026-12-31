@@ -37,16 +37,25 @@ const summary = sql`j.id,coalesce(j.draft->'candidate'->>'title',left(j.input->>
 const from = sql`from rastra_jobs j left join public.problem_versions v on j.publication=v.id`;
 // 별도 배포되는 출제 워커가 새 유형을 지원하는지 같은 DB의 연결에서 확인한다.
 const assessmentReady = sql`exists (select 1 from pg_stat_activity
-  where datname=current_database() and application_name in ('rastra-worker-assessments-v1','rastra-worker-assessments-v2'))`;
+  where datname=current_database() and application_name in ('rastra-worker-assessments-v1','rastra-worker-assessments-v2','rastra-worker-assessments-v3'))`;
 const repairReady = sql`exists (select 1 from pg_stat_activity
-  where datname=current_database() and application_name='rastra-worker-assessments-v2')
+  where datname=current_database() and application_name in ('rastra-worker-assessments-v2','rastra-worker-assessments-v3'))
   and not exists (select 1 from pg_stat_activity where datname=current_database()
     and application_name in ('rastra-worker','rastra-worker-assessments-v1'))`;
-// 검수 지적이 있는 RAON 초안만 허용한다. 공개 실패나 연결 장애만으로 문제를 다시 쓰지 않는다.
+const reviewRecoveryReady = sql`exists (select 1 from pg_stat_activity
+  where datname=current_database() and application_name='rastra-worker-assessments-v3')
+  and not exists (select 1 from pg_stat_activity where datname=current_database()
+    and application_name in ('rastra-worker','rastra-worker-assessments-v1','rastra-worker-assessments-v2'))`;
+// 검수 결과가 없는 경우 원본으로 검수를 먼저 재개한다. 비공개 자료·권한 오류는 재시도하지 않는다.
+const missedReview = sql`(j.report is null and j.error in (
+    'FORMAT','REVIEW_LENGTH','REVIEW_JSON','REVIEW_SCHEMA','REVIEW_INCOMPLETE',
+    'TIMEOUT','INTERRUPTED','NETWORK','PROVIDER','LIMIT','BUDGET','STOPPED','ABORT'
+  )) is true`;
 const repairable = sql`(j.state='HOLD' and j.publication is null
-  and j.draft->>'mode'='raon' and j.draft->'verification' is not null
+  and j.draft->>'mode'='raon' and j.draft->>'author'='raon-1-mini'
+  and jsonb_typeof(j.draft->'verification')='object'
   and j.draft->>'kind' in ('knowledge','application','professional','policy','trend','audit','plan','incident')
-  and (jsonb_array_length(j.report->'issues')>0
+  and (${missedReview} or jsonb_array_length(j.report->'issues')>0
     or j.report->'duplicate'->>'status' in ('SUSPECTED','DUPLICATE')
     or jsonb_array_length(j.report->'review'->'issues')>0
     or 'false' in (j.report->'review'->>'fair', j.report->'review'->>'consistent', j.report->'review'->>'solvable'))
@@ -67,7 +76,8 @@ export class GenerationController {
     const [status, sources, jobs] = await Promise.all([
       this.db
         .execute(sql`select coalesce(h.ready and h.last_seen>now()-interval '55 seconds',false) as online,
-    ${assessmentReady} as "assessmentReady",${repairReady} as "repairReady",h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
+    ${assessmentReady} as "assessmentReady",${repairReady} as "repairReady",${reviewRecoveryReady} as "reviewRecoveryReady",
+    h.fault,h.indexed,s.revision,s.automatic,s.publishing,s.stopped,s.validated,s.daily_calls as "limit",
     (select count(*)::int from rastra_calls where started_at>=date_trunc('day',now(),'Asia/Seoul')) as calls
     from rastra_settings s cross join rastra_health h`),
       this.db
@@ -92,6 +102,7 @@ export class GenerationController {
       await this.db.execute(
         sql`select ${summary},j.draft,j.report,coalesce(j.input->>'prompt','수정 후 재검수') as prompt,j.parent,
         ${repairable} as "canRepair",coalesce(j.report->'repairs','[]'::jsonb) as repairs,
+        (${missedReview} or (j.input->>'recoverReview'='true' and (j.report is null or j.state='PASSED'))) is true as "recoverReview",
         coalesce((select jsonb_agg(jsonb_build_object('path',f->>'path','body',
             case when f->>'path'='events.txt' then replace(encode(convert_to(f->>'body','UTF8'),'base64'),chr(10),'')
             else f->>'body' end) order by f->>'path')
@@ -232,11 +243,12 @@ async function enqueue(
     ), prior as (
       update rastra_jobs j set state='SUPERSEDED'
       where j.id=${body.id} and ${repairable}
+        and (j.report is not null or ${reviewRecoveryReady})
       returning j.id,j.revision,j.versions,j.draft,j.report
     )
     insert into rastra_jobs(id,actor,config,input,parent,revision,versions,draft,report)
     select ${body.key},${actor},${revision},jsonb_strip_nulls(jsonb_build_object(
-      'mode','repair','assessment',draft->>'assessment',
+      'mode','repair','assessment',draft->>'assessment','recoverReview',report is null,
       'prompt',coalesce((select input->>'prompt' from lineage where input->>'prompt' is not null limit 1),
         draft->'candidate'->>'title'))),id,revision+1,versions,draft,report-'repairs'
     from prior returning id`);

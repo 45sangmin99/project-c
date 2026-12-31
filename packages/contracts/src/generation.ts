@@ -74,6 +74,7 @@ export const generationDashboard = z.object({
     preview: z.boolean().optional(),
     assessmentReady: z.boolean().optional(),
     repairReady: z.boolean().optional(),
+    reviewRecoveryReady: z.boolean().optional(),
     online: z.boolean(),
     fault: z.string().nullable(),
     indexed: z.number(),
@@ -103,6 +104,7 @@ export const generationDashboard = z.object({
 export type GenerationDashboard = z.infer<typeof generationDashboard>;
 export const generationDetail = generationHeading.extend({
   canRepair: z.boolean().optional(),
+  recoverReview: z.boolean().optional(),
   repairs: z
     .array(
       z.object({
