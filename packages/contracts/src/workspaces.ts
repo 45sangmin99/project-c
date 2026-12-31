@@ -79,6 +79,44 @@ export const workspaceSections = z.array(
     items: z.array(z.string()),
   }),
 );
+const staffId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+/** 응시자가 질문하는 담당자. 담당자가 아는 조건은 여기에 넣지 않는다. */
+export const workspaceStaff = z.object({
+  id: staffId,
+  name: z.string().min(1).max(30),
+  team: z.string().max(40),
+  /** 무엇을 물어볼 수 있는지 */
+  role: z.string().max(80),
+  /** 풀이를 시작할 때 먼저 와 있는 말과 파일. 파일은 작업 폴더 기준 경로다. */
+  opening: z
+    .array(
+      z.union([
+        z.object({ text: z.string().min(1).max(500) }),
+        z.object({
+          file: z.string().min(1).max(300),
+          note: z.string().max(60).optional(),
+        }),
+      ]),
+    )
+    .max(5)
+    .optional(),
+});
+export type WorkspaceStaff = z.infer<typeof workspaceStaff>;
+export const workspaceStaffList = z
+  .array(workspaceStaff)
+  .max(8)
+  .refine((list) => new Set(list.map(({ id }) => id)).size === list.length);
+export const workspaceDeliverables = z.array(
+  z.object({
+    label: z.string(),
+    /** 하나라도 있으면 된다. 끝이 /이면 폴더 아래의 파일을 본다. */
+    paths: z.array(z.string()).min(1),
+    exclude: z.array(z.string()).optional(),
+  }),
+);
+export type WorkspaceDeliverable = z.infer<
+  typeof workspaceDeliverables
+>[number];
 export const workspaceStatus = z.object({
   attemptId: z.uuid(),
   problemVersionId: z.uuid().nullish(),
@@ -89,6 +127,9 @@ export const workspaceStatus = z.object({
       request: z.string(),
       number: z.int().positive(),
       sections: workspaceSections.optional(),
+      /** 없으면 담당자 한 명, 빈 목록이면 질문할 사람이 없는 문제다. */
+      staff: workspaceStaffList.optional(),
+      deliverables: workspaceDeliverables.optional(),
     })
     .optional(),
   problemId: workspaceProblem,
@@ -189,6 +230,51 @@ export type BrowserActions = z.infer<typeof browserActions>;
 const requestId = z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/);
 export const workspaceTerminal = z.enum(['login', 'bash', 'agent']);
 const empty = z.strictObject({}).optional();
+/** AI와의 대화 하나. 처음부터 있는 대화는 main이고, 나머지는 브라우저가 번호를 정해 만든다. */
+export const workspaceSession = z.union([z.literal('main'), z.uuid()]);
+export type WorkspaceSession = z.infer<typeof workspaceSession>;
+export const workspaceApproval = z.enum(['ask', 'auto']);
+export type WorkspaceApproval = z.infer<typeof workspaceApproval>;
+export const workspaceThinking = z.enum([
+  'off',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+]);
+export type WorkspaceThinking = z.infer<typeof workspaceThinking>;
+/** 브라우저가 줄여서 보내는 그림. 한 요청에 네 장까지이고 합쳐도 중계 한도(12MB)를 넘지 않는다. */
+export const MAX_CHAT_IMAGES = 4;
+export const MAX_CHAT_IMAGE_LENGTH = 2 * 1024 * 1024;
+export const workspaceImage = z.strictObject({
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+  data: z.base64().min(1).max(MAX_CHAT_IMAGE_LENGTH),
+});
+export type WorkspaceImage = z.infer<typeof workspaceImage>;
+/** 워크트리의 폴더 이름. main은 제출하는 작업 폴더다. */
+export const workspaceTree = z
+  .string()
+  .regex(/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,60}$/u);
+const branchName = z
+  .string()
+  .max(60)
+  .regex(/^[\p{L}\p{N}_][\p{L}\p{N}_-]*(?:[./][\p{L}\p{N}_-]+)*$/u);
+const commitId = z.string().regex(/^[a-f0-9]{40}$/);
+const previewPort = z.int().min(1024).max(65535);
+/** 확인한 내용. 담당자의 답을 옮긴 것이면 누구의 몇 번째 말인지 함께 둔다. */
+export const workspaceNotes = z
+  .array(
+    z.strictObject({
+      id: z.string().max(60),
+      text: z.string().max(2000),
+      source: z.string().max(80).optional(),
+    }),
+  )
+  .max(100);
+export type WorkspaceNote = z.infer<typeof workspaceNotes>[number];
+const sessionTitle = z.string().trim().min(1).max(80);
 export const workspaceAuth = z.strictObject({
   type: z.literal('auth'),
   ticket: z.string().regex(/^[\w-]{43}$/),
@@ -230,23 +316,159 @@ export const workspaceInput = z.discriminatedUnion('type', [
     data: z.strictObject({
       text: z.string().trim().min(1).max(64000),
       retryOf: z.uuid().optional(),
+      session: workspaceSession.optional(),
+      /** AI가 일하는 중일 때 끝나기를 기다릴지(queue), 하던 일에 바로 전할지(steer) */
+      when: z.enum(['queue', 'steer']).optional(),
+      images: z.array(workspaceImage).max(MAX_CHAT_IMAGES).optional(),
     }),
   }),
-  z.strictObject({ type: z.literal('chat.cancel'), requestId, data: empty }),
+  z.strictObject({
+    type: z.literal('chat.cancel'),
+    requestId,
+    data: z.strictObject({ session: workspaceSession.optional() }).optional(),
+  }),
+  z.strictObject({
+    type: z.literal('chat.queue'),
+    data: z.strictObject({
+      session: workspaceSession,
+      requestId,
+      action: z.enum(['now', 'remove']),
+    }),
+  }),
   z.strictObject({
     type: z.literal('tool.decision'),
     data: z.strictObject({
       callId: z.string().min(1).max(256),
       allow: z.boolean(),
+      /** 이 세션에서는 더 묻지 않는다. */
+      always: z.boolean().optional(),
     }),
   }),
-  z.strictObject({ type: z.literal('file.list'), data: empty }),
+  z.strictObject({
+    type: z.literal('session.create'),
+    data: z.strictObject({
+      id: z.uuid(),
+      title: sessionTitle.optional(),
+      /** 이 요청의 답까지 이어받는다. */
+      from: z.strictObject({ session: workspaceSession, requestId }).optional(),
+      tree: workspaceTree.optional(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('session.update'),
+    data: z.strictObject({
+      session: workspaceSession,
+      title: sessionTitle.optional(),
+      approval: workspaceApproval.optional(),
+      thinking: workspaceThinking.optional(),
+      tree: workspaceTree.optional(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('session.remove'),
+    data: z.strictObject({ session: workspaceSession }),
+  }),
+  z.strictObject({
+    type: z.literal('session.undo'),
+    data: z.strictObject({ session: workspaceSession, requestId }),
+  }),
+  z.strictObject({
+    type: z.literal('step.read'),
+    requestId,
+    data: z.strictObject({
+      session: workspaceSession,
+      callId: z.string().min(1).max(256),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('shell.open'),
+    data: z.strictObject({ id: z.uuid(), tree: workspaceTree.optional() }),
+  }),
+  z.strictObject({
+    type: z.literal('shell.close'),
+    data: z.strictObject({ id: z.uuid() }),
+  }),
+  z.strictObject({
+    type: z.literal('shell.input'),
+    data: z.strictObject({ id: z.uuid(), text: z.string().max(65536) }),
+  }),
+  z.strictObject({
+    type: z.literal('shell.resize'),
+    data: z.strictObject({
+      id: z.uuid(),
+      cols: z.int().min(2).max(500),
+      rows: z.int().min(2).max(300),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('git.diff'),
+    requestId,
+    data: z.strictObject({
+      tree: workspaceTree,
+      path: workspacePath,
+      /** 커밋 전(head), main과 비교(main), 또는 커밋 번호 */
+      from: z.union([z.enum(['head', 'main']), commitId]),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('git.show'),
+    requestId,
+    data: z.strictObject({ commit: commitId }),
+  }),
+  z.strictObject({
+    type: z.literal('git.plan'),
+    requestId,
+    data: z.strictObject({ branch: branchName }),
+  }),
+  z.strictObject({
+    type: z.literal('git.commit'),
+    requestId,
+    data: z.strictObject({
+      tree: workspaceTree,
+      message: z.string().trim().min(1).max(4000),
+      paths: z.array(workspacePath).min(1).max(2000),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('git.tree'),
+    requestId,
+    data: z.strictObject({ branch: branchName, from: branchName.optional() }),
+  }),
+  z.strictObject({
+    type: z.enum(['git.branch', 'git.switch']),
+    requestId,
+    data: z.strictObject({ tree: workspaceTree, branch: branchName }),
+  }),
+  z.strictObject({
+    type: z.literal('git.merge'),
+    requestId,
+    data: z.strictObject({
+      branch: branchName,
+      /** 계획을 볼 때의 두 브랜치. 그사이 바뀌었으면 합치지 않는다. */
+      ours: commitId,
+      theirs: commitId,
+      resolutions: z
+        .record(
+          workspacePath,
+          z.union([
+            z.strictObject({ text: z.string().max(2 * 1024 * 1024) }),
+            z.strictObject({ side: z.enum(['ours', 'theirs']) }),
+          ]),
+        )
+        .optional(),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('file.list'),
+    data: z.strictObject({ tree: workspaceTree.optional() }).optional(),
+  }),
   z.strictObject({
     type: z.literal('file.read'),
     requestId,
     data: z.strictObject({
       path: workspacePath,
       automatic: z.boolean().optional(),
+      tree: workspaceTree.optional(),
     }),
   }),
   z.strictObject({
@@ -255,12 +477,16 @@ export const workspaceInput = z.discriminatedUnion('type', [
     data: z.strictObject({
       path: workspacePath,
       text: z.string().max(2 * 1024 * 1024),
+      tree: workspaceTree.optional(),
     }),
   }),
   z.strictObject({
     type: z.literal('file.delete'),
     requestId,
-    data: z.strictObject({ path: workspacePath }),
+    data: z.strictObject({
+      path: workspacePath,
+      tree: workspaceTree.optional(),
+    }),
   }),
   z.strictObject({
     type: z.literal('web.action'),
@@ -270,7 +496,34 @@ export const workspaceInput = z.discriminatedUnion('type', [
     type: z.literal('staff.send'),
     data: z.strictObject({
       text: z.string().trim().min(1).max(8000),
+      /** 누구에게 묻는지. 담당자가 한 명이면 넣지 않아도 된다. */
+      person: staffId.optional(),
+      /** 답장하는 담당자의 말 */
+      quote: z.string().max(300).optional(),
     }),
+  }),
+  // 응시자가 켠 서버를 웹 화면으로 볼 주소를 받는다. 중계 서버가 답한다.
+  z.strictObject({
+    type: z.literal('preview.open'),
+    requestId,
+    data: z.strictObject({ port: previewPort }),
+  }),
+  z.strictObject({
+    type: z.literal('preview.fetch'),
+    requestId,
+    data: z.strictObject({
+      port: previewPort,
+      path: z.string().startsWith('/').max(2000),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('preview.command'),
+    requestId,
+    data: z.strictObject({ tree: workspaceTree.optional() }),
+  }),
+  z.strictObject({
+    type: z.literal('notes.save'),
+    data: z.strictObject({ items: workspaceNotes }),
   }),
 ]);
 export type WorkspaceInput = z.infer<typeof workspaceInput>;
@@ -434,6 +687,9 @@ export const workspaceChatLine = z.object({
   role: z.enum(['user', 'agent', 'staff', 'me']),
   text: z.string(),
   requestId: z.string().optional(),
+  person: z.string().optional(),
+  at: z.number().optional(),
+  quote: z.string().optional(),
 });
 export type WorkspaceChatLine = z.infer<typeof workspaceChatLine>;
 export const workspaceFileList = z.object({

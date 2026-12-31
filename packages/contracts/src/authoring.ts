@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspaceStaffList } from './workspaces.js';
 
 const dateTimeSchema = z.iso.datetime();
 
@@ -21,6 +22,8 @@ const conditionSchema = z.object({
   id: z.int().positive(),
   topic: z.string().max(PROBLEM_TEXT_LIMITS.topic),
   answer: z.string().max(PROBLEM_TEXT_LIMITS.answer),
+  /** 이 조건을 아는 담당자. 넣지 않으면 첫 담당자가 답한다. */
+  person: z.string().max(40).optional(),
 });
 
 /** 이전 임시 원고의 이름과 설명도 계속 읽는다. 공개 신청 시 서버에서 파일을 대조한다. */
@@ -49,6 +52,8 @@ export const problemContentSchema = z.object({
     .refine(
       (items) => new Set(items.map(({ id }) => id)).size === items.length,
     ),
+  /** 담당자가 여럿이거나 없는 문제에만 넣는다. 없으면 담당자 한 명이다. */
+  staff: workspaceStaffList.optional(),
   starterFiles: z.array(starterFileSchema).max(MAX_STARTER_FILES),
   hiddenFiles: z.array(hiddenFileSchema).max(MAX_HIDDEN_FILES),
 });
@@ -67,14 +72,17 @@ export function findBroadTopicWord(topic: string): string | undefined {
 
 /** 공개를 신청할 수 있는지. 빈 항목이 없고 관련 주제가 넓지 않아야 한다. 채점기와 AI 고객은 아직 실행하지 않는다. */
 export function canRequestPublish(content: ProblemContentRecord): boolean {
-  const { title, client, scene, request, conditions, hiddenFiles } = content;
+  const { title, client, scene, request, conditions, hiddenFiles, staff } =
+    content;
   return (
     [title, client, scene, request].every(isFilled) &&
     content.timeLimitMinutes !== null &&
     content.difficulty !== null &&
-    conditions.length > 0 &&
+    // 질문할 사람이 없는 문제에는 물어서 알아낼 조건도 없다.
+    (staff?.length === 0 ? conditions.length === 0 : conditions.length > 0) &&
     conditions.every(
-      ({ topic, answer }) =>
+      ({ topic, answer, person }) =>
+        (person === undefined || staff?.some(({ id }) => id === person)) &&
         isFilled(topic) &&
         isFilled(answer) &&
         findBroadTopicWord(topic) === undefined,
