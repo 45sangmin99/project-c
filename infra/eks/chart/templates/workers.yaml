@@ -14,7 +14,11 @@ spec:
   amiFamily: AL2023
   amiSelectorTerms:
     - id: {{ required "pin a tested EKS AL2023 AMI" .Values.pool.ami }}
+  {{- if .Values.pool.instanceProfile }}
+  instanceProfile: {{ .Values.pool.instanceProfile | quote }}
+  {{- else }}
   role: {{ required "node role" .Values.pool.nodeRole }}
+  {{- end }}
   subnetSelectorTerms:
     {{- range .Values.pool.subnets }}
     - id: {{ . }}
@@ -44,6 +48,7 @@ spec:
         config: |
           [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runsc]
             runtime_type = "io.containerd.runsc.v1"
+            pod_annotations = ["dev.gvisor.spec.mount.*"]
     --SPHINX
     Content-Type: text/x-shellscript; charset="us-ascii"
 

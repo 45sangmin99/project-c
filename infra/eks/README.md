@@ -1,6 +1,6 @@
 # 응시 환경 전환과 검증
 
-기존 dev 배포는 `.github/workflows/dev-site.yml`의 EC2 경로를 유지한다. `WORKSPACE_RUNTIME`을 생략하면 ECS와 단일 Nest 프로세스를 쓴다. EKS 전환은 인프라와 데이터, CLI 호환성을 승인하고 아래 절차를 마친 환경에서만 켠다. PR 검사는 클라우드 자격 증명을 요청하지 않는다.
+공용 dev는 서울 EKS 한 개에서 웹, API, 작업 처리기와 중계 서버를 유지한다. 앱 배포는 [dev 푸시 절차](dev-delivery/README.md)를 따른다. 응시 노드만 사용량에 맞춰 0대까지 줄인다. 로컬에서 `WORKSPACE_RUNTIME`을 생략하면 기존 ECS와 단일 Nest 프로세스를 쓴다. PR 검사에는 AWS 자격 증명이 없다.
 
 ## 로컬 검사
 
@@ -33,12 +33,18 @@ bash infra/eks/tests/system/check.sh
 3. 각각의 `sphinx_{dev,prod}_migrate`로 해당 DB의 `DATABASE_URL`과 `API_DB_ROLE=sphinx_{dev,prod}_api`를 지정하고 `node packages/database/dist/migrate.js`를 실행한다. 같은 계정의 psql로 `sql/grants.sql`, 개발 전용 `sql/operations.sql` 또는 운영 전용 `sql/published.sql`, `sql/verify.sql`을 순서대로 실행한다. 반대 환경 접속이 거절되는지도 실제 역할별로 확인한다.
 4. 공개 승인된 자료만 운영 공개 뷰를 거쳐 복제 대상으로 삼는다. 개발 앱에 운영 DB 자격 증명을 주지 않는다. 문제 초기 파일은 별도 공개 승인 버킷에서 `practice-materials/<문제 ID>/shared/` 아래만 읽을 수 있다. 제출물, 원문 로그, 회원, 비공개 문제를 복제하지 않는다. 복제 주기와 수단, 실제 데이터 이관은 별도 결정한다.
 
+## 기존 개발 환경을 이관하는 경우
+
+- 기존 개발 DB 이름이 `sphinx`일 때만 관리 실행기에 `PGDATABASE=sphinx`와 `SPHINX_EXISTING_DEV_HOST`를 지정한다. 승인된 개발 RDS 주소가 `PGHOST`와 정확히 일치해야 한다. 기본 구성은 `sphinx_dev`를 유지한다. DB 사용자와 인증서 검증 규칙은 같다.
+- 이전 응시 자료를 복사하지 않고 보존하려면 `legacyWorkspaceBucket`에 기존 dev 저장소를, `bucket`에 버전 관리가 활성화된 새 저장소를 지정한다. 개발 API에만 이전 응시의 `workspaces/<응시 ID>/submissions/`와 `logs/`를 읽는 권한을 준다. 이전 자료 조회는 서버가 소유자를 확인한 ECS 응시에 한정한다. 새 저장, 덮어쓰기, 회수는 전용 저장소에서 처리한다. 감독 자료는 기존 `S3_BUCKET` 설정을 사용한다.
+- 사전에 만든 응시 노드용 인스턴스 프로파일이 있으면 `pool.instanceProfile`을 사용한다. [gVisor 볼륨 공유 설정](https://gvisor.dev/docs/user_guide/containerd/configuration/)이 노드와 Job 양쪽에 필요하다. 통신 소켓 두 개와 작업 폴더는 같은 응시 안에서만 공유하고 수집기 저널은 해당 컨테이너만 사용한다. 노드 설정을 바꾸면 진행 중인 응시가 끝나고 새 노드가 뜬 뒤 실제 파일 복원과 터미널 재접속까지 확인한다.
+
 ## 배포 전 준비
 
 - **영구 기반**은 `foundation`이다. 버전 관리와 암호화를 켠 상태 버킷, 전용 역할, VPC와 두 AZ의 public·worker·data 서브넷, 인터넷 게이트웨이, 워커 경로에 연결된 S3 Gateway Endpoint, 보호된 Single-AZ RDS, 비공개 버킷과 ECR을 확인한다. 기존 자원은 소유자와 주소를 대조한 뒤 검토된 import 계획으로만 편입한다. 기존 RDS의 자격 증명과 수명주기 차이, 교체 계획을 먼저 검토한다. 이번 전환 코드 배포로 기존 자원을 자동 편입하거나 해제하지 않는다.
 - **실행 자원**은 `runtime`이다. 전용 상태 버킷 및 잠금 객체는 영구 기반과 분리한다. 개발 상태 키는 `sphinx/runtime/dev/terraform.tfstate`다. 운영에는 별도 계정 또는 역할과 버킷, 별도의 명시적인 backend key를 쓴다. 이 저장소의 수동 실행기는 개발 전용이다. IAM 쓰기와 foundation 삭제 권한을 주지 않는다. 기존 환경의 버킷·DB·이미지는 회수 대상에서 제외한다.
 - **네트워크**는 서울 2a·2c를 사용한다. ALB에는 ACM 인증서와 검토한 원본 주소만 허용한다. 호스트용 DNS 설정과 전용 관리망에서 private EKS API·RDS에 접근하는 경로를 확인한다. 워커의 공인 IP를 끈다. 개발의 임시 NAT 1개, 운영의 AZ별 NAT, 워커 경로와 EIP는 실행 영역으로 묶는다. 클러스터에 엄격한 VPC CNI 정책을 적용하고 시스템 네임스페이스 통신을 먼저 허용한 뒤 서비스를 기동한다.
-- **기본 브랜치 등록**과 GitHub 보호 환경 승인이 필요하다. `eks-dev.yml`과 `eks-images.yml`은 기본 브랜치의 검토된 코드만 실행한다. 공개 PR 코드를 관리망의 전용 Linux 실행기로 보내지 않는다. 보호 환경은 `eks-dev-read`, `eks-dev`, `eks-dev-images`다. OIDC 신뢰를 저장소와 환경으로, 환경 배포를 신뢰한 브랜치로 한정한다. 읽기 전용 상태 확인 역할과 변경 역할은 분리한다. 운영 역할을 여기에 연결하지 않는다.
+- **클러스터 수동 관리용 워크플로**는 별도 등록 시에만 사용한다. 현재 dev의 푸시 배포와 독립적이며 기본 브랜치와 운영 환경을 변경하지 않는다. 이 수동 기능을 활성화하려면 기본 브랜치 등록과 GitHub 보호 환경 승인이 필요하다. `eks-dev.yml`과 `eks-images.yml`은 기본 브랜치의 검토된 코드만 실행한다. 공개 PR 코드를 관리망의 전용 Linux 실행기로 보내지 않는다. 보호 환경은 `eks-dev-read`, `eks-dev`, `eks-dev-images`다. OIDC 신뢰를 저장소와 환경으로, 환경 배포를 신뢰한 브랜치로 한정한다. 읽기 전용 상태 확인 역할과 변경 역할은 분리한다. 운영 역할을 여기에 연결하지 않는다.
 - **도구와 인증서**는 `sphinx-eks-ops` 실행기에 AWS CLI v2, kubectl, Helm, Terraform, psql, Node, Python, OpenSSL, 서울 RDS CA `/etc/ssl/rds.pem`이 필요하다. 자동 복구용 CodeBuild 이미지는 `ops/Dockerfile.cleanup`을 검토한 도구 이미지 위에서 빌드한다. 필요한 권한은 [역할별 범위](permissions.md)를 참조한다.
 
 ## 설정과 릴리스

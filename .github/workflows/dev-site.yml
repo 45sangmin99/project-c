@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: project-c-dev-site-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
       - name: Check the web and API workspaces
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-          # Next.js fixes the /api address at build time. release.py gives the API container this name.
+          # Next.js fixes the /api address at build time. The API Service in dev uses this name.
           API_ORIGIN: http://api:4000
           # The host decides at run time whether proctoring is offered. This keeps its code in the shared layout.
           PROCTORING: 'on'
@@ -39,6 +39,7 @@ jobs:
           npm run build:apps
       - name: Check the release service
         run: |
+          bash -n deploy/eks-release.sh
           bash -n deploy/install.sh
           bash -n deploy/build-web.sh
           bash -n deploy/build-api.sh
@@ -63,59 +64,61 @@ jobs:
           compression-level: 1
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository == '45sangmin99/project-c'
     needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 7
+    runs-on: ubuntu-24.04
+    timeout-minutes: 36
     permissions:
+      contents: read
       actions: read
       id-token: write
     steps:
-      - name: Authenticate to AWS with GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+      - uses: actions/checkout@v6
         with:
-          role-to-assume: ${{ vars.PROJECT_C_DEV_ROLE_ARN }}
-          role-session-name: project-c-${{ github.run_id }}
-          role-duration-seconds: 900
-          aws-region: ap-northeast-2
-          retry-max-attempts: 3
-      - name: Send the verified build to EC2
+          persist-credentials: false
+      - name: Load the exact images tested by this run
+        id: delivery
         env:
-          INSTANCE_ID: ${{ vars.PROJECT_C_DEV_INSTANCE_ID }}
-          RECIPIENT: ${{ vars.PROJECT_C_DEV_RECIPIENT }}
+          ORIGINAL_ROLE: ${{ vars.PROJECT_C_DEV_ROLE_ARN }}
           ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
           DIGEST: ${{ needs.verify.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          [[ "$ORIGINAL_ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/ProjectCDevDeploy$ ]]
+          account="${BASH_REMATCH[1]}"
+          echo "account=$account" >> "$GITHUB_OUTPUT"
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          echo "$RECIPIENT" | base64 -d | openssl x509 -inform DER -out "$RUNNER_TEMP/recipient.crt"
-          openssl x509 -in "$RUNNER_TEMP/recipient.crt" -checkend 600 -noout
-          # Only the EC2 service can open this short-lived URL. Never send the GitHub token.
-          url=$(curl -fsS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip")
-          [[ "$url" == https://* ]]
-          echo "::add-mask::$url"
-          sealed=$(printf '%s' "$url" | openssl cms -encrypt -binary -outform DER -aes256 \
-            "$RUNNER_TEMP/recipient.crt" | base64 -w0)
-          jq -n --arg sha "$GITHUB_SHA" --arg delivery "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            --arg artifact "$sealed" --arg digest "$DIGEST" \
-            '{Commit:[$sha],Delivery:[$delivery],Artifact:[$artifact],Digest:[$digest]}' > "$RUNNER_TEMP/delivery.json"
-          aws ssm send-command --document-name ProjectC-DeployDevSite \
-            --document-version '3' --instance-ids "$INSTANCE_ID" \
-            --parameters "file://$RUNNER_TEMP/delivery.json" --timeout-seconds 90 \
-            --query 'Command.CommandId' --output text
-      - name: Require a fresh EC2 health receipt
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          archive="$RUNNER_TEMP/delivery.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          echo "$DIGEST  $archive" | sha256sum --check -
+          unzip -p "$archive" web.tar | docker load
+          for role in api web; do
+            label=$(docker inspect --type=image -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "project-c-dev-$role:$GITHUB_SHA")
+            test "$label" = "$GITHUB_SHA"
+          done
+      - name: Install the pinned AWS Session Manager plugin
         run: |
           set -euo pipefail
-          expected="$GITHUB_SHA:$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          for attempt in {1..60}; do
-            live=$(aws ssm get-parameter --name /project-c/dev/live --query Parameter.Value --output text)
-            if [[ "$live" == "$expected" ]]; then
-              echo "EC2 served $GITHUB_SHA and confirmed this delivery" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            sleep 4
-          done
-          echo "::error::EC2 did not confirm this deployment. Check SSM Run Command history."
-          exit 1
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --max-time 90 'https://s3.amazonaws.com/session-manager-downloads/plugin/1.2.936.0/ubuntu_64bit/session-manager-plugin.deb' -o ssm.deb
+          echo 'f042771a760edf8397c05bcd163179b60016ef2c374cab8df3d9da91e5da6200  ssm.deb' | sha256sum --check -
+          dpkg-deb --extract ssm.deb plugin
+          test -x "$PWD/plugin/usr/local/sessionmanagerplugin/bin/session-manager-plugin"
+          echo "$PWD/plugin/usr/local/sessionmanagerplugin/bin" >> "$GITHUB_PATH"
+          command -v kubectl
+      - name: Authenticate for the dev service release only
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::${{ steps.delivery.outputs.account }}:role/SphinxDevEksRelease
+          role-session-name: dev-images-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 2100
+          aws-region: ap-northeast-2
+          retry-max-attempts: 3
+      - name: Publish and roll out the tested service images on sphinx-dev
+        env:
+          INSTANCE_ID: ${{ vars.PROJECT_C_DEV_INSTANCE_ID }}
+          ACCOUNT: ${{ steps.delivery.outputs.account }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/eks-release.sh

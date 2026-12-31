@@ -26,6 +26,7 @@ const compress = promisify(gzip);
 const decompress = promisify(gunzip);
 const checksum = (hex: string) => Buffer.from(hex, 'hex').toString('base64');
 type Entry = WorkspaceManifest['files'][number];
+type SavedAttempt = Pick<Attempt, 'id' | 'runtime'>;
 
 export function prefix(id: string): string {
   return 'workspaces/' + id + '/';
@@ -68,7 +69,18 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   private readonly versioned: boolean;
   private readonly publicMaterials =
     process.env.WORKSPACE_SHARED_MATERIALS_BUCKET;
-  private readBucket(key: string) {
+  private readonly legacyBucket?: string;
+  private readBucket(key: string, attempt?: SavedAttempt) {
+    // 기존 응시의 제출본과 로그만 읽는다. 새 응시나 파일 누락 시 다른 버킷을 탐색하지 않는다.
+    if (this.legacyBucket && attempt?.runtime === 'ecs') {
+      const root = prefix(attempt.id);
+      if (
+        !key.startsWith(root + 'submissions/') &&
+        !key.startsWith(root + 'logs/')
+      )
+        fail('FORBIDDEN', '이전 응시의 파일 경로가 일치하지 않습니다.', 403);
+      return this.legacyBucket;
+    }
     if (
       this.versioned &&
       /^practice-materials\/[A-Za-z0-9_-]+\/shared\//.test(key)
@@ -82,6 +94,8 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   constructor(config: WorkspaceConfig) {
     this.versioned = config.runtime === 'kubernetes';
     this.bucket = config.bucket;
+    if (this.versioned && !config.production && config.role === 'api')
+      this.legacyBucket = process.env.WORKSPACE_LEGACY_BUCKET;
     this.s3 = new S3Client({
       region: config.region,
       forcePathStyle: Boolean(process.env.AWS_ENDPOINT_URL_S3),
@@ -174,10 +188,10 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     );
     await this.verify(target, sha, size);
   }
-  async get(key: string): Promise<Buffer> {
+  async get(key: string, attempt?: SavedAttempt): Promise<Buffer> {
     const response = await this.s3.send(
       new GetObjectCommand({
-        Bucket: this.readBucket(key),
+        Bucket: this.readBucket(key, attempt),
         Key: key,
         ChecksumMode: 'ENABLED',
       }),
@@ -213,14 +227,20 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     await this.put(key, await compress(JSON.stringify(data)), digest);
     return key;
   }
-  async readBatch(key: string): Promise<WorkspaceBatch> {
+  async readBatch(
+    key: string,
+    attempt?: SavedAttempt,
+  ): Promise<WorkspaceBatch> {
     return workspaceBatch.parse(
-      JSON.parse((await decompress(await this.get(key))).toString()),
+      JSON.parse((await decompress(await this.get(key, attempt))).toString()),
     );
   }
-  async manifest(key: string): Promise<WorkspaceManifest> {
+  async manifest(
+    key: string,
+    attempt?: SavedAttempt,
+  ): Promise<WorkspaceManifest> {
     const manifest = workspaceManifest.parse(
-      JSON.parse((await this.get(key)).toString()),
+      JSON.parse((await this.get(key, attempt)).toString()),
     );
     if (!manifest.files.every(safeFile))
       fail('EXCLUDED', '보관할 수 없는 파일이 포함되어 있습니다.', 409);
@@ -332,12 +352,12 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     w: Attempt,
     path: string,
   ): Promise<{ path: string; text: string }> {
-    const list = await this.manifest(required(w.submissionRef));
+    const list = await this.manifest(required(w.submissionRef), w);
     const file = list.files.find((f) => f.path === path);
     if (!file) fail('NOT_FOUND', '목록에 없는 파일입니다.', 404);
     if (file.size > 2 * 1024 * 1024)
       fail('PREVIEW_LIMIT', '2MB 이하의 텍스트 파일만 열 수 있습니다.', 413);
-    const data = await this.get(objectKey(submitted(w), file.sha256));
+    const data = await this.get(objectKey(submitted(w), file.sha256), w);
     if (hash(data) !== file.sha256)
       fail('INTEGRITY', '파일을 확인할 수 없습니다.', 503);
     if (data.includes(0))

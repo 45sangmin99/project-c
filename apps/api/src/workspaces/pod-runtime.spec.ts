@@ -20,6 +20,18 @@ test('세 컨테이너에 전용 런타임을 쓰고 수집용 Secret은 Sidecar
     config.internalOrigin,
     config.internalCA,
   );
+  const { annotations } = job.spec.template.metadata;
+  for (const volume of ['work', 'runner-link', 'collector-link']) {
+    const hint = 'dev.gvisor.spec.mount.' + volume;
+    expect(annotations).toMatchObject({
+      [hint + '.share']: 'pod',
+      [hint + '.type']: 'tmpfs',
+      [hint + '.options']: 'rw,rprivate',
+    });
+  }
+  expect(annotations).not.toHaveProperty([
+    'dev.gvisor.spec.mount.journal.share',
+  ]);
   const pod = job.spec.template.spec;
   expect(pod).toMatchObject({
     runtimeClassName: 'gvisor',
