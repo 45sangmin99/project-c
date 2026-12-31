@@ -99,6 +99,8 @@ function instruct({ practices, progress }: AssistantData): string {
   ].join('\n');
 }
 
+const ASK_POSTING =
+  '회사나 직무를 말해 주면 공고를 찾아 드려요. 예: 무신사 공고 보여줘';
 /** 회사나 직무 없이 공고를 보여 달라는 말. "채용 공고 보여줘", "공고 창 띄워줘" */
 const ALL_POSTINGS =
   /^\s*(전체\s*)?(채용\s*)?공고(를|들|\s|창|목록|화면)*(좀\s*)?(보|볼|열|띄)/;
@@ -149,15 +151,10 @@ function handle(
       if (!opened) {
         return null;
       }
-      const { problemId } = opened;
-      let { page, message } = opened;
+      const { page, problemId, message } = opened;
       if (page === 'problems' && asksForPostings(userText)) {
-        if (!ALL_POSTINGS.test(userText)) {
-          return null;
-        }
-        // 전체 공고는 홈에 있다.
-        page = 'home';
-        message = '';
+        // 전체 공고를 보는 화면은 없다. 회사나 직무를 말하면 찾는다.
+        return ALL_POSTINGS.test(userText) ? createReply(ASK_POSTING) : null;
       }
       if (page !== 'problem' && page !== 'solve' && page !== 'result') {
         const { label, href } = SITE_PAGES[page];

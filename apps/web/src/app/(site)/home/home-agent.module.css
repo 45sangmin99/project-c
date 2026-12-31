@@ -194,6 +194,40 @@
   margin-bottom: 8px;
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+.choices :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 7px 15px;
+  border: 1px solid #dcd3bf;
+  border-radius: 24px;
+  background: white;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.choices :is(a, button):hover {
+  border-color: var(--body);
+}
+
+.choices [data-primary] {
+  border-color: var(--body);
+  background: var(--body);
+  color: white;
+}
+
+.choices [data-primary]:hover {
+  background: #293427;
+}
+
 .note {
   margin: 0 0 10px auto;
   width: fit-content;
@@ -225,31 +259,6 @@
 .failure button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
-}
-
-.shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.shortcuts button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  border: 1px solid #dcd3bf;
-  border-radius: 24px;
-  padding: 7px 13px;
-  background: #fff;
-  color: var(--ink);
-  font-size: var(--type-base);
-  font-weight: 560;
-}
-
-.shortcuts button:enabled:hover {
-  border-color: var(--blue);
 }
 
 .composer {
@@ -383,36 +392,15 @@
     height: max(560px, 74dvh);
   }
 
-  .shortcuts button {
-    min-height: 42px;
-  }
-
   .composer {
     padding: 7px 8px 7px 16px;
     margin-top: 12px;
   }
 }
 
-@media (max-width: 540px), (min-width: 1041px) {
-  .shortcuts {
-    display: grid;
-    grid-template-columns: 0.65fr repeat(4, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .shortcuts button {
-    min-height: 42px;
-    font-size: var(--type-cell);
-    padding-inline: 3px;
-  }
-  .shortcuts svg {
-    display: none;
-  }
-}
-
 .home :is(input, textarea, button, select) {
   font-family: inherit;
 }
-.suggestion,
 .reply,
 .pending {
   position: relative;
@@ -423,12 +411,6 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.suggestion {
-  max-width: 424px;
-  padding: 21px 23px 22px;
-  margin: 17px 1px 10px;
-}
-.suggestion::before,
 .reply::before,
 .pending::before {
   content: '';
@@ -443,32 +425,6 @@
   transform: rotate(45deg);
   border-radius: 3px 0;
 }
-.agent .suggestion h1 {
-  font-size: clamp(19px, 1.48vw, 23px);
-  font-weight: 720;
-  padding: 0;
-}
-.suggestion p {
-  margin-top: 10px;
-  font-size: 16px;
-  line-height: 1.65;
-  color: #4b5644;
-}
-.suggestion :is(a, button) {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: #eff4e7;
-  color: #405832;
-  border-radius: 11px;
-  margin-top: 18px;
-  padding: 10px 14px;
-  font-size: 15px;
-  font-weight: 650;
-}
-.suggestion :is(a, button):hover {
-  background: #e2ebd4;
-}
 .reply,
 .pending {
   margin: 15px 1px 3px;
@@ -478,19 +434,6 @@
 @media (max-width: 1040px) {
   .agent[data-chat='false'] .feed {
     max-height: none;
-  }
-  .suggestion {
-    padding: 16px 18px;
-    margin: 10px 0 0;
-    max-width: 550px;
-  }
-  .suggestion p {
-    font-size: 14px;
-    margin-top: 7px;
-  }
-  .suggestion :is(a, button) {
-    margin-top: 12px;
-    font-size: 14px;
   }
   .mascot {
     width: 96px;

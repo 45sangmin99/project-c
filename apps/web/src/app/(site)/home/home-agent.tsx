@@ -1,16 +1,8 @@
 'use client';
 
-import type { AssistantReply } from '@project-c/contracts';
+import type { AssistantReply, GreetingReply } from '@project-c/contracts';
 import type { CompletedExample } from '@/lib/server/replays/assigned';
-import {
-  IconArrowUp,
-  IconBriefcase,
-  IconChartBar,
-  IconCalendar,
-  IconHistory,
-  IconRefresh,
-  IconSearch,
-} from '@tabler/icons-react';
+import { IconArrowUp, IconRefresh } from '@tabler/icons-react';
 import Link from 'next/link';
 import {
   type FormEvent,
@@ -19,7 +11,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MAX_INPUT_LENGTH } from '@/components/assistant/conversation';
+import {
+  createReplyTurn,
+  MAX_INPUT_LENGTH,
+} from '@/components/assistant/conversation';
 import { ReplyCards } from '@/components/assistant/reply-cards';
 import {
   sendsOnEnter,
@@ -27,35 +22,17 @@ import {
 } from '@/components/assistant/use-assistant';
 import { Icon } from '@/components/ui/icon';
 import styles from './home-agent.module.css';
-import { useWorkspace } from './use-workspace';
-import { PracticeSuggestion } from './practice-suggestion';
+import { useHome } from './use-home';
+import { GreetingChoices } from './greeting-choices';
+import { useGreeting } from './use-greeting';
 import { useCoach } from './use-coach';
 import { usePractice } from './use-practice';
 import { PracticeTrail } from './practice-trail';
-import { WorkspaceWindow } from './workspace-window';
-import { WorkspaceCalendar } from './workspace-calendar';
-import { WorkspaceRecords } from './workspace-records';
-import { type Goal, type Pane, windowTitles } from './home-schema';
+import type { Goal } from './home-schema';
 import { Mascot } from './mascot';
 
-const PANE_KINDS = [
-  'calendar',
-  'jobs',
-  'history',
-  'analysis',
-  'problems',
-] as const;
 const MAX_GOAL_LENGTH = 1000;
-const HOME_HINT =
-  '입력칸 위의 버튼을 누르면 달력, 연습 기록, 연습 현황, 채용 공고, 문제 찾기를 볼 수 있어요.';
-
-const SHORTCUTS = [
-  { action: 'calendar', label: '달력', icon: IconCalendar },
-  { action: 'history', label: '연습 기록', icon: IconHistory },
-  { action: 'analysis', label: '연습 현황', icon: IconChartBar },
-  { action: 'jobs', label: '채용 공고', icon: IconBriefcase },
-  { action: 'problems', label: '문제 찾기', icon: IconSearch },
-] as const;
+const HOME_HINT = '내 홈에서는 이번 주 연습 현황을 볼 수 있어요.';
 
 interface HomeAgentProps {
   readonly examples?: CompletedExample[];
@@ -78,27 +55,40 @@ function adaptReply(
   return hasGoalNote && isTextOnly ? null : reply;
 }
 
+/** 아직 권할 것이 없으면 공개 풀이를 참고 예시로 함께 보여 준다. 본인의 연습 기록이 아니다. */
+function addExample(
+  greeting: GreetingReply | null,
+  example: CompletedExample | undefined,
+): GreetingReply | null {
+  return greeting?.kind === 'ask' && example
+    ? {
+        ...greeting,
+        link: {
+          label: `참고 예시: ${example.client} 공개 풀이 재구성 · ${example.score} / ${example.maximum}`,
+          href: example.href,
+        },
+      }
+    : greeting;
+}
+
 function describeGoal({ company, role }: Goal): string {
   return [company, role].filter(Boolean).join(' ');
 }
 
 export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
+  const { goal, updateGoal, detectGoal, surface, error, retry } =
+    useHome(owner);
   const {
-    goal,
-    updateGoal,
-    detectGoal,
-    surface,
-    panes,
-    desktop,
-    error,
-    retry,
-    patch,
+    input,
+    setInput,
+    turns,
+    failure,
+    isAsking,
+    isSlow,
+    ask,
     open,
-    focus,
-    close,
-  } = useWorkspace(owner);
-  const { input, setInput, turns, failure, isAsking, isSlow, ask } =
-    useAssistant();
+    answerLocally,
+  } = useAssistant();
   /** 몇 번째 말에서 목표를 정했는지 */
   const [goalNotes, setGoalNotes] = useState<Readonly<Record<number, string>>>(
     {},
@@ -108,18 +98,29 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
     surface?.problems.map(({ id, state }) => id + state).join(),
   );
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  function show(kind: Pane['kind'], date?: string) {
-    open(kind, date);
-    requestAnimationFrame(() =>
-      desktop.current?.scrollIntoView({ block: 'nearest' }),
-    );
-  }
-  const shortcuts = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLDivElement>(null);
   const lastQuestionRef = useRef<HTMLParagraphElement>(null);
-  const hasConversation = turns.length > 0;
+  const hasConversation = turns.some(({ role }) => role === 'user');
+  const opening = useGreeting({
+    owner,
+    today: surface?.today,
+    goal,
+    isTalking: hasConversation,
+  });
+  const greeting = addExample(opening.greeting, examples?.[0]);
+  const greetingText = greeting?.text;
+  const suggested = greeting?.problem;
   const lastQuestionIndex = turns.findLastIndex(({ role }) => role === 'user');
 
+  useEffect(() => {
+    if (greetingText) {
+      open(
+        createReplyTurn(greetingText, {
+          problems: suggested ? [suggested] : [],
+        }),
+      );
+    }
+  }, [greetingText, suggested, open]);
   useEffect(() => {
     // 답이 길어도 물어본 말과 답의 첫 줄부터 보이게 한다.
     const feed = feedRef.current;
@@ -154,16 +155,7 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
         {hasConversation && <Mascot typing={isAsking} />}
         <div ref={feedRef} className={styles.feed}>
           {!hasConversation && <Mascot typing={isAsking} />}
-          {!hasConversation && surface ? (
-            <PracticeSuggestion
-              plan={plan}
-              name={name}
-              onFocus={() => inputRef.current?.focus()}
-              onHistory={() => show('history')}
-            />
-          ) : (
-            <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
-          )}
+          <h1 className="visually-hidden">{name}님의 채용 과제 연습</h1>
           <div role="log" aria-label="대화 기록" className={styles.messages}>
             {turns.map((turn, index) => {
               if (turn.role === 'assistant') {
@@ -198,7 +190,31 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
               );
             })}
           </div>
-          {(isAsking || (!surface && !error)) && (
+          {!hasConversation && greeting && (
+            <GreetingChoices
+              greeting={greeting}
+              onStart={() =>
+                answerLocally(
+                  '이 문제로 시작할래요',
+                  createReplyTurn('이 문제로 연습을 시작할까요?', {
+                    start: greeting.start,
+                  }),
+                )
+              }
+              onJob={(role) => updateGoal({ role })}
+              onSkip={opening.skip}
+              onQuiet={() => {
+                opening.stayQuiet();
+                answerLocally(
+                  '오늘은 괜찮아요',
+                  createReplyTurn(
+                    '알겠어요. 오늘은 먼저 권하지 않을게요. 필요할 때 말해 주세요.',
+                  ),
+                );
+              }}
+            />
+          )}
+          {(isAsking || (!hasConversation && !greeting && !error)) && (
             <p role="status" className={styles.pending}>
               {!isAsking
                 ? '내 홈을 불러오고 있어요.'
@@ -224,32 +240,6 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
               </button>
             </div>
           )}
-        </div>
-        <div ref={shortcuts} className={styles.shortcuts}>
-          {SHORTCUTS.map(({ action, label, icon }) => (
-            <button
-              key={action}
-              type="button"
-              disabled={!surface}
-              data-shortcut={action}
-              onClick={(event) => {
-                open(action);
-                const keyboard = event.detail === 0;
-                requestAnimationFrame(() => {
-                  if (keyboard)
-                    desktop.current
-                      ?.querySelector<HTMLElement>(
-                        '[data-window-title="' + action + '"]',
-                      )
-                      ?.focus({ preventScroll: true });
-                  desktop.current?.scrollIntoView({ block: 'nearest' });
-                });
-              }}
-            >
-              <Icon icon={icon} size={16} />
-              {label}
-            </button>
-          ))}
         </div>
         <form
           className={styles.composer}
@@ -292,69 +282,15 @@ export function HomeAgent({ examples, owner, name, footer }: HomeAgentProps) {
         aria-label="홈 정보"
         aria-busy={!surface && !error}
       >
-        <div
-          className={styles.panelBody}
-          ref={desktop}
-          aria-label="작업 공간"
-          role="group"
-        >
+        <div className={styles.panelBody}>
           {surface && (
             <PracticeTrail
               plan={plan}
               coach={coach}
               today={surface.today}
-              onDate={(date) => show('calendar', date)}
               clearGoal={() => updateGoal(undefined)}
             />
           )}
-          {surface &&
-            PANE_KINDS.map((kind) => {
-              const pane = panes.find((item) => item.kind === kind);
-              if (!pane) return null;
-              const { box, date, query, role } = pane;
-              return (
-                <WorkspaceWindow
-                  key={kind}
-                  kind={kind}
-                  title={windowTitles[kind]}
-                  box={box}
-                  z={panes.indexOf(pane) + 1}
-                  active={panes.at(-1) === pane}
-                  onFocus={() => focus(kind)}
-                  onClose={(keyboard) => {
-                    close(kind);
-                    if (keyboard) {
-                      const opener =
-                        shortcuts.current?.querySelector<HTMLButtonElement>(
-                          '[data-shortcut="' + kind + '"]',
-                        );
-                      (
-                        opener ?? shortcuts.current?.querySelector('button')
-                      )?.focus();
-                    }
-                  }}
-                  onBox={(next) => patch(kind, { box: next })}
-                >
-                  {kind === 'calendar' ? (
-                    <WorkspaceCalendar
-                      surface={surface}
-                      date={date ?? surface.today}
-                      onDate={(next) => patch(kind, { date: next })}
-                    />
-                  ) : (
-                    <WorkspaceRecords
-                      examples={examples}
-                      kind={kind}
-                      surface={surface}
-                      date={date}
-                      query={query}
-                      role={role}
-                      onFilter={(next) => patch(kind, next)}
-                    />
-                  )}
-                </WorkspaceWindow>
-              );
-            })}
         </div>
         {footer}
       </section>

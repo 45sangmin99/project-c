@@ -6,8 +6,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import styles from './musinsa-flow.module.css';
 
@@ -23,6 +25,16 @@ export function useProblemNavigation(href: string) {
     event.preventDefault();
     open();
   };
+}
+
+export function ProblemLink({
+  href,
+  ...props
+}: Omit<ComponentProps<typeof Link>, 'href' | 'onNavigate'> & {
+  readonly href: string;
+}) {
+  const onNavigate = useProblemNavigation(href);
+  return <Link {...props} href={href} onNavigate={onNavigate} />;
 }
 
 export function MusinsaFlow({

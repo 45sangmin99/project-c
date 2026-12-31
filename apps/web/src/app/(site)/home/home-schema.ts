@@ -50,29 +50,8 @@ export const surfaceSchema = z.strictObject({
 });
 export type Surface = z.infer<typeof surfaceSchema>;
 
-export const windowTitles = {
-  calendar: '달력',
-  jobs: '채용 공고',
-  history: '연습 기록',
-  analysis: '연습 현황',
-  problems: '문제 찾기',
-} as const;
-const length = z.number().positive().max(65536);
-const coordinate = z.number().min(-65536).max(65536);
-const desktopSchema = z.strictObject({ width: length, height: length });
-/** 열린 창. 새로 고쳐도 남도록 탭에 저장한다. */
-export const paneSchema = z.strictObject({
-  kind: z.enum(['calendar', 'jobs', 'history', 'analysis', 'problems']),
-  box: desktopSchema.extend({ x: coordinate, y: coordinate }),
-  date: z.iso.date().optional(),
-  query: z.string().max(100).optional(),
-  role: z.string().max(100).optional(),
-});
 export const goalSchema = z
   .strictObject({ company: term.optional(), role: term.optional() })
   .refine((goal) => Boolean(goal.company || goal.role));
 export type Goal = z.infer<typeof goalSchema>;
 export const goalReplySchema = z.strictObject({ goal: goalSchema.nullable() });
-export type Desktop = z.infer<typeof desktopSchema>;
-export type Pane = z.infer<typeof paneSchema>;
-export type Box = Pane['box'];

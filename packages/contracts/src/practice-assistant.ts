@@ -84,6 +84,21 @@ export const startOfferSchema = z.object({
 });
 export type StartOffer = z.infer<typeof startOfferSchema>;
 
+export const practiceCardSchema = z.object({
+  id: workspaceProblem,
+  title: z.string(),
+  client: z.string(),
+  job: z.string(),
+  request: z.string(),
+  timeLimitMinutes: z.int().positive().nullable(),
+  progress: practiceProgressSchema,
+  /** close는 조건에 맞는 문제가 없어 대신 보여 주는 가까운 문제다. */
+  fit: z.enum(['match', 'close']),
+  reason: z.string(),
+  href: z.string(),
+});
+export type PracticeCard = z.infer<typeof practiceCardSchema>;
+
 export const assistantReplySchema = z.object({
   text: z.string(),
   /** 안내할 화면. shouldOpen이면 바로 열고, 아니면 버튼만 보여 준다. */
@@ -110,21 +125,7 @@ export const assistantReplySchema = z.object({
       status: jobStatusSchema,
     }),
   ),
-  problems: z.array(
-    z.object({
-      id: workspaceProblem,
-      title: z.string(),
-      client: z.string(),
-      job: z.string(),
-      request: z.string(),
-      timeLimitMinutes: z.int().positive().nullable(),
-      progress: practiceProgressSchema,
-      /** close는 조건에 맞는 문제가 없어 대신 보여 주는 가까운 문제다. */
-      fit: z.enum(['match', 'close']),
-      reason: z.string(),
-      href: z.string(),
-    }),
-  ),
+  problems: z.array(practiceCardSchema),
 });
 export type AssistantReply = z.infer<typeof assistantReplySchema>;
 
@@ -167,3 +168,40 @@ export const coachReplySchema = z.object({
 });
 export type CoachReply = z.infer<typeof coachReplySchema>;
 export type Coach = NonNullable<CoachReply['coach']>;
+
+const goalTerm = z.string().trim().min(1).max(100);
+export const greetingRequestSchema = z.strictObject({
+  /** 브라우저에 저장한 준비 목표 */
+  goal: z
+    .strictObject({ company: goalTerm.optional(), role: goalTerm.optional() })
+    .nullable(),
+  /** "다른 문제"를 눌러 넘긴 문제 */
+  excluded: z.array(workspaceProblem).max(20),
+});
+export type GreetingRequest = z.infer<typeof greetingRequestSchema>;
+
+/** 묻지 않아도 도우미가 먼저 건네는 말 */
+export const greetingReplySchema = z.object({
+  /**
+   * resume 풀던 문제, answer 평가 전 질문, review 평가에 맞춘 문제, deadline 공고 일정,
+   * goal 준비 목표, ask 직무 묻기, none 더 권할 문제 없음
+   */
+  kind: z.enum([
+    'resume',
+    'answer',
+    'review',
+    'deadline',
+    'goal',
+    'ask',
+    'none',
+  ]),
+  text: z.string(),
+  problem: practiceCardSchema.nullable(),
+  /** 사이트에서 바로 시작할 수 있으면 시작 카드, 아니면 link로 안내한다. */
+  start: startOfferSchema.nullable(),
+  link: z.object({ label: z.string(), href: z.string() }).nullable(),
+  /** 고를 수 있는 직무. ask일 때만 있다. */
+  jobs: z.array(z.string()),
+  canChange: z.boolean(),
+});
+export type GreetingReply = z.infer<typeof greetingReplySchema>;

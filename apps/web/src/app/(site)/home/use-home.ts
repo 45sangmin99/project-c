@@ -5,11 +5,9 @@ import {
   goalReplySchema,
   goalSchema,
   type Goal,
-  type Pane,
   type Surface,
   surfaceSchema,
 } from './home-schema';
-import { openPane, restorePanes } from './workspace';
 
 async function request(
   body: { action: 'home' } | { question: string },
@@ -25,9 +23,8 @@ async function request(
   return response.json();
 }
 
-export function useWorkspace(owner: string) {
-  const storageKey = 'sphinx:home:trail:' + owner;
-  const goalKey = storageKey + ':goal';
+export function useHome(owner: string) {
+  const goalKey = 'sphinx:home:trail:' + owner + ':goal';
   const [goal, setGoal] = useState<Goal>();
   function updateGoal(value?: Goal) {
     setGoal(value);
@@ -39,35 +36,10 @@ export function useWorkspace(owner: string) {
     }
   }
   const [surface, setSurface] = useState<Surface>();
-  const [panes, setPanes] = useState<Pane[]>([]);
   const [error, setError] = useState('');
   const [retryIndex, setRetry] = useState(0);
-  const desktop = useRef<HTMLDivElement>(null);
   const requests = useRef<AbortController | null>(null);
 
-  function patch(kind: Pane['kind'], changes: Partial<Pane>) {
-    setPanes((list) =>
-      list.map((p) => (p.kind === kind ? { ...p, ...changes } : p)),
-    );
-  }
-  function open(kind: Pane['kind'], date?: string) {
-    const area = {
-      width: desktop.current?.clientWidth ?? 0,
-      height: desktop.current?.clientHeight ?? 0,
-    };
-    setPanes((list) => openPane(list, area, kind, date));
-  }
-  function focus(kind: Pane['kind']) {
-    setPanes((list) => {
-      const pane = list.find((p) => p.kind === kind);
-      return !pane || pane === list.at(-1)
-        ? list
-        : [...list.filter((p) => p !== pane), pane];
-    });
-  }
-  function close(kind: Pane['kind']) {
-    setPanes((list) => list.filter((p) => p.kind !== kind));
-  }
   useEffect(() => {
     const controller = new AbortController();
     requests.current = controller;
@@ -75,11 +47,6 @@ export function useWorkspace(owner: string) {
       .then((data) => {
         const loaded = surfaceSchema.parse(data);
         if (controller.signal.aborted) return;
-        try {
-          setPanes(restorePanes(sessionStorage.getItem(storageKey)));
-        } catch {
-          /* 비공개 브라우징 */
-        }
         try {
           setGoal(
             goalSchema.safeParse(
@@ -95,16 +62,7 @@ export function useWorkspace(owner: string) {
         if (!controller.signal.aborted) setError('홈을 불러오지 못했어요.');
       });
     return () => controller.abort();
-  }, [storageKey, retryIndex, goalKey]);
-  useEffect(() => {
-    if (!surface) return;
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify(panes));
-    } catch {
-      /* 저장소가 없어도 현재 배치는 유지한다. */
-    }
-  }, [storageKey, panes, surface]);
-
+  }, [retryIndex, goalKey]);
   /** 준비 중인 기업이나 직무를 밝힌 말이면 목표를 바꾸고 돌려준다. */
   async function detectGoal(question: string): Promise<Goal | null> {
     const signal = requests.current?.signal;
@@ -129,13 +87,7 @@ export function useWorkspace(owner: string) {
     updateGoal,
     detectGoal,
     surface,
-    panes,
-    desktop,
     error,
     retry,
-    patch,
-    open,
-    focus,
-    close,
   };
 }

@@ -74,7 +74,7 @@ async function lookup(row: Practice, signal: AbortSignal): Promise<Practice> {
   if (
     !attempt ||
     attempt.problemId !== row.id ||
-    ['ABANDONED', 'INVALIDATED'].includes(attempt.state)
+    ['ABANDONED', 'INVALIDATED', 'INCOMPLETE'].includes(attempt.state)
   )
     return row;
   if (attempt.state !== 'SUBMITTED')

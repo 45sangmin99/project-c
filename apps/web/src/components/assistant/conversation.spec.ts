@@ -1,6 +1,12 @@
 import { assistantRequestSchema } from '@project-c/contracts';
 import { expect, test } from 'vitest';
-import { createUserTurn, toRequest, type Turn } from './conversation';
+import {
+  createUserTurn,
+  toRequest,
+  type Turn,
+  createReplyTurn,
+  replaceOpening,
+} from './conversation';
 
 const answered: Turn = {
   role: 'assistant',
@@ -52,4 +58,13 @@ test('긴 글은 붙여넣은 공고로 보내고, 다음 질문에는 다시 �
   expect(
     toRequest([pasted, answered, createUserTurn('다른 건?')]).posting,
   ).toBeUndefined();
+});
+
+test('먼저 건네는 말은 사용자가 말하기 전에만 바뀐다', () => {
+  const first = createReplyTurn('이 문제를 풀어 볼까요?');
+  const next = createReplyTurn('다른 문제를 골랐어요.');
+  expect(replaceOpening([first], next)).toEqual([next]);
+
+  const talking = [first, createUserTurn('그거 시작해줘')];
+  expect(replaceOpening(talking, next)).toBe(talking);
 });
