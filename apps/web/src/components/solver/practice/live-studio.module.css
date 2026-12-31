@@ -369,6 +369,8 @@
 }
 .code {
   position: relative;
+  padding-top: 32px;
+  background: #181818;
   color-scheme: dark;
   container-type: size;
 }
