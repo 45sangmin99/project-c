@@ -10,7 +10,7 @@ import {
   proctoringPhones,
   proctoringStatuses,
 } from '@project-c/database';
-import { eq, lte, sql } from 'drizzle-orm';
+import { and, eq, lte, sql } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.module.js';
 import { isPhoneActive, toPhoneStatus } from '../phone.service.js';
 
@@ -110,7 +110,11 @@ export class StatusService {
       .onConflictDoUpdate({
         target: proctoringStatuses.sessionId,
         set: summary,
-        setWhere: lte(proctoringStatuses.flagsVersion, flagsVersion),
+        // 영상 폐기 직전에 계산을 시작한 얼굴 비교 결과도 다시 저장하지 않는다.
+        setWhere: and(
+          lte(proctoringStatuses.factsVersion, flagsVersion),
+          lte(proctoringStatuses.flagsVersion, flagsVersion),
+        ),
       });
   }
 }

@@ -42,6 +42,8 @@ import {
   registerInvite,
 } from '../identity/members.fixture.js';
 import { FileRetentionService } from './file-retention.service.js';
+import { FlagSummaryService } from './flags/flag-summary.service.js';
+import { StatusService } from './status/status.service.js';
 import { getPhotoKey } from './photos/photo-key.js';
 import { ProctoringService } from './proctoring.service.js';
 import { RecordingStorage } from './recording-storage.js';
@@ -370,6 +372,8 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
         verdict: 'suspicious' as const,
       })),
     );
+    // 조각 업로드가 요청한 계산이 테스트용 얼굴 비교 요약을 덮어쓰지 않도록 한다.
+    await app.get(FlagSummaryService).waitForIdle();
     const scene = { startedAt: '', endedAt: '' };
     const summary = {
       lastFlag: { type: 'different-face' as const, ...scene },
@@ -423,9 +427,24 @@ test('영상을 폐기하면 얼굴을 비교한 결과와 그 장면의 판단�
   };
   await addMatches(discarded);
   await addMatches(kept);
+  const status = app.get(StatusService);
+  const version = await status.findFactsVersion(discarded.id);
 
   expect((await completeReview(discarded)).status).toBe(204);
 
+  // 폐기 전에 시작한 계산이 뒤늦게 끝나도 지운 얼굴 비교 결과가 복원되지 않는다.
+  await status.saveFlags(
+    discarded.id,
+    version,
+    [
+      {
+        type: 'different-face',
+        startedAt: '2026-12-26T09:00:00.000Z',
+        endedAt: '2026-12-26T09:01:00.000Z',
+      },
+    ],
+    [],
+  );
   expect(await readMatches(discarded)).toEqual({
     similarity: null,
     counts: [1],
