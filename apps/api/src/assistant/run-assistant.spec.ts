@@ -68,6 +68,7 @@ test('문제를 찾는 말이면 문제 찾기로 넘기고, 붙여넣은 공고
   expect(found.problems.map(({ id }) => id)).toEqual(['meetup']);
   expect(model.seen[0]).toEqual([
     'find_problems',
+    'answer_question',
     'open_page',
     'start_practice',
     'show_results',
@@ -722,10 +723,96 @@ test('아는 기술이나 직무로 문제를 찾는 짧은 말은 모델이 대
 
   const found = await reply('PostgreSQL 쓰는 거 있어?', recommend);
   expect(found.problems.map(({ id }) => id)).toEqual(['meetup']);
+  const asked = await runAssistant(
+    history,
+    ask('PostgreSQL 쓰는 거 있어?'),
+    script(['answer_question', {}], recommend).choose,
+  );
+  expect(asked.problems.map(({ id }) => id)).toEqual(['meetup']);
   // 직무를 말해도 상담이면 말로 답한다.
   const advice = await reply(
     '백엔드 개발자 되려면 뭐가 중요해?',
     say('기초가 중요해요.', 'none'),
   );
   expect(advice).toMatchObject({ text: '기초가 중요해요.', problems: [] });
+});
+
+/** 서비스 질문에 답하는 모델. 어느 근거로 답했는지 함께 돌려준다. */
+const answering = (first: string, source: string | null, message: string) =>
+  script(
+    [
+      first,
+      first === 'open_page'
+        ? { page: 'connections', problemId: null, message: '' }
+        : first === 'show_results'
+          ? { problemId: null }
+          : first === 'decline'
+            ? { message: '할 수 없어요.' }
+            : {},
+    ],
+    ['answer', { source, message }],
+  );
+
+test('되는지 묻는 말에는 결과 보기를 골라도 질문에 맞춰 답한다', async () => {
+  const question = '제출하면 부족한점 알려줄 수 있어?';
+  for (const first of ['answer_question', 'show_results', 'decline']) {
+    const { choose } = answering(first, '평가 내용', '네, 알려 드려요.');
+    expect(await runAssistant(data, ask(question), choose)).toMatchObject({
+      text: '네, 알려 드려요.',
+      results: [],
+      problems: [],
+    });
+  }
+  // 근거가 없으면 원래 답을 쓴다.
+  const { choose } = answering('show_results', null, '아마 될 거예요.');
+  expect((await runAssistant(data, ask(question), choose)).text).toBe(
+    '아직 제출한 문제가 없어요.',
+  );
+});
+
+test('근거가 없거나 정해지지 않은 주제면 짐작한 답을 내보내지 않는다', async () => {
+  for (const source of [null, '요금, 무료인지, 환불']) {
+    const { choose } = answering('answer_question', source, '무료예요.');
+    const { text } = await runAssistant(data, ask('돈 내야 돼?'), choose);
+    expect(text).toContain('모르는 내용');
+    expect(text).not.toContain('무료');
+  }
+});
+
+test('답에 도구 이름이 섞이면 내보내지 않는다', async () => {
+  const { choose } = answering(
+    'answer_question',
+    '평가 내용',
+    'show_results로 확인해요.',
+  );
+  const { text } = await runAssistant(data, ask('점수는 언제 나와?'), choose);
+  expect(text).not.toContain('show_results');
+});
+
+test('어디서 하는지 물으면 질문에 답하고 화면 버튼도 보여 준다', async () => {
+  const { choose } = answering(
+    'open_page',
+    'AI 도구 연결하기',
+    '계정 연결을 눌러 로그인하세요.',
+  );
+  expect(
+    await runAssistant(data, ask('AI 도구는 어떻게 연결해?'), choose),
+  ).toMatchObject({
+    text: '계정 연결을 눌러 로그인하세요.',
+    page: { href: '/connections', shouldOpen: false },
+  });
+});
+
+test('서비스 질문이라도 근거에 화면이 있으면 버튼을 함께 보여 준다', async () => {
+  const { choose } = answering(
+    'answer_question',
+    '사이트를 쓰는 방법 전체',
+    '이용 가이드에 순서가 있어요.',
+  );
+  const { page } = await runAssistant(
+    data,
+    ask('이 사이트 어떻게 쓰는 거야?'),
+    choose,
+  );
+  expect(page).toMatchObject({ href: '/guide', shouldOpen: false });
 });

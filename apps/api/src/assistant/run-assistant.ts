@@ -8,11 +8,17 @@ import {
   openPageSchema,
   SITE_PAGES,
 } from './assistant-tools.js';
+import { answerQuestion } from './answer-question.js';
 import { asksAboutCareer, guideToCompany } from './company-guide.js';
 import { findCourtesy, writeCourtesy } from './courtesy.js';
 import { scopeConversation } from './conversation-scope.js';
 import { findProblems, toChatMessages } from './find-problems.js';
-import { type ChooseTools, define, type ToolCall } from './model-tools.js';
+import {
+  type ChooseTools,
+  define,
+  isPlainText,
+  type ToolCall,
+} from './model-tools.js';
 import {
   acceptsOffer,
   asksForKnownItem,
@@ -55,6 +61,11 @@ const REQUEST_KINDS = [
   define(
     'find_problems',
     '풀 문제나 채용 공고를 찾는다. 직무, 기술, 회사, 주제에 맞는 문제를 묻거나, 추천해 달라거나, 무엇을 연습하거나 만들거나 준비한다는 말에 쓴다. "플러터 과제"처럼 기술이나 주제만 말해도 쓴다.',
+    z.strictObject({}),
+  ),
+  define(
+    'answer_question',
+    '서비스가 어떻게 동작하는지 묻는 말에 답한다. 되는지, 언제, 얼마나, 왜, 무엇을 보고 하는지, 하면 어떻게 되는지 묻는 말. 예: "제출하면 알려줘?", "중간에 나가도 돼?", "점수는 어떻게 매겨?", "이거 저장돼?". 지금 내 결과를 보여 달라거나, 문제를 찾아 달라거나, 화면을 열어 달라는 말에는 쓰지 않는다.',
     z.strictObject({}),
   ),
   define(
@@ -117,9 +128,24 @@ const ASK_POSTING =
 const ALL_POSTINGS =
   /^\s*(전체\s*)?(채용\s*)?공고(를|들|\s|창|목록|화면)*(좀\s*)?(보|볼|열|띄)/;
 
+/** 해 달라는 말이 아니라 되는지 묻는 말 */
+const ASKS_POSSIBLE = /수\s?(?:있|없)|되나|되는|되냐|돼요?\s*\?*\s*$|될까|가능/;
+/** 공고를 보여 달라는 말이 아니라 공고에 대해 묻는 말. "공고는 어디서 가져와?" */
+const ABOUT_POSTINGS = /어디서|누가|언제|왜|어떻게|얼마나|최신|맞아|진짜/;
+
 /** 공고를 물었는지. 모델은 공고를 보여 달라고 해도 문제 목록을 열려고 한다. */
 function asksForPostings(userText: string): boolean {
   return /공고/.test(userText) && !/문제|과제/.test(userText);
+}
+
+/** 안내 문구가 비었거나 사용자의 질문을 되풀이했는지 */
+function isEcho(message: string, userText: string): boolean {
+  return (
+    !isPlainText(message) ||
+    message.trim() === '' ||
+    /\?\s*$/.test(message) ||
+    message.trim() === userText.trim()
+  );
 }
 
 /** 고른 부탁을 처리한다. 형식이 틀렸거나, 목록에 없는 문제거나, 찾아야 할 부탁이면 null이다. */
@@ -140,7 +166,13 @@ function handle(
   switch (name) {
     case 'decline': {
       const declined = declineSchema.safeParse(input);
-      return declined.success ? createReply(declined.data.message) : null;
+      return declined.success
+        ? createReply(
+            isPlainText(declined.data.message)
+              ? declined.data.message
+              : '그건 제가 도와드릴 수 없어요.',
+          )
+        : null;
     }
     case 'start_practice': {
       const { data: started } = startPracticeSchema.safeParse(input);
@@ -173,7 +205,9 @@ function handle(
         return createReply(
           shouldOpen
             ? `${label} 화면을 열게요.`
-            : message || `${label} 화면에서 확인해 보세요.`,
+            : isEcho(message, userText)
+              ? `${label} 화면에서 확인해 보세요.`
+              : message,
           { page: { label, href, shouldOpen } },
         );
       }
@@ -190,7 +224,9 @@ function handle(
       return createReply(
         shouldOpen
           ? '문제 화면을 열게요.'
-          : message || '문제 화면에서 확인해 보세요.',
+          : isEcho(message, userText)
+            ? '문제 화면에서 확인해 보세요.'
+            : message,
         {
           page: {
             label: '문제 보기',
@@ -276,12 +312,46 @@ async function fulfill(
   ) {
     return talk(data, request, chooseTools);
   }
+  if (
+    (call.function.name === 'answer_question' &&
+      !asksForKnownItem(data, userText)) ||
+    (asksForPostings(userText) && ABOUT_POSTINGS.test(userText))
+  ) {
+    return answerQuestion(data, request, chooseTools);
+  }
   const first =
     call.function.name === 'start_practice' && leavesChoice(userText)
       ? null
       : handle(data, call, userText);
+  if (first && !first.start && !first.page?.shouldOpen) {
+    const name = call.function.name;
+    // 정해 둔 문구는 질문과 어긋날 수 있다. 근거가 있으면 질문에 맞춰 답하고, 없으면 원래 답을 쓴다.
+    if (
+      name === 'open_page' ||
+      (name === 'show_results' && first.results.length === 0) ||
+      (name === 'decline' && ASKS_POSSIBLE.test(userText))
+    ) {
+      return answerQuestion(data, request, chooseTools, {
+        situation: name === 'open_page' ? null : first.text,
+        page: first.page,
+        unknown: first,
+      }).catch(() => first);
+    }
+  }
   let reply =
     first ?? (await findProblems(scoped.data, scoped.request, chooseTools));
+  if (
+    first === null &&
+    reply.problems.length + reply.jobs.length === 0 &&
+    ASKS_POSSIBLE.test(userText)
+  ) {
+    // "여기 문제 다 바로 풀 수 있어?"를 찾아 달라는 말로 들었을 수 있다.
+    const found = reply;
+    return answerQuestion(data, request, chooseTools, {
+      situation: found.text,
+      unknown: found,
+    }).catch(() => found);
+  }
   // 같은 도구는 한 부탁에서 한 번만 쓴다.
   let hasFound = first === null;
   for (let step = 2; step <= MAX_STEPS; step++) {
