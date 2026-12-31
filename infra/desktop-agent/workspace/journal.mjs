@@ -30,7 +30,8 @@ export class Journal {
     this.buffer = [];
     this.chain = Promise.resolve();
   }
-  async open({ sequence, batchNumber, evidenceEnabled, provider, generation }) {
+  async open({ sequence, batchNumber, evidenceEnabled, cliEvidenceProviders, provider, generation }) {
+    this.cliEvidenceProviders = Array.isArray(cliEvidenceProviders) ? cliEvidenceProviders : [];
     this.enhanced = evidenceEnabled === true;
     this.generation = generation ?? 0;
     if(provider) this.provider = provider;
@@ -74,7 +75,8 @@ export class Journal {
     const content={...input.content};
     if(typeof content.requestId === 'string' && !uuid.test(content.requestId))
       content.requestId=this.pseudonym('request/'+content.requestId);
-    const safe=filterEvidence({...input,content},this.provider,this.enhanced);
+    const details = this.enhanced && this.cliEvidenceProviders?.includes(this.provider)===true;
+    const safe=filterEvidence({...input,content},this.provider,this.enhanced,details);
     if(!safe) return Promise.resolve();
     const {type}=safe;
     const parentSequence=this.links.get(parent) ?? null;
@@ -92,7 +94,8 @@ export class Journal {
         if(uuid.test(input[key])) context[key]=input[key];
       if(uuid.test(safe.content.requestId) && (type.startsWith('chat.')||source==='runner'||source==='acp'))
         context.turnId=safe.content.requestId;
-      if(source==='hook' && (link || parent)) context.toolCallId=this.pseudonym(link ?? parent);
+      if(source==='hook' && details)context.provider=this.provider;
+      if(source==='hook' && type.startsWith('tool.') && (link || parent)) context.toolCallId=this.pseudonym(link ?? parent);
     }
     const event={
       sequence:++this.sequence,
@@ -101,7 +104,7 @@ export class Journal {
     };
     if(link && !this.links.has(link)) this.links.set(link,event.sequence);
     this.buffer.push(event);
-    if(parent && ['tool.result','terminal.exit','chat.answer','model.response','agent.end','file.modify','file.create','file.delete'].includes(type))
+    if(parent && ['tool.result','terminal.exit','chat.answer','agent.stop','model.response','agent.end','file.modify','file.create','file.delete'].includes(type))
       this.links.delete(parent);
     return this.enqueue(()=>persist(this.spool+'/pending',this.buffer));
   }

@@ -1,5 +1,6 @@
 import {
   workspaceBatch,
+  hasWorkspaceEvidence,
   workspaceConsentVersion,
   workspaceProvider,
   type WorkspaceBatch,
@@ -19,7 +20,16 @@ export type Draft = Omit<Event, 'sequence' | 'parentSequence' | 'timestamp'> & {
   parent?: number;
 };
 export const enabled = (a: Attempt): boolean =>
-  a.consentVersion === workspaceConsentVersion;
+  hasWorkspaceEvidence(a.consentVersion);
+
+// 실제 실행 이미지·공급사 설정이 제공하는 CLI 중 이번 응시에 선택한 도구만 본문을 허용한다.
+export function cliEvidenceProviders(a: Attempt) {
+  if (a.consentVersion !== workspaceConsentVersion || isBrowserAssessment(a))
+    return [];
+  return ['antigravity', 'codex', 'claude', 'pi'].filter(
+    (name) => !a.provider || a.provider === 'choice' || a.provider === name,
+  );
+}
 export function providerFor(a: Attempt): NonNullable<Event['provider']> {
   return isBrowserAssessment(a) ? 'raon' : workspaceProvider.parse(a.provider);
 }
@@ -49,6 +59,7 @@ export function projectBatch(
 ): WorkspaceBatch {
   const provider = providerFor(a);
   const enhanced = enabled(a);
+  const cliDetails = cliEvidenceProviders(a).includes(provider);
   const browser = isBrowserAssessment(a);
   const events = batch.events.map((e) => {
     const { sequence, timestamp, source, actor, parentSequence } = e;
@@ -57,7 +68,15 @@ export function projectBatch(
       !(source === 'acp' && provider !== 'antigravity') &&
       !(source === 'runner' && !['raon', 'pi'].includes(provider)) &&
       !(source === 'hook' && ['raon', 'pi'].includes(provider));
-    const safe = allowed ? filterEvidence(e, provider, enhanced) : null;
+    const safe = allowed
+      ? filterEvidence(
+          e,
+          provider,
+          enhanced,
+          // Pi는 훅이 아니라 우리 Runner가 기록하므로 공급사 표시를 따로 붙이지 않는다.
+          cliDetails && (provider === 'pi' || e.provider === provider),
+        )
+      : null;
     if (!safe || safe.type === 'observation.omitted') {
       return {
         sequence,
@@ -160,6 +179,7 @@ export function capabilities(a: Attempt): {
 } {
   const provider = providerFor(a);
   const personal = provider === 'claude' || provider === 'codex';
+  const details = cliEvidenceProviders(a).includes(provider);
   const browser = isBrowserAssessment(a);
   return {
     observed: [
@@ -171,21 +191,24 @@ export function capabilities(a: Attempt): {
         ? []
         : ['terminal.command', 'terminal.exit', 'test.result', 'connection']),
       ...(personal ? [] : ['chat.send', 'chat.answer', 'durationMs']),
+      ...(details ? ['toolArguments'] : []),
+      // Pi의 명령 출력은 테스트 요약만 남긴다.
+      ...(details && provider !== 'pi' ? ['toolOutput'] : []),
+      ...(details && personal ? ['promptBody', 'responseBody'] : []),
       ...(provider === 'raon' && browser
         ? ['chat.failure', 'chat.cancel']
         : ['toolCallId', 'tool.result']),
-      ...(provider === 'pi'
-        ? ['toolArguments', 'model.request', 'model.retry', 'agent']
-        : []),
+      ...(provider === 'pi' ? ['model.request', 'model.retry', 'agent'] : []),
     ],
     unknown: [
       'billing',
       'intent',
       'unreportedUsage',
       'unidentifiedAgent',
-      ...(personal
+      ...(personal && !details
         ? ['promptBody', 'responseBody', 'toolArguments', 'toolOutput']
         : []),
+      ...(provider === 'pi' ? ['toolOutput'] : []),
       ...(browser ? ['terminal', 'cli'] : []),
     ],
   };

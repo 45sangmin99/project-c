@@ -160,7 +160,9 @@ async function control({ action, args = {}, collector }) {
       if (running && !frozen) return {};
       activeProvider=args.provider ?? (await runner.call('check',{limit})).provider;
       await sidecar.call('begin', {provider:activeProvider},60000);
-      await runner.call('start', { ...args, limit });
+      const hookDetails=collectorParams?.evidenceEnabled===true &&
+        collectorParams?.cliEvidenceProviders?.includes(activeProvider)===true;
+      await runner.call('start', { ...args, limit, hookDetails });
       running = true;
       record({source:'gateway',actor:'UNKNOWN',type:args.restore?'session.restore':'session.start',content:{}});
       renewedAt=Date.now();

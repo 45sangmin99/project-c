@@ -55,9 +55,10 @@ const reasons = ['sensitive','restricted','unsupported','missing','binary','over
  * @param {{type:string,source:string,content:Record<string,unknown>,omittedReason?:string}} event
  * @param {string} provider
  * @param {boolean} enhanced
+ * @param {boolean} [cliDetails]
  * @returns {{type:string,content:Record<string,unknown>,observation:'observed'|'unobserved',omittedReason?:string}|null}
  */
-export function filterEvidence(event, provider, enhanced) {
+export function filterEvidence(event, provider, enhanced, cliDetails=false) {
   const {type, source, content:c} = event;
   const out = {};
   let reason = reasons.includes(event.omittedReason) ? event.omittedReason : undefined;
@@ -69,6 +70,8 @@ export function filterEvidence(event, provider, enhanced) {
     for(const key of keys) if(number(c[key])) out[key]=c[key];
   };
   const pi = provider==='pi';
+  // 도구 입력과 모델 호출마다의 글은 이를 알린 새 고지에 동의한 응시에서만 남긴다.
+  const body = pi && cliDetails;
   // 가리고 남은 글을 돌려준다. 남길 수 없으면 까닭을 적고 undefined를 돌려준다.
   const masked = (value, limit) => {
     if(value.length>limit) return omit('oversize');
@@ -111,18 +114,18 @@ export function filterEvidence(event, provider, enhanced) {
       if(stops.includes(c.reason)) out.reason=c.reason;
       copyNumbers('status','durationMs','attempt');
       copyUsage();
-      if(c.text) copyText('text',textLimit);
+      if(c.text && body) copyText('text',textLimit);
     } else if(type==='model.retry') {
       copyNumbers('attempt','maxAttempts','delayMs','status');
       if(['scheduled','success','failed'].includes(c.outcome)) out.outcome=c.outcome;
     } else if(type==='tool.decision') {
       if(typeof c.allow==='boolean') out.allow=c.allow;
-    } else if(type==='agent.start') copyText('text',textLimit);
+    } else if(type==='agent.start') { if(body) copyText('text',textLimit); }
     else if(type==='agent.end') {
       if(stops.includes(c.reason)) out.reason=c.reason;
       copyNumbers('durationMs');
       copyUsage();
-      if(c.text) copyText('text',textLimit);
+      if(c.text && body) copyText('text',textLimit);
     }
   } else if (type.startsWith('chat.') || type.startsWith('staff.')) {
     if(type.startsWith('chat.')) {
@@ -197,8 +200,8 @@ export function filterEvidence(event, provider, enhanced) {
         }
         out.path=c.path;
       }
-      if(c.command!==undefined) copyText('command',textLimit);
-      if(Array.isArray(c.changes)) {
+      if(c.command!==undefined && body) copyText('command',textLimit);
+      if(Array.isArray(c.changes) && body) {
         const size=c.changes.reduce((sum,e)=>sum+(e?.added?.length??0)+(e?.removed?.length??0),0);
         if(size>changeLimit || c.changes.length>200) omit('oversize');
         else {
@@ -228,6 +231,13 @@ export function filterEvidence(event, provider, enhanced) {
     }
     if(['assertion','timeout','syntax','import','runtime','compile','unknown'].includes(c.failure)) out.failure=c.failure;
     if(typeof c.error==='string') copyText('error',512);
+  }
+  if(source==='hook' && enhanced && cliDetails && ['codex','claude','antigravity'].includes(provider)) {
+    const native=provider==='codex'||provider==='claude';
+    if((native && ['prompt.submit','agent.stop'].includes(type)) ||
+       (['tool.call','tool.result'].includes(type) && !['other','send_command_input','task_boundary','generate_image','browser_subagent'].includes(out.tool))) {
+      copyText('text',128000);
+    }
   }
   return {type,content:out,...(reason ? {observation:'unobserved',omittedReason:reason} : {observation:'observed'})};
 }

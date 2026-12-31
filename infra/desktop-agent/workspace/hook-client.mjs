@@ -12,14 +12,17 @@ async function readHook() {
   if (!total || total > 4 * 1024 * 1024) return null;
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
-function send(signal) {
+function send(hook, provider) {
   return new Promise((resolve) => {
     const socket = createConnection(hookSocket);
     socket.setTimeout(1000, () => socket.destroy());
     socket.on('error', () => socket.destroy());
     socket.once('close', resolve);
-    socket.once('connect', () => socket.end(JSON.stringify(signal)));
-    socket.resume();
+    // 실행기가 해당 공급사의 상세 기록을 허용한 경우만 본문을 읽어 정제한다.
+    socket.once('data', (choice) => {
+      const signal=signalFor(hook,provider,choice.toString()===provider);
+      socket.end(signal ? JSON.stringify(signal) : '');
+    });
   });
 }
 
@@ -29,8 +32,7 @@ try {
   const hook = await readHook();
   if (!hook) throw new Error('INPUT');
   response = responseFor(hook, provider, model);
-  const signal = Object.keys(response).length ? null : signalFor(hook, provider);
-  if (signal) await send(signal);
+  if (!Object.keys(response).length) await send(hook,provider);
 } catch {
   // 원문이나 파싱 예외는 출력하지 않는다. 개인 CLI는 잘못된 요청에서 진행하지 않는다.
   if (provider !== 'antigravity') process.exitCode = 2;

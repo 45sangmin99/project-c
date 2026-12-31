@@ -34,7 +34,7 @@ async function start(t, script_, { approval = 'auto', api = 'openai-completions'
   }
   await installPi(join(base, 'settings'), { baseUrl: gateway.url, api, models: [{ id: model }] });
   const journal = new Journal(() => {});
-  Object.assign(journal, { enhanced: true, provider: 'pi', generation: 1, enqueue: async () => {} });
+  Object.assign(journal, { enhanced: true, cliEvidenceProviders: ['pi'], provider: 'pi', generation: 1, enqueue: async () => {} });
   const screen = [];
   const direct = [];
   const agent = new Pi((packet) => screen.push(packet), (event) => void journal.record(event),
@@ -99,8 +99,8 @@ function compare({ gateway, of }) {
 test('Pi 기록은 다른 AI와 같은 기준으로 가리고 두 번 걸러도 같다', () => {
   const pass = (command) => {
     const event = { type: 'tool.call', source: 'runner', content: { tool: 'run_command', command } };
-    const once = filterEvidence(event, 'pi', true);
-    const twice = filterEvidence({ ...event, content: once.content, omittedReason: once.omittedReason }, 'pi', true);
+    const once = filterEvidence(event, 'pi', true, true);
+    const twice = filterEvidence({ ...event, content: once.content, omittedReason: once.omittedReason }, 'pi', true, true);
     assert.deepEqual(twice.content, once.content);
     return once;
   };
@@ -131,10 +131,19 @@ test('Pi 기록은 Pi 응시에서만 받고 고지 이전 응시에는 남기�
   }
   const edit = (path, added) => filterEvidence({
     type: 'tool.call', source: 'runner', content: { tool: 'edit_file', path, changes: [{ removed: '', added }] },
-  }, 'pi', true);
+  }, 'pi', true, true);
   assert.deepEqual(edit('a.js', 'x = 1\napi_key = "abc"').content.changes, [{ removed: '', added: 'x = 1\n[가림]' }]);
   assert.deepEqual(edit('.env', 'A=1').content, { tool: 'edit_file' });
   assert.equal(edit('.env', 'A=1').omittedReason, 'sensitive');
+});
+
+test('새 고지 이전의 응시에는 Pi의 도구 입력과 모델 호출의 글을 남기지 않는다', () => {
+  const keep = (type, content) => filterEvidence({ type, source: 'runner', content }, 'pi', true, false).content;
+  assert.deepEqual(keep('tool.call', { tool: 'run_command', command: 'npm test' }), { tool: 'run_command' });
+  assert.deepEqual(keep('tool.call', { tool: 'edit_file', path: 'a.js', changes: [{ removed: '', added: 'x' }] }),
+    { tool: 'edit_file', path: 'a.js' });
+  assert.deepEqual(keep('model.response', { model: 'm', reason: 'stop', text: '답' }), { model: 'm', reason: 'stop' });
+  assert.deepEqual(keep('agent.start', { text: '할 일' }), {});
 });
 
 test('명령이 바꾼 파일은 그 명령에 잇되 AI가 고쳤다고 단정하지 않는다', async () => {
@@ -422,7 +431,7 @@ test('Pi가 갑자기 꺼지면 중단으로 남고 다음 요청에서 대화�
   await run.ask('첫째');
   const id = randomUUID();
   run.agent.prompt(id, '둘째');
-  await run.until(() => run.of('tool.call').length);
+  await run.until(() => run.direct.length);
   process.kill(run.agent.child.pid, 'SIGKILL');
   await run.until(() => run.screen.find((p) => p.type === 'cli.interrupted'));
   assert.equal(run.of('chat.answer').at(-1).content.reason, 'interrupted');

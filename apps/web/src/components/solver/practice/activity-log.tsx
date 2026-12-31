@@ -31,7 +31,7 @@ const labels: Record<string, string> = {
   'agent.end': '하위 에이전트 종료',
   'tool.call': '도구 호출',
   'tool.result': '도구 실행 결과',
-  'prompt.submit': 'CLI 요청',
+  'prompt.submit': 'CLI 질문',
   'agent.stop': '에이전트 종료',
   'tool.progress': '도구 실행 상태',
   'tool.decision': '실행 확인',
@@ -92,7 +92,9 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
       : event.type;
   const title = c.automatic
     ? '파일 자동 불러오기'
-    : (labels[kind] ?? '기타 기록');
+    : event.type === 'agent.stop' && typeof c.text === 'string'
+      ? 'CLI 최종 답변'
+      : (labels[kind] ?? '기타 기록');
   const text =
     typeof c.text === 'string'
       ? c.text
@@ -166,7 +168,13 @@ function EventRow({ event, events }: { event: Event; events: Event[] }) {
       {(text || diff) && (
         <details>
           <summary className="cursor-pointer underline underline-offset-4">
-            {diff ? '변경 내용' : '내용 보기'}
+            {diff
+              ? '변경 내용'
+              : event.type === 'tool.call'
+                ? '도구 입력 보기'
+                : event.type === 'tool.result'
+                  ? '실행 결과 보기'
+                  : '내용 보기'}
           </summary>
           <div className="mt-2 max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-control bg-(--sand) p-3">
             {text}
