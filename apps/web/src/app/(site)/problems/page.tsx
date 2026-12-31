@@ -24,7 +24,7 @@ export default async function ProblemsPage({
             className={styles.sheet}
             aria-labelledby="problem-list-title"
           >
-            <ProblemTable key={query} problems={problems} query={query} />
+            <ProblemTable problems={problems} query={query} />
           </section>
         </div>
       </main>

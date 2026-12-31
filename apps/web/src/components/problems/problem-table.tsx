@@ -1,14 +1,30 @@
 'use client';
 
 import {
+  IconBlocks,
+  IconBriefcase,
+  IconBuildingBank,
+  IconCalendarEvent,
+  IconChartLine,
   IconChevronDown,
   IconChevronRight,
+  IconClipboardList,
   IconClock,
+  IconCloud,
+  IconFiles,
   IconFilter,
+  IconLayoutGrid,
+  IconPackage,
   IconRotate,
+  IconScan,
+  IconShoppingCart,
+  IconTable,
+  IconUsers,
   IconX,
+  type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import {
+  ProblemLink,
   useMusinsaResult,
   useProblemNavigation,
 } from '@/components/problems/musinsa-flow';
@@ -66,7 +82,32 @@ interface ProblemTableProps {
   readonly problems: readonly CatalogEntry[];
 }
 
-export function ProblemTable({ problems, query }: ProblemTableProps) {
+type View = 'table' | 'grid';
+
+export function ProblemTable(props: ProblemTableProps) {
+  const [view, setView] = useState<View>('table');
+  // 새 검색에서는 기존 필터와 정렬만 초기화하고 보기 방식은 유지한다.
+  return (
+    <ProblemResults
+      key={props.query}
+      {...props}
+      view={view}
+      onViewChange={setView}
+    />
+  );
+}
+
+interface ProblemResultsProps extends ProblemTableProps {
+  readonly view: View;
+  readonly onViewChange: (view: View) => void;
+}
+
+function ProblemResults({
+  problems,
+  query,
+  view,
+  onViewChange,
+}: ProblemResultsProps) {
   const musinsaResult = useMusinsaResult();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
@@ -229,29 +270,55 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
               </button>
             )}
           </div>
-          {hasTimed && (
-            <label className={styles.sort}>
-              정렬 기준
-              <span className={styles.choice}>
-                {sort} <Icon icon={IconChevronDown} size={15} />
-                <select
-                  aria-label="정렬"
-                  value={sort}
-                  onChange={(event) =>
-                    setSort(
-                      SORT_OPTIONS.find(
-                        (label) => label === event.target.value,
-                      ) ?? '등록순',
-                    )
-                  }
-                >
-                  {SORT_OPTIONS.map((label) => (
-                    <option key={label}>{label}</option>
-                  ))}
-                </select>
-              </span>
-            </label>
-          )}
+          <div className={styles.displayOptions}>
+            {hasTimed && (
+              <label className={styles.sort}>
+                정렬 기준
+                <span className={styles.choice}>
+                  {sort} <Icon icon={IconChevronDown} size={15} />
+                  <select
+                    aria-label="정렬"
+                    value={sort}
+                    onChange={(event) =>
+                      setSort(
+                        SORT_OPTIONS.find(
+                          (label) => label === event.target.value,
+                        ) ?? '등록순',
+                      )
+                    }
+                  >
+                    {SORT_OPTIONS.map((label) => (
+                      <option key={label}>{label}</option>
+                    ))}
+                  </select>
+                </span>
+              </label>
+            )}
+            <div
+              className={styles.viewToggle}
+              role="group"
+              aria-label="문제 보기 방식"
+            >
+              <button
+                type="button"
+                aria-label="표 보기"
+                title="표 보기"
+                aria-pressed={view === 'table'}
+                onClick={() => onViewChange('table')}
+              >
+                <Icon icon={IconTable} />
+              </button>
+              <button
+                type="button"
+                aria-label="그리드 보기"
+                title="그리드 보기"
+                aria-pressed={view === 'grid'}
+                onClick={() => onViewChange('grid')}
+              >
+                <Icon icon={IconLayoutGrid} />
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {!problems.length ? (
@@ -265,6 +332,12 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
           title="조건에 맞는 문제가 없어요"
           description="필터를 바꾸거나 초기화해 보세요."
         />
+      ) : view === 'grid' ? (
+        <ul className={styles.grid} aria-labelledby="problem-list-title">
+          {visibleProblems.map((problem) => (
+            <ProblemCard key={problem.id} problem={problem} />
+          ))}
+        </ul>
       ) : (
         <table className={styles.table}>
           <caption className="visually-hidden">문제 목록</caption>
@@ -360,8 +433,7 @@ function Filter<Value extends string>({
   );
 }
 
-interface ProblemRowProps {
-  readonly position: number;
+interface ProblemProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
@@ -369,11 +441,97 @@ interface ProblemRowProps {
   };
 }
 
+interface ProblemRowProps extends ProblemProps {
+  readonly position: number;
+}
+
+function ProblemStatus({ problem }: ProblemProps) {
+  const status = <AttemptStatus state={problem.state} />;
+  if (!problem.resultHref) {
+    return status;
+  }
+  return (
+    <Link
+      className={styles.resultLink}
+      href={problem.resultHref}
+      aria-label={problem.title + ' 완료 · 평가 결과 보기'}
+    >
+      {status}
+    </Link>
+  );
+}
+
+function PublicationDetails({ problem: { publication } }: ProblemProps) {
+  return (
+    <>
+      {publication?.workspace && <span>개인 실습</span>}
+      {publication?.ratingCount ? (
+        <span>
+          {publication.number}판 평점 {publication.averageRating} (
+          {publication.ratingCount}개)
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+const COVER_ICONS = new Map<string, TablerIcon>([
+  ['musinsa', IconBuildingBank],
+  ['toss-scheduling', IconCalendarEvent],
+  ['wishket-unicommerce', IconPackage],
+  ['opensurvey-list', IconClipboardList],
+  ['artinus-ocr', IconScan],
+  ['postmath-meetup', IconUsers],
+  ['babybilly-service', IconBlocks],
+  ['officeagent-documents', IconFiles],
+  ['officeagent-migration', IconCloud],
+  ['supalead-tracking', IconChartLine],
+  ['allra-basket', IconShoppingCart],
+]);
+
+function ProblemCard({ problem }: ProblemProps) {
+  const { id, client, job, title, request, timeLimitMinutes, best } = problem;
+  return (
+    <li className={styles.card}>
+      <div className={styles.cover}>
+        <Icon icon={COVER_ICONS.get(id) ?? IconBriefcase} size={40} />
+        <strong>{client}</strong>
+      </div>
+      <div className={styles.cardBody}>
+        <ProblemLink href={`/problems/${id}`} className={styles.link}>
+          {title}
+        </ProblemLink>
+        <div>
+          {job} · {problem.audience} · {problem.basis}
+        </div>
+        <p title={request}>{request}</p>
+      </div>
+      <div className={styles.cardFooter}>
+        {timeLimitMinutes !== null && (
+          <span>
+            <Icon icon={IconClock} size={15} /> {timeLimitMinutes}분
+          </span>
+        )}
+        <PublicationDetails problem={problem} />
+        {best && (
+          <span>
+            최고 {best.rank.toLocaleString('ko-KR')}등 /{' '}
+            {best.participants.toLocaleString('ko-KR')}명
+          </span>
+        )}
+        <div className={styles.status} data-state={problem.state}>
+          <ProblemStatus problem={problem} />
+        </div>
+      </div>
+    </li>
+  );
+}
+
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
   const onNavigate = useProblemNavigation(href);
-  const { client, job, timeLimitMinutes, publication, best, state } = problem;
+  const { client, job, timeLimitMinutes, best, state } = problem;
   return (
     <tr className={styles.row}>
       <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
@@ -400,13 +558,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
               <Icon icon={IconClock} size={13} /> 제한 시간 {timeLimitMinutes}분
             </span>
           )}
-          {publication?.workspace && <span>개인 실습</span>}
-          {publication?.ratingCount ? (
-            <span>
-              {publication.number}판 평점 {publication.averageRating} (
-              {publication.ratingCount}개)
-            </span>
-          ) : null}
+          <PublicationDetails problem={problem} />
         </div>
       </td>
       <td className={styles.job}>
@@ -426,17 +578,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         )}
       </td>
       <td className={styles.status} data-state={state}>
-        {problem.resultHref ? (
-          <Link
-            className={styles.resultLink}
-            href={problem.resultHref}
-            aria-label={problem.title + ' 완료 · 평가 결과 보기'}
-          >
-            <AttemptStatus state={state} />
-          </Link>
-        ) : (
-          <AttemptStatus state={state} />
-        )}
+        <ProblemStatus problem={problem} />
       </td>
       <td className={styles.arrow}>
         <Icon icon={IconChevronRight} size={17} />
