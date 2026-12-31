@@ -1,0 +1,326 @@
+/* 운영 화면에서만 내 홈의 색을 공용 버튼, 필터, 표에 전달한다. */
+.operator-shell {
+  --ink: #34412f;
+  --body: #40513b;
+  --muted: #606753;
+  --dim: #717762;
+  --accent: #e67e22;
+  --accent-soft: #fbe9d4;
+  --paper: #fffcf5;
+  --soft: #f4f6ee;
+  --track: #ebece1;
+  --row-hover: #fbf8ef;
+  --row-ink: var(--ink);
+  --cell-ink: var(--body);
+  --head-ink: var(--muted);
+  --placeholder: #707563;
+  --line: #e5dfd2;
+  --line-row: #eeeade;
+  --line-faint: #f1eee6;
+  --divider: #dfdacb;
+  --control-border: #dad9ca;
+  --control-border-hover: #a6ac92;
+  --input-border: var(--control-border);
+  --input-focus: #628141;
+  --menu-border: var(--line);
+  --blue: var(--body);
+  --blue-hover: #2d4328;
+  --blue-bg: var(--soft);
+  --blue-bg-hover: #e7eddc;
+  --blue-border: #d5dec6;
+  --blue-selected: #edf2e5;
+  --filter-on-bg: var(--blue-selected);
+  --filter-on-border: #9cab85;
+  --focus: #628141;
+  --selection: #fbd6ae;
+  --selection-ink: var(--ink);
+  --note-bg: var(--paper);
+  --note-icon: #a45715;
+  --note-ink: var(--body);
+  --pass-ink: #3f602f;
+  --pass-bg: #eaf2e0;
+  --pass-border: #dae7ca;
+  --green: #54783c;
+  --retry-bg: #fff0dc;
+  --retry-ink: #924911;
+  --caution-ink: var(--retry-ink);
+  --caution-bg: var(--retry-bg);
+  --toast-bg: var(--ink);
+  --backdrop: #202b2390;
+  --avatar-radius: 50%;
+  --avatar-bg: var(--accent);
+  --radius-panel: 18px;
+  --radius-control: 11px;
+  --radius-small: 7px;
+  --shadow-focus: 0 0 0 3px #62814121;
+  --shadow-menu: 0 8px 28px #3f422316, 0 2px 6px #3f422309;
+  --shadow-dialog: 0 16px 68px #29301c30;
+  --panel-shadow: 0 3px 9px #53432206;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--body);
+  background-color: #f6f7f2;
+  background-image: radial-gradient(#737e601a 0.8px, transparent 0.95px);
+  background-size: 18px 18px;
+}
+
+.operator-shell > main {
+  padding-block: clamp(26px, 4vw, 46px) 60px;
+}
+
+.operator-shell .title-page {
+  font-size: clamp(1.5rem, 3vw, 1.875rem);
+}
+
+.operator-shell .title-page + p {
+  color: var(--muted);
+}
+
+.operator-shell > footer {
+  background: var(--paper);
+}
+
+/* DataTable의 스크롤 영역을 유지해 좁은 화면에서도 표만 스크롤한다. */
+.operator-shell div:has(> table > caption.visually-hidden),
+.operator-reviews > section {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+
+.operator-shell table:has(> caption.visually-hidden) th {
+  border-top: 0;
+}
+
+.operator-shell table:has(> caption.visually-hidden) :is(td, th):first-child {
+  padding-inline-start: 22px;
+}
+
+.operator-shell table:has(> caption.visually-hidden) :is(td, th):last-child {
+  padding-inline-end: 22px;
+}
+
+.operator-shell table:has(> caption.visually-hidden) tr:last-child td,
+.operator-reviews > section > div:last-child {
+  border-bottom: 0;
+}
+
+.operator-reviews > section {
+  padding: clamp(14px, 2.5vw, 26px);
+}
+
+.operator-reviews > section + section {
+  margin-top: 22px;
+}
+
+.operator-reviews > section > h2 {
+  padding-bottom: 16px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.operator-reviews > section > div:hover {
+  background-color: var(--row-hover);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .operator-shell :is(tbody tr, .operator-reviews > section > div) {
+    transition: background-color 150ms ease;
+  }
+}
+
+@media (max-width: 700px) {
+  .operator-shell > main {
+    padding-bottom: 36px;
+  }
+
+  .operator-shell form[role='search'] {
+    width: 100%;
+  }
+}
+
+/* 운영 현황 */
+.operator-card {
+  min-width: 0;
+  padding: clamp(20px, 2.2vw, 30px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+  font-variant-numeric: tabular-nums;
+}
+
+.operator-people .operator-card {
+  padding: clamp(16px, 1.9vw, 24px);
+}
+
+.operator-people .operator-card:first-child {
+  color: var(--paper);
+  background: var(--body);
+  border-color: var(--body);
+}
+
+.operator-people dt {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.operator-people dt span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+
+.operator-people .operator-card:first-child dt span {
+  color: #ffb96d;
+  background: #ffffff16;
+}
+
+.operator-people .operator-card:nth-child(2) dt span {
+  color: #a45415;
+  background: var(--accent-soft);
+}
+
+.operator-count {
+  margin-top: 12px;
+  color: inherit;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 745;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+
+.operator-count small {
+  margin-left: 5px;
+  font-size: 1rem;
+  font-weight: 560;
+}
+
+.operator-open-exams {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  padding-top: 24px;
+}
+
+.operator-open-exams .operator-count {
+  margin-top: 6px;
+}
+
+.operator-open-exams progress {
+  margin: 22px 0 10px;
+  height: 12px;
+  border-radius: 12px;
+  accent-color: var(--accent);
+}
+
+.operator-open-exams progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: inherit;
+}
+
+.operator-open-exams progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.operator-applicants {
+  --pending: #d9dfc9;
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 4vw, 58px);
+  margin-top: 24px;
+}
+
+.operator-ring {
+  display: grid;
+  place-items: center;
+  width: min(40%, 162px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.operator-ring span {
+  display: grid;
+  place-content: center;
+  width: 79%;
+  height: 79%;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.operator-ring strong {
+  color: var(--ink);
+  font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+}
+
+.operator-applicants dl {
+  flex: 1;
+}
+
+.operator-applicants dl > div {
+  padding-block: 13px;
+}
+
+.operator-applicants dl > div + div {
+  border-top: 1px solid var(--line-row);
+}
+
+.operator-applicants dt span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.operator-applicants dd {
+  color: var(--ink);
+  font-weight: 680;
+}
+
+@media (max-width: 900px) {
+  .operator-people dt,
+  .operator-applicants dl {
+    font-size: var(--type-cell);
+  }
+
+  .operator-people dt span {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+
+  .operator-applicants {
+    gap: 18px;
+  }
+}
+
+@media (max-width: 400px) {
+  .operator-people .operator-card {
+    padding: 13px;
+  }
+
+  .operator-people dt span {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+  }
+
+  .operator-people svg {
+    width: 16px;
+  }
+
+  .operator-applicants dl > div {
+    gap: 4px;
+  }
+}
