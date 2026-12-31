@@ -113,6 +113,11 @@ export const AREA_VIEWS: Readonly<Record<SiteArea, AreaView>> = {
         label: '문제 승인',
         sections: ['/operator/reviews'],
       },
+      {
+        href: '/operator/generation',
+        label: '문제 생성',
+        sections: ['/operator/generation'],
+      },
     ],
     profileLinks: [{ href: '/home', label: '내 홈', icon: IconHome }],
   },
