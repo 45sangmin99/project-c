@@ -1,0 +1,97 @@
+/*
+ * 새 풀이 화면의 색과 글자 크기. 클래스는 두지 않고 변수만 정한다. Tailwind에서 bg-(--ade-bg)처럼 쓴다.
+ * 화면 테마와 글자 크기는 응시자가 설정에서 바꾸므로 사이트 전체의 tokens.css와 따로 둔다.
+ */
+[data-ade] {
+  color-scheme: light;
+  --ade-bg: #ffffff;
+  --ade-side: #fafafa;
+  --ade-raise: #f4f4f5;
+  --ade-hover: #ececee;
+  --ade-line: #e4e4e7;
+  --ade-line-strong: #d4d4d8;
+  --ade-ink: #18181b;
+  --ade-muted: #63636b;
+  --ade-blue: #2563eb;
+  --ade-mine: #2563eb;
+  --ade-add: #15803d;
+  --ade-del: #b91c1c;
+  --ade-warn: #8a5a00;
+  --ade-warn-line: #dfb45c;
+  --ade-alert: #d42f2f;
+  --ade-run: #2563eb;
+  --ade-live: #22a355;
+  --ade-solid: #18181b;
+  --ade-on-solid: #fafafa;
+  --ade-shadow: 0 8px 28px rgb(0 0 0 / 0.13);
+  --ade-keyword: #8250df;
+  --ade-string: #0a6b3d;
+  --ade-number: #0550ae;
+  --ade-call: #0550ae;
+  --ade-comment: #6b7280;
+  /* 깃트리의 줄기. main은 0번이다. */
+  --ade-lane-0: #2f6fed;
+  --ade-lane-1: #d9822b;
+  --ade-lane-2: #2a9d68;
+  --ade-lane-3: #8b5cf6;
+  --ade-lane-4: #d6559b;
+  --ade-person-bg: #dbe7d8;
+  --ade-person-ink: #2c4a27;
+  --ade-person-1: #f2e2c4;
+  --ade-person-1-ink: #5c4210;
+  --ade-person-2: #d5e3f5;
+  --ade-person-2-ink: #1f436f;
+  --ade-person-3: #ecdcf2;
+  --ade-person-3-ink: #54306a;
+
+  --ade-text: 1;
+  --ade-code: 1;
+  --ade-xs: calc(11px * var(--ade-text));
+  --ade-s: calc(12px * var(--ade-text));
+  --ade-m: calc(13px * var(--ade-text));
+  --ade-l: calc(14px * var(--ade-text));
+  --ade-xl: calc(15px * var(--ade-text));
+  --ade-title: calc(20px * var(--ade-text));
+  --ade-mono: calc(12.5px * var(--ade-code));
+  --ade-mono-line: calc(20px * var(--ade-code));
+}
+
+[data-ade][data-theme='dark'] {
+  color-scheme: dark;
+  --ade-bg: #0c0c0d;
+  --ade-side: #111113;
+  --ade-raise: #1c1c1f;
+  --ade-hover: #26262a;
+  --ade-line: #26262a;
+  --ade-line-strong: #3b3b41;
+  --ade-ink: #f4f4f5;
+  --ade-muted: #a1a1aa;
+  --ade-blue: #6ea2ff;
+  --ade-mine: #2b5cc9;
+  --ade-add: #4ade80;
+  --ade-del: #f98080;
+  --ade-warn: #e5b558;
+  --ade-warn-line: #7a5f28;
+  --ade-run: #6ea2ff;
+  --ade-solid: #f4f4f5;
+  --ade-on-solid: #18181b;
+  --ade-shadow: 0 12px 36px rgb(0 0 0 / 0.6);
+  --ade-keyword: #c4a0ff;
+  --ade-string: #8fd6a4;
+  --ade-number: #8ab8ff;
+  --ade-call: #8ab8ff;
+  --ade-comment: #8b8b95;
+  --ade-lane-0: #6ea2ff;
+  --ade-lane-1: #f0a052;
+  --ade-lane-2: #52c78f;
+  --ade-lane-3: #b392ff;
+  --ade-lane-4: #f083bd;
+  --ade-person-bg: #2c4a27;
+  --ade-person-ink: #dbe7d8;
+  --ade-person-1: #5c4210;
+  --ade-person-1-ink: #f2e2c4;
+  --ade-person-2: #1f436f;
+  --ade-person-2-ink: #d5e3f5;
+  --ade-person-3: #54306a;
+  --ade-person-3-ink: #ecdcf2;
+}

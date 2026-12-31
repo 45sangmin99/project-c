@@ -40,7 +40,7 @@ const session = dialogue.extend({
 const base = z.object({ type: z.string() });
 const textPart = z.object({ text: z.string(), requestId: z.string() });
 const message = z.object({ text: z.string() });
-const issues: Record<string, string> = {
+export const issues: Record<string, string> = {
   LOGIN_REQUIRED: '로그인 상태를 확인해 주세요.',
   MODEL: '선택한 도구를 사용할 수 없습니다.',
   DUPLICATE:
@@ -48,6 +48,10 @@ const issues: Record<string, string> = {
   CLI: 'AI 세션을 열지 못했습니다. 다시 시도해 주세요.',
   STATE: '현재는 입력할 수 없습니다. 응시 상태를 확인해 주세요.',
   BUSY: '현재 작업이 끝난 뒤 다시 질문해 주세요.',
+  SESSION_LIMIT:
+    '한 번에 세 세션까지 일할 수 있고, 세션은 12개까지 만들 수 있습니다. 다른 세션이 끝난 뒤 다시 시도해 주세요.',
+  SHELL_LIMIT: '터미널은 8개까지 열 수 있습니다.',
+  CONFLICT: '대화가 그사이 바뀌어 처리하지 못했습니다. 다시 시도해 주세요.',
   OVERSIZE: '파일이나 작업 공간의 용량을 초과했습니다.',
   PREVIEW_LIMIT: '2MB 이하의 텍스트 파일만 편집할 수 있습니다.',
   BINARY: '바이너리 파일은 편집할 수 없습니다.',
@@ -78,7 +82,15 @@ const blank = {
   shellTail: '',
 };
 
-export function usePracticeLink(attempt: WorkspaceStatus | null) {
+/** onPacket은 서버가 보낸 것을 그대로 받는다. 이 훅이 모으지 않는 것을 새 풀이 화면이 직접 읽는다. */
+export function usePracticeLink(
+  attempt: WorkspaceStatus | null,
+  onPacket?: (packet: unknown) => void,
+) {
+  const listener = useRef(onPacket);
+  useEffect(() => {
+    listener.current = onPacket;
+  });
   const id = attempt?.attemptId;
   const generation = attempt?.generation;
   const available = attempt?.state === 'READY' || attempt?.state === 'RUNNING';
@@ -143,6 +155,7 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
       backoff = 500,
       ws: WebSocket | undefined;
     let terminalFailure = false;
+    let isRunning = false;
     const retry = () => {
       if (stopped || terminalFailure) return;
       timeout = setTimeout(() => void connect(), backoff);
@@ -160,10 +173,11 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
         case 'session.state': {
           const next = session.parse(packet);
           setCurrent(next);
+          isRunning = next.state === 'RUNNING';
           setConnected(
             socket.current?.readyState === WebSocket.OPEN && navigator.onLine,
           );
-          if (next.state === 'RUNNING') send({ type: 'file.list' });
+          if (isRunning) send({ type: 'file.list' });
           break;
         }
         case 'cli.ready': {
@@ -269,7 +283,8 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
           break;
         }
         case 'file.changed':
-          send({ type: 'file.list' });
+          // 문제 파일은 시작하기 직전에 풀린다. 그때 목록을 요청하면 거절되고, 시작하면 어차피 새로 받는다.
+          if (isRunning) send({ type: 'file.list' });
           break;
         case 'file.list': {
           const data = workspaceFileList.parse(packet);
@@ -326,7 +341,9 @@ export function usePracticeLink(attempt: WorkspaceStatus | null) {
         link.onmessage = (event) => {
           if (stopped) return;
           try {
-            receive(JSON.parse(event.data));
+            const packet: unknown = JSON.parse(event.data);
+            receive(packet);
+            listener.current?.(packet);
           } catch {
             setNotice('작업 상태를 읽지 못했습니다. 다시 연결해 주세요.');
           }

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getPracticeGuide } from '@/components/problems/practice-exams';
 import { getProblem } from '@/lib/practice-catalog';
-import { usesWorkspace } from '@/lib/server/practice-environment';
+import { opensAde, usesWorkspace } from '@/lib/server/practice-environment';
 import { PracticeWorkspace } from '@/components/solver/practice/practice-workspace';
 import { BrowserStudio } from '@/components/solver/practice/browser-studio';
 import { StudioPreview } from '@/components/solver/practice/studio-preview';
@@ -124,6 +124,7 @@ export default async function SolvePage({
       }
       versionId={versionId}
       prepared={query.prepared === '1'}
+      isAde={opensAde(query.studio)}
       initialId={typeof query.attempt === 'string' ? query.attempt : undefined}
     />
   );
