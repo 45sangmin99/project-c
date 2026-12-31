@@ -15,6 +15,10 @@ on:
         description: "제공사 사용 조건 확인 후 개인 CLI 이미지에 Codex와 Claude Code 추가"
         type: boolean
         default: false
+      pi:
+        description: "Pi 시범 이미지를 일반 응시 이미지와 따로 추가"
+        type: boolean
+        default: false
 permissions:
   contents: read
   id-token: write
@@ -59,6 +63,7 @@ jobs:
           GROUP: ${{ inputs.group }}
           PERSONAL: ${{ inputs.personal }}
           NATIVE_CLI: ${{ inputs.native_cli }}
+          PI: ${{ inputs.pi }}
           REPOSITORY: ${{ vars.EKS_ECR_REPOSITORY }}
           CLI_OBJECT: ${{ vars.EKS_APPROVED_CLI_OBJECT }}
           CLI_SHA: ${{ vars.EKS_APPROVED_CLI_SHA256 }}

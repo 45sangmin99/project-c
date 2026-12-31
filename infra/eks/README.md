@@ -90,10 +90,37 @@ Prometheus 데이터는 최대 30일과 5GB 중 먼저 도달한 한도에 맞�
 | `runner` 또는 `default-runner` | RAON | 서버의 기존 라온 연동 사용 |
 | `personal` | RAON, Antigravity | 기존 Antigravity 설치 파일과 체크섬 필요 |
 | `multi-cli` | RAON, Antigravity, Codex, Claude Code | Linux x86-64 전용, 공급사 제공 조건과 인증 방식 확인 후 별도 선택 |
+| `pi-runner` | Pi (`choice`이면 RAON도 함께) | API의 AI 게이트웨이 설정 필요, 아래 시범 절차로 확인 |
 
-- `attempt.provider=choice`일 때 실행기가 지원하는 목록을 브라우저로 보낸다. 고정 설정은 `raon`, `antigravity`, `codex`, `claude` 중 하나로 지정하며 재개 시 저장된 도구와 모델을 유지한다. 프로필을 바꾸기 전에 기존 응시가 사용하던 이미지와 설정을 보존한다.
+- `attempt.provider=choice`일 때 실행기가 지원하는 목록을 브라우저로 보낸다. 고정 설정은 `raon`, `antigravity`, `codex`, `claude`, `pi` 중 하나로 지정하며 재개 시 저장된 도구와 모델을 유지한다. 프로필을 바꾸기 전에 기존 응시가 사용하던 이미지와 설정을 보존한다.
 - 새 대상은 `group=attempts`, `personal=true`, `native_cli=true`로 명시한 경우에만 빌드한다. `ops/images.sh`가 공식 npm Linux 배포 아카이브를 가져오고 `Dockerfile.workspace`가 고정 SHA-256을 검사한다. 버전을 올릴 때 두 파일의 버전, 설치 경로, 해시와 실제 로그인 명령을 함께 확인한다. 새 이미지를 적용할 때는 호환되는 API·웹·중계·Worker와 Runner·Sidecar를 함께 준비해야 한다. 예전 실행기는 기존 두 가지 선택지만 노출한다.
 - 두 CLI는 가운데 창에서 직접 실행한다. 시작 모델은 [Codex](https://developers.openai.com/codex/models)의 `gpt-6.2-sol`과 [Claude Code](https://code.claude.com/docs/en/model-config)의 `claude-sonnet-5-6`이다. Codex는 UserPromptSubmit에서 다른 모델의 요청을 차단하고 Claude Code는 관리 설정의 허용 모델을 고정한다. 계정의 사용 권한을 미리 확인한다. 사용자 로그인과 실제 호출은 별도 검증이 필요하다.
 - 인증과 작업용 의사 터미널의 입출력은 브라우저로만 보낸다. 명령 이력이나 저장된 대화에서 재생하지 않는다. [Codex 훅](https://developers.openai.com/codex/hooks)과 [Claude Code 훅](https://code.claude.com/docs/en/hooks)은 입력 시점, 도구 분류와 성공 여부, 종료만 남긴다. 인증 디렉터리는 작업 폴더 밖에 두고 백업과 제출에서 제외한다. 작업 파일에 직접 비밀값을 쓰면 노출될 수 있다. 인증 정보는 작업 파일이나 Bash에 입력하지 않는다.
 - 이 설정은 호스팅 승인을 의미하지 않는다. 서비스 제공 전에 [OpenAI 인증 안내](https://developers.openai.com/siwc)와 [Anthropic의 호스팅 및 인증 조건](https://code.claude.com/docs/en/legal-and-compliance)을 확인한다. CLI 자체의 인증을 사용하며 서비스가 구독 토큰을 받아 모델 호출을 대행하지 않는다.
 - 로컬 `tests/compat.sh`는 외부 공급사에 로그인하지 않는다. 네 도구의 대역으로 실제 Gateway, Runner, Sidecar 사이의 입출력, 작업 중 제출, 저장, 재접속과 종료를 검증한다.
+
+### Pi를 일부 계정에만 먼저 켜기
+
+`pilot`에 적은 계정의 **새 응시**만 Pi 이미지로 만든다. 다른 계정은 `attempt`의 이미지와 AI를 그대로 쓴다. 이미 시작한 응시는 저장된 설정으로 끝까지 진행하므로 도중에 켜거나 꺼도 바뀌지 않는다.
+
+1. 이 코드가 들어간 웹, API, Worker, 중계를 먼저 배포한다. `pilot`이 비어 있으면 동작이 달라지지 않는다.
+2. `ops/images.sh`를 `GROUP=attempts`, `PI=true`로 실행한다. `eks-images.yml`은 기본 브랜치에 등록한 뒤에만 쓸 수 있다. `gateway`, `sidecar`, `runner`와 별도로 `pi-runner` 이미지가 생긴다. Sidecar도 이번 빌드를 써야 한다. 모델 요청을 넘기는 기능이 Sidecar에 있다.
+3. API의 비밀에만 `AI_GATEWAY_URL`(HTTPS, `/v1`까지)과 `AI_GATEWAY_KEY`를 넣는다. 응시 컨테이너에는 키를 넣지 않는다. 게이트웨이를 만들기 전에는 이 둘을 비워 두고 `raonOptOutConfirmed=true`와 기존 `RAON_API_KEY`로 라온을 쓴다. 이때 모델은 `raon-1-mini`, 형식은 `openai-completions`다.
+4. 배포 값에 `pilot`을 넣고 `release-attempts`를 실행한다.
+
+   ```json
+   {
+     "users": ["계정 UUID"],
+     "provider": "pi",
+     "runner": { "image": "…@sha256:…", "requests": {}, "limits": {} },
+     "sidecar": { "image": "…@sha256:…", "requests": {}, "limits": {} },
+     "gateway": { "image": "…@sha256:…", "requests": {}, "limits": {} },
+     "pi": { "api": "openai-completions", "models": [{ "id": "모델 이름" }], "approval": "ask" }
+   }
+   ```
+
+   `api`는 게이트웨이가 받는 형식에 맞춰 `openai-completions`, `openai-responses`, `anthropic-messages` 중에서 고른다. `approval`이 `ask`이면 파일 수정과 명령 실행 전에 응시자에게 묻는다.
+5. 해당 계정으로 새 응시를 만들어 확인한다. 문제가 있으면 `pilot`을 비우고 `release-attempts`를 다시 실행한다.
+6. 확인이 끝나면 `pilot`의 `provider`, `runner`, `pi`를 `attempt`로 옮기고 `pilot`을 비운다.
+
+`tests/runner-image.sh`는 실제 Pi와 가짜 게이트웨이로 Gateway, Runner, Sidecar 사이의 입출력과 기록을 확인한다. 외부로 요청을 보내지 않는다.

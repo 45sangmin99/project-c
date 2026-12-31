@@ -74,11 +74,12 @@ def validate_images(items):
 
 
 def images(values):
+    pilot = values.get("pilot") or {}
     return [
         entry["image"]
-        for entry in (
-            values["attempt"][key] for key in ("gateway", "runner", "sidecar")
-        )
+        for group in (values["attempt"], pilot)
+        for entry in (group.get(key) for key in ("gateway", "runner", "sidecar"))
+        if entry
     ]
 
 
@@ -281,13 +282,25 @@ def install_secrets(values):
             keys.add(env["WORKSPACE_SIGNING_KEY"])
         if role in ("relay", "worker"):
             require(
-                not any("RAON" in key for key in env),
+                not any("RAON" in key or "AI_GATEWAY" in key for key in env),
                 "AI key must not be on worker or relay",
             )
         if role == "api" and values["attempt"]["provider"] in ("raon", "choice"):
             require(
                 env.get("RAON_API_KEY", "").strip(),
                 "missing server-side AI configuration",
+            )
+        if role == "api" and (
+            values["attempt"].get("pi") or (values.get("pilot") or {}).get("pi")
+        ):
+            # Until the AI gateway exists, the API calls Raon with its own key.
+            gateway = env.get("AI_GATEWAY_URL", "")
+            require(
+                gateway.startswith("https://") and env.get("AI_GATEWAY_KEY", "").strip()
+                if gateway
+                else values.get("raonOptOutConfirmed")
+                and env.get("RAON_API_KEY", "").strip(),
+                "missing AI gateway configuration",
             )
         environments[role] = env
     require(len(keys) == 1 and next(iter(keys)).strip(), "signing material mismatch")
@@ -428,6 +441,13 @@ def update(mode):
         spec = json.dumps(
             {**values["attempt"], "namespace": ATTEMPTS}, separators=(",", ":")
         )
+        pilot = values.get("pilot")
+        # A trailing dash removes the variable, so clearing the pilot turns it off.
+        trial = (
+            "WORKSPACE_PILOT=" + json.dumps(pilot, separators=(",", ":"))
+            if pilot
+            else "WORKSPACE_PILOT-"
+        )
 
         def change(role):
             kube(
@@ -437,6 +457,7 @@ def update(mode):
                 "env",
                 "deployment/" + role,
                 "WORKSPACE_POD_SPEC=" + spec,
+                trial,
             )
 
         # Worker reads the immutable spec stored with each generation. It must

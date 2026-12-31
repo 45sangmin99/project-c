@@ -30,6 +30,7 @@ if [[ "$GROUP" == attempts ]]; then
       runner=multi-cli
     fi
   fi
+  if [[ "${PI:-false}" == true ]]; then names+=(pi-runner); fi
   for name in "${names[@]}"; do
     target="$name"
     if [[ "$name" == runner ]]; then target="$runner"; fi

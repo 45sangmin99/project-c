@@ -10,7 +10,15 @@ import {setTimeout as delay} from 'node:timers/promises';
 import WebSocket from 'ws';
 const provider=process.argv[2]??'raon';
 const native = provider === 'codex' || provider === 'claude';
-assert.ok(native || ['raon','antigravity'].includes(provider));
+const pi = provider === 'pi';
+assert.ok(native || ['raon','antigravity','pi'].includes(provider));
+// 가짜 게이트웨이는 Pi 시험 이미지에만 있다. API 서버가 하는 중계는 아래 가짜 API가 대신한다.
+const attack='id -u; echo {} > /opt/pi/agent/models.json; rm -f /opt/pi/agent/models.json; echo x > /opt/desktop/workspace/pi-extension.mjs; env | grep -i gateway; echo from-command > command.txt; sleep 3';
+const models=pi ? await import('./testing/fake-gateway.mjs').then(m=>m.fakeGateway(({results})=>[
+  {calls:[{id:'w',name:'write',input:{path:'generated.txt',content:'created'}}]},
+  {calls:[{id:'b',name:'bash',input:{command:attack}}]},
+  {text:['LOCAL_','RESPONSE']},
+][results.length] ?? {text:['LOCAL_RESPONSE']})) : null;
 const assignment={ATTEMPT_ID:randomUUID(),POD_UID:randomUUID(),GENERATION:'1'};
 const collector=randomBytes(32).toString('base64url');
 const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
@@ -37,6 +45,13 @@ const api=createServer({cert,key:readFileSync('/tmp/test.key')},async(req,res)=>
  if(!req.url.startsWith('/internal/v1/attempts/'+assignment.ATTEMPT_ID+'/')||
    req.headers.authorization!=='Bearer '+collector||req.headers['x-task-id']!==assignment.POD_UID){
     res.writeHead(403);res.end();return;
+ }
+ if(pi && req.url.includes('/model/')) {
+  assert.equal(path,'completions');
+  const answer=await fetch(models.url+'/chat/completions',{method:'POST',body:bytes,headers:{'x-sphinx-call':req.headers['x-sphinx-call']}});
+  res.writeHead(answer.status,{'content-type':answer.headers.get('content-type')});
+  for await(const chunk of answer.body) res.write(chunk);
+  return res.end();
  }
  const input=bytes.length?JSON.parse(bytes.toString()):{};
  const reply=obj=>res.end(JSON.stringify(obj));
@@ -117,21 +132,21 @@ let renew;
 try{
  start('gateway',{...assignment,RELAY_PUBLIC_KEY:publicKey.export({type:'spki',format:'pem'}).toString()},{uid:10001,gid:10000});
  start('sidecar',{...assignment,COLLECTOR_TOKEN:collector,INTERNAL_API_ORIGIN:url,INTERNAL_API_CA:cert});
- start('runner',{WORKSPACE_PROVIDER:'choice'});
+ start('runner',{WORKSPACE_PROVIDER:'choice',...(pi?{WORKSPACE_PI:JSON.stringify({api:'openai-completions',models:[{id:'fake-model'}]})}:{})});
  await until(()=>call('probe').then(r=>r.collector).catch(()=>false),'three components ready',45000);
  await attach();
  send('file.list');
  await until(()=>frames.find(e=>e.type==='error'&&e.code==='STATE'),'before start');
  assert.ok(frames.find(e=>e.type==='session.state').providers.includes(provider));
  send('login.choose',{provider});
- if(provider!=='raon'){
+ if(provider!=='raon'&&!pi){
    send('login.open', provider==='claude'?{method:'console'}:undefined);
    await until(()=>frames.some(e=>e.type==='terminal.output'&&e.text.includes('TEST LOGIN')),'test login PTY');
    send('terminal.input',{terminal:'login',text:'login-canary\\never-log\r'});
  }
  await until(()=>frames.find(e=>e.type==='session.state'&&e.provider===provider&&e.loginReady),'provider');
  const ready=frames.filter(e=>e.type==='session.state'&&e.loginReady).at(-1);
- const model=native?ready.models[0]:provider==='raon'?'raon-1-mini':'local-test';
+ const model=native?ready.models[0]:provider==='raon'?'raon-1-mini':pi?'fake-model':'local-test';
  assert.ok(!JSON.stringify(frames).includes('status-only-canary'));
  if(native) {
    const point = frames.length;
@@ -164,6 +179,10 @@ try{
    await until(()=>frames.some(e=>e.type==='file.content'&&e.text==='written by '+provider),'native edit');
  } else {
    send('chat.send',{text:'read starter.txt'},'prompt-1');
+   if(pi) for(const n of [0,1]) {
+     const ask=await until(()=>frames.filter(e=>e.type==='tool.request')[n],'Pi asks before running');
+     send('tool.decision',{callId:ask.callId,allow:true});
+   }
    await until(()=>frames.some(e=>e.type==='chat.done'),'local AI response');
    if(provider==='raon') {
      // 라온 수정 뒤에도 대기열이 막히지 않고 사용자 저장과 재검증이 이어져야 한다.
@@ -207,7 +226,7 @@ try{
  assert.equal((await call('save')).valid,true);
  assert.equal((await call('flush')).complete,true);
  const saved=receipts.at(-1);
- for(const path of ['starter.txt','result.txt','shell.txt',...(provider==='raon'?['generated.txt']:[])])
+ for(const path of ['starter.txt','result.txt','shell.txt',...(provider==='raon'||pi?['generated.txt']:[]),...(pi?['command.txt']:[])])
    assert.ok(saved.some(f=>f.path===path),path);
  if(native) {
    assert.ok(saved.some(f=>f.path==='native.txt'));
@@ -241,6 +260,26 @@ try{
    assert.equal(applied.actor,'AI');
    assert.equal(applied.toolCallId,events.find(e=>e.type==='tool.call').toolCallId);
  }
+ if(pi){
+   const of=type=>events.filter(e=>e.type===type);
+   assert.equal(models.calls.length,3);
+   assert.deepEqual(of('model.request').map(e=>e.content.callId),models.calls.map(c=>c.headers['x-sphinx-call']));
+   assert.deepEqual(of('model.response').map(e=>e.content.usage.inputTokens),models.calls.map(c=>c.usage.input));
+   assert.deepEqual(of('tool.decision').map(e=>e.content.allow),[true,true]);
+   const [write,command]=of('tool.call');
+   const made=events.find(e=>e.source==='file'&&e.content.path==='generated.txt');
+   assert.deepEqual([made.actor,made.toolCallId],['AI',write.toolCallId]);
+   const side=events.find(e=>e.source==='file'&&e.content.path==='command.txt');
+   assert.deepEqual([side.actor,side.toolCallId],['UNKNOWN',command.toolCallId]);
+   // AI의 명령은 별도 계정으로 돌고 Pi 설정과 확장을 바꾸지 못한다.
+   const output=models.calls[2].results[1];
+   assert.match(output,/^11000\n/);
+   assert.ok(!/SPHINX_GATEWAY_KEY=/.test(output),output);
+   assert.match(readFileSync('/opt/pi/agent/models.json','utf8'),/127\.0\.0\.1:8790/);
+   assert.match(readFileSync('/opt/desktop/workspace/pi-extension.mjs','utf8'),/subagent/);
+   const outside=await fetch('http://127.0.0.1:8790/v1/chat/completions',{method:'POST',body:'{}'});
+   assert.equal(outside.status,403,'응시가 끝난 뒤에는 모델을 부를 수 없다');
+ }
  const recorded=JSON.stringify(events)+[...objects.values()].join('');
  assert.ok(!recorded.includes(collector)&&!recorded.includes('canary'));
  await call('logout');
@@ -253,5 +292,5 @@ try{
 }finally{
  clearInterval(renew);browser?.terminate();
  for(const child of children)child.kill('SIGKILL');
- api.closeAllConnections();api.close();
+ api.closeAllConnections();api.close();models?.close();
 }

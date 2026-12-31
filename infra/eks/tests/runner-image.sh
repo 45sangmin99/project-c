@@ -19,6 +19,11 @@ docker build -t sphinx-eks-compat:check infra/eks/tests
 for provider in raon antigravity codex claude; do
   docker run --rm --init --network none --pids-limit 192 --memory 1g sphinx-eks-compat:check "$provider"
 done
+# Pi 시범 이미지는 실제 Pi와 가짜 게이트웨이로 확인한다.
+build pi-runner "$context/Dockerfile.workspace" pi-runner
+docker build --build-context "testing=$context/testing" -t sphinx-eks-pi:check \
+  -f infra/eks/tests/Dockerfile.pi infra/eks/tests
+docker run --rm --init --network none --pids-limit 192 --memory 1g sphinx-eks-pi:check pi
 
 # Count shared layers once, with identical compression for both archives.
 if git cat-file -e "HEAD^1:$context/Dockerfile.workspace"; then

@@ -73,6 +73,9 @@ spec:
             {{- end }}
             - name: WORKSPACE_POD_SPEC
               value: {{ merge (dict "namespace" (include "sphinx.attempts" $)) $.Values.attempt | toJson | quote }}
+            {{- if $.Values.pilot }}
+            - {name: WORKSPACE_PILOT, value: {{ $.Values.pilot | toJson | quote }}}
+            {{- end }}
             {{- end }}
             {{- if eq $role "worker" }}
             - {name: WORKSPACE_INTERNAL_ORIGIN, value: "https://collector.{{ $ns }}.svc:4443"}
