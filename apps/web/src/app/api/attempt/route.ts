@@ -11,6 +11,8 @@ import {
   draftSchema,
   submissionSchema,
 } from '../../../components/solver/attempt-schema';
+import { tossFields } from '../../../components/solver/toss-materials';
+import { submissionError } from '../../../components/solver/submission-fields';
 import { studioSchema } from '../../../components/solver/solver';
 import { currentUser, getDatabase } from '../../../lib/server/identity';
 import {
@@ -73,6 +75,16 @@ function parseAttempt(key: string, value: unknown) {
     const parsed = safeSubmissionSchema.safeParse(value);
     if (!parsed.success) {
       return null;
+    }
+    if (key === 'project-c:submission:toss-scheduling') {
+      const { answers, studio } = parsed.data;
+      if (
+        answers?.length !== 0 ||
+        tossFields.some((field) =>
+          submissionError(field, studio.responses?.[field.label] ?? ''),
+        )
+      )
+        return null;
     }
     return {
       value: parsed.data,

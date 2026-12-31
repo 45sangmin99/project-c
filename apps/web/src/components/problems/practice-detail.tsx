@@ -71,10 +71,15 @@ export function PracticeDetail({
     !fields.some((field) => !field.optional)
   )
     formats.add(practice.acceptFiles ? '첨부 파일' : '작업 공간 파일');
-  const duration = practice.publication
-    ? practice.publication.timeLimitMinutes + '분'
-    : (exam?.duration ??
-      (practice.timeLimitMinutes ? practice.timeLimitMinutes + '분' : null));
+  const duration =
+    id === 'toss-scheduling' && !workspace
+      ? null
+      : practice.publication
+        ? practice.publication.timeLimitMinutes + '분'
+        : (exam?.duration ??
+          (practice.timeLimitMinutes
+            ? practice.timeLimitMinutes + '분'
+            : null));
   const conditions = [
     ...(practice.publication && workspace
       ? [['공개 버전', practice.publication.number + '판']]
@@ -168,6 +173,14 @@ export function PracticeDetail({
                   versionId={practice.publication?.versionId}
                   canProctor={canProctor}
                 />
+              ) : id === 'toss-scheduling' ? (
+                <ButtonLink href={href + '/solve'} variant="primary">
+                  {state === 'paused'
+                    ? '이어 풀기'
+                    : completed
+                      ? '다시 풀기'
+                      : '문제 풀기'}
+                </ButtonLink>
               ) : pendingAnswers ? (
                 <ButtonLink href={href + '/questions'}>
                   제출 후 질문에 답하기
