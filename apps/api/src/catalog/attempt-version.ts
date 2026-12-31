@@ -10,6 +10,7 @@ import type { WorkspaceConfig } from '../workspaces/workspace-config.js';
 import { fail, status, type Attempt } from '../workspaces/workspace-policy.js';
 import type { Transaction } from '../workspaces/workspace-store.js';
 import { bundledMaterial } from './practice-materials.js';
+import { imageMaterial } from './material-bundle.js';
 import { catalogEnabled } from './freeze-problem.js';
 
 // 대기 중에 공개판이 교체되면 새 버전 확인부터 다시 받는다.
@@ -35,6 +36,8 @@ export async function settingsForAttempt(
       durationSeconds: v.durationSeconds,
       submissionLimit: v.submissionLimit,
       materialsKey: v.materialsKey,
+      number: v.number,
+      details: v.details,
     })
     .from(v)
     .where(
@@ -44,15 +47,20 @@ export async function settingsForAttempt(
         eq(v.state, 'PUBLISHED'),
       ),
     );
+  const material = version && bundledMaterial({ ...version, problemId: id });
   if (
     !version?.materialsKey ||
-    !version.materialsKey.startsWith('practice-materials/' + id + '/')
+    !(material
+      ? imageMaterial(material).key === version.materialsKey
+      : version.materialsKey.startsWith('practice-materials/' + id + '/'))
   ) {
     fail('NOT_AVAILABLE', '아직 실습 자료가 준비되지 않았습니다.', 403);
   }
   if (confirmed !== version.problemVersionId)
     fail('VERSION_CHANGED', '공개된 문제와 제한 시간을 다시 확인해 주세요.');
-  return { ...version, materialsKey: version.materialsKey };
+  const { problemVersionId, durationSeconds, submissionLimit, materialsKey } =
+    version;
+  return { problemVersionId, durationSeconds, submissionLimit, materialsKey };
 }
 
 function pinnedVersion(a: Attempt) {

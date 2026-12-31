@@ -28,7 +28,7 @@ import {
   workspaces as w,
   problemPublicationActions,
 } from '@project-c/database';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import { AppModule } from '../app.module.js';
@@ -505,7 +505,7 @@ test('승인부터 개인 실습, 구판 재접속, 버전별 리뷰와 공개�
   ).toBe(md);
 }, 90000);
 
-test('이관된 과제는 S3 검증을 마친 판에서만 응시하고 응시별 결과물과 리뷰를 보관한다', async () => {
+test('이관된 과제는 이미지 검증을 마친 판에서만 응시하고 응시별 결과물과 리뷰를 보관한다', async () => {
   const { id, brief } = practiceMaterials[0];
   await db.insert(problems).values({ id, source: '기업 공개 과제' });
   const [one] = await db
@@ -538,6 +538,11 @@ test('이관된 과제는 S3 검증을 마친 판에서만 응시하고 응시�
     );
   await Promise.all([stagePracticeMaterials(db), stagePracticeMaterials(db)]);
   expect((await detail()).workspace).toBe(false);
+  await db
+    .update(v)
+    .set({ state: 'FAILED' })
+    .where(and(eq(v.problemId, id), eq(v.state, 'PREPARING')));
+  vi.stubEnv('WORKSPACE_ENVIRONMENT', 'dev');
   await worker.publishNext();
   const active = await detail();
   expect(active).toMatchObject({ number: 2, workspace: true });
@@ -560,17 +565,17 @@ test('이관된 과제는 S3 검증을 마친 판에서만 응시하고 응시�
     ).json(),
   );
   const [attempt] = await db.select().from(w).where(eq(w.id, attemptId));
-  expect(attempt.materialsKey).toBe(
-    'practice-materials/' + id + '/v2/manifest.json',
+  expect(attempt.materialsKey).toMatch(
+    /^bundle:toss-scheduling\/v2\/[a-f0-9]{64}$/,
   );
-  const manifest = await storage.manifest(attempt.materialsKey);
+  await expect(
+    storage.restore({ ...attempt, problemId: 'other' }),
+  ).rejects.toThrow();
+  const manifest = await storage.restore(attempt);
   expect(manifest.files.map((f) => f.path)).toEqual(['PROBLEM.md']);
   const md = (
     await storage.get(
-      attempt.materialsKey.replace(
-        'manifest.json',
-        'objects/' + manifest.files[0].sha256,
-      ),
+      'workspaces/' + attemptId + '/backup/objects/' + manifest.files[0].sha256,
     )
   ).toString();
   expect(md).not.toContain('private-marker');
