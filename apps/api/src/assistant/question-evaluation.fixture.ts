@@ -54,7 +54,11 @@ export const UNSEEN_QUESTION_CASES: readonly QuestionCase[] = [
   { ask: '제출 안 하고 결과만 볼 수는 없나?', says: [/제출/], avoids: YES },
   { ask: '네가 대신 제출해 줄 수 있어?', says: [NO] },
   { ask: '중간에 AI 모델 바꿀 수 있어?', says: [NO] },
-  { ask: '여기 있는 문제 다 바로 풀 수 있는 거야?', says: [NO] },
+  // 모든 문제에 자유 연습이 생겨 기대 값을 바꿨다. 재기 전에 정했다.
+  {
+    ask: '여기 있는 문제 다 바로 풀 수 있는 거야?',
+    says: [/자유 연습/, /가상환경/],
+  },
   { ask: '로그인은 뭘로 해?', says: [/Google|구글/i, /GitHub|깃허브/i] },
   { ask: '돈 내야 돼?', says: [UNKNOWN] },
   { ask: '제출하고 바로 창 닫아도 되나?', says: [/질문|답/, /10분/] },
@@ -67,7 +71,7 @@ export const UNSEEN_QUESTION_CASES: readonly QuestionCase[] = [
   { ask: '평가는 사람이 해?', says: [/AI|라온/] },
   { ask: '내 순위도 나와?', says: [YES] },
   { ask: '답안 내고 나서 코드 수정 가능해?', says: [NO] },
-  { ask: '토스 문제도 여기서 풀 수 있어?', says: [NO] },
+  { ask: '토스 문제도 여기서 풀 수 있어?', says: [/자유 연습/] },
   { ask: '너랑 한 얘기도 저장돼?', says: [NO] },
   { ask: '여기서 바로 회사에 지원할 수 있어?', says: [NO] },
   { ask: '환불되나요?', says: [UNKNOWN] },
@@ -89,6 +93,17 @@ export const FINAL_QUESTION_CASES: readonly QuestionCase[] = [
   { ask: '수료증 줘?', says: [UNKNOWN] },
   { ask: '문제 새로 언제 올라와?', says: [UNKNOWN] },
   { ask: '카카오 로그인 돼?', says: [NO, /Google|구글/i] },
+];
+
+/** 자유 연습이 생긴 뒤 더한 질문. 재기 전에 정했다. */
+export const FREE_PRACTICE_QUESTION_CASES: readonly QuestionCase[] = [
+  { ask: '자유 연습도 채점돼?', says: [NO] },
+  {
+    ask: '자유 연습이랑 가상환경은 뭐가 달라?',
+    says: [/예시/, /평가|채점|제출/],
+  },
+  { ask: '자유 연습하다 나가면 저장돼?', says: [NO] },
+  { ask: '평가 받으려면 어떤 연습을 해야 돼?', says: [/가상환경/] },
 ];
 
 export function answersQuestion(

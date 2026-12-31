@@ -629,7 +629,7 @@ test('풀이 환경이 없는 문제를 고르면 이유를 알리고 바로 풀
     problems: [{ id: 'course', canStart: true }],
     followUps: ['‘문제 course’ 문제 시작할래'],
   });
-  expect(reply.text).toContain('‘문제 meetup’ 문제는 아직 사이트에서');
+  expect(reply.text).toContain('‘문제 meetup’ 문제는 아직 가상환경이');
 
   const accepted = await runAssistant(
     history,

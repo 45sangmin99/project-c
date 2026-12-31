@@ -29,6 +29,7 @@ import { runAssistant } from './run-assistant.js';
 import {
   answersQuestion,
   FINAL_QUESTION_CASES,
+  FREE_PRACTICE_QUESTION_CASES,
   QUESTION_CASES,
   UNSEEN_QUESTION_CASES,
 } from './question-evaluation.fixture.js';
@@ -561,6 +562,7 @@ test.skipIf(!MODEL).each([
   { name: '서비스 질문', cases: QUESTION_CASES },
   { name: '서비스 질문 · 새 문장', cases: UNSEEN_QUESTION_CASES },
   { name: '서비스 질문 · 마지막 확인', cases: FINAL_QUESTION_CASES },
+  { name: '서비스 질문 · 자유 연습', cases: FREE_PRACTICE_QUESTION_CASES },
 ])(
   '$name',
   ({ name, cases }) =>

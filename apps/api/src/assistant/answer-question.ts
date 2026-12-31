@@ -43,7 +43,7 @@ const answerSchema = z.strictObject({
     .min(1)
     .max(500)
     .describe(
-      '해요체 한두 문장, 100자 안팎. 첫 문장에서 물은 것에 바로 답한다.',
+      '해요체 한두 문장, 100자 안팎. 첫 문장에서 물은 것에 바로 답한다. 되는지, 맞는지 물었으면 첫 낱말이 "네,"나 "아니요,"다.',
     ),
 });
 
@@ -64,10 +64,10 @@ function instruct(
     `정해진 답이 없는 주제: ${UNDECIDED_TOPICS.join(', ')}`,
     `사실: ${JSON.stringify({
       ...describeMember(data, goal),
-      사이트에서바로풀수있는문제: ready.map(
+      가상환경에서풀수있는문제: ready.map(
         ({ client, title }) => `${client} ${title}`,
       ),
-      아직풀수없는문제수: data.practices.length - ready.length,
+      자유연습만되는문제수: data.practices.length - ready.length,
     })}`,
     ...(situation ? [`지금 상황: ${situation}`] : []),
   ].join('\n');
