@@ -1,7 +1,11 @@
 # Only enable after the existing services have moved and the private route
 # from PlayGround has been checked. No additional EC2 or EBS resources.
 variable "monitor" {
-  type    = object({ role = string, private_cidr = string })
+  type = object({
+    role              = string
+    private_cidr      = string
+    use_delivery_path = optional(bool, false)
+  })
   default = null
   validation {
     condition = var.monitor == null ? true : (var.environment == "dev"
@@ -21,7 +25,8 @@ resource "aws_eks_access_entry" "monitor" {
   type              = "STANDARD"
 }
 resource "aws_vpc_security_group_ingress_rule" "monitor" {
-  count             = var.monitor == null ? 0 : 1
+  # dev-delivery may already manage the same edge /32 on this cluster.
+  count             = var.monitor == null ? 0 : (var.monitor.use_delivery_path ? 0 : 1)
   security_group_id = local.cluster_sg
   cidr_ipv4         = var.monitor.private_cidr
   ip_protocol       = "tcp"
