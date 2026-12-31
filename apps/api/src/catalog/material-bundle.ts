@@ -14,6 +14,7 @@ export function materialBytes({ brief }: PracticeMaterial) {
           '## ' +
           section.title +
           '\n\n' +
+          (section.intro ? section.intro + '\n\n' : '') +
           section.items
             .map(
               (item, i) =>

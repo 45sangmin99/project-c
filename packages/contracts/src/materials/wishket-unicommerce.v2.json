@@ -1,0 +1,51 @@
+{
+  "title": "쇼핑몰과 ERP를 운영하는 AI 에이전트의 시스템 프롬프트",
+  "client": "위시켓 AIDP",
+  "job": "AI 에이전트 설계",
+  "request": "이미 구축된 UniCommerce를 인수했습니다. 쇼핑몰과 ERP의 도구를 호출해 운영을 맡을 AI 에이전트의 시스템 프롬프트를 작성하세요.",
+  "sourceUrl": "https://github.com/wishket-aidp/ire-hiring-process/blob/3bbfde267fdf4392d57e3c4576c948ee624e882f/README.md",
+  "sections": [
+    {
+      "title": "인수 자료",
+      "items": [
+        "[프로젝트 계획](https://github.com/wishket-aidp/ire-hiring-process/blob/3bbfde267fdf4392d57e3c4576c948ee624e882f/docs/specs/01-project-plan.md)",
+        "[메뉴 정의](https://github.com/wishket-aidp/ire-hiring-process/blob/3bbfde267fdf4392d57e3c4576c948ee624e882f/docs/specs/02-menu-definition.md)",
+        "[페이지별 명세](https://github.com/wishket-aidp/ire-hiring-process/tree/3bbfde267fdf4392d57e3c4576c948ee624e882f/docs/specs/page-specs)",
+        "[기능 정의](https://github.com/wishket-aidp/ire-hiring-process/tree/3bbfde267fdf4392d57e3c4576c948ee624e882f/docs/specs/features)"
+      ]
+    },
+    {
+      "title": "업무 범위",
+      "items": [
+        "고객 문의와 클레임 응대, 발주 및 송장 일괄 처리, 이벤트 페이지 작성, 시스템 유지보수를 맡기세요. 쇼핑몰 기능을 고도화할 방법도 제안하세요.",
+        "26개 페이지, 224개 기능에서 호출할 도구를 선별하세요. 에이전트의 역할과 권한, 각 도구의 입력, 부작용, 반복 실행 시 중복을 막는 방법을 정하세요.",
+        "비용과 위험을 고려해 자동화할 순서를 설명하세요. 금액, 개인정보, 복구 가능성을 고려해 자동 처리 범위와 사람이 승인할 경계를 정하세요. 환불 승인, 회원 제재, 프로모션 공개 등은 사람의 승인을 거칩니다."
+      ]
+    },
+    {
+      "title": "변화와 예외 처리",
+      "items": [
+        "재고 경보, 배치 실패, 응답 기한 초과, 이상 주문 등을 분류해 대응 규칙을 작성하세요. 일괄 작업 중 일부만 실패할 때의 처리와 건별 결과 보고를 포함하세요.",
+        "사람과 같은 역할 기반 권한 모델을 적용하세요. 에이전트가 쓴 내용은 수행 주체와 함께 감사 로그에 남기고 개인정보 마스킹과 열람 사유를 다루세요. 오류, 모호한 요청, 낮은 확신도, 분쟁이 생겼을 때 중지하거나 확인을 요청하고 사람에게 넘길 기준을 정하세요."
+      ]
+    },
+    {
+      "title": "필수 제출물",
+      "items": [
+        "AI Agent 시스템 프롬프트"
+      ],
+      "collectAnswers": true
+    },
+    {
+      "title": "권장 제출물",
+      "intro": "자동화와 사람의 개입을 구분한 기준, 변화의 분류와 대응, 투자 대비 효과를 판단한 이유를 설명할 수 있습니다.",
+      "items": [
+        "설계 근거 문서"
+      ],
+      "collectAnswers": {
+        "format": "text",
+        "optional": true
+      }
+    }
+  ]
+}

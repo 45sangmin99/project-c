@@ -100,14 +100,16 @@ export function SubmissionAnalysis({
             <>
               {result.design && (
                 <section className="grid gap-3 p-5">
-                  <a
-                    className="underline"
-                    href={result.design.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    결과물 열기
-                  </a>
+                  {result.design.url && (
+                    <a
+                      className="underline"
+                      href={result.design.url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      결과물 열기
+                    </a>
+                  )}
                   {result.design.answers.map((answer, index) => (
                     <p key={index} className="whitespace-pre-wrap break-words">
                       {index + 1}. {answer}
@@ -189,7 +191,9 @@ export function WrittenForm({
     () => form?.questions.map(() => '') ?? [''],
   );
   const [url, setUrl] = useState('');
-  const complete = answers.every((a) => a.trim()) && (!form || url.trim());
+  const complete =
+    answers.slice(0, form?.required ?? answers.length).every((a) => a.trim()) &&
+    (!form?.link || url.trim());
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -201,7 +205,12 @@ export function WrittenForm({
     setError('');
     try {
       if (material) {
-        const design = { answers, url };
+        const design = {
+          answers: answers.filter(
+            (answer, i) => i < (form?.required ?? 0) || answer.trim(),
+          ),
+          ...(form?.link ? { url } : {}),
+        };
         const issue = checkDesignSubmission(material, design);
         if (issue) {
           setError(issue);
@@ -228,6 +237,7 @@ export function WrittenForm({
         {(form?.questions ?? [writtenPrompt]).map((question, index) => (
           <label key={question} className="grid gap-2 text-body">
             {question}
+            {form && index >= form.required && ' (선택)'}
             {index === 0 && (
               <span className="-mb-2">
                 <Mascot typing={busy} />
@@ -239,7 +249,7 @@ export function WrittenForm({
               rows={form ? 3 : 6}
               maxLength={4000}
               disabled={busy}
-              required
+              required={!form || index < form.required}
               onChange={(e) =>
                 setAnswers(
                   answers.map((a, i) => (i === index ? e.target.value : a)),
@@ -248,7 +258,7 @@ export function WrittenForm({
             />
           </label>
         ))}
-        {form && (
+        {form?.link && (
           <label className="grid gap-2 text-body">
             {form.link.label}
             <input
@@ -265,7 +275,7 @@ export function WrittenForm({
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
-            {form
+            {form?.link
               ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
               : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
           </span>
