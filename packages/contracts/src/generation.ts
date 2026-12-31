@@ -1,4 +1,10 @@
 import { z } from 'zod';
+export const assessmentType = z.enum([
+  'knowledge',
+  'application',
+  'professional',
+]);
+export type AssessmentType = z.infer<typeof assessmentType>;
 export const generationKinds = {
   auto: '자동 선택',
   policy: '규정 판정',
@@ -31,6 +37,7 @@ export const generationAction = z.discriminatedUnion('action', [
     prompt: z.string().trim().min(2).max(7000),
     level,
     kind: z.enum(Object.keys(generationKinds)),
+    assessment: assessmentType.optional(),
     ids: z.array(z.uuid()).max(3),
   }),
   z.strictObject({
@@ -52,6 +59,7 @@ export const generationAction = z.discriminatedUnion('action', [
 ]);
 export type GenerationAction = z.infer<typeof generationAction>;
 export const generationHeading = z.object({
+  assessment: assessmentType.nullish(),
   id: z.uuid(),
   title: z.string(),
   state: z.string(),
@@ -62,6 +70,8 @@ export const generationHeading = z.object({
 });
 export const generationDashboard = z.object({
   health: z.object({
+    preview: z.boolean().optional(),
+    assessmentReady: z.boolean().optional(),
     online: z.boolean(),
     fault: z.string().nullable(),
     indexed: z.number(),
@@ -90,11 +100,26 @@ export const generationDashboard = z.object({
 });
 export type GenerationDashboard = z.infer<typeof generationDashboard>;
 export const generationDetail = generationHeading.extend({
+  attachments: z
+    .array(
+      z.object({
+        path: z.enum([
+          'brief.pdf',
+          'evidence.png',
+          'ledger.xlsx',
+          'events.txt',
+        ]),
+        body: z.base64().max(250000),
+      }),
+    )
+    .max(4)
+    .optional(),
   prompt: z.string(),
   parent: z.uuid().nullable(),
   draft: z
     .object({
       kind: z.string(),
+      assessment: assessmentType.optional(),
       candidate: z.object({
         title: z.string(),
         background: z.string(),
