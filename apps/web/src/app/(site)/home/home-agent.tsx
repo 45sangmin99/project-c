@@ -64,7 +64,7 @@ function addExample(
     ? {
         ...greeting,
         link: {
-          label: `${example.client} 풀이 리뷰 · ${example.score} / ${example.maximum}`,
+          label: `${example.client} 예시 풀이 · ${example.score} / ${example.maximum}`,
           href: example.href,
         },
       }

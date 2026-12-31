@@ -1,9 +1,6 @@
 import { IconArrowRight, IconExternalLink } from '@tabler/icons-react';
 import type { AssistantReply } from '@project-c/contracts';
-import {
-  ProblemLink,
-  useProblemNavigation,
-} from '@/components/problems/musinsa-flow';
+import Link from 'next/link';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 
@@ -29,7 +26,6 @@ function StartCard({
 }: {
   readonly offer: NonNullable<AssistantReply['start']>;
 }) {
-  const onNavigate = useProblemNavigation(detailHref);
   return (
     <section
       aria-label="연습 시작"
@@ -48,7 +44,7 @@ function StartCard({
         <ButtonLink href={href} variant="primary" size="small" prefetch={false}>
           {isRetry ? '다시 연습 시작' : '연습 시작'}
         </ButtonLink>
-        <ButtonLink href={detailHref} onNavigate={onNavigate} size="small">
+        <ButtonLink href={detailHref} size="small">
           문제 먼저 보기
         </ButtonLink>
       </div>
@@ -167,7 +163,7 @@ export function ReplyCards({
             const progress = PROGRESS_LABELS[problem.progress];
             return (
               <li key={problem.id}>
-                <ProblemLink
+                <Link
                   href={problem.href}
                   className="group block rounded-control border border-line bg-surface px-3.5 py-3 hover:border-control-border-hover"
                 >
@@ -181,7 +177,7 @@ export function ReplyCards({
                   <span className="text-chat mt-1 block text-body">
                     {problem.reason}
                   </span>
-                </ProblemLink>
+                </Link>
               </li>
             );
           })}

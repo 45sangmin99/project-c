@@ -159,7 +159,7 @@ export function PracticeDetail({
             <div className={styles.actions}>
               {example && (
                 <ButtonLink href={example.href} prefetch={false}>
-                  평가 결과 보기
+                  예시 풀이 결과 보기
                 </ButtonLink>
               )}
               {workspace ? (
