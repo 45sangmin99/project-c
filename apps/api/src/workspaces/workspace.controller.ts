@@ -18,6 +18,10 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  browserAnswers,
+  browserChatInput,
+  type BrowserAnswers,
+  type BrowserChatInput,
   writtenInput,
   writtenQuestion,
   type WrittenInput,
@@ -42,6 +46,12 @@ import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
 import { WorkspaceService } from './workspace.service.js';
 import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
+import { WorkspaceStore } from './workspace-store.js';
+import { readWorkspaceAssessment } from './workspace-assessment.js';
+import { readBrowserAnswers, saveBrowserAnswers } from './browser-answers.js';
+import { askBrowserAgent } from './browser-chat.js';
+import { WorkspaceStorage } from './workspace-storage.js';
+import { WorkspaceEvents } from './workspace-events.js';
 
 const idSchema = z.uuid();
 const output = z.object({
@@ -89,6 +99,9 @@ export class WorkspaceController {
   constructor(
     private readonly service: WorkspaceService,
     private readonly analysis: WorkspaceAnalysisService,
+    private readonly store: WorkspaceStore,
+    private readonly storage: WorkspaceStorage,
+    private readonly events: WorkspaceEvents,
   ) {}
   @Get('best-ranks')
   @Header('Cache-Control', 'private, no-store')
@@ -148,6 +161,43 @@ export class WorkspaceController {
   @Get(':id')
   get(@User() u: CurrentUser, @Param('id', { schema: idSchema }) id: string) {
     return this.service.get(u.id, id);
+  }
+
+  @Get(':id/assessment')
+  @Header('Cache-Control', 'private, no-store')
+  assessment(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return readWorkspaceAssessment(this.store, u.id, id);
+  }
+
+  @Get(':id/answers')
+  answers(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return readBrowserAnswers(this.store, this.storage, u.id, id);
+  }
+
+  @Post(':id/answers')
+  @HttpCode(200)
+  saveAnswers(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: browserAnswers }) body: BrowserAnswers,
+  ) {
+    return saveBrowserAnswers(this.store, this.storage, u.id, id, body);
+  }
+
+  @Post(':id/agent')
+  @HttpCode(200)
+  agent(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: browserChatInput }) body: BrowserChatInput,
+  ) {
+    return askBrowserAgent(this.store, u.id, id, body, this.events);
   }
 
   @Post(':id/tickets')

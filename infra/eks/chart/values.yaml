@@ -4,7 +4,6 @@ runtimeId: ""
 origin: ""
 bucket: ""
 sharedMaterialsBucket: ""
-legacyWorkspaceBucket: ""
 cluster: ""
 region: ap-northeast-2
 followUp: false

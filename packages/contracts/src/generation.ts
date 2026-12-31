@@ -196,3 +196,114 @@ export const generationDetail = generationHeading.extend({
     .nullable(),
 });
 export type GenerationDetail = z.infer<typeof generationDetail>;
+
+// 관리자 미리보기와 실제 응시는 같은 변환기를 쓰되, 응시자에게 공개할 필드만 선택한다.
+const candidate = generationDetail.shape.draft.unwrap().shape.candidate.pick({
+  title: true,
+  background: true,
+  minutes: true,
+  rules: true,
+  questions: true,
+  submission: true,
+  materials: true,
+});
+const sheetSource = z.object({
+  id: z.uuid(),
+  assessment: assessmentType.nullish(),
+  draft: z.object({ assessment: assessmentType.optional(), candidate }),
+  attachments: generationDetail.shape.attachments,
+});
+// 지문 전체와 달리 선택지는 한 글자(숫자, 단계 코드)일 수 있다.
+const answerLine = z.string().trim().min(1).max(2200);
+export const assessmentSheet = candidate.extend({
+  id: z.uuid(),
+  assessment: assessmentType,
+  questions: z
+    .array(
+      z.object({
+        prompt: answerLine,
+        choices: z.array(answerLine).max(4),
+      }),
+    )
+    .length(3),
+  files: generationDetail.shape.attachments.unwrap(),
+});
+export type AssessmentSheet = z.infer<typeof assessmentSheet>;
+export const workspaceAssessment = z.object({
+  assessmentType: assessmentType.nullable(),
+  sheet: assessmentSheet.nullable(),
+});
+export type WorkspaceAssessment = z.infer<typeof workspaceAssessment>;
+
+// 브라우저 시험은 지정된 답안 텍스트만 저장하고, 첨부는 서버가 보유한 자료 경로로 참조한다.
+export const browserAnswers = z.strictObject({
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+  files: z
+    .array(
+      z.strictObject({
+        path: z.string().max(32),
+        text: z
+          .string()
+          .max(40000)
+          .refine((value) => !value.includes('\0')),
+      }),
+    )
+    .min(1)
+    .max(2),
+});
+export type BrowserAnswers = z.infer<typeof browserAnswers>;
+export const browserChatInput = z.strictObject({
+  question: z.string().trim().min(1).max(8000),
+  files: z
+    .array(generationDetail.shape.attachments.unwrap().element.shape.path)
+    .max(4),
+  index: z.int().min(0).max(2),
+});
+export type BrowserChatInput = z.infer<typeof browserChatInput>;
+
+export const choiceMarks = '①②③④';
+
+function readQuestion(
+  raw: string,
+  multipleChoice: boolean,
+): AssessmentSheet['questions'][number] {
+  if (!multipleChoice) return { prompt: raw.trim(), choices: [] };
+  const [prompt, ...parts] = raw.trim().split(/\r?\n[ \t]*(?=[①②③④])/u);
+  if (
+    !prompt ||
+    parts.length !== choiceMarks.length ||
+    parts.some(
+      (part, i) => !part.startsWith(choiceMarks[i]) || !part.slice(1).trim(),
+    )
+  ) {
+    throw new Error('객관식 보기 네 개를 확인해 주세요.');
+  }
+  return {
+    prompt: prompt.trim(),
+    choices: parts.map((part) => part.slice(1).trim()),
+  };
+}
+
+export function toAssessmentSheet(detail: unknown): AssessmentSheet {
+  const {
+    draft,
+    id,
+    attachments,
+    assessment: selected,
+  } = sheetSource.parse(detail);
+  const assessment = selected ?? draft.assessment;
+  if (!assessment || (draft.assessment && draft.assessment !== assessment))
+    throw new Error('평가 유형을 확인해 주세요.');
+  return {
+    ...draft.candidate,
+    id,
+    assessment,
+    files: attachments ?? [],
+    questions: draft.candidate.questions.map((raw, i) =>
+      readQuestion(
+        raw,
+        assessment === 'knowledge' || (assessment === 'application' && i === 0),
+      ),
+    ),
+  };
+}

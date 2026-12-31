@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  assessmentType,
   problemRating,
   publicProblem,
   workspaceProblem,
@@ -110,6 +111,9 @@ export class CatalogController {
       .select({
         ...summary(),
         origin: sql<string>`${v.details}->>'origin'`,
+        rastraKind: sql<
+          string | null
+        >`case when ${v.rights}='serve' then ${v.details}->>'rastraKind' end`,
         briefHash: sql<string>`${v.details}->>'briefHash'`,
         ...scores(stats),
         implementation: sql<unknown>`${v.details}->'implementation'`,
@@ -158,6 +162,11 @@ export class CatalogController {
     });
     return publicProblem.parse({
       ...row,
+      ...(id.startsWith('rastra-') &&
+      row.origin === 'rastra' &&
+      assessmentType.safeParse(row.rastraKind).success
+        ? { assessmentType: row.rastraKind }
+        : {}),
       implementation: row.implementation ?? undefined,
       deliverables: row.deliverables ?? undefined,
       submissionLinks: row.submissionLinks ?? undefined,

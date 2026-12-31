@@ -43,6 +43,7 @@ export function configureApp(app: INestApplication, options: AppOptions): void {
   app.use(
     [
       '/api/company/assessments',
+      /^\/api\/v1\/attempts\/[^/]+\/answers\/?$/,
       /^\/api\/company\/recruiting\/[^/]+\/?$/,
       /^\/api\/invites\/[^/]+\/assessment\//,
     ],

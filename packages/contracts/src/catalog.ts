@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assessmentType } from './generation.js';
 import { workspacePath, workspaceProblem } from './workspaces.js';
 
 export const ATTACHMENT_LIMIT = 100 * 1024 * 1024;
@@ -56,6 +57,7 @@ export const publicCatalog = z.object({
   migrated: z.array(workspaceProblem),
 });
 export const publicProblem = publicSummary.extend({
+  assessmentType: assessmentType.optional(),
   // 기본 자료와 제출 규칙 중 응시 화면에서 쓰는 항목만 허용한다.
   implementation: z
     .object({
