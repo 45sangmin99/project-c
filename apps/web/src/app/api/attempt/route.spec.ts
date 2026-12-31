@@ -181,3 +181,37 @@ test('계정 정보 파일, 허용되지 않은 키, 초과 본문을 거절한�
   ).toBe(413);
   expect(saveAttempt).not.toHaveBeenCalled();
 });
+
+test('토스 과제는 세 답변과 허용된 결과물 URL이 있어야 제출된다', async () => {
+  const responses: Record<string, string> = {
+    '사용자의 어떤 문제를 발견했나요? 그것이 왜 문제라고 생각했나요?':
+      '조율 비용',
+    '그 문제를 어떻게 해결했나요?': '시간 선택',
+    '왜 이 방식으로 설계했나요?': '선호도 반영',
+    '결과물 링크': 'https://drive.google.com./a',
+  };
+  const body = {
+    owner,
+    key: 'project-c:submission:toss-scheduling',
+    expectedSubmittedAt: 42,
+    value: {
+      studio: { ...createStudio(), files: [], responses },
+      submittedAt: 42,
+      answers: [],
+      usedSeconds: null,
+    },
+  };
+  expect((await write(body)).status).toBe(400);
+  responses['결과물 링크'] = 'javascript:alert(1)';
+  expect((await write(body)).status).toBe(400);
+  responses['결과물 링크'] = 'https://www.figma.com/design/test';
+  responses['그 문제를 어떻게 해결했나요?'] = ' ';
+  expect((await write(body)).status).toBe(400);
+  expect(saveAttempt).not.toHaveBeenCalled();
+  responses['그 문제를 어떻게 해결했나요?'] = '시간 선택';
+  expect((await write(body)).status).toBe(204);
+  expect(saveAttempt).toHaveBeenCalledWith(
+    {},
+    { userId: owner, key: body.key, value: body.value, state: 'completed' },
+  );
+});

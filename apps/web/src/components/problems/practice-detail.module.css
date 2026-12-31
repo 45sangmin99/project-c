@@ -1,3 +1,7 @@
+body:has(> main.page) {
+  --page-bg: var(--paper);
+}
+
 .page {
   --container: 1440px;
   --radius-control: 10px;

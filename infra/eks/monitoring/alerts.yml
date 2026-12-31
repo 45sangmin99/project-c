@@ -28,9 +28,9 @@ groups:
         annotations:
           summary: '응시 Pod 생성 또는 실행 실패가 관측됐습니다.'
       - alert: BudgetExceeded
-        expr: sphinx_monthly_cost_usd >= sphinx_monthly_limit_usd
+        expr: sphinx_budget_cost_usd >= sphinx_budget_limit_usd
         annotations:
-          summary: 'AWS Budgets의 월간 비용이 설정 금액에 도달했습니다.'
+          summary: 'AWS Budgets의 설정 기간 누적 비용이 설정 금액에 도달했습니다.'
       - alert: LowDiskSpace
         expr: sphinx_root_free_bytes < 2147483648
         for: 5m

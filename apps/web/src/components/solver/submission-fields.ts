@@ -20,7 +20,7 @@ export type SubmissionField =
 
 /** 지문에서 답변을 받기로 한 질문만 원래 순서로 사용한다. */
 export function getSubmissionFields(
-  practice?: PracticeManifest,
+  practice?: Pick<PracticeManifest, 'sections' | 'submissionLinks'>,
 ): SubmissionField[] {
   if (!practice) return [];
   const answers = practice.sections.flatMap<SubmissionField>(

@@ -2,7 +2,6 @@
 
 import { IconArrowRight, IconSearch } from '@tabler/icons-react';
 import Image from 'next/image';
-import { useProblemNavigation } from '@/components/problems/musinsa-flow';
 import Link from 'next/link';
 import terminal from './musinsa-terminal.svg';
 import musinsa from './musinsa-banner.module.css';
@@ -117,7 +116,6 @@ const FEATURES = POSTS.flatMap((post) =>
 
 function MusinsaBanner() {
   const banner = MUKIES.banner;
-  const onNavigate = useProblemNavigation('/problems/' + banner?.practiceId);
   if (!banner) return null;
   return (
     <div className={musinsa.banner}>
@@ -135,7 +133,6 @@ function MusinsaBanner() {
         <p className={musinsa.schedule}>{banner.schedule}</p>
         <div className={musinsa.actions}>
           <Link
-            onNavigate={onNavigate}
             className={musinsa.primary}
             href={`/problems/${banner.practiceId}`}
           >

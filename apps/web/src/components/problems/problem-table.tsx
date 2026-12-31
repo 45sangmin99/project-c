@@ -11,11 +11,6 @@ import {
   IconTable,
   IconX,
 } from '@tabler/icons-react';
-import {
-  ProblemLink,
-  useMusinsaResult,
-  useProblemNavigation,
-} from '@/components/problems/musinsa-flow';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
@@ -75,7 +70,6 @@ interface ProblemTableProps {
 
 export function ProblemTable({ problems, query }: ProblemTableProps) {
   const { view, setView } = useProblemView();
-  const musinsaResult = useMusinsaResult();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
@@ -143,18 +137,10 @@ export function ProblemTable({ problems, query }: ProblemTableProps) {
     .map((problem) => {
       const state = states[problem.id] ?? problem.state;
       const best = ranks[problem.id];
-      const resultHref =
-        problem.id === 'musinsa' && !best && state === 'not-started'
-          ? musinsaResult
-          : undefined;
       return {
         ...problem,
-        state:
-          state === 'not-started' && (best || resultHref)
-            ? ('completed' as const)
-            : state,
+        state: state === 'not-started' && best ? ('completed' as const) : state,
         best,
-        resultHref,
       };
     })
     .filter(
@@ -401,28 +387,11 @@ interface ProblemProps {
   readonly problem: Omit<CatalogEntry, 'state'> & {
     readonly state: AttemptState;
     readonly best?: BestRanks[string];
-    readonly resultHref?: string;
   };
 }
 
 interface ProblemRowProps extends ProblemProps {
   readonly position: number;
-}
-
-function ProblemStatus({ problem }: ProblemProps) {
-  const status = <AttemptStatus state={problem.state} />;
-  if (!problem.resultHref) {
-    return status;
-  }
-  return (
-    <Link
-      className={styles.resultLink}
-      href={problem.resultHref}
-      aria-label={problem.title + ' 완료 · 평가 결과 보기'}
-    >
-      {status}
-    </Link>
-  );
 }
 
 function PublicationDetails({ problem: { publication } }: ProblemProps) {
@@ -514,19 +483,19 @@ function ProblemCard({ problem }: ProblemProps) {
         <ProblemCover problem={problem} />
         {problem.state !== 'not-started' && (
           <div className={styles.status} data-state={problem.state}>
-            <ProblemStatus problem={problem} />
+            <AttemptStatus state={problem.state} />
           </div>
         )}
       </div>
       <div className={styles.cardBody}>
-        <ProblemLink
+        <Link
           href={`/problems/${id}`}
           className={styles.link}
           title={title}
           aria-label={title}
         >
           <span>{SHORT_TITLES.get(id) ?? title}</span>
-        </ProblemLink>
+        </Link>
         <div className={styles.cardMeta} title={`${client} · ${job}`}>
           {client} · {job}
         </div>
@@ -553,7 +522,6 @@ function ProblemCard({ problem }: ProblemProps) {
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
 function ProblemRow({ problem, position }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
-  const onNavigate = useProblemNavigation(href);
   const { client, job, timeLimitMinutes, best, state } = problem;
   return (
     <tr className={styles.row}>
@@ -567,12 +535,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
           {client}
           {problem.basis !== '기업 공개 과제' && ` · ${problem.basis}`}
         </span>
-        <Link
-          href={href}
-          onNavigate={onNavigate}
-          className={styles.link}
-          title={problem.title}
-        >
+        <Link href={href} className={styles.link} title={problem.title}>
           <span>{problem.title}</span>
         </Link>
         <p className={styles.description} title={problem.request}>
@@ -602,7 +565,7 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
         )}
       </td>
       <td className={styles.status} data-state={state}>
-        <ProblemStatus problem={problem} />
+        <AttemptStatus state={state} />
       </td>
       <td className={styles.arrow}>
         <Icon icon={IconChevronRight} size={17} />

@@ -1,6 +1,5 @@
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
-import { MusinsaPreview } from '@/components/problems/musinsa-preview';
 import { ProblemViewProvider } from '@/components/problems/problem-view';
 import { SiteFooter } from '@/components/site-footer';
 import { currentUser } from '@/lib/server/identity';
@@ -20,16 +19,14 @@ export default async function PracticeLayout({
     return panel;
   }
   return (
-    <MusinsaPreview>
-      <HomeAgent
-        key={user.id}
-        examples={await completedExamples(user.id)}
-        owner={user.id}
-        name={user.name}
-        footer={<SiteFooter />}
-      >
-        {panel}
-      </HomeAgent>
-    </MusinsaPreview>
+    <HomeAgent
+      key={user.id}
+      examples={await completedExamples(user.id)}
+      owner={user.id}
+      name={user.name}
+      footer={<SiteFooter />}
+    >
+      {panel}
+    </HomeAgent>
   );
 }

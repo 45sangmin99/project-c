@@ -416,11 +416,6 @@
 .arrow svg {
   display: block;
 }
-.resultLink {
-  position: relative;
-  z-index: 2;
-  display: inline-flex;
-}
 .status span {
   border-radius: 20px;
   font-size: 0.78rem;

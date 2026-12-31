@@ -13,8 +13,25 @@ repository=sphinx/dev-eks
 export KUBECONFIG="$RUNNER_TEMP/kube-dev" DOCKER_CONFIG="$RUNNER_TEMP/docker-dev"
 mkdir -p "$DOCKER_CONFIG"
 tunnel=""
+session_log="$RUNNER_TEMP/ssm-session.log"
+end_session() {
+  # The plugin prints the session ID once on startup. Never print its log or
+  # select another job's session, including a previous attempt of the same run.
+  local line session
+  local pattern="^[[:space:]]*Starting session with SessionId: (dev-images-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-[a-zA-Z0-9-]{5,64})[[:space:]]*$"
+  while IFS= read -r line; do
+    if [[ "$line" =~ $pattern ]]; then
+      session=${BASH_REMATCH[1]}
+      timeout 20s aws ssm terminate-session --session-id "$session" >/dev/null 2>&1
+      return $?
+    fi
+  done < "$session_log"
+  return 1
+}
 cleanup() {
   if [[ -n "$tunnel" ]]; then
+    # Killing the CLI alone leaves an active connection in Systems Manager.
+    end_session || echo "::warning::Could not confirm closure of this dev delivery session"
     # The AWS CLI starts the plugin in its own child process.
     kill -TERM -- "-$tunnel" 2>/dev/null || true
     wait "$tunnel" 2>/dev/null || true
@@ -43,11 +60,11 @@ endpoint=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.serve
 kubectl config set-cluster "$cluster" --server=https://127.0.0.1:16443 \
   --tls-server-name="${endpoint#https://}" >/dev/null
 setsid aws ssm start-session --target "$INSTANCE_ID" --document-name SphinxDevEksTunnel \
-  >"$RUNNER_TEMP/ssm-session.log" 2>&1 &
+  >"$session_log" 2>&1 &
 tunnel=$!
 for attempt in {1..24}; do
   if ! kill -0 "$tunnel" 2>/dev/null; then
-    grep -Eo 'AccessDeniedException|InvalidDocument|TargetNotConnected|InvalidParameters|SessionManagerPlugin is not found' "$RUNNER_TEMP/ssm-session.log" || true
+    grep -Eo 'AccessDeniedException|InvalidDocument|TargetNotConnected|InvalidParameters|SessionManagerPlugin is not found' "$session_log" || true
     echo "::error::Failed to start the private dev delivery session"
     exit 1
   fi

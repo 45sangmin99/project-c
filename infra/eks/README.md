@@ -68,6 +68,17 @@ bash infra/eks/tests/system/check.sh
 
 ## 모니터링
 
-전환 전에는 CloudWatch 기본 지표만 확인한다. 전환 후 PlayGround의 잔여 서비스와 1GB 메모리·루트 디스크를 먼저 확인한다. 새 모니터링 서버와 볼륨은 만들지 않는다. `monitoring/sphinx-observe.service`와 `probe.py`를 설치할 때 `/etc/sphinx-observe/monitor.env`에 AWS_ACCOUNT_ID, SPHINX_ORIGIN, BUDGET_NAME, EXPECT_DEV를 둔다. 전용 읽기 역할과 통신 경로를 검증하고 계획된 정지 기간에는 EXPECT_DEV를 끈다. Discord 웹훅과 대시보드 비밀번호는 같은 디렉터리의 discord, dashboard 파일로만 제공한다.
+공용 dev의 웹과 API를 이전한 후 기존 PlayGround를 2GiB로 증설했다. 기존 20GiB 루트 디스크를 유지한다. HTTPS와 발표장표, 문제 생성 작업도 이 서버를 쓰므로 모니터링 컨테이너마다 메모리 한도를 둔다. 이 서버의 고정 IP는 개발 클러스터의 임시 NAT 주소와 별도로 관리한다.
 
-`monitoring/compose.yaml`은 호스트 루프백에서만 Prometheus 9090, Alertmanager 9093, Grafana 3030을 연다. 로컬 볼륨을 보존하고 하루 증가량과 남은 공간으로 30일 보존 가능성을 확인한다. 초기 상한은 5GB이며 먼저 만난 한도부터 적용된다. 부하 측정치는 별도 결과 버킷에 남긴다. 예산 알림은 자원 중단 동작에 연결하지 않는다.
+1. dev의 전용 관측 역할은 기존 서버에서만 맡을 수 있다. IAM은 개발 클러스터 정보와 선택한 AWS 예산을 읽을 수 있게 한다. `monitor.use_delivery_path`는 [배포용 사설 경로](dev-delivery/README.md)가 같은 서버의 사설 주소 하나로 이미 열려 있을 때만 켠다. Helm에서 `monitoring.enabled`를 켜고 관측 그룹이 서비스 상태, 노드·메모리 지표, 응시 작업 및 이벤트만 조회할 수 있는지 확인한다.
+2. 서버의 `/opt/sphinx-observe`에 [구성 파일](monitoring)을 둔다. `/etc/sphinx-observe/monitor.env`에서 AWS_ACCOUNT_ID, AWS_CONFIG_FILE, AWS_PROFILE, SPHINX_ORIGIN, BUDGET_NAME, EXPECT_DEV를 지정한다. AWS 프로필은 인스턴스 역할에서 전용 관측 역할로 전환한다. 수집기 전용 hosts 파일로 기존 도메인을 루프백에 연결해 인증서를 검증하면서 로컬 Nginx와 ALB를 통해 사이트 상태를 검사한다. 외부 DNS와 인터넷 연결은 별도로 검사한다.
+3. `sphinx-observe.service`는 127.0.0.1:9477에서 집계값만 제공한다. 계획 정지 시 EXPECT_DEV를 false로 바꾸고 수집기를 재시작한다. Grafana의 초기 비밀번호는 서버에서 생성해 `/etc/sphinx-observe/dashboard`로만 주입한다. 로그인 정보와 웹훅은 Git, 배포 로그와 채팅에 남기지 않는다.
+4. 이 서버에서 `docker compose up -d`로 Prometheus 9090, Alertmanager 9093, Grafana 3030을 루프백에만 연다. 기본 경보는 서버 안에서 확인한다. 승인한 Discord 웹훅이 준비되면 `/etc/sphinx-observe/discord` 파일을 Alertmanager 사용자만 읽게 하고 `docker compose -f compose.yaml -f compose.discord.yaml up -d alerts`로 외부 전송을 따로 켠다. 비용 경보는 기존 예산 기간의 누적 지출과 한도를 비교한다. 경보가 발생해도 서버를 자동으로 중지하지 않는다.
+5. AWS CLI와 [Session Manager 플러그인](https://docs.aws.amazon.com/systems-manager/latest/userguide/install-plugin-windows.html)이 있는 관리 PC에서 아래 명령으로 연결한 뒤 [Grafana](http://127.0.0.1:3030/d/sphinx-dev)를 연다. 서버 ID는 기존 HTTPS 입구에 해당하는 값을 사용한다. 인스턴스 ID와 접속 권한은 관리자가 확인한다.
+
+```powershell
+$instanceId = Read-Host "개발 HTTPS 서버 인스턴스 ID"
+aws ssm start-session --region ap-northeast-2 --target $instanceId --document-name AWS-StartPortForwardingSession --parameters portNumber=3030,localPortNumber=3030
+```
+
+Prometheus 데이터는 최대 30일과 5GB 중 먼저 도달한 한도에 맞춰 정리한다. 24시간이 지난 뒤 대시보드의 블록 순증가량과 루트 볼륨 여유를 함께 확인한다. 클러스터를 회수할 때 모니터링 볼륨은 보존한다. 기존 서버를 삭제하면 이 루트 볼륨도 사라질 수 있다.

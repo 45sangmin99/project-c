@@ -122,18 +122,21 @@ def observe_workloads(read, now):
             or event.get("eventTime")
             or event["metadata"]["creationTimestamp"]
         )
-        if now - datetime.fromisoformat(timestamp).timestamp() < 300:
+        if now - datetime.fromisoformat(timestamp.replace("Z", "+00:00")).timestamp() < 300:
             recent += 1
     metrics["sphinx_recent_pod_failures"] = recent
     return metrics
 
 
 def cluster_metrics(metrics):
-    present = CLUSTER in aws("eks", "list-clusters")["clusters"]
-    metrics["sphinx_cluster_present"] = int(present)
-    if not present:
+    try:
+        details = aws("eks", "describe-cluster", "--name", CLUSTER)["cluster"]
+    except subprocess.CalledProcessError as error:
+        if b"(ResourceNotFoundException)" not in (error.stderr or b""):
+            raise
+        metrics["sphinx_cluster_present"] = 0
         return
-    details = aws("eks", "describe-cluster", "--name", CLUSTER)["cluster"]
+    metrics["sphinx_cluster_present"] = 1
     account = os.environ["AWS_ACCOUNT_ID"]
     if (
         details["arn"] != f"arn:aws:eks:{REGION}:{account}:cluster/{CLUSTER}"
@@ -163,7 +166,7 @@ def site_metrics(metrics):
         try:
             data = request(origin + path)
             metrics["sphinx_" + name + "_reachable"] = int(
-                bool(data)
+                data.strip() == b"ok"
                 if name == "web"
                 else json.loads(data) == {"service": "api", "status": "ok"}
             )
@@ -182,17 +185,31 @@ def budget_metrics():
     )["Budget"]
     spent = budget["CalculatedSpend"]["ActualSpend"]
     limit = budget["BudgetLimit"]
+    period = budget["TimeUnit"]
+    if period == "CUSTOM":
+        bounds = budget["TimePeriod"]
+        start, end = (
+            datetime.fromisoformat(bounds[k].replace("Z", "+00:00")).timestamp()
+            for k in ("Start", "End")
+        )
+        if not start <= time.time() < end:
+            raise ValueError("inactive budget")
     if (
-        budget["TimeUnit"] != "MONTHLY"
+        period not in ("MONTHLY", "CUSTOM")
+        or budget.get("BudgetType", "COST") != "COST"
         or spent["Unit"] != "USD"
         or limit["Unit"] != "USD"
         or float(limit["Amount"]) <= 0
     ):
         raise ValueError("unexpected cost units")
-    return {
-        "sphinx_monthly_cost_usd": float(spent["Amount"]),
-        "sphinx_monthly_limit_usd": float(limit["Amount"]),
+    metrics = {
+        "sphinx_budget_cost_usd": float(spent["Amount"]),
+        "sphinx_budget_limit_usd": float(limit["Amount"]),
     }
+    if period == "MONTHLY":
+        metrics["sphinx_monthly_cost_usd"] = metrics["sphinx_budget_cost_usd"]
+        metrics["sphinx_monthly_limit_usd"] = metrics["sphinx_budget_limit_usd"]
+    return metrics
 
 
 def snapshot(budget):
