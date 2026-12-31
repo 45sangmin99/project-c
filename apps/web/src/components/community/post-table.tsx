@@ -9,12 +9,12 @@ const COLUMNS =
 
 export function PostTable({ posts, saved, onSave }: PostListProps) {
   return (
-    <div className="border-y border-line">
+    <div className="rounded-panel border border-line bg-surface shadow-(--panel-shadow)">
       <div
         aria-hidden="true"
         className={joinClassNames(
           COLUMNS,
-          'text-caption min-h-11 border-b border-line font-medium text-body max-md:hidden',
+          'text-caption min-h-11 rounded-t-panel border-b border-line bg-(--paper) font-medium text-body max-md:hidden',
         )}
       >
         {['번호', '게시판', '제목', '글쓴이', '등록일', '추천', '스크랩'].map(
@@ -32,7 +32,7 @@ export function PostTable({ posts, saved, onSave }: PostListProps) {
               key={post.id}
               className={joinClassNames(
                 COLUMNS,
-                'text-cell relative min-h-[52px] max-md:grid-cols-[auto_auto_1fr_auto_auto] max-md:gap-x-2.5 max-md:gap-y-1 max-md:px-2 max-md:py-3 max-md:text-left',
+                'text-cell relative min-h-[52px] last:rounded-b-panel max-md:grid-cols-[auto_auto_1fr_auto_auto] max-md:gap-x-2.5 max-md:gap-y-1 max-md:px-2 max-md:py-3 max-md:text-left max-md:first:rounded-t-panel',
                 isNotice
                   ? 'bg-blue-selected hover:bg-blue-bg-hover'
                   : 'hover:bg-row-hover',
@@ -40,7 +40,7 @@ export function PostTable({ posts, saved, onSave }: PostListProps) {
             >
               <span className="text-caption text-muted tabular-nums max-md:hidden">
                 {isNotice ? (
-                  <strong className="font-semibold text-blue-hover">
+                  <strong className="font-semibold text-(--accent-ink)">
                     공지
                   </strong>
                 ) : post.id.startsWith('draft-') ? (
@@ -73,7 +73,7 @@ export function PostTable({ posts, saved, onSave }: PostListProps) {
                   {post.title}
                 </span>
                 {post.replyCount > 0 && (
-                  <span className="text-caption shrink-0 font-medium text-blue-hover">
+                  <span className="text-caption shrink-0 font-medium text-(--accent-ink)">
                     <span className="visually-hidden">답글 </span>(
                     {post.replyCount})
                   </span>

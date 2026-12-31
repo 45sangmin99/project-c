@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return new Response(null, { status: 403 });
   const user = await currentUser();
   if (!user) return new Response(null, { status: 401 });
-  const cases = await assignedCases(user.id);
+  const cases = assignedCases(user.id);
   if (!cases.length) return new Response(null, { status: 404 });
   return serveLocalRaon(request, {
     schema,

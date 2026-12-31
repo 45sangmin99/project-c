@@ -1,9 +1,10 @@
+import { checkAdmin } from '@/lib/server/require-admin';
 import type { ReactNode } from 'react';
 import { currentUser } from '@/lib/server/identity';
 import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
 import { MusinsaFlow } from './musinsa-flow';
 
-/** M12를 볼 수 있는 계정에서만 시연을 연다. 그 외에는 기존 응시 링크를 유지한다. */
+/** 공통 결과는 모든 회원에게 연결하고, 시연 모달은 관리자만 사용한다. */
 export async function MusinsaPreview({
   children,
 }: {
@@ -11,11 +12,16 @@ export async function MusinsaPreview({
 }) {
   const user = await currentUser();
   if (!user) return children;
-  const report = (await assignedCases(user.id)).find(
+  const report = assignedCases(user.id).find(
     (item) => item.id === 'M12' && item.problemId === 'musinsa',
   );
   if (!report) return children;
   return (
-    <MusinsaFlow resultHref={exampleLink(report).href}>{children}</MusinsaFlow>
+    <MusinsaFlow
+      enableModal={await checkAdmin(user.id)}
+      resultHref={exampleLink(report).href}
+    >
+      {children}
+    </MusinsaFlow>
   );
 }

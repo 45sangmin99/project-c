@@ -1,19 +1,10 @@
 .page {
   --container: 1440px;
-  --ink: #16253a;
-  --body: #33465d;
-  --muted: #62748a;
-  --divider: #e5ebf2;
-  --line: #e9eff5;
-  --blue: #056eb6;
-  --blue-hover: #10415e;
-  --primary-fill: #164d6b;
   --radius-control: 10px;
-  --control-border: #dce5ee;
   --gutter: clamp(24px, 2.65vw, 40px);
   --gap: clamp(16px, 1.6vw, 24px);
   padding: clamp(20px, 2.1vw, 32px) 0 64px;
-  background: #f3f6fa;
+  background: var(--page-bg);
   color: var(--body);
 }
 
@@ -39,12 +30,10 @@
 .content > * {
   min-width: 0;
   padding: var(--gutter);
-  border: 1px solid var(--divider);
+  border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow:
-    0 12px 32px #22375508,
-    0 2px 6px #22375503;
+  box-shadow: var(--panel-shadow);
   overflow-wrap: anywhere;
 }
 
@@ -73,8 +62,8 @@
   font-weight: 670;
 }
 .company span {
-  background: #ecf5fc;
-  color: #205f87;
+  background: var(--blue-bg);
+  color: var(--blue);
   padding: 4px 9px;
   border-radius: 7px;
   font-weight: 570;
@@ -124,7 +113,7 @@
   color: var(--ink);
 }
 .layout h2 svg {
-  color: var(--primary-fill);
+  color: var(--accent);
 }
 .content {
   min-width: 0;
@@ -179,7 +168,7 @@
   border-radius: 8px;
 }
 .content > section li a:hover {
-  background: #f0f1f3;
+  background: var(--row-hover);
 }
 
 .entry {
@@ -210,11 +199,11 @@
   align-items: center;
   padding: 13px 15px;
   border-radius: 11px;
-  background: #f1f6fa;
+  background: var(--accent-soft);
 }
 .time dt,
 .time dd {
-  color: var(--primary-fill);
+  color: var(--accent-ink);
 }
 .time dd {
   font-size: 1.04rem;
@@ -237,7 +226,7 @@
   border-radius: 10px;
   background: var(--soft);
   font-size: 0.84rem;
-  color: #516276;
+  color: var(--body);
   line-height: 1.55;
 }
 

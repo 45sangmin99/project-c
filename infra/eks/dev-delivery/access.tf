@@ -56,10 +56,12 @@ resource "aws_iam_role_policy" "release" {
         Resource = aws_ssm_document.tunnel.arn
       },
       {
+        # AWS checks the instance and document separately. The instance check
+        # can omit this key. The only permitted document has a fixed destination.
         Effect    = "Allow"
         Action    = "ssm:StartSession"
         Resource  = data.aws_instance.edge.arn
-        Condition = { Bool = { "ssm:SessionDocumentAccessCheck" = "true" } }
+        Condition = { BoolIfExists = { "ssm:SessionDocumentAccessCheck" = "true" } }
       },
       {
         Effect   = "Allow"

@@ -626,13 +626,13 @@ function EditorPane({
   return (
     <section
       aria-labelledby={`editor-${side}`}
-      className="min-w-0 rounded-panel border border-line bg-surface"
+      className="min-w-0 rounded-panel border border-line bg-surface shadow-(--panel-shadow)"
     >
       <div
-        className={`flex items-center gap-3.5 rounded-t-panel border-b border-line px-6 py-5 max-md:gap-3 max-md:p-4 ${isShown ? 'bg-blue-selected' : 'bg-soft'}`}
+        className={`flex items-center gap-3.5 rounded-t-panel border-b border-line px-6 py-5 max-md:gap-3 max-md:p-4 ${isShown ? 'bg-blue-selected' : 'bg-(--sand)'}`}
       >
         <span
-          className={`grid size-10 shrink-0 place-items-center rounded-control text-on-fill max-md:size-9 ${isShown ? 'bg-blue' : 'bg-ink'}`}
+          className={`grid size-10 shrink-0 place-items-center rounded-control text-on-fill max-md:size-9 ${isShown ? 'bg-blue' : 'bg-(--accent-ink)'}`}
         >
           <Icon icon={icon} size={22} />
         </span>

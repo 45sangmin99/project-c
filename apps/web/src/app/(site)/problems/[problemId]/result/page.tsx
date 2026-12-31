@@ -107,7 +107,7 @@ export default async function ResultPage({
       '/problems/' + problemId + '/result?case=' + encodeURIComponent(caseId),
     );
     if (!user) notFound();
-    const item = (await assignedCases(user.id)).find(
+    const item = assignedCases(user.id).find(
       (row) => row.id === caseId && row.problemId === problemId,
     );
     if (!item) notFound();

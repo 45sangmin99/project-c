@@ -133,7 +133,7 @@ export function CommunityBoard({
                     key={category}
                     type="button"
                     aria-pressed={filter.category === category}
-                    className="min-h-11 whitespace-nowrap border-b-2 border-transparent px-0.5 font-medium text-muted hover:text-ink aria-pressed:border-ink aria-pressed:font-bold aria-pressed:text-ink max-md:text-[0.875rem]"
+                    className="min-h-11 whitespace-nowrap border-b-2 border-transparent px-0.5 font-medium text-muted hover:text-ink aria-pressed:border-(--accent) aria-pressed:font-bold aria-pressed:text-ink max-md:text-[0.875rem]"
                     onClick={() => changeFilter({ ...filter, category })}
                   >
                     {category}
@@ -167,7 +167,7 @@ export function CommunityBoard({
                 <div
                   role="group"
                   aria-label="글 보기 방식"
-                  className="flex shrink-0 rounded-control bg-soft p-0.5"
+                  className="flex shrink-0 rounded-control bg-track p-0.5"
                 >
                   {[
                     { feed: true, label: '이야기 보기', icon: IconLayoutList },
@@ -180,7 +180,7 @@ export function CommunityBoard({
                       aria-label={label}
                       aria-pressed={isFeed === feed}
                       onClick={() => setIsFeed(feed)}
-                      className="grid h-8 w-9 place-items-center rounded-small text-muted hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+                      className="grid h-8 w-9 place-items-center rounded-small text-muted hover:text-ink aria-pressed:bg-blue aria-pressed:text-on-fill"
                     >
                       <Icon icon={icon} size={18} />
                     </button>

@@ -16,7 +16,7 @@ export default async function ProblemsPage({
   const problems = await listProblems(query);
   return (
     <MusinsaPreview>
-      <main className={styles.page}>
+      <main className={`personal-page ${styles.page}`}>
         <FeaturedJobs fullWidth autoPlayMs={10_000} />
         <div className="container">
           <ProblemSearch query={query} />
