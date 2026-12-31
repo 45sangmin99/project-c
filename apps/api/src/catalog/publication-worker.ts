@@ -31,9 +31,9 @@ import { WorkspaceStorage } from '../workspaces/workspace-storage.js';
 import { materialRoot, statementBytes } from './freeze-problem.js';
 import {
   bundledMaterial,
-  materialBytes,
   stagePracticeMaterials,
 } from './practice-materials.js';
+import { imageMaterial } from './material-bundle.js';
 import { stagingKey } from './problem-uploads.js';
 
 class MaterialFailure extends Error {}
@@ -308,6 +308,21 @@ export class PublicationWorker
     }
     const root = materialRoot(version.problemId, version.number);
     const bundle = bundledMaterial(version);
+    if (bundle) {
+      const image = imageMaterial(bundle);
+      const [file] = files;
+      if (
+        files.length !== 1 ||
+        file.uploadId ||
+        file.sha256 !== image.sha256 ||
+        file.size !== image.bytes.length ||
+        file.objectKey !== root + 'objects/' + image.sha256
+      )
+        throw new MaterialFailure(
+          '응시 이미지의 지문과 등록한 자료가 일치하지 않습니다.',
+        );
+      return image.key;
+    }
     const visible = files.filter(
       (file) => file.kind === 'starter' || file.kind === 'statement',
     );
@@ -332,9 +347,7 @@ export class PublicationWorker
           const source =
             generated && file.kind !== 'statement'
               ? generated.get(file.path)
-              : bundle
-                ? materialBytes(bundle)
-                : statementBytes(version);
+              : statementBytes(version);
           if (!source) throw new Error('MISSING_FILE');
           if (source.length !== file.size || hash(source) !== file.sha256)
             throw new Error('source');

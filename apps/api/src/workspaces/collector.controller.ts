@@ -118,7 +118,7 @@ export class CollectorController {
   ) {
     const a = await this.authenticate(id, headers);
     if (!a.startedAt) fail('NOT_STARTED', '문제가 시작되지 않았습니다.', 403);
-    return this.files.manifest(a.lastCheckpoint ?? a.materialsKey);
+    return this.files.restore(a);
   }
 
   @Post('download-urls')
