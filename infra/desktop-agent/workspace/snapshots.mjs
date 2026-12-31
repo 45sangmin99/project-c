@@ -29,6 +29,9 @@ import { sensitive } from './privacy.mjs';
 const stable = '/var/lib/sphinx/stable';
 const object = (sha) => stable + '/' + sha;
 const digest = () => createHash('sha256');
+// 저장 알림은 보통 0.3초 안에 온다. 이보다 최근에 바뀐 파일은 주체를 아직 모를 수 있다.
+const settleTime = 1500;
+const maxWaits = 2;
 
 async function snapshot(item) {
   return readStable(item.path, async (file, info) => {
@@ -103,6 +106,8 @@ export class Snapshots {
     // 지금 실행 중인 AI 도구다. 하나뿐이고 그 시간 안에 바뀐 파일만 잇는다. 주체는 단정하지 않는다.
     this.running = new Map();
     this.exclusions = new Map();
+    // 알림을 기다리며 기록을 미룬 횟수다. 계속 바뀌는 파일도 정한 횟수 뒤에는 기록한다.
+    this.waits = new Map();
     this.chain = Promise.resolve();
   }
   run(work) {
@@ -117,6 +122,20 @@ export class Snapshots {
       () => [],
     );
     this.index = new Map(entries.map((item) => [item.path, item]));
+  }
+  /**
+   * 주기 검사가 저장 알림보다 먼저 파일을 보면 '주체 미상'으로 남는다. 방금 바뀐 파일은 다음 검사로 미룬다.
+   * 지운 파일에는 변경 시각이 없으므로 한 번만 미룬다.
+   */
+  shouldWait(path, current, immediate, now = Date.now()) {
+    if (this.direct.has(path)) return false;
+    // 도구가 끝난 직후의 검사는 그 도구가 바꾼 파일을 지금 이어야 한다.
+    if (immediate && this.runningTool(current)) return false;
+    const waited = this.waits.get(path) ?? 0;
+    const changedAt = Number(current?.stamp.split('/')[3] ?? now);
+    if (waited >= (current ? maxWaits : 1) || now - changedAt > settleTime) return false;
+    this.waits.set(path, waited + 1);
+    return true;
   }
   runningTool(current) {
     if (this.running.size !== 1) return undefined;
@@ -141,6 +160,7 @@ export class Snapshots {
         : during ? { toolCallId:during.toolCallId,turnId:during.turnId,agentId:during.agentId } : {}),
     };
     this.direct.delete(path);
+    this.waits.delete(path);
     const type = !current
       ? 'file.delete'
       : !old
@@ -221,6 +241,11 @@ export class Snapshots {
       const old = this.index.get(item.path);
       let next = old;
       if (old?.stamp !== item.stamp) {
+        if (!final && !initial && this.shouldWait(item.path, item, immediate)) {
+          if (old) fresh.set(item.path, old);
+          continue;
+        }
+        this.waits.delete(item.path);
         if (stamps.get(item.path) !== item.stamp) {
           if (final) throw failure('CHANGED');
         } else {
@@ -251,6 +276,10 @@ export class Snapshots {
     const paths = new Set(items.map((i) => i.path));
     for (const [path, old] of this.index) {
       if (paths.has(path)) continue;
+      if (!final && !initial && this.shouldWait(path, null, immediate)) {
+        fresh.set(path, old);
+        continue;
+      }
       if (!initial) await this.record(path, old, null);
       changed = true;
     }

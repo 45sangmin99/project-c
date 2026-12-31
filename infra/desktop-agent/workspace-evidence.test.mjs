@@ -219,3 +219,19 @@ test('테스트 명령의 환경값은 제외하고 테스트 종류와 결과�
   assert.equal(recorded[2].content.failed,1);
   assert.ok(!JSON.stringify(recorded).includes(canary));
 });
+test('방금 바뀐 파일은 저장 알림을 기다리되 정한 횟수 뒤에는 기록한다',()=>{
+  const now=1_000_000;
+  const at=changedAt=>({stamp:['dev','ino',1,changedAt,changedAt].join('/')});
+  const tracker=new Snapshots(null,null,1000,()=>{});
+  assert.equal(tracker.shouldWait('a',at(now-100),false,now),true);
+  assert.equal(tracker.shouldWait('a',at(now-100),false,now),true);
+  assert.equal(tracker.shouldWait('a',at(now-100),false,now),false,'계속 바뀌는 파일도 기록한다');
+  assert.equal(tracker.shouldWait('b',at(now-5000),false,now),false,'오래전에 바뀐 파일은 바로 기록한다');
+  tracker.direct.set('c',{});
+  assert.equal(tracker.shouldWait('c',at(now),true,now),false,'알림이 온 파일은 바로 기록한다');
+  assert.equal(tracker.shouldWait('d',null,false,now),true);
+  assert.equal(tracker.shouldWait('d',null,false,now),false,'지운 파일은 한 번만 기다린다');
+  tracker.running.set('t',{toolCallId:'t',startedAt:now-500});
+  assert.equal(tracker.shouldWait('e',at(now-100),true,now),false,'AI 도구가 끝난 직후에는 그 도구에 잇는다');
+  assert.equal(tracker.shouldWait('e',at(now-100),false,now),true,'도구가 도는 중의 주기 검사는 기다린다');
+});
