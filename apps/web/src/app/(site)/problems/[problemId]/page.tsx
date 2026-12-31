@@ -74,9 +74,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     const user = await currentUser();
     const example =
       user &&
-      (await assignedCases(user.id)).find(
-        (item) => item.problemId === problem.id,
-      );
+      assignedCases(user.id).find((item) => item.problemId === problem.id);
     return (
       <PracticeDetail
         example={example ? exampleLink(example) : undefined}

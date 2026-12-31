@@ -15,9 +15,10 @@ import styles from './musinsa-flow.module.css';
 
 const path = '/problems/musinsa';
 const flow = '/musinsa-flow/index.html';
-const OpenFlow = createContext<{ open: () => void; resultHref: string } | null>(
-  null,
-);
+const OpenFlow = createContext<{
+  open?: () => void;
+  resultHref: string;
+} | null>(null);
 
 export function useMusinsaResult() {
   return useContext(OpenFlow)?.resultHref;
@@ -46,7 +47,9 @@ export function ProblemLink({
 export function MusinsaFlow({
   children,
   resultHref,
+  enableModal,
 }: {
+  readonly enableModal: boolean;
   readonly children: ReactNode;
   readonly resultHref: string;
 }) {
@@ -89,6 +92,11 @@ export function MusinsaFlow({
     frame.current?.focus();
   }
 
+  if (!enableModal) {
+    return (
+      <OpenFlow.Provider value={{ resultHref }}>{children}</OpenFlow.Provider>
+    );
+  }
   return (
     <OpenFlow.Provider value={{ open, resultHref }}>
       {children}

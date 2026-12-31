@@ -323,7 +323,6 @@ export function ResultCoach({
           </button>
         </form>
       </aside>
-      {report(active)}
       <RoundHistory
         current={index}
         select={select}
@@ -331,6 +330,7 @@ export function ResultCoach({
         example={!!exampleId}
         baseline={baseline}
       />
+      {report(active)}
       {index === current ? (
         files
       ) : files && active.attemptId ? (
