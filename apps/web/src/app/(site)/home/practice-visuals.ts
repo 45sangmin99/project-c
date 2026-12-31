@@ -2,8 +2,27 @@ import {
   axes,
   type TriangleScores,
 } from '../../../components/report/triangle-scores';
+import type { PracticeActivity } from '@project-c/contracts';
+import type { Practice } from './use-practice';
 
 const MAX_FLOORS = 6;
+
+export const TIERS = [
+  { name: '새내기', min: 0 },
+  { name: '탐험가', min: 40 },
+  { name: '발굴가', min: 60 },
+  { name: '수호자', min: 75 },
+  { name: '스핑크스', min: 90 },
+];
+
+export function skillTier(scores?: TriangleScores) {
+  if (!scores) return;
+  const average = Math.round(
+    axes.reduce((sum, axis) => sum + scores[axis], 0) / axes.length,
+  );
+  const index = TIERS.findLastIndex((tier) => average >= tier.min);
+  return { average, tier: TIERS[index], next: TIERS[index + 1] };
+}
 
 export interface TowerMonthData {
   days: { date: string; weekday: string; count: number; floors: number }[];
@@ -16,21 +35,41 @@ export function monthlyTowers(
   today: string,
   rows: readonly { submitted?: string }[],
 ): TowerMonthData {
-  const month = today.slice(0, 7);
-  const totals = new Map<string, number>();
-  for (const { submitted } of rows) {
-    if (submitted && submitted.slice(0, 7) === month && submitted <= today)
-      totals.set(submitted, (totals.get(submitted) ?? 0) + 1);
-  }
-  const first = new Date(month + '-01T00:00:00Z');
+  const first = new Date(today.slice(0, 7) + '-01T00:00:00Z');
   const last = new Date(
     Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
   );
+  return towers(first, last.getUTCDate(), today, rows);
+}
+
+export function recentTowers(
+  today: string,
+  rows: readonly { submitted?: string }[],
+) {
+  const first = new Date(today + 'T00:00:00Z');
+  first.setUTCDate(first.getUTCDate() - 6);
+  return towers(first, 7, today, rows);
+}
+
+function towers(
+  first: Date,
+  length: number,
+  today: string,
+  rows: readonly { submitted?: string }[],
+): TowerMonthData {
+  const start = first.toISOString().slice(0, 10);
+  const totals = new Map<string, number>();
+  for (const { submitted } of rows) {
+    if (submitted && submitted >= start && submitted <= today)
+      totals.set(submitted, (totals.get(submitted) ?? 0) + 1);
+  }
   const peak = Math.max(0, ...totals.values());
-  // 최고 기록이 여섯 층을 초과하면 한 달 전체에 같은 배율을 적용한다.
+  // 최고 기록이 여섯 층을 초과하면 같은 기간의 모든 탑을 비례해서 줄인다.
   const scale = Math.max(1, peak / MAX_FLOORS);
-  const days = Array.from({ length: last.getUTCDate() }, (_, index) => {
-    const date = month + '-' + String(index + 1).padStart(2, '0');
+  const days = Array.from({ length }, (_, index) => {
+    const date = new Date(first.getTime() + index * 86400000)
+      .toISOString()
+      .slice(0, 10);
     const count = totals.get(date) ?? 0;
     return {
       date,
@@ -47,6 +86,39 @@ export function monthlyTowers(
       ? (days.findLast((day) => day.count === peak)?.date ?? today)
       : today,
   };
+}
+
+export function submissions(
+  rows: readonly Practice[],
+  history: PracticeActivity = [],
+) {
+  // 작업 공간에서 여러 번 푼 문제는 최신 상태 하나와 중복 집계하지 않는다.
+  const recorded = new Set(history.map((entry) => entry.problemId));
+  return [
+    ...history,
+    ...rows.flatMap((row) =>
+      row.submitted && !recorded.has(row.id)
+        ? [
+            {
+              problemId: row.id,
+              submitted: row.submitted,
+              scores: row.grade?.scores,
+            },
+          ]
+        : [],
+    ),
+  ];
+}
+
+export function dailyScores(today: string, records: PracticeActivity) {
+  const dates = new Map<string, TriangleScores>();
+  for (const { submitted, scores } of records) {
+    if (scores && submitted <= today && !dates.has(submitted))
+      dates.set(submitted, scores);
+  }
+  return [...dates]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, scores]) => ({ date, scores }));
 }
 
 // 월요일부터 일요일까지 일곱 칸에 맞춰 이전 달의 빈칸을 남긴다.

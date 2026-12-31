@@ -8,6 +8,7 @@ import {
   IconFilter,
   IconLayoutGrid,
   IconRotate,
+  IconSearch,
   IconTable,
   IconX,
 } from '@tabler/icons-react';
@@ -140,6 +141,7 @@ export function ProblemTable({
   const hasTimed = problems.some(
     (problem) => problem.timeLimitMinutes !== null,
   );
+  const hasRanks = Object.keys(ranks).length > 0;
 
   const hasFilter =
     audience !== null ||
@@ -215,6 +217,21 @@ export function ProblemTable({
             <Icon icon={IconX} size={14} />
           </Link>
         )}
+        <form className={styles.search} role="search" action="/problems">
+          {group === 'sphinx' && (
+            <input type="hidden" name="group" value={group} />
+          )}
+          <input
+            type="search"
+            name="q"
+            defaultValue={query}
+            aria-label="문제 검색"
+            placeholder="문제명, 기업명, 키워드 검색"
+          />
+          <button type="submit" aria-label="검색">
+            <Icon icon={IconSearch} size={19} />
+          </button>
+        </form>
       </div>
       {problems.length > 0 && (
         <div className={styles.toolbar}>
@@ -347,33 +364,32 @@ export function ProblemTable({
           <caption className="visually-hidden">문제 목록</caption>
           <thead>
             <tr>
-              <th scope="col" className={styles.number}>
-                순번
-              </th>
-              <th scope="col" className={styles.company}>
-                출제처
-              </th>
-              <th scope="col">문제</th>
-              <th scope="col" className={styles.job}>
-                직무
-              </th>
-              <th scope="col" className={styles.rank}>
-                최고 순위
-              </th>
               <th scope="col" className={styles.status}>
                 상태
               </th>
+              <th scope="col">문제</th>
+              <th scope="col" className={styles.company}>
+                출제처
+              </th>
+              <th scope="col" className={styles.job}>
+                직무
+              </th>
+              {hasRanks && (
+                <th scope="col" className={styles.rank}>
+                  최고 순위
+                </th>
+              )}
               <th scope="col" className={styles.arrow}>
                 <span className="visually-hidden">상세 보기</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {visibleProblems.map((problem, index) => (
+            {visibleProblems.map((problem) => (
               <ProblemRow
                 key={problem.id}
                 problem={problem}
-                position={index + 1}
+                hasRanks={hasRanks}
               />
             ))}
           </tbody>
@@ -445,7 +461,7 @@ interface ProblemProps {
 }
 
 interface ProblemRowProps extends ProblemProps {
-  readonly position: number;
+  readonly hasRanks: boolean;
 }
 
 function PublicationDetails({ problem: { publication } }: ProblemProps) {
@@ -598,26 +614,30 @@ function ProblemCard({ problem }: ProblemProps) {
 }
 
 /** 행 전체를 하나의 링크로 열고 키보드 초점도 같은 범위로 표시한다. */
-function ProblemRow({ problem, position }: ProblemRowProps) {
+function ProblemRow({ problem, hasRanks }: ProblemRowProps) {
   const href = `/problems/${problem.id}`;
   const { job, timeLimitMinutes, best, state } = problem;
   return (
     <tr className={styles.row}>
-      <td className={styles.number}>#{String(position).padStart(3, '0')}</td>
-      <td className={styles.company}>
-        <Issuer problem={problem} />
+      <td className={styles.status} data-state={state}>
+        <AttemptStatus state={state} />
       </td>
       <td className={styles.problem}>
         <span className={styles.mobileClient}>
           <Issuer problem={problem} />
         </span>
-        <PracticeLink href={href} className={styles.link} title={problem.title}>
+        <PracticeLink
+          href={href}
+          className={styles.link}
+          title={problem.request}
+        >
           <span>{problem.title}</span>
         </PracticeLink>
-        <p className={styles.description} title={problem.request}>
-          {problem.request}
-        </p>
         <div className={styles.details}>
+          {problem.difficulty && (
+            <span data-level={problem.difficulty}>{problem.difficulty}</span>
+          )}
+          <span>{problem.audience}</span>
           <span className={styles.mobileJob}>{job}</span>
           {timeLimitMinutes !== null && (
             <span>
@@ -627,22 +647,24 @@ function ProblemRow({ problem, position }: ProblemRowProps) {
           <PublicationDetails problem={problem} />
         </div>
       </td>
+      <td className={styles.company}>
+        <Issuer problem={problem} />
+      </td>
       <td className={styles.job}>{job}</td>
-      <td className={styles.rank}>
-        {best ? (
-          <span aria-label={`${best.participants}명 중 ${best.rank}등`}>
-            <strong>{best.rank.toLocaleString('ko-KR')}등</strong>
-            <small> / {best.participants.toLocaleString('ko-KR')}명</small>
-          </span>
-        ) : (
-          <span className={styles.noRank} aria-label="순위 없음">
-            —
-          </span>
-        )}
-      </td>
-      <td className={styles.status} data-state={state}>
-        <AttemptStatus state={state} />
-      </td>
+      {hasRanks && (
+        <td className={styles.rank}>
+          {best ? (
+            <span aria-label={`${best.participants}명 중 ${best.rank}등`}>
+              <strong>{best.rank.toLocaleString('ko-KR')}등</strong>
+              <small> / {best.participants.toLocaleString('ko-KR')}명</small>
+            </span>
+          ) : (
+            <span className={styles.noRank} aria-label="순위 없음">
+              —
+            </span>
+          )}
+        </td>
+      )}
       <td className={styles.arrow}>
         <Icon icon={IconChevronRight} size={17} />
       </td>

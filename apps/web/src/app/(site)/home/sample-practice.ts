@@ -58,6 +58,14 @@ export function samplePractice(
       title: '대학교 수강신청 시스템',
       state: 'completed' as const,
       submitted: month + String(day + 1).padStart(2, '0'),
+      grade: {
+        ...SAMPLE_GRADE,
+        scores: {
+          기술: Math.round(52 + day * 1.14 + 4 * Math.sin(day * 0.72)),
+          의도: Math.round(44 + day * 1.24 + 5 * Math.sin(day * 0.55 + 1)),
+          인지: Math.round(39 + day * 1.05 + 4 * Math.cos(day * 0.63)),
+        },
+      },
     })),
   );
   const latest = submissions.at(-1);

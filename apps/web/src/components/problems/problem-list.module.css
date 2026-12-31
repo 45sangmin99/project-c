@@ -14,7 +14,7 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  padding: 28px clamp(22px, 2.5vw, 44px);
+  padding: 0 clamp(24px, 4vw, 64px) 70px;
   background: var(--surface);
 }
 .panel .sheet {
@@ -108,8 +108,7 @@
   padding: 5px 9px;
 }
 .query span,
-.choice > span,
-.description {
+.choice > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -369,11 +368,7 @@
   color: var(--muted);
   text-align: inherit;
 }
-.table .number {
-  width: 7%;
-  padding-left: 14px;
-  font-variant-numeric: tabular-nums;
-}
+
 .table .company {
   width: 18%;
 }
@@ -410,13 +405,8 @@
   font-weight: 630;
   color: var(--ink);
 }
-.row .number {
-  color: var(--accent-ink);
-  font-size: 0.8375rem;
-  font-weight: 600;
-}
+
 .row small,
-.description,
 .details,
 .mobileClient {
   color: var(--detail);
@@ -424,8 +414,7 @@
   font-weight: 450;
   line-height: 1.5;
 }
-.company small,
-.description {
+.company small {
   display: block;
   margin-top: 3px;
 }
@@ -546,7 +535,7 @@
   .panel {
     flex: none;
     overflow: visible;
-    padding: 20px 16px;
+    padding: 0 18px 46px;
   }
 }
 @media (max-width: 850px) {
@@ -562,10 +551,6 @@
   }
 }
 @container (max-width: 1040px) {
-  .table .number {
-    width: 68px;
-    padding-left: 8px;
-  }
   .table .company {
     width: 21%;
   }
@@ -600,12 +585,7 @@
     display: block;
     margin-bottom: 5px;
   }
-  .table .number {
-    width: 60px;
-  }
-  .description {
-    display: none;
-  }
+
   .toolbar {
     gap: 6px 12px;
     margin-bottom: 12px;
@@ -651,7 +631,6 @@
     padding-inline: 6px;
   }
   .funnel,
-  .table .number,
   .table .arrow {
     display: none;
   }
@@ -726,5 +705,110 @@
   .details span,
   .mobileClient {
     font-size: 0.76rem;
+  }
+}
+
+.browse {
+  width: min(1180px, 100%);
+  margin: 0 auto;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 310px);
+  padding: 0 8px 0 14px;
+  height: 40px;
+  border: 1px solid var(--control-border);
+  border-radius: 9px;
+  margin: 0 0 10px auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+.search input {
+  appearance: none;
+  border: 0;
+  box-shadow: none;
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+}
+.search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.search button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  width: 30px;
+  height: 32px;
+}
+.heading {
+  align-items: flex-end;
+}
+.heading > [role='status'],
+.heading .query {
+  margin-bottom: 12px;
+}
+.table th {
+  background: #f4f6f3;
+  font-weight: 600;
+  color: #536056;
+  border: 0;
+}
+.table th:first-child {
+  border-radius: 9px 0 0 9px;
+}
+.table th:last-child {
+  border-radius: 0 9px 9px 0;
+}
+.table .company {
+  width: 21%;
+}
+.table .job {
+  width: 18%;
+}
+.details span[data-level] {
+  color: #127457;
+  font-weight: 650;
+}
+.details span[data-level='보통'] {
+  color: #275fa4;
+}
+.details span[data-level='어려움'] {
+  color: #ae4c25;
+}
+.details span + span:before {
+  content: '';
+  display: inline-block;
+  height: 10px;
+  width: 1px;
+  background: var(--line-row);
+  margin-right: 5px;
+}
+@container (max-width:805px) {
+  .search {
+    width: 100%;
+    margin-bottom: 12px;
+    order: -1;
+  }
+  .heading {
+    row-gap: 8px;
+  }
+}
+@container (max-width:640px) {
+  .table .link > span {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .details span + span:before {
+    display: none;
+  }
+  .details {
+    column-gap: 8px;
   }
 }

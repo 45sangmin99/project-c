@@ -1,12 +1,76 @@
 import { expect, it } from 'vitest';
 import {
   calendarLayout,
+  dailyScores,
+  recentTowers,
+  submissions,
+  skillTier,
   monthlyTowers,
   pyramidBlocks,
   scoreLabel,
   scoreVertices,
 } from './practice-visuals';
 import { samplePractice } from './sample-practice';
+
+it('티어는 세 점수의 반올림 평균으로 정하고 미평가와 0점은 구분한다', () => {
+  expect(skillTier()).toBeUndefined();
+  for (const [points, tier] of [
+    [0, '새내기'],
+    [40, '탐험가'],
+    [60, '발굴가'],
+    [75, '수호자'],
+    [90, '스핑크스'],
+  ] as const) {
+    expect(
+      skillTier({ 기술: points, 의도: points, 인지: points })?.tier.name,
+    ).toBe(tier);
+  }
+  expect(skillTier({ 기술: 89, 의도: 84, 인지: 72 })).toMatchObject({
+    average: 82,
+    next: { min: 90 },
+  });
+});
+
+it('최근 7일은 연말을 넘어 오늘까지 세고 월간 통계는 이번 달만 센다', () => {
+  const rows = [
+    '2026-12-26',
+    '2026-12-27',
+    '2027-01-01',
+    '2027-01-02',
+    '2027-01-03',
+  ].map((submitted) => ({ submitted }));
+  const week = recentTowers('2027-01-02', rows);
+  expect(week.days.map((day) => day.count)).toEqual([1, 0, 0, 0, 0, 1, 1]);
+  expect(week.days[0]).toMatchObject({ date: '2026-12-27', weekday: '일' });
+  expect(week.perch).toBe('2027-01-02');
+  expect(monthlyTowers('2027-01-02', rows).total).toBe(2);
+});
+
+it('반복 제출은 모두 세되 같은 날의 최신 평가만 그래프에 남긴다', () => {
+  const latest = { 기술: 96, 의도: 80, 인지: 0 };
+  const first = { 기술: 62, 의도: 76, 인지: 45 };
+  const rows = submissions(
+    [
+      { id: 'a', submitted: '2026-12-09' },
+      { id: 'b', submitted: '2026-12-01' },
+    ],
+    [
+      { problemId: 'a', submitted: '2026-12-09' },
+      { problemId: 'a', submitted: '2026-12-09', scores: latest },
+      { problemId: 'a', submitted: '2026-12-09', scores: first },
+      { problemId: 'a', submitted: '2026-12-04', scores: first },
+    ],
+  );
+  expect(monthlyTowers('2026-12-09', rows)).toMatchObject({
+    total: 5,
+    activeDays: 3,
+  });
+  expect(dailyScores('2026-12-09', rows)).toEqual([
+    { date: '2026-12-04', scores: first },
+    { date: '2026-12-09', scores: latest },
+  ]);
+  expect(dailyScores('2026-12-01', rows)).toEqual([]);
+});
 
 it('현재 월의 오늘까지 세고 동점이면 최근 날짜에 앉는다', () => {
   const rows = [

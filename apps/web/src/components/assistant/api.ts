@@ -7,6 +7,7 @@ import {
   type GreetingReply,
   greetingReplySchema,
   type GreetingRequest,
+  practiceActivitySchema,
 } from '@project-c/contracts';
 
 const URL_PATH = '/api/practice-assistant';
@@ -52,6 +53,12 @@ export async function askAssistant(
     throw explain(response.status);
   }
   return assistantReplySchema.parse(await response.json());
+}
+
+export async function fetchActivity(signal: AbortSignal) {
+  const response = await fetch(`${URL_PATH}/activity`, { signal });
+  if (!response.ok) throw explain(response.status);
+  return practiceActivitySchema.parse(await response.json());
 }
 
 export async function fetchCoach(signal: AbortSignal): Promise<Coach | null> {
