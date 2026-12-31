@@ -1,3 +1,4 @@
+import { protectedPath } from '@project-c/contracts/observation';
 import { gzip, gunzip } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
@@ -46,13 +47,7 @@ export function sizeOf(manifest: WorkspaceManifest): number {
 }
 export function safeFile(f: Entry): boolean {
   return (
-    f.size <= 100 * 1024 * 1024 &&
-    !/(^|\/)(\.codex|\.claude(?:\.json)?|\.credentials\.json|\.agents|\.git-credentials|oauth_creds\.json|application_default_credentials\.json|\.pypirc|\.envrc|\.gnupg|\.docker|\.kube|id_(?:rsa|ed25519|ecdsa))(\/|$)/i.test(
-      f.path,
-    ) &&
-    !/(^|\/)(node_modules|\.git|\.ssh|\.aws|\.config|\.cache|\.local|\.gemini|\.antigravity|\.agy|\.env(?:\..*)?|\.npmrc|\.netrc|auth\.json|credentials(?:\.json)?|__pycache__|\.venv|venv|dist|build|target|coverage|\.next)(\/|$)|\.(?:key|pem|p12|pfx|pyc)$/i.test(
-      f.path,
-    )
+    f.size <= 100 * 1024 * 1024 && !protectedPath(f.path)
   );
 }
 async function each<T>(
@@ -124,18 +119,22 @@ export class WorkspaceStorage implements OnApplicationShutdown {
 
   async put(key: string, data: Buffer, batchDigest?: string): Promise<void> {
     const sha = hash(data);
-    await this.s3.send(
+    try { await this.s3.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: data,
         ...(this.versioned && batchDigest
-          ? { Metadata: { 'batch-sha256': batchDigest } }
+          ? { Metadata: { 'batch-sha256': batchDigest }, IfNoneMatch:'*' }
           : {}),
         ChecksumSHA256: checksum(sha),
         CacheControl: 'private, no-store',
       }),
     );
+    } catch(error){
+      // 업로드 응답 유실 후 재시도해도 같은 배치의 이전 버전을 만들지 않는다.
+      if(!batchDigest || !(error instanceof Error) || error.name!=='PreconditionFailed') throw error;
+    }
     await this.verify(key, sha, data.length);
   }
   // 첨부 파일은 최대 100MB다. API에서 파일 전체나 여러 사본을 한 번에 만들지 않는다.
@@ -214,6 +213,19 @@ export class WorkspaceStorage implements OnApplicationShutdown {
       fail('INTEGRITY', '저장된 파일을 다시 확인하고 있습니다.', 503);
     }
   }
+  // 본문을 복제하지 않는 조작 묶음 영수증. DB 커밋 전에 응답이 끊겨도 실제 저장된 행과 대조한다.
+  async reserveActions(key:string,body:Buffer):Promise<Buffer|null>{
+    try {
+      await this.s3.send(new PutObjectCommand({
+        Bucket:this.bucket, Key:key,Body:body,IfNoneMatch:'*',
+        ChecksumSHA256:checksum(hash(body)),CacheControl:'private, no-store',
+      }));
+      return null;
+    } catch(error) {
+      if(!(error instanceof Error)||error.name!=='PreconditionFailed') throw error;
+      return this.get(key);
+    }
+  }
   async writeBatch(data: WorkspaceBatch, digest: string): Promise<string> {
     const key =
       prefix(data.attemptId) +
@@ -229,9 +241,12 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     key: string,
     attempt?: SavedAttempt,
   ): Promise<WorkspaceBatch> {
-    return workspaceBatch.parse(
-      JSON.parse((await decompress(await this.get(key, attempt))).toString()),
-    );
+    const bytes = await decompress(await this.get(key,attempt),{maxOutputLength:16*1024*1024});
+    const batch=workspaceBatch.parse(JSON.parse(bytes.toString()));
+    const match=key.match(/\/logs\/(\d+)-([0-9a-f]{64})\.json\.gz$/);
+    if((attempt && batch.attemptId!==attempt.id) || (match && (batch.batchNumber!==Number(match[1]) || hash(bytes)!==match[2])))
+      fail('INTEGRITY','행동 기록의 응시 또는 해시가 일치하지 않습니다.',503);
+    return batch;
   }
   async manifest(
     key: string,

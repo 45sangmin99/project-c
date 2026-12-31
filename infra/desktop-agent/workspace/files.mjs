@@ -217,6 +217,19 @@ export async function replace(path, write) {
     }
   });
 }
+// 실제 저장 직전의 파일을 측정한다. 관찰 중 교체된 파일의 주체는 추정하지 않는다.
+export async function beforeHash(path) {
+  try {
+    return await readStable(path, async file => {
+      const hash=createHash('sha256');
+      for await (const chunk of file.createReadStream({autoClose:false})) hash.update(chunk);
+      return hash.digest('hex');
+    });
+  } catch (err) {
+    if(err.code==='ENOENT') return null;
+    throw err;
+  }
+}
 export async function edit(path, text) {
   if (sensitive(text)) throw failure('SENSITIVE');
   const data = Buffer.from(text);

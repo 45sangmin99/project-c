@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import { sensitive } from '@project-c/contracts/observation';
+import { checkTransfer,enabled } from './workspace-evidence.js';
 import { HttpException } from '@nestjs/common';
 import type { AssessmentSheet, BrowserChatInput } from '@project-c/contracts';
-import { completeRaon } from '@project-c/contracts/raon';
+import { completeRaon, type RaonUsage } from '@project-c/contracts/raon';
 import { sql } from 'drizzle-orm';
 import { usable } from './raon-feedback.js';
 import { readWorkspaceAssessment } from './workspace-assessment.js';
@@ -47,7 +50,7 @@ function checkAttempt(a: Attempt) {
 
 function safeText(text: string) {
   return (
-    usable(text) &&
+    usable(text) && !sensitive(text) &&
     !/(?:\b(?:AKIA|ASIA)[A-Z0-9]{16}|\b(?:sk-|gh[pousr]_|github_pat_|ya29\.|AIza)[\w./+-]{12,}|\b\d{6}-[1-4]\d{6}\b)/i.test(
       text,
     )
@@ -86,7 +89,7 @@ async function readContext(
   const changes = events
     ? Buffer.from(events.body, 'base64').toString('utf8')
     : '';
-  const context = JSON.stringify({
+  const contextData = {
     title: sheet.title,
     background: sheet.background,
     rules: sheet.rules,
@@ -97,7 +100,9 @@ async function readContext(
     materials,
     events: changes && !materials.includes(changes) ? changes : undefined,
     question: input.question,
-  });
+  };
+  checkTransfer(contextData,input.files);
+  const context=JSON.stringify(contextData);
   if (context.length > 48_000) {
     fail('INPUT', '질문과 자료가 너무 깁니다. 질문을 줄여 주세요.', 400);
   }
@@ -110,10 +115,16 @@ export async function askBrowserAgent(
   id: string,
   input: BrowserChatInput,
   events: WorkspaceEvents,
+  disconnect?:AbortSignal,
 ): Promise<{ answer: string }> {
   const attempt = await store.owned(userId, id);
   const deadline = checkAttempt(attempt);
+  const requestId=randomUUID();
+  const askedAt=new Date();
+  let reason:'invalid'|'timeout'|'provider'|'sensitive'='invalid';
+  let recording=false;
   if (!safeText(input.question)) {
+    if(enabled(attempt)) await events.recordBrowserFailure(attempt,requestId,askedAt,'sensitive');
     fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
   }
   reserve(userId);
@@ -124,15 +135,19 @@ export async function askBrowserAgent(
     }
     const key = process.env.RAON_API_KEY?.trim();
     if (!key) fail('DISABLED', '지금은 RAON을 사용할 수 없어요.', 503);
-    const askedAt = new Date();
     const context = await readContext(store, attempt, sheet, input);
-    const history = attempt.lastBatch ? await events.history(attempt, 3) : [];
+    const history = attempt.lastBatch ? await events.history(attempt, 20) : [];
     const remaining = deadline - Date.now();
     if (remaining <= 0) fail('NOT_RUNNING', '풀이 시간이 끝났어요.', 403);
-    const signal = AbortSignal.timeout(Math.min(remaining, 30_000));
+    const limit=AbortSignal.timeout(Math.min(remaining,30_000));
+    const signal=disconnect ? AbortSignal.any([limit,disconnect]):limit;
+    let usage:RaonUsage|undefined;
     let answer: string;
     try {
+      reason='provider';
+      signal.throwIfAborted();
       answer = await completeRaon({
+        onUsage:value=>{usage=value;},
         key,
         signal,
         messages: [
@@ -157,7 +172,9 @@ export async function askBrowserAgent(
         maxTokens: 1800,
         maxLength: 8000,
       });
+      signal.throwIfAborted();
     } catch {
+      if(limit.aborted) reason='timeout';
       fail(
         'MODEL',
         signal.aborted
@@ -176,13 +193,25 @@ export async function askBrowserAgent(
       fail('CHANGED', '응시 정보가 변경됐어요. 화면을 새로 열어 주세요.');
     }
     // 지문·첨부를 덧붙인 모델 입력 대신 사용자가 직접 입력한 질문만 피드백에 전달한다.
+    signal.throwIfAborted();
+    recording=true;
+    const safeAnswer=safeText(answer)?answer:'[민감정보 제외]';
     await events.recordBrowserTurn(latest, {
+      ...(enabled(latest)?{requestId,usage}:{}),
       question: input.question,
-      answer: safeText(answer) ? answer : '[민감정보 제외]',
+      answer: safeAnswer,
       askedAt,
     });
-    return { answer };
+    return { answer:safeAnswer };
   } catch (error) {
+    // 종료·소유권 변경은 저장 트랜잭션이 다시 차단한다. 오류 객체와 본문은 넘기지 않는다.
+    if(!recording && enabled(attempt) && isWorking(attempt)) {
+      await events.recordBrowserFailure(attempt,requestId,askedAt,disconnect?.aborted?'disconnected':reason)
+        .catch((failure:unknown)=>{
+          if(!(failure instanceof HttpException && failure.getStatus()===403))
+            fail('UNAVAILABLE','요청 시도를 기록하지 못했습니다.',503);
+        });
+    }
     if (error instanceof HttpException) throw error;
     fail(
       'UNAVAILABLE',

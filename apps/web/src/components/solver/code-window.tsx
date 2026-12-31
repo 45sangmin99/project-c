@@ -1,3 +1,4 @@
+import type { EditorEvents } from './practice/editor-evidence';
 import {
   useEffect,
   useLayoutEffect,
@@ -56,6 +57,7 @@ type CodeWindowProps = FileActions & {
     readonly statement?: string;
     readonly canSave: boolean;
     readonly onSave: () => void;
+    readonly editorEvents?: EditorEvents;
     readonly onPath: (path: string) => void;
     readonly onPreview: (path: string) => void;
     readonly terminal: (visible: boolean) => ReactNode;
@@ -709,6 +711,7 @@ export function CodeWindow({
                       ))}
                   </pre>
                   <textarea
+                    {...workspace.editorEvents}
                     key={selected}
                     ref={editorRef}
                     aria-label={

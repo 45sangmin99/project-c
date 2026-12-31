@@ -1,5 +1,7 @@
 'use client';
 
+import type { WorkspaceAction } from '@project-c/contracts';
+import {useEditorEvidence} from '../practice/editor-evidence';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUp,
@@ -40,7 +42,7 @@ type Answers = ReturnType<typeof responseFiles>;
 type PreviewProps = {
   exitHref: string;
   previewSwitcher: NonNullable<ReactNode>;
-  onAsk?: (text: string, files: string[], index: number) => Promise<string>;
+  onAsk?: (text: string, files: string[], index: number, signal?:AbortSignal) => Promise<string>;
   onSubmit: (answers: string[], files: Answers) => Promise<(boolean | null)[]>;
 };
 type AttemptProps = {
@@ -52,6 +54,7 @@ type AttemptProps = {
   notice?: ReactNode;
   link?: PracticeLink;
   onAsk?: PreviewProps['onAsk'];
+  onAction?:(action:WorkspaceAction)=>void;
   initialFiles?: Answers;
   onExit: () => void;
   onSubmit: (files: Answers) => void | Promise<void>;
@@ -159,6 +162,8 @@ function AssessmentContent(props: Props) {
   const { values, csv, flagged } = draft;
   const blocked = !!live?.blocked || busy;
   const readOnly = !!marks || blocked;
+  const report=readOnly?undefined:live?.onAction;
+  const evidence=useEditorEvidence(report);
   const isAnswered = (answer: string, i: number, table: string) => {
     const choices = problem.questions[i]?.choices;
     return choices?.length
@@ -291,6 +296,8 @@ function AssessmentContent(props: Props) {
   }
   function reset() {
     if (blocked) return;
+    evidence.finish();
+    if(values.some(Boolean)||csv) report?.({action:'edit.discard'});
     changeDraft(empty());
     setHistory([]);
     setMarks(undefined);
@@ -308,6 +315,7 @@ function AssessmentContent(props: Props) {
     top();
   }
   async function submit() {
+    evidence.finish();
     if (blocked || done < count) return;
     setBusy(true);
     setError('');
@@ -369,6 +377,7 @@ function AssessmentContent(props: Props) {
       </h3>
       <AssessmentFiles
         files={problem.files}
+        onView={slot=>report?.({action:'material.open',slot})}
         attached={attached}
         onAttach={
           readOnly || !hasAssist
@@ -580,6 +589,7 @@ function AssessmentContent(props: Props) {
                 </div>
                 <textarea
                   key={file}
+                  {...evidence.bind({slot:file==='report.md'?0:1},file==='report.md'?values[0]:csv)}
                   className={s.report}
                   aria-label={file + ' 작성'}
                   readOnly={readOnly}
@@ -653,6 +663,7 @@ function AssessmentContent(props: Props) {
                   ) : (
                     <>
                       <textarea
+                        {...evidence.bind({slot:i},values[i])}
                         aria-labelledby={'prompt-' + i}
                         placeholder="답과 판단 근거를 입력하세요."
                         value={values[i]}

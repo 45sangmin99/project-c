@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { Runs } from './test-evidence.mjs';
 import { spawn } from 'node-pty';
 import { cli, cliOptions, environment } from './antigravity.mjs';
 import { root } from './files.mjs';
@@ -14,6 +14,7 @@ export class Terminals {
     this.record = record;
     this.verify = verify;
     this.handles = new Map();
+    this.runs=new Runs();
     this.agentBusy = false;
     this.tail = '';
     this.recent = '';
@@ -76,12 +77,7 @@ export class Terminals {
       this.emit({ type: 'terminal.output', terminal: 'bash', text });
       this.recent = (this.recent + text).slice(-32000);
       if (this.command && !this.command.secret) {
-        this.command.output += text;
-        const last = this.command.output.lastIndexOf('\n');
-        if (last >= 0) {
-          this.logOutput(this.command.output.slice(0, last + 1));
-          this.command.output = this.command.output.slice(last + 1);
-        }
+        this.command.output=(this.command.output+text).slice(-64000);
       }
     };
     while (this.tail) {
@@ -108,46 +104,19 @@ export class Terminals {
       this.tail = this.tail.slice(j + 1);
       if (kind === 'begin') {
         const text = Buffer.from(value ?? '', 'base64').toString();
-        const key = 'bash/' + randomUUID();
-        this.command = {
-          start: Date.now(),
-          key,
-          secret: sensitive(text),
-          output: '',
-        };
-        if (!this.command.secret)
-          this.record({
-            type: 'terminal.command',
-            source: 'terminal',
-            actor: 'USER',
-            link: key,
-            content: { text },
-          });
+        this.command=this.runs.start(text);
+        this.record({ type:'terminal.command',source:'terminal',actor:'USER',
+          link:this.command.key,runId:this.command.runId,
+          ...(this.command.secret?{omittedReason:'sensitive'}:{}),
+          content:this.command.secret?{}:{text},
+        });
       } else if (kind === 'end') this.finish(Number(value));
     }
   }
-  logOutput(text) {
-    if (!text || !this.command || this.command.secret || sensitive(text)) return;
-    this.record({
-      type: 'terminal.output',
-      source: 'terminal',
-      actor: 'USER',
-      parent: this.command.key,
-      content: { text },
-    });
-  }
-  finish(exitCode) {
-    if (!this.command) return;
-    this.logOutput(this.command.output);
-    if (!this.command.secret)
-      this.record({
-        type: 'terminal.exit',
-        source: 'terminal',
-        actor: 'USER',
-        parent: this.command.key,
-        content: { exitCode, durationMs: Date.now() - this.command.start },
-      });
-    this.command = null;
+  finish(exitCode){
+    if(!this.command)return;
+    this.runs.finish(this.command,exitCode,this.record);
+    this.command=null;
   }
   input(data) {
     const handle = this.handles.get(data.terminal);
@@ -167,7 +136,7 @@ export class Terminals {
   state() {
     return {
       terminals: [...this.handles.keys()],
-      shellTail: this.handles.has('bash') ? this.recent : '',
+      shellTail: this.handles.has('bash') && !sensitive(this.recent) ? this.recent : '',
     };
   }
 }

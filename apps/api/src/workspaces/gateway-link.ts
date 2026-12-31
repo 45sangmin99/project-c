@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { workspaceProvider } from '@project-c/contracts';
+import { workspaceProvider, workspaceConsentVersion } from '@project-c/contracts';
 import { importPKCS8, SignJWT } from 'jose';
 import WebSocket from 'ws';
 import { z } from 'zod';
@@ -134,6 +134,9 @@ export class GatewayLink {
                       ? {}
                       : { token: this.store.collectorToken(a) }),
                     sequence: a.lastSequence,
+                    evidenceEnabled:a.consentVersion===workspaceConsentVersion,
+                    generation:a.generation,
+                    provider:a.provider,
                     batchNumber: a.lastBatch,
                     limit: a.submissionLimit,
                   },

@@ -17,13 +17,13 @@ import {
   maxFile,
   maxFiles,
   maxSize,
-  MiB,
   readStable,
   replace,
   signature,
   validPath,
   warnings,
 } from './files.mjs';
+import { StringDecoder } from 'node:string_decoder';
 import { sensitive } from './privacy.mjs';
 
 const stable = '/var/lib/sphinx/stable';
@@ -33,26 +33,32 @@ const digest = () => createHash('sha256');
 async function snapshot(item) {
   return readStable(item.path, async (file, info) => {
     if (signature(info) !== item.stamp) throw failure('CHANGED');
-    const hash = digest();
-    let tail = '',
-      secret = false,
-      binary = false,
-      total = 0;
+    // 임시 파일을 만들기 전에 전 구간을 검사한다. 두 번째 읽기도 검사한 블록과 대조한다.
+    const hash=digest();
+    const chunks=[];
+    const decoder=new StringDecoder('utf8');
+    let tail='',binary=false,total=0;
+    for await (const chunk of file.createReadStream({autoClose:false,start:0})) {
+      total+=chunk.length;
+      if(total>maxFile) throw failure('OVERSIZE');
+      hash.update(chunk);
+      const text=tail+decoder.write(chunk);
+      if(sensitive(text)) return null;
+      binary ||= chunk.includes(0);
+      tail=text.slice(-2048);
+      chunks.push(digest().update(chunk).digest('hex'));
+    }
+    if(sensitive(tail+decoder.end())) return null;
+    if(total!==info.size || signature(await file.stat())!==item.stamp) throw failure('CHANGED');
     const tmp = stable + '/.' + randomUUID();
     const dest = await open(tmp, 'wx', 0o600);
     try {
-      for await (const chunk of file.createReadStream({ autoClose: false })) {
-        total += chunk.length;
-        if (total > maxFile) throw failure('OVERSIZE');
-        hash.update(chunk);
-        const text = tail + chunk.toString('utf8');
-        binary ||= chunk.includes(0);
-        secret ||= sensitive(text);
-        tail = text.slice(-512);
-        if (secret) return null;
+      let index=0;
+      for await (const chunk of file.createReadStream({autoClose:false,start:0})) {
+        if(digest().update(chunk).digest('hex')!==chunks[index++]) throw failure('CHANGED');
         await dest.writeFile(chunk);
       }
-      if (total !== info.size) throw failure('CHANGED');
+      if(index!==chunks.length) throw failure('CHANGED');
       await dest.close();
       const sha256 = hash.digest('hex');
       await rename(tmp, object(sha256));
@@ -94,6 +100,7 @@ export class Snapshots {
     this.index = new Map();
     this.uploaded = new Set();
     this.direct = new Map();
+    this.exclusions = new Map();
     this.chain = Promise.resolve();
   }
   run(work) {
@@ -111,10 +118,15 @@ export class Snapshots {
   }
   async record(path, old, current) {
     const confirmed = this.direct.get(path);
-    const actor =
-      confirmed && confirmed.hash === (current?.sha256 ?? 'deleted')
-        ? confirmed.actor
-        : 'UNKNOWN';
+    const beforeSha256=old?.sha256 ?? null;
+    const afterSha256=current?.sha256 ?? null;
+    const matched = confirmed && confirmed.beforeSha256===beforeSha256 && confirmed.afterSha256===afterSha256;
+    const actor = matched ? confirmed.actor : 'UNKNOWN';
+    const context = {
+      fileChangeId: randomUUID(),
+      ...(matched ? { parent:confirmed.parent, saveId:confirmed.saveId,toolCallId:confirmed.toolCallId,
+                       turnId:confirmed.turnId,agentId:confirmed.agentId } : {}),
+    };
     this.direct.delete(path);
     const type = !current
       ? 'file.delete'
@@ -125,9 +137,10 @@ export class Snapshots {
       path,
       size: current?.size ?? 0,
       previousSize: old?.size ?? 0,
+      beforeSha256,afterSha256,
       binary: !!(old?.binary || current?.binary),
     };
-    if (!info.binary && Math.max(info.size, info.previousSize) > 4 * MiB) {
+    if (!info.binary && Math.max(info.size, info.previousSize) > 192 * 1024) {
       // 대형 텍스트는 메모리에 한 번에 올리지 않고 바뀐 바이트 구간을 기록한다.
       const left = old ? await open(object(old.sha256), 'r') : null;
       const right = current ? await open(object(current.sha256), 'r') : null;
@@ -152,6 +165,7 @@ export class Snapshots {
             b = await read(right);
           if (!a.equals(b))
             await this.journal.record({
+        ...context,
               type,
               actor,
               source: 'file',
@@ -167,6 +181,7 @@ export class Snapshots {
       }
     } else {
       await this.journal.record({
+        ...context,
         type,
         actor,
         source: 'file',
@@ -175,10 +190,10 @@ export class Snapshots {
     }
   }
 
-  async scan({ final = false, initial = false } = {}) {
+  async scan({ final = false, initial = false, immediate = false } = {}) {
     const first = await inventory();
-    await delay(final ? 80 : 250);
-    const { items, bytes } = await inventory();
+    if(!immediate) await delay(final ? 80 : 250);
+    const {items,bytes}=immediate?first:await inventory();
     const stamps = new Map(first.items.map((item) => [item.path, item.stamp]));
     const fresh = new Map();
     const warn = warnings(items, bytes, this.limit);
@@ -204,7 +219,17 @@ export class Snapshots {
           }
         }
       }
-      if (next) fresh.set(item.path, next);
+      if(next===null) {
+        if(!initial && this.exclusions.get(item.path)!==item.stamp)
+          await this.journal.record({type:'file.excluded',actor:'UNKNOWN',source:'file',content:{}});
+        this.exclusions.set(item.path,item.stamp);
+        changed ||= !!old;
+        continue;
+      }
+      if (next) {
+        this.exclusions.delete(item.path);
+        fresh.set(item.path,next);
+      }
       if (next?.sha256 !== old?.sha256) {
         changed = true;
         if (!initial) await this.record(item.path, old, next);
@@ -216,6 +241,7 @@ export class Snapshots {
       if (!initial) await this.record(path, old, null);
       changed = true;
     }
+    for(const path of this.exclusions.keys()) if(!paths.has(path)) this.exclusions.delete(path);
     this.index = fresh;
     if (changed || initial) {
       await writeFile(stable + '/next', JSON.stringify([...fresh.values()]), {

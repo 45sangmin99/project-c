@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HttpException } from '@nestjs/common';
-import { WORKSPACE_LOGIN_MS, type WorkspaceStatus } from '@project-c/contracts';
+import { WORKSPACE_LOGIN_MS, workspaceConsentVersion, type WorkspaceStatus } from '@project-c/contracts';
 import type { workspaces, workspaceTasks } from '@project-c/database';
 
 export type Attempt = typeof workspaces.$inferSelect;
@@ -74,6 +74,7 @@ export function status(w: Attempt): WorkspaceStatus {
     problemVersionId: w.problemVersionId,
     state: w.state,
     loginReady: w.loginReady,
+    evidenceEnabled:w.consentVersion===workspaceConsentVersion,
     prepareUntil: w.prepareUntil?.toISOString() ?? null,
     extended: w.extended,
     serverTime: new Date().toISOString(),

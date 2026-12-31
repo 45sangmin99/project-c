@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const workspaceConsentVersion = 'practice-raon-v1';
+export const workspaceConsentVersion = 'attempt-evidence-v2';
 /** 환경이 준비된 뒤 AI 도구를 선택할 수 있는 시간. 이보다 많이 남았으면 미리 만들어 두고 아직 열지 않은 것이다. */
 export const WORKSPACE_LOGIN_MS = 5 * 60_000;
 export const workspaceProblem = z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/);
@@ -88,6 +88,7 @@ export const workspaceStatus = z.object({
   problemId: workspaceProblem,
   state: workspaceState,
   queuePosition: z.int().positive().optional(),
+  evidenceEnabled: z.boolean().optional(),
   loginReady: z.boolean(),
   prepareUntil: z.iso.datetime().nullable(),
   extended: z.boolean(),
@@ -127,6 +128,20 @@ export const workspacePath = z
         .split('/')
         .every((p) => p !== '' && p !== '.' && p !== '..' && p.length <= 255),
   );
+// 브라우저는 관측한 조작만 보낸다. 본문·키 입력·클립보드·임의 순번은 받지 않는다.
+const characterCount = z.int().min(0).max(16 * 1024 * 1024);
+const actionTarget = { path: workspacePath.optional(), slot: z.int().min(0).max(10000).optional() };
+export const workspaceAction = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.enum(['fullscreen.exit','tab.hidden','focus.lost','focus.returned','preview','staff.open']) }),
+  z.strictObject({ action: z.enum(['material.open','edit.start','edit.undo','edit.redo','edit.discard','edit.compare','edit.accept','edit.reject','edit.partial']), ...actionTarget }),
+  z.strictObject({ action:z.literal('paste'),characters:characterCount,...actionTarget }),
+  z.strictObject({ action:z.literal('edit.end'),added:characterCount,removed:characterCount,...actionTarget }),
+]);
+export type WorkspaceAction = z.infer<typeof workspaceAction>;
+export const browserActions = z.strictObject({
+  id: z.uuid(), actions: z.array(workspaceAction).min(1).max(64),
+});
+export type BrowserActions = z.infer<typeof browserActions>;
 const requestId = z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/);
 export const workspaceTerminal = z.enum(['login', 'bash', 'agent']);
 const empty = z.strictObject({}).optional();
@@ -182,7 +197,7 @@ export const workspaceInput = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('file.read'),
     requestId,
-    data: z.strictObject({ path: workspacePath }),
+    data: z.strictObject({ path: workspacePath, automatic: z.boolean().optional() }),
   }),
   z.strictObject({
     type: z.literal('file.write'),
@@ -199,16 +214,7 @@ export const workspaceInput = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('web.action'),
-    data: z.strictObject({
-      action: z.enum([
-        'fullscreen.exit',
-        'tab.hidden',
-        'focus.lost',
-        'focus.returned',
-        'preview',
-        'staff.open',
-      ]),
-    }),
+    data: workspaceAction,
   }),
   z.strictObject({
     type: z.literal('staff.send'),
@@ -276,6 +282,19 @@ const hookPayload = z.discriminatedUnion('type', [
 ]);
 export const workspaceEvent = z
   .strictObject({
+    schemaVersion: z.literal(2).optional(),
+    generation:z.int().nonnegative().optional(),
+    provider:workspaceProvider.optional(),
+    model:z.string().max(180).optional(),
+    observation:z.enum(['observed','unobserved']).optional(),
+    omittedReason:z.enum(['sensitive','restricted','unsupported','missing','binary','oversize','changed','unlinked','interrupted']).optional(),
+    turnId:z.uuid().optional(),
+    agentId:z.uuid().optional(),
+    parentAgentId:z.uuid().optional(),
+    toolCallId:z.uuid().optional(),
+    fileChangeId:z.uuid().optional(),
+    saveId:z.uuid().optional(),
+    runId:z.uuid().optional(),
     sequence: z.int().positive(),
     timestamp: z.iso.datetime({ offset: true }),
     type: z.string().regex(/^[a-zA-Z0-9_.-]{1,80}$/),
@@ -314,6 +333,17 @@ export const workspaceBatch = z
     ),
   );
 export type WorkspaceBatch = z.infer<typeof workspaceBatch>;
+export const workspaceActivity = z.object({
+  events:z.array(workspaceEvent),
+  next:z.int().positive().nullable(),
+  missing:z.array(z.tuple([z.int(),z.int()])),
+  conflicts:z.array(z.tuple([z.int(),z.int()])),
+  incomplete:z.boolean(),
+  fallbackAt:z.iso.datetime().nullable(),
+  unknown:z.array(z.string()),
+  files:z.array(fileEntry),
+});
+export type WorkspaceActivity=z.infer<typeof workspaceActivity>;
 export const workspaceObjects = z.strictObject({
   hashes: z.array(fileEntry.shape.sha256).max(100),
 });

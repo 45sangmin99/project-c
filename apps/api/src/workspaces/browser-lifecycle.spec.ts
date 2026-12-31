@@ -113,7 +113,7 @@ function fixture(rastraKind = 'knowledge', origin = 'rastra') {
     find: vi.fn(),
     clear: vi.fn(),
   } as unknown as PreparationProgress;
-  const events = { gaps: async () => [] } as unknown as WorkspaceEvents;
+  const events = { gaps: async () => [],writeIndex:vi.fn() } as unknown as WorkspaceEvents;
   const submission = new WorkspaceSubmission(store, storage, events, gateway);
   const lifecycle = new WorkspaceLifecycle(
     store,

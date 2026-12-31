@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {useEditorEvidence} from './editor-evidence';
 import type { Windows } from '../mac-desktop/use-windows';
 import type { FileData, PracticeLink } from './use-practice-link';
 import { projectFiles, statementPath, validatePath } from './workspace-files';
@@ -18,8 +19,10 @@ export function useWorkFiles(
   blocked: boolean,
   confirmDiscard: () => void,
   initialTarget: 'orca' | 'vsc' = 'vsc',
+  evidenceEnabled=false,
 ) {
   const { files, opened, saved, send, connected } = link;
+  const evidence=useEditorEvidence(evidenceEnabled&&running&&!blocked?data=>{send({type:'web.action',data});}:undefined);
   const [tabs, setTabs] = useState<string[]>([]);
   const [draft, setDraft] = useState<FileData>(blank);
   const [lastSaved, setLastSaved] = useState<FileData>(blank);
@@ -41,10 +44,10 @@ export function useWorkFiles(
   );
 
   const read = useCallback(
-    (path: string, target: 'orca' | 'vsc' | 'browser' = 'vsc') => {
+    (path: string, target: 'orca' | 'vsc' | 'browser' = 'vsc',automatic=false) => {
       if (!running || !path) return;
       const requestId = crypto.randomUUID();
-      if (send({ type: 'file.read', requestId, data: { path } })) {
+      if (send({ type: 'file.read', requestId, data: { path,...(automatic?{automatic:true}:{}) } })) {
         if (target === 'browser') previewing.current = requestId;
         else opening.current = { requestId, target };
       }
@@ -55,7 +58,7 @@ export function useWorkFiles(
   useEffect(() => {
     if (!connected || !running || !statement || !initial.current) return;
     initial.current = false;
-    read(statement, initialTarget);
+    read(statement, initialTarget,true);
   }, [connected, running, statement, read, initialTarget]);
 
   useEffect(() => {
@@ -109,7 +112,7 @@ export function useWorkFiles(
       connected
     ) {
       const requestId = crypto.randomUUID();
-      if (send({ type: 'file.read', requestId, data: { path: draft.path } }))
+      if (send({ type: 'file.read', requestId, data: { path: draft.path,automatic:true } }))
         refreshing.current = requestId;
     }
     if (!removed.size) return;
@@ -129,6 +132,7 @@ export function useWorkFiles(
 
   function save() {
     if (!dirty || !draft.path || blocked) return;
+    evidence.finish();
     const id = crypto.randomUUID();
     if (send({ type: 'file.write', requestId: id, data: draft }))
       writing.current = { id, data: draft };
@@ -146,6 +150,9 @@ export function useWorkFiles(
       confirmDiscard();
       return;
     }
+    evidence.finish();
+    if(discard&&evidenceEnabled&&running&&dirty)
+      send({type:'web.action',data:{action:'edit.discard',path:draft.path}});
     opening.current = null;
     const remaining = tabs.filter(
       (tab) => tab !== close && (tab !== draft.path || lastSaved.path === tab),
@@ -172,6 +179,8 @@ export function useWorkFiles(
   }
 
   return {
+    editorEvents:evidence.bind({path:draft.path},draft.text),
+    finishEdit:evidence.finish,
     shared: {
       files: entries,
       editable: entries,

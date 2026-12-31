@@ -26,7 +26,7 @@ interface AssessmentAssistProps {
   setAttached: Dispatch<SetStateAction<string[]>>;
   onClose: () => void;
   link?: PracticeLink;
-  onAsk?: (question: string, files: string[], index: number) => Promise<string>;
+  onAsk?: (question: string, files: string[], index: number,signal?:AbortSignal) => Promise<string>;
 }
 
 interface Turn {
@@ -154,6 +154,8 @@ export function AssessmentAssist({
   const [error, setError] = useState('');
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inFlight=useRef<AbortController|null>(null);
+  useEffect(()=>()=>inFlight.current?.abort(),[]);
   const isReport = problem.assessment === 'professional';
   const [pending, setPending] = useState<{
     requestId: string;
@@ -256,9 +258,11 @@ export function AssessmentAssist({
     setError('');
     setIsOpen(false);
     inputRef.current?.focus();
+    const request=new AbortController();
+    inFlight.current=request;
     try {
       const answer = onAsk
-        ? await onAsk(turn.question, turn.files, turn.index)
+        ? await onAsk(turn.question, turn.files, turn.index,request.signal)
         : exampleReply(problem, turn);
       if (!answer.trim()) throw new Error();
       setTurns([...turns, { ...turn, answer }]);
@@ -267,8 +271,8 @@ export function AssessmentAssist({
       setTarget(turn.index);
       setText(turn.question);
       setAttached((paths) => [...new Set([...turn.files, ...paths])]);
-      setError('답변을 받지 못했어요. 다시 보내 주세요.');
-    }
+      setError(request.signal.aborted?'답변 생성을 중단했어요.':'답변을 받지 못했어요. 다시 보내 주세요.');
+    } finally {inFlight.current=null;}
   }
 
   return (
@@ -431,16 +435,16 @@ export function AssessmentAssist({
               }
             }}
           />
-          {link && current?.active ? (
+          {(link && current?.active) || (!link && onAsk && isBusy) ? (
             <button
               type="button"
               aria-label="답변 중단"
               title="답변 중단"
               disabled={!available}
               onClick={() => {
-                if (current.active) {
+                if (link && current?.active) {
                   link.send({ type: 'chat.cancel', requestId: current.active });
-                }
+                } else inFlight.current?.abort();
               }}
             >
               <Square size={18} />

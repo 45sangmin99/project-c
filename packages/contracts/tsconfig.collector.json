@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "declaration": true,
+    "rootDir": "../../infra/desktop-agent/workspace",
+    "outDir": "./dist/collector"
+  },
+  "include": [
+    "../../infra/desktop-agent/workspace/privacy.mjs",
+    "../../infra/desktop-agent/workspace/evidence.mjs"
+  ]
+}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { GatewayLink } from './gateway-link.js';
+import { enabled } from './workspace-evidence.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import {
   type Attempt,
@@ -41,22 +42,11 @@ export class WorkspaceSubmission {
         () => true,
         () => false,
       ));
-    const [files, firstFlush] = await Promise.all([
-      frozen
-        ? this.gateway.call(a, 'save', saved, {}, 65000).catch(() => null)
-        : null,
-      frozen
-        ? this.gateway.call(a, 'flush', flush, {}, 10000).catch(() => null)
-        : null,
-    ]);
-    const logs =
-      frozen && firstFlush?.complete
-        ? await this.gateway
-            .call(a, 'flush', flush, {}, 10000)
-            .catch(() => null)
-        : firstFlush;
+    // 마지막 저장의 재검사에서 발생한 Diff까지 묶은 뒤 수집 완료를 판단한다.
+    const files=frozen?await this.gateway.call(a,'save',saved,{},65000).catch(()=>null):null;
+    const logs=frozen?await this.gateway.call(a,'flush',flush,{},10000).catch(()=>null):null;
     const current = await this.store.owned(a.userId, a.id);
-    if (current.lease !== a.lease || current.state !== 'SUBMITTING') return;
+    if(current.lease!==a.lease||current.state!=='SUBMITTING'||current.taskId!==a.taskId||current.generation!==a.generation)return;
     const gaps = await this.events.gaps(current);
     const waiting = elapsed(a.submittingAt) < minute;
     const missing = !!gaps.length || (attached && !logs?.complete);
@@ -99,9 +89,13 @@ export class WorkspaceSubmission {
       ref = await this.files.finalize(current, current.previousCheckpoint);
       fallbackAt = await this.files.savedAt(current.previousCheckpoint);
     }
+    const endedAt=new Date();
+    if(enabled(current)){
+      await this.events.writeIndex({...current,endedAt,submissionRef:ref,fallbackAt},missing);
+    }
     await this.store.update(current, {
       state: 'SUBMITTED',
-      endedAt: new Date(),
+      endedAt,
       submissionRef: ref,
       reviewSeenAt:
         a.runtime === 'kubernetes' &&
@@ -117,15 +111,9 @@ export class WorkspaceSubmission {
   }
   async park(a: Attempt): Promise<void> {
     await this.gateway.command(a, 'freeze', { manual: false });
-    const [, log] = await Promise.all([
-      this.gateway.call(a, 'save', saved, {}, 65000),
-      this.gateway.call(a, 'flush', flush, {}, 10000),
-    ]);
-    if (
-      !log.complete ||
-      !(await this.gateway.call(a, 'flush', flush, {}, 10000)).complete
-    )
-      return;
+    await this.gateway.call(a,'save',saved,{},65000);
+    const log=await this.gateway.call(a,'flush',flush,{},10000);
+    if(!log.complete)return;
     const fresh = await this.store.owned(a.userId, a.id);
     if (
       fresh.state !== 'SAVING' ||

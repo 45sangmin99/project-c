@@ -248,6 +248,13 @@ export class Antigravity {
     }
     this.fixed = model;
   }
+  calls=new Map();
+  agentId=randomUUID();
+  callAlias(raw) {
+    if(typeof raw!=='string'||!raw) return randomUUID();
+    if(!this.calls.has(raw)) this.calls.set(raw,randomUUID());
+    return this.calls.get(raw);
+  }
   frame(frame) {
     if (frame.id !== undefined && !frame.method) {
       this.pending.get(frame.id)?.(frame);
@@ -263,6 +270,8 @@ export class Antigravity {
       this.decisions.set(callId, {
         callId,
         id: frame.id,
+        toolCallId:this.callAlias(params.toolCall?.toolCallId),
+        requestId:this.active?.id,
         summary,
         options: params.options ?? [],
       });
@@ -309,7 +318,7 @@ export class Antigravity {
     } else if (['tool_call', 'tool_call_update'].includes(u?.sessionUpdate)) {
       const step = {
         type: 'tool.progress',
-        callId: String(u.toolCallId),
+        callId: this.callAlias(u.toolCallId),
         summary: clean(String(u.title ?? '')).slice(0, 2048),
         status: ['pending','in_progress','completed','failed'].includes(u.status)
           ? u.status : 'pending',
@@ -323,6 +332,9 @@ export class Antigravity {
         type: 'tool.progress',
         source: 'acp',
         actor: 'AI',
+        toolCallId:step.callId,
+        parent:'prompt/'+requestId,
+        agentId:this.agentId,
         content: { status: step.status, requestId },
       });
     } else if (u?.sessionUpdate === 'usage_update') {
@@ -330,7 +342,9 @@ export class Antigravity {
         type: 'chat.usage',
         source: 'acp',
         actor: 'AI',
-        content: { requestId, used: Number(u.used), size: Number(u.size), model: this.fixed },
+        parent:'prompt/'+requestId,
+        agentId:this.agentId,
+        content: { requestId, used:u.used, size:u.size, model:this.fixed },
       });
     }
   }
@@ -349,7 +363,9 @@ export class Antigravity {
       type: 'tool.decision',
       source: 'web',
       actor: 'USER',
-      content: { callId, allow: allow && !!option },
+      toolCallId:decision.toolCallId,
+      parent:decision.requestId ? 'prompt/'+decision.requestId : undefined,
+      content: { allow: allow && !!option },
     });
     this.emit({ type: 'tool.resolved', callId });
   }
@@ -365,7 +381,7 @@ export class Antigravity {
     this.seen.add(requestId);
     this.interrupted = false;
     this.progress = [];
-    const turn = { id: requestId, text: '', index: 0 };
+    const turn = { id: requestId, text: '', index: 0, started:Date.now() };
     this.active = turn;
     this.history.push({ requestId, role: 'user', text });
     this.emit({ type: 'chat.accepted', requestId, text });
@@ -374,6 +390,7 @@ export class Antigravity {
       source: 'acp',
       actor: 'USER',
       link: 'prompt/' + requestId,
+      agentId:this.agentId,
       content: { requestId, text, model: this.fixed },
     });
     const prompt = [{ type: 'text', text }];
@@ -403,11 +420,13 @@ export class Antigravity {
       source: 'acp',
       actor: 'AI',
       parent: 'prompt/' + turn.id,
+      agentId:this.agentId,
       content: {
         requestId: turn.id,
         text: turn.text,
         reason,
         model: this.fixed,
+        durationMs: Date.now()-turn.started,
         usage: numericUsage(usage),
       },
     });

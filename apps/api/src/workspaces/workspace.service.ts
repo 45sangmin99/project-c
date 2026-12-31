@@ -482,6 +482,7 @@ export class WorkspaceService {
           model: body.model,
           deadlineAt: deadlineAt.toISOString(),
           restore: !!a.startedAt,
+          provider:body.provider,
         },
         60000,
       );

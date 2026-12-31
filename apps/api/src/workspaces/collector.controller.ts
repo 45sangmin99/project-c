@@ -1,4 +1,5 @@
-import { codeWithRaon } from '@project-c/contracts/raon';
+import { checkTransfer } from './workspace-evidence.js';
+import { codeWithRaon, type RaonUsage } from '@project-c/contracts/raon';
 import { ideInput } from '@project-c/contracts';
 import {
   Body,
@@ -62,7 +63,11 @@ export class CollectorController {
       fail('STATE', '진행 중인 응시에서만 사용할 수 있습니다.', 403);
     const key = process.env.RAON_API_KEY;
     if (!key) fail('MODEL', '라온 설정을 확인해 주세요.', 503);
-    return codeWithRaon(body, key, AbortSignal.timeout(55000));
+    checkTransfer(body,body.files.map(f=>f.name));
+    let usage:RaonUsage|undefined;
+    const result=await codeWithRaon(body,key,AbortSignal.timeout(55000),value=>{usage=value;});
+    checkTransfer(result,result.edits.map(f=>f.name));
+    return {...result,...(usage?{usage}:{})};
   }
 
   @Post('event-batches')

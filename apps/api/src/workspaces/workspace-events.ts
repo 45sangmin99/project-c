@@ -1,12 +1,16 @@
+import {z} from 'zod';
+import type { RaonUsage } from '@project-c/contracts/raon';
+import {enabled, type Draft, browserBatch, capabilities, projectBatch, providerFor} from './workspace-evidence.js';
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
-  workspaceBatch,
   type WorkspaceBatch,
+  type BrowserActions,
+  type WorkspaceActivity,
   type WorkspaceChatLine,
 } from '@project-c/contracts';
 import { workspaceBatches as b, workspaces as w } from '@project-c/database';
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   type Attempt,
   fail,
@@ -15,9 +19,11 @@ import {
   isBrowserAssessment,
   isWorking,
 } from './workspace-policy.js';
-import { WorkspaceStorage } from './workspace-storage.js';
+import { WorkspaceStorage, submitted,prefix } from './workspace-storage.js';
 import { WorkspaceStore, type Transaction } from './workspace-store.js';
 
+const conflictRanges=z.array(z.tuple([z.int().positive(),z.int().positive()]));
+const actionReceipt=z.object({digest:z.string(),batchNumber:z.int(),batchDigest:z.string()});
 interface Ack {
   batchNumber: number;
   acceptedThrough: number;
@@ -43,15 +49,6 @@ function ranges(rows: BatchRange[], high: number): Omit<Ack, 'batchNumber'> {
     missing,
   };
 }
-function replay(row: typeof b.$inferSelect, digest: string): Ack {
-  if (row.digest !== digest)
-    fail('BATCH_CONFLICT', '같은 묶음 번호에 다른 기록이 있습니다.');
-  return {
-    batchNumber: row.batchNumber,
-    acceptedThrough: row.acceptedThrough,
-    missing: row.missing,
-  };
-}
 const selectRange = {
   firstSequence: b.firstSequence,
   lastSequence: b.lastSequence,
@@ -64,137 +61,198 @@ export class WorkspaceEvents {
     private readonly storage: WorkspaceStorage,
   ) {}
 
+  private readonly logger=new Logger(WorkspaceEvents.name);
+
   async receive(a: Attempt, batch: WorkspaceBatch): Promise<Ack> {
-    if (!a.taskId || a.id !== batch.attemptId)
-      fail('FORBIDDEN', '응시가 일치하지 않습니다.', 403);
-    return this.persist(a, batch, 'collector');
+    if (!a.taskId || a.id!==batch.attemptId || !a.startedAt || a.endedAt ||
+        !['RUNNING','SAVING','SUBMITTING'].includes(a.state))
+      fail('FORBIDDEN','진행 중인 응시가 아닙니다.',403);
+    const projected=projectBatch(a,batch);
+    const receipt=await this.store.db.transaction(async tx=>{
+      const live=await this.lock(tx,a,false);
+      return this.persist(tx,live,projected);
+    });
+    if(!receipt) fail('BATCH_CONFLICT','이미 받은 순번에 다른 기록이 있습니다.');
+    return receipt;
   }
 
-  // 직접 응시는 서버가 검증한 문답으로만 묶음을 만든다. 외부에서 순번·기록을 지정할 수 없다.
-  async recordBrowserTurn(
-    a: Attempt,
-    turn: { question: string; answer: string; askedAt: Date },
-  ): Promise<void> {
-    if (
-      !isBrowserAssessment(a) ||
-      !isWorking(a) ||
-      !a.deadlineAt ||
-      !a.startedAt ||
-      a.endedAt
-    ) {
-      fail('FORBIDDEN', '진행 중인 웹 평가가 아닙니다.', 403);
+  // API 복제본이 여러 개여도 웹 조작, 저장, AI 응답이 같은 순번을 차지하지 않는다.
+  private async lock(tx:Transaction, a:Attempt, browser:boolean):Promise<Attempt> {
+    const [live]=await tx.select().from(w).where(and(
+      eq(w.id,a.id),eq(w.userId,a.userId),eq(w.generation,a.generation),
+      isNotNull(w.startedAt),isNull(w.endedAt),
+      browser?and(eq(w.provider,'assessment'),isNull(w.taskId),eq(w.state,'RUNNING'),
+        isNull(w.pausedAt),sql`${w.deadlineAt} > clock_timestamp()`):
+        and(eq(w.taskId,required(a.taskId)),inArray(w.state,['RUNNING','SAVING','SUBMITTING'])),
+    )).for('update');
+    if(!live) fail('STALE','응시가 종료되거나 실행 환경이 변경됐습니다.',403);
+    return live;
+  }
+
+  private async browser(a:Attempt,drafts:Draft[],receipt?:BrowserActions):Promise<void> {
+    if(!isBrowserAssessment(a)||!isWorking(a)||!a.deadlineAt||!a.startedAt||a.endedAt)
+      fail('FORBIDDEN','진행 중인 웹 평가가 아닙니다.',403);
+    await this.store.db.transaction(async tx=>{
+      const live=await this.lock(tx,a,true);
+      const batch=browserBatch(live,drafts);
+      if(receipt){
+        const key=prefix(a.id)+'logs/receipts/'+receipt.id+'.json';
+        const digest=hash(JSON.stringify(receipt.actions));
+        const data=Buffer.from(JSON.stringify({digest,batchNumber:batch.batchNumber,batchDigest:hash(JSON.stringify(batch))}));
+        const prior=await this.storage.reserveActions(key,data);
+        if(prior){
+          const existing=actionReceipt.parse(JSON.parse(prior.toString()));
+          if(existing.digest!==digest) fail('KEY_CONFLICT','같은 요청에 다른 조작이 있습니다.');
+          const [saved]=await tx.select({digest:b.digest}).from(b)
+            .where(and(eq(b.attemptId,a.id),eq(b.batchNumber,existing.batchNumber)));
+          if(saved?.digest===existing.batchDigest) return;
+          await this.storage.put(key,data);
+        }
+      }
+      const ack=await this.persist(tx,live,batch);
+      if(!ack) fail('BATCH_CONFLICT','웹 기록의 순번을 확인하지 못했습니다.');
+    });
+  }
+
+  async recordActions(userId:string,id:string,receipt:BrowserActions):Promise<{ok:true}> {
+    const a=await this.store.owned(userId,id);
+    if(!enabled(a)||receipt.actions.some(item=>'path' in item && item.path!==undefined))
+      fail('FORBIDDEN','허용되지 않은 기록입니다.',403);
+    await this.browser(a,receipt.actions.map(content=>({source:'web',actor:'USER',type:'web.action',content})),receipt);
+    return {ok:true};
+  }
+  async recordBrowserTurn(a:Attempt, turn:{
+    question:string;answer:string;askedAt:Date;requestId?:string;usage?:RaonUsage;retryOf?:string;
+  }):Promise<void>{
+    const requestId=turn.requestId??randomUUID();
+    const context={source:'web',turnId:requestId} satisfies Partial<Draft>;
+    await this.browser(a,[
+      {...context,actor:'USER',type:'chat.send',timestamp:turn.askedAt.toISOString(),
+        content:{requestId,text:turn.question,...(turn.retryOf?{retryOf:turn.retryOf}:{})}},
+      {...context,actor:'AI',type:'chat.answer',parent:0,content:{
+        requestId,text:turn.answer,durationMs:Math.max(0,Date.now()-turn.askedAt.getTime()),
+        ...(turn.usage?{usage:{...turn.usage}}:{}),
+      }},
+    ]);
+  }
+  async recordBrowserFailure(a:Attempt, requestId:string,askedAt:Date,
+    reason:'provider'|'timeout'|'disconnected'|'sensitive'|'invalid'):Promise<void> {
+    if(!enabled(a)) return;
+    const context={source:'web',turnId:requestId} satisfies Partial<Draft>;
+    await this.browser(a,[
+      {...context,actor:'USER',type:'chat.attempt',timestamp:askedAt.toISOString(),content:{requestId}},
+      {...context,actor:'UNKNOWN',type:reason==='disconnected'?'chat.cancel':'chat.failure',parent:0,
+        content:{requestId,reason,durationMs:Math.max(0,Date.now()-askedAt.getTime())}},
+    ]);
+  }
+  // 답안 포인터 갱신과 같은 트랜잭션에서만 직접 저장으로 남긴다.
+  async recordSaves(tx:Transaction,a:Attempt,drafts:Draft[]):Promise<void>{
+    const live=await this.lock(tx,a,true);
+    if(!enabled(live) || !drafts.length) return;
+    const ack=await this.persist(tx,live,browserBatch(live,drafts));
+    if(!ack) fail('BATCH_CONFLICT','답안 저장 순번을 확인하지 못했습니다.');
+  }
+
+  private async persist(tx:Transaction,a:Attempt,batch:WorkspaceBatch):Promise<Ack|null> {
+    const digest=hash(JSON.stringify(batch));
+    const range={
+      firstSequence:batch.events[0].sequence,
+      lastSequence:required(batch.events.at(-1)).sequence,
+    };
+    const prior=await tx.select({...selectRange,batchNumber:b.batchNumber,digest:b.digest})
+      .from(b).where(eq(b.attemptId,a.id)).orderBy(asc(b.firstSequence));
+    const existing=prior.find(row=>row.batchNumber===batch.batchNumber ||
+      (row.firstSequence<=range.lastSequence&&row.lastSequence>=range.firstSequence));
+    if(existing) {
+      // 재묶음도 원래 번호로 해시를 대조한다. 충돌한 본문은 보관하지 않는다.
+      if(existing.firstSequence===range.firstSequence && existing.lastSequence===range.lastSequence &&
+        existing.digest===hash(JSON.stringify({...batch,batchNumber:existing.batchNumber})))
+        return {batchNumber:batch.batchNumber,...ranges(prior,a.lastSequence)};
+      if(enabled(a)){
+        const lo=range.firstSequence, hi=range.lastSequence;
+        const ranges=await this.conflicts(a);
+        if(!ranges.some(([x,y])=>x===lo&&y===hi)){
+          ranges.push([lo,hi]);
+          await this.storage.put(prefix(a.id)+'logs/conflicts.json',Buffer.from(JSON.stringify(ranges)));
+        }
+        await tx.update(w).set({logsIncomplete:true}).where(eq(w.id,a.id));
+      }
+      return null;
     }
-    const sequence = a.lastSequence + 1;
-    const requestId = randomUUID();
-    const batch = workspaceBatch.parse({
-      attemptId: a.id,
-      batchNumber: a.lastBatch + 1,
-      events: [
-        {
-          sequence,
-          timestamp: turn.askedAt.toISOString(),
-          type: 'chat.send',
-          source: 'web',
-          actor: 'USER',
-          parentSequence: null,
-          content: { requestId, text: turn.question },
-        },
-        {
-          sequence: sequence + 1,
-          timestamp: new Date().toISOString(),
-          type: 'chat.answer',
-          source: 'web',
-          actor: 'AI',
-          parentSequence: sequence,
-          content: { requestId, text: turn.answer },
-        },
-      ],
-    });
-    await this.persist(a, batch, 'browser');
+    const ack=ranges([...prior,range].sort((x,y)=>x.firstSequence-y.firstSequence),a.lastSequence);
+    const objectKey=await this.storage.writeBatch(batch,digest);
+    await tx.insert(b).values({attemptId:a.id,batchNumber:batch.batchNumber,objectKey,digest,...range,...ack});
+    await tx.update(w).set({
+      lastSequence:Math.max(a.lastSequence,range.lastSequence),
+      lastBatch:Math.max(a.lastBatch,batch.batchNumber),
+    }).where(eq(w.id,a.id));
+    return {batchNumber:batch.batchNumber,...ack};
   }
 
-  private async persist(
-    a: Attempt,
-    batch: WorkspaceBatch,
-    origin: 'collector' | 'browser',
-  ): Promise<Ack> {
-    const digest = hash(JSON.stringify(batch));
-    const same = and(
-      eq(b.attemptId, a.id),
-      eq(b.batchNumber, batch.batchNumber),
-    );
-    const [old] = await this.store.db.select().from(b).where(same);
-    if (old) return replay(old, digest);
-    // 같은 번호로 동시에 서로 다른 요청이 들어와도 기존 객체를 덮어쓰지 않는다.
-    const objectKey = await this.storage.writeBatch(batch, digest);
-    return this.store.db.transaction(async (tx) => {
-      const [saved] = await tx
-        .select({ last: w.lastSequence })
-        .from(w)
-        .where(
-          and(
-            eq(w.id, a.id),
-            eq(w.generation, a.generation),
-            origin === 'browser'
-              ? and(
-                  eq(w.userId, a.userId),
-                  eq(w.provider, 'assessment'),
-                  isNull(w.taskId),
-                  eq(w.state, 'RUNNING'),
-                  isNull(w.pausedAt),
-                  sql`${w.deadlineAt} > clock_timestamp()`,
-                )
-              : eq(w.taskId, required(a.taskId)),
-            isNull(w.endedAt),
-          ),
-        )
-        .for('update');
-      if (!saved) fail('STALE', '회수된 태스크입니다.', 403);
-      const [existing] = await tx.select().from(b).where(same);
-      if (existing) return replay(existing, digest);
-      const range = {
-        firstSequence: batch.events[0].sequence,
-        lastSequence: required(batch.events.at(-1)).sequence,
-      };
-      const ack = await this.append(tx, a.id, range, saved.last);
-      await tx.insert(b).values({
-        attemptId: a.id,
-        batchNumber: batch.batchNumber,
-        objectKey,
-        digest,
-        ...range,
-        ...ack,
-      });
-      await tx
-        .update(w)
-        .set({
-          lastSequence: sql`greatest(${w.lastSequence},${range.lastSequence})`,
-          lastBatch: sql`greatest(${w.lastBatch},${batch.batchNumber})`,
-        })
-        .where(eq(w.id, a.id));
-      return { batchNumber: batch.batchNumber, ...ack };
-    });
+  private async conflicts(a:Attempt):Promise<[number,number][]> {
+    if(!a.logsIncomplete) return [];
+    if(a.state==='SUBMITTED'){
+      const bytes=await this.storage.get(submitted(a)+'activity-index.json',a);
+      return z.object({conflicts:conflictRanges}).parse(JSON.parse(bytes.toString())).conflicts;
+    }
+    const bytes=await this.storage.get(prefix(a.id)+'logs/conflicts.json',a);
+    return conflictRanges.parse(JSON.parse(bytes.toString()));
   }
-  private async append(
-    tx: Transaction,
-    id: string,
-    next: BatchRange,
-    high: number,
-  ): Promise<Omit<Ack, 'batchNumber'>> {
-    const prior = await tx
-      .select(selectRange)
-      .from(b)
-      .where(eq(b.attemptId, id))
-      .orderBy(asc(b.firstSequence));
-    return ranges(
-      [...prior, next].sort((x, y) => x.firstSequence - y.firstSequence),
-      high,
-    );
+
+  async writeIndex(a:Attempt,unconfirmed=false):Promise<void>{
+    if(!enabled(a)) return;
+    const ref=required(a.submissionRef);
+    const manifest=await this.storage.manifest(ref,a);
+    const rows=await this.store.db.select({...selectRange,batchNumber:b.batchNumber,digest:b.digest,key:b.objectKey})
+      .from(b).where(eq(b.attemptId,a.id)).orderBy(asc(b.firstSequence));
+    const missing=ranges(rows,a.lastSequence).missing;
+    const conflicts=await this.conflicts(a);
+    const index={
+      schemaVersion:2,attemptId:a.id,submissionId:a.submissionId,problemId:a.problemId,
+      problemVersionId:a.problemVersionId,consentVersion:a.consentVersion,
+      provider:providerFor(a),model:a.model,generation:a.generation,
+      startedAt:a.startedAt,endedAt:a.endedAt,fallbackAt:a.fallbackAt,
+      manifest:ref,manifestSha256:hash(JSON.stringify(manifest)),files:manifest.files,
+      batchHash:'sha256(uncompressed-json)',batches:rows,missing,conflicts,
+      logsIncomplete:a.logsIncomplete||unconfirmed||!!missing.length||!!conflicts.length,
+      supported:capabilities(a),usage:'provider-reported-only',
+    };
+    await this.storage.put(submitted(a)+'activity-index.json',Buffer.from(JSON.stringify(index)));
+  }
+
+  async activity(a:Attempt,after:number):Promise<WorkspaceActivity>{
+    if(!enabled(a)||a.state!=='SUBMITTED'||!a.submissionRef||!a.endedAt)
+      fail('PENDING','제출한 새 기록만 열 수 있습니다.',403);
+    this.logger.log({access:'owner-activity',attemptId:a.id});
+    const rows=await this.store.db.select({...selectRange,key:b.objectKey})
+      .from(b).where(eq(b.attemptId,a.id)).orderBy(asc(b.firstSequence));
+    const events:WorkspaceActivity['events']=[];
+    let bytes=0;
+    const selected=rows.filter(row=>row.lastSequence>after).slice(0,16);
+    for(const row of selected){
+      const batch=await this.storage.readBatch(row.key,a);
+      for(const e of batch.events) {
+        if(e.sequence<=after) continue;
+        events.push(e);
+        bytes+=Buffer.byteLength(JSON.stringify(e));
+        if(events.length>=100 || bytes>512000) break;
+      }
+      if(events.length>=100 || bytes>512000) break;
+    }
+    const cursor=events.at(-1)?.sequence??after;
+    return {
+      events,next:rows.some(row=>row.lastSequence>cursor)?cursor:null,
+      missing:ranges(rows,a.lastSequence).missing,conflicts:await this.conflicts(a),
+      incomplete:a.logsIncomplete,fallbackAt:a.fallbackAt?.toISOString()??null,
+      unknown:capabilities(a).unknown,files:after?[]:(await this.storage.manifest(a.submissionRef,a)).files,
+    };
   }
   async history(a: Attempt, batches = 40): Promise<WorkspaceChatLine[]> {
+    if(a.state==='SUBMITTED'&&['antigravity','codex','claude'].includes(a.provider??'')) return [];
     return (await this.conversation(a, true, batches)).lines.slice(-100);
   }
   async conversation(a: Attempt, recent = false, batches = 40) {
+    this.logger.log({access:recent?'attempt-context':'attempt-review',attemptId:a.id});
     const limit = recent ? batches : 200;
     const rows = await this.store.db
       .select({ key: b.objectKey })
@@ -214,6 +272,7 @@ export class WorkspaceEvents {
       );
       for (const batch of records) {
         for (const event of batch.events) {
+          if((a.provider==='codex'||a.provider==='claude') && event.type.startsWith('chat.')) continue;
           const { text, requestId } = event.content;
           if (typeof text !== 'string') {
             if (event.type === 'chat.send' || event.type === 'chat.answer')
@@ -265,6 +324,7 @@ export class WorkspaceEvents {
       model: a.model,
       submissionRef: a.submissionRef,
       logRefs: rows.map((row) => row.key),
+      ...(enabled(a)?{indexRef:submitted(a)+'activity-index.json'}:{}),
       missingRanges: ranges(rows, a.lastSequence).missing,
       logsIncomplete: a.logsIncomplete,
     };

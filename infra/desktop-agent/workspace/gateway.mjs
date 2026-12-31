@@ -71,6 +71,8 @@ let browser = null,
   lastDuplicate,
   collectorParams;
 let inputChain = Promise.resolve();
+let activeProvider;
+let disconnected=false;
 const waiting = [];
 let renewedAt=0;
 let suspendedAt;
@@ -87,17 +89,18 @@ const sidecar = new LocalLink(collectorSocket, (frame) => {
   if (frame.browser) send(browser, frame.browser);
 });
 let events = Promise.resolve();
-function record(data) {
+function record(data, method='event') {
+  if(!running) return;
   events = events.then(async () => {
     if (!collectorReady) {
-      waiting.push(data);
+      waiting.push({data,method});
       return;
     }
     try {
-      await sidecar.call('event', data);
+      await sidecar.call(method, data, 30000);
     } catch {
       collectorReady = false;
-      waiting.push(data);
+      waiting.push({data,method});
     }
   });
 }
@@ -111,20 +114,18 @@ const runner = new LocalLink(runnerSocket, (frame) => {
       .then((result) => runner.call('ide.result', { id, result }))
       .catch(() => undefined);
   } else if (frame.event) record(frame.event);
-  else if (frame.direct)
-    void sidecar.call('direct', frame.direct).catch(() => {
-      collectorReady = false;
-    });
+  else if (frame.direct) record(frame.direct,'direct');
 });
 async function initCollector(params) {
   collectorParams = params;
   limit = params.limit;
   const result = await sidecar.call('init', {
     ...params,
-    working: running && !frozen,
+    working: running,
+    provider:activeProvider ?? params.provider,
   });
   collectorReady = result.ready;
-  if (collectorReady) for (const entry of waiting.splice(0)) record(entry);
+  if (collectorReady) for (const entry of waiting.splice(0)) record(entry.data,entry.method);
 }
 async function check() {
   const [info, collector] = await Promise.all([
@@ -157,9 +158,11 @@ async function control({ action, args = {}, collector }) {
       return runner.call('select', { model: args.model }, 29000);
     case 'start':
       if (running && !frozen) return {};
-      await sidecar.call('begin', {}, 60000);
+      activeProvider=args.provider ?? (await runner.call('check',{limit})).provider;
+      await sidecar.call('begin', {provider:activeProvider},60000);
       await runner.call('start', { ...args, limit });
       running = true;
+      record({source:'gateway',actor:'UNKNOWN',type:args.restore?'session.restore':'session.start',content:{}});
       renewedAt=Date.now();
       suspendedAt=undefined;
       paused = false;
@@ -186,7 +189,12 @@ async function control({ action, args = {}, collector }) {
         await inputChain;
         await runner.call('freeze', { ...args, limit });
         await events;
-        await sidecar.call('drain').catch(() => undefined);
+        if(waiting.length) {
+          await initCollector(collectorParams);
+          await events;
+        }
+        if(waiting.length) throw failure('COLLECTOR');
+        await sidecar.call('drain',{},30000);
         running = false;
         return {};
       } catch (error) {
@@ -200,6 +208,7 @@ async function control({ action, args = {}, collector }) {
       await events;
       if (waiting.length) await initCollector(collectorParams);
       await events;
+      if(waiting.length) return {complete:false};
       return sidecar.call('flush', {}, 9500);
     case 'logout':
       frozen = true;
@@ -257,8 +266,16 @@ async function attach(socket, initial) {
   browser?.terminate();
   if (socket.readyState !== WebSocket.OPEN) return;
   browser = socket;
+  if(disconnected && running && !frozen)
+    record({source:'gateway',actor:'UNKNOWN',type:'connection.restored',content:{}});
+  disconnected=false;
   socket.once('close', () => {
-    if (browser === socket) browser = null;
+    if(browser!==socket) return;
+    browser=null;
+    if(running && !frozen){
+      disconnected=true;
+      record({source:'gateway',actor:'UNKNOWN',type:'connection.lost',content:{}});
+    }
   });
   send(socket, { type: 'auth.ok' });
   socket.on('message', (raw) => {

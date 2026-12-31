@@ -10,7 +10,7 @@ project=sphinx-offline-$(date +%s)-$$
 compose=(docker compose -p "$project" -f infra/eks/tests/system/compose.yaml)
 test -z "$(docker ps -aq --filter label=com.docker.compose.project="$project")"
 for role in gateway runner sidecar compat; do docker image inspect "sphinx-eks-$role:check" >/dev/null; done
-git archive --format=tar HEAD -- package.json package-lock.json tsconfig.base.json apps/api apps/web/package.json packages infra/eks/tests/system/Dockerfile |
+git archive --format=tar HEAD -- package.json package-lock.json tsconfig.base.json apps/api apps/web/package.json packages infra/desktop-agent/workspace/privacy.mjs infra/desktop-agent/workspace/evidence.mjs infra/eks/tests/system/Dockerfile |
   docker build -t sphinx-eks-system:check -f infra/eks/tests/system/Dockerfile -
 trap '"${compose[@]}" down --volumes --timeout 10' EXIT
 "${compose[@]}" up -d --wait --wait-timeout 300 postgres storage cache

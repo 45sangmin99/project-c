@@ -1,3 +1,4 @@
+import { allowRaon,checkTransfer } from './workspace-evidence.js';
 import { functionalResult } from './functional-result.js';
 import { attemptMaterial } from '../catalog/practice-materials.js';
 import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
@@ -94,7 +95,7 @@ export class WorkspaceAnalysisService {
     return { a, saved };
   }
   private async withCoach<T>(id: string, run: (key: string) => Promise<T>) {
-    const key = process.env.RAON_API_KEY?.trim();
+    const key=allowRaon()?process.env.RAON_API_KEY?.trim():undefined;
     if (!key) fail('DISABLED', '지금은 평가에 연결할 수 없어요.', 503);
     if (this.chatting.has(id))
       fail('BUSY', '진행 중인 평가를 기다려 주세요.', 429);
@@ -180,6 +181,7 @@ export class WorkspaceAnalysisService {
         answer,
         file,
       });
+      checkTransfer(context,[file]);
       const report = await evaluate(key, context, official).catch(() =>
         fail(
           'FEEDBACK_UNAVAILABLE',
@@ -214,6 +216,11 @@ export class WorkspaceAnalysisService {
       return this.written(userId, id);
     });
   }
+  async activity(userId:string,id:string,after:number) {
+    const {a,saved}=await this.writtenAttempt(userId,id);
+    if(!saved) fail('PENDING','평가를 마친 뒤 기록을 열 수 있어요.');
+    return this.events.activity(a,after);
+  }
   async replay(
     userId: string,
     id: string,
@@ -225,7 +232,7 @@ export class WorkspaceAnalysisService {
     const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
     const { turns, partial } = pairTurns(history.lines);
-    const input = coachingTurns(turns);
+    const input = a.provider==='antigravity'||a.provider==='codex'||a.provider==='claude'?[]:coachingTurns(turns);
     const cacheKey =
       submitted(a) +
       'replay-v4-' +
@@ -235,6 +242,7 @@ export class WorkspaceAnalysisService {
     let notes = cached ? replayNotes.parse(cached).notes : [];
     if (generate && !cached && input.length) {
       notes = await this.withCoach(id, async (key) => {
+        checkTransfer(input);
         const result = await annotate(key, input, grade);
         await this.storage.put(
           cacheKey,
@@ -275,6 +283,7 @@ export class WorkspaceAnalysisService {
         a,
         { answer: saved.answer, file: saved.file },
       );
+      checkTransfer([input,context]);
       return discuss(
         key,
         context,
@@ -327,7 +336,7 @@ export class WorkspaceAnalysisService {
     if (!grade) fail('PENDING', '채점이 끝나면 질문할 수 있어요.');
     if (!safeQuestion(input))
       fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
-    const key = process.env.RAON_API_KEY?.trim();
+    const key=allowRaon()?process.env.RAON_API_KEY?.trim():undefined;
     if (!key || /\s/.test(key))
       fail('DISABLED', '지금은 RAON을 사용할 수 없어요.', 503);
     if (this.chatting.has(id)) fail('BUSY', '앞선 답변을 기다려 주세요.', 429);
@@ -421,7 +430,7 @@ export class WorkspaceAnalysisService {
         scores,
         feedback: workspaceFeedback.parse(cached),
       };
-    const key = process.env.RAON_API_KEY?.trim();
+    const key=allowRaon()?process.env.RAON_API_KEY?.trim():undefined;
     if (!key || /\s/.test(key)) return { state: 'disabled', ...view };
     // 단순 화면 조회나 새로고침만으로는 외부에 프롬프트를 보내지 않는다.
     if (!generate) return { state: 'available', ...view };

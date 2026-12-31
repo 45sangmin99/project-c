@@ -62,6 +62,7 @@ spec:
             - {name: WORKSPACE_WEB_ORIGIN, value: {{ $.Values.origin | quote }}}
             - {name: WEB_ORIGIN, value: "http://web:3000"}
             - {name: WORKSPACE_PRIVATE_BUCKET, value: {{ required "bucket" $.Values.bucket | quote }}}
+            - {name: WORKSPACE_RAON_OPT_OUT_CONFIRMED, value: {{ $.Values.raonOptOutConfirmed | quote }}}
             - {name: WORKSPACE_REQUIRE_FOLLOWUP, value: {{ $.Values.followUp | quote }}}
             {{- if eq $role "api" }}
             - {name: S3_BUCKET, value: {{ required "bucket" $.Values.bucket | quote }}}
