@@ -44,7 +44,7 @@ export function signalFor(hook, provider = 'antigravity') {
   };
 }
 
-const privateTarget =
+export const privateTarget =
   /(?:^|[\\/"'\s])(?:\.codex|\.claude(?:\.json)?|\.credentials\.json|\.gemini|\.antigravity|\.agy|\.ssh|\.aws|\.netrc|\.npmrc|\.env(?:\.[\w.-]+)?|credentials\.json|auth\.json|oauth_creds\.json|\.git-credentials)(?=[\\/"'\s]|$)|\/(?:home\/agent|proc|run\/sphinx(?:-agent)?)(?=[/"'\s]|$)|\b(?:agy|codex|claude)\s+(?:auth|login|logout|setup-token)\b/i;
 
 export function responseFor(hook, provider = 'antigravity', model) {

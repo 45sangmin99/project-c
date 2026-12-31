@@ -6,6 +6,7 @@ import { collectorSocket, listen, failure } from './local-link.mjs';
 import { root } from './files.mjs';
 import { Journal } from './journal.mjs';
 import { Snapshots } from './snapshots.mjs';
+import { serveModel } from './model-proxy.mjs';
 
 const task = await identify();
 const base = new URL(
@@ -44,6 +45,26 @@ async function transport(endpoint, data) {
   return response.json();
 }
 const journal = new Journal(transport);
+let modelServer;
+// Pi 응시에서만 연다. 답을 한 글자씩 넘겨야 하므로 transport와 달리 전체 시간을 재지 않는다.
+function openModel() {
+  if (journal.provider !== 'pi' || modelServer) return;
+  modelServer = serveModel({
+    isOpen: () => ready && working && !drained,
+    onUnlinked: (content) =>
+      void journal.record({ type: 'model.unlinked', source: 'gateway', actor: 'UNKNOWN', content }),
+    send: (endpoint, { body, headers, signal }) =>
+      fetch(new URL(endpoint, base), {
+        method: 'POST', redirect: 'error', body, signal,
+        headers: {
+          ...headers,
+          authorization: 'Bearer ' + token,
+          'x-task-id': task.taskId,
+          'content-type': 'application/json',
+        },
+      }),
+  });
+}
 async function beat() {
   if (!ready || delivering) return;
   delivering = true;
@@ -91,6 +112,7 @@ async function init(data) {
     restored = true;
   }
   ready = true;
+  openModel();
   try { await beat(); } catch (error) { ready=false; throw error; }
 }
 let drained = false;
@@ -123,6 +145,7 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       break;
     case 'begin':
       journal.provider=data?.provider ?? journal.provider;
+      openModel();
       if (!restored) {
         await files.run(() => files.restore());
         restored = true;
@@ -138,7 +161,17 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       if(working && !drained) await journal.record(data);
       break;
     case 'direct':
+      if(data.tool==='start') {
+        files.running.set(data.toolCallId,data);
+        break;
+      }
+      if(data.tool==='end' && files.running.has(data.toolCallId))
+        files.running.get(data.toolCallId).endedAt=data.endedAt;
       if(working && !drained) await files.run(async()=>{
+        if(data.tool==='end') {
+          await files.scan({immediate:true}).finally(()=>files.running.delete(data.toolCallId));
+          return;
+        }
         if(!data.scanOnly) files.direct.set(data.path,data);
         try {
           await files.scan({immediate:true});

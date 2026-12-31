@@ -5,6 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { account, Antigravity, cli } from './antigravity.mjs';
 import { NativeCli, nativePrograms, nativeProviders } from './native-cli.mjs';
 import { Raon } from './raon.mjs';
+import { hasPi, installPi, Pi, piProgram, piSettings } from './pi.mjs';
+import { modelPort } from './model-proxy.mjs';
 import { listenForHooks } from './hook-server.mjs';
 import { clean } from './privacy.mjs';
 import {
@@ -23,12 +25,19 @@ import { Terminals, shellUid } from './terminal.mjs';
 process.umask(0o002);
 await initRoot();
 const profile=process.env.WORKSPACE_PROVIDER??'raon';
-const available = ['raon', 'antigravity', ...(await nativeProviders())];
+const piOptions = piSettings(process.env.WORKSPACE_PI);
+const available = ['raon', 'antigravity', ...(await nativeProviders()), ...(piOptions && (await hasPi()) ? ['pi'] : [])];
 if (profile !== 'choice' && !available.includes(profile)) throw failure('MODEL');
-const providers = profile === 'choice' ? available : [profile];
+const installed = profile === 'choice' && available.includes('pi')
+  // Pi 시범 이미지에는 Antigravity 실행 파일이 없을 수 있다.
+  && !(await access(cli.executable, constants.X_OK).then(() => true, () => false))
+  ? available.filter((name) => name !== 'antigravity') : available;
+const providers = profile === 'choice' ? installed : [profile];
 if (providers.includes('antigravity')) await access(cli.executable, constants.X_OK);
 let provider=profile==='choice'?null:profile;
-let loggedIn = provider==='raon',
+// 우리 서버를 거치는 AI는 응시자가 로그인하지 않는다.
+const managed = () => provider === 'raon' || provider === 'pi';
+let loggedIn = managed(),
   started = false,
   paused = false,
   frozen = false,
@@ -54,8 +63,19 @@ const raon=new Raon(emit, record, (raon) => broadcast({ raon }), {
   running: () => started && !paused && !frozen && Date.now() < deadlineAt,
 });
 const personal=new Antigravity(emit,record);
+if (available.includes('pi')) {
+  await installPi(piProgram.settings, {
+    baseUrl: `http://127.0.0.1:${modelPort}/v1`, api: piOptions.api, models: piOptions.models,
+  });
+}
+const pi = available.includes('pi')
+  ? new Pi(emit, record, { direct: (direct) => broadcast({ direct }) }, {
+      models: piOptions.models.map(({ id }) => id), approval: piOptions.approval,
+    })
+  : null;
 function agentFor(name) {
   if (name === 'raon') return raon;
+  if (name === 'pi') return pi;
   if (!name || name === 'antigravity') return personal;
   return new NativeCli(nativePrograms[name]);
 }
@@ -87,7 +107,7 @@ function sync() {
   });
 }
 async function verify() {
-  if (!provider || agent === raon) return loggedIn;
+  if (!provider || managed()) return loggedIn;
   loggedIn = await account(program().status, program().executable);
   if (loggedIn && agent === personal) {
     try {
@@ -152,6 +172,7 @@ async function stopWriters() {
   terminals.close('agent');
   terminals.close('login');
   if(agent===personal)agent.close(false);
+  if(agent===pi)pi?.close();
   await signalChildren('SIGTERM');
   await delay(150);
   await signalChildren('SIGKILL');
@@ -214,11 +235,11 @@ async function input(message) {
   if(type==='login.choose'){
     if (provider || started || !providers.includes(data.provider)) throw failure('MODEL');
     provider=data.provider;
-    loggedIn=provider==='raon';
+    loggedIn=managed();
     agent = agentFor(provider);
     return sync();
   }
-  if ((type.startsWith('login.') || data?.terminal === 'login') && (!provider || agent === raon))
+  if ((type.startsWith('login.') || data?.terminal === 'login') && (!provider || managed()))
     throw failure('INPUT');
   if (started && agent instanceof NativeCli && type.startsWith('login.')) throw failure('STATE');
   if (type === 'login.open') return login(data?.method);
@@ -244,7 +265,7 @@ async function input(message) {
     case 'chat.cancel':
       return agent.cancel(requestId);
     case 'tool.decision':
-      if(agent!==personal)throw failure('INPUT');
+      if(agent!==personal&&(!pi||agent!==pi))throw failure('INPUT');
       return agent.decide(data.callId, data.allow);
     case 'terminal.open':
       return terminals.open('bash');
@@ -370,7 +391,7 @@ async function handle({ method, data }) {
       return freeze(data);
     case 'logout':
       await stopWriters();
-      if (provider && agent !== raon) return logout();
+      if (provider && !managed()) return logout();
       return;
     default:
       throw failure('UNKNOWN');

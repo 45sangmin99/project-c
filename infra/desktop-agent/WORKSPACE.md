@@ -120,3 +120,15 @@ rm auth.json
 - 전송 전과 수집 시 같은 경로·민감정보 검사를 거친다. 인증 구간, 개별 키 입력, 클립보드 원문, 온전한 터미널 출력은 기록하지 않는다. 파일 변경은 저장 전후의 해시와 변경 근거가 일치할 때 주체를 연결한다. 자동으로 연 파일과 주체를 확인할 수 없는 변경은 사용자 행동으로 단정하지 않는다.
 - 제출 시 `activity-index.json`에 배치 순서, 해시, 누락과 충돌을 남긴다. 본인은 서술 평가를 마친 뒤 리포트에서 확인한다. 누락·지원하지 않는 항목은 감점에 쓰지 않는다. 별도 30일 삭제 정책은 적용하지 않았다.
 - 저장소 루트에서 `node --test infra/desktop-agent/workspace-evidence.test.mjs infra/desktop-agent/workspace-hooks.test.mjs infra/desktop-agent/raon.test.mjs`로 합성 입력을 검사한다. Linux 이미지 연결 검사는 `bash infra/eks/tests/runner-image.sh`로 실행한다.
+
+## Pi 연결
+
+- `workspace/pi.mjs`가 Pi를 RPC로 실행하고 `workspace/pi-extension.mjs`가 Pi 안에서 실행 전 확인, 기록, 하위 에이전트를 맡는다. 하위 에이전트에도 같은 확장을 붙여 빠지는 기록이 없게 한다.
+- 모델 요청은 Pi → Sidecar(`127.0.0.1:8790`) → API → AI 게이트웨이로 간다. 모델 고정, 응시 상태, 동시 요청 수는 API가 확인한다. 요청마다 `x-sphinx-call` 번호를 붙여 게이트웨이 로그와 응시 기록을 잇는다.
+- 남기는 기록: 프롬프트와 답변, 모델 호출마다 요청한 모델과 답한 모델, 토큰, 재시도와 취소, 파일 수정 요청의 경로와 내용, 명령어와 종료 코드, 승인 여부, 하위 에이전트의 같은 기록. 명령 출력 전체는 남기지 않고 테스트 요약만 남긴다.
+- 긴 대화를 줄이려고 Pi가 스스로 부른 모델은 `purpose: compaction`으로 남긴다. 이 요청에는 Pi가 번호를 붙이지 않는다. 번호가 없는 요청은 Sidecar가 `model.unlinked`로 따로 남긴다. 압축 기록과 짝이 맞지 않으면 누군가 중계 주소를 직접 부른 것이다.
+- 취소한 요청은 토큰을 받지 못할 수 있다. 0으로 적지 않고 비워 둔다. 정확한 값은 게이트웨이 로그에서 확인한다.
+- 명령이 실행되는 동안 바뀐 파일은 그 명령의 번호에 잇되 주체는 `UNKNOWN`으로 둔다. 같은 때 응시자가 고쳤을 수도 있다. 명령 둘이 함께 돌면 잇지 않는다.
+- 비밀과 개인정보는 해당 부분만 `[가림]`으로 바꾼다. 프롬프트는 가린 뒤 AI에게 보낸다. AI가 읽는 파일의 내용은 가리지 않는다. 가린 글로 파일을 고치면 원본이 망가지기 때문이다.
+- 작업 폴더의 Pi 확장, 설정, MCP는 불러오지 않는다. `AGENTS.md`, `CLAUDE.md`, `.agents/skills`, `.pi/prompts`만 읽는다.
+- `PI_SCRIPT=<pi의 dist/bundle/cli.js> node --test infra/desktop-agent/pi.test.mjs`로 실제 Pi와 가짜 게이트웨이를 맞춰 본다. `PI_SCRIPT`가 없으면 실제 실행 시험은 건너뛴다.
