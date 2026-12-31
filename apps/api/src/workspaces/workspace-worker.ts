@@ -7,16 +7,29 @@ import {
 } from '@nestjs/common';
 import {
   workspaceConsents as consents,
+  writtenReviews as reviews,
   workspaceTickets as tickets,
   workspaces as w,
 } from '@project-c/database';
-import { and, asc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  notExists,
+} from 'drizzle-orm';
+import { admission } from './workspace-admission.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceLifecycle } from './workspace-lifecycle.js';
 import {
   type Attempt,
   elapsed,
   expired,
+  disconnectWindow,
   loginExpired,
   recoveryWindow,
 } from './workspace-policy.js';
@@ -74,17 +87,53 @@ export class WorkspaceWorker
       }),
     );
   }
+  async expireReviews(): Promise<void> {
+    // 이 정책이 적용된 새 응시만 정리한다. 이전 제출이나 평가가 확정된 행은 대상에서 제외한다.
+    const db = this.store.db;
+    await db
+      .update(w)
+      .set({
+        state: 'INCOMPLETE',
+        cleanedAt: null,
+        reviewSeenAt: null,
+        submissionRef: null,
+        wakeAt: new Date(),
+        notice: '제출 후 10분간 접속하지 않아 미완료 처리했습니다.',
+      })
+      .where(
+        and(
+          eq(w.runtime, 'kubernetes'),
+          eq(w.runtimeId, this.config.runtimeId),
+          eq(w.state, 'SUBMITTED'),
+          lte(w.reviewSeenAt, new Date(Date.now() - disconnectWindow)),
+          notExists(
+            db
+              .select({ id: reviews.attemptId })
+              .from(reviews)
+              .where(eq(reviews.attemptId, w.id)),
+          ),
+        ),
+      );
+  }
   async tick(): Promise<void> {
     if (this.busy || this.pending.size >= 32) return;
     this.busy = true;
     try {
       const now = new Date();
+      if (this.config.maxWaiting)
+        await this.store.db.transaction((tx) =>
+          admission(tx, this.config, false),
+        );
       const due = await this.store.db.transaction(async (tx) => {
         const candidates = await tx
           .select({ id: w.id })
           .from(w)
           .where(
             and(
+              eq(w.runtime, this.config.runtime),
+              this.config.runtime === 'kubernetes'
+                ? eq(w.runtimeId, this.config.runtimeId)
+                : undefined,
               isNull(w.cleanedAt),
               lte(w.wakeAt, now),
               or(isNull(w.leaseUntil), lte(w.leaseUntil, now)),
@@ -116,6 +165,7 @@ export class WorkspaceWorker
       }
       if (Date.now() - this.lastClean >= 60000) {
         this.lastClean = Date.now();
+        if (this.config.runtime === 'kubernetes') await this.expireReviews();
         await this.clean();
       }
     } finally {
@@ -144,7 +194,9 @@ export class WorkspaceWorker
         a.state === 'AWAY' && !a.taskId
           ? 15000
           : a.state === 'RUNNING'
-            ? 5000
+            ? a.runtime === 'kubernetes'
+              ? 2000
+              : 5000
             : a.state === 'PREPARING'
               ? // 사람이 기다리고 있으므로 작업자가 도는 1초마다 확인한다.
                 500
@@ -170,8 +222,21 @@ export class WorkspaceWorker
     if (elapsed(a.faultAt) >= recoveryWindow)
       return this.lifecycle.invalidate(
         a,
-        '10분 안에 복구하지 못했습니다. 다시 응시할 수 있습니다.',
+        '5분 안에 복구하지 못했습니다. 다시 응시할 수 있습니다.',
       );
+    if (a.state === 'QUEUED') return;
+    if (
+      a.state === 'RUNNING' &&
+      a.runtime === 'kubernetes' &&
+      elapsed(a.systemCheckedAt) >= 8000
+    ) {
+      if (elapsed(a.systemCheckedAt) >= recoveryWindow + 8000)
+        return this.lifecycle.invalidate(
+          a,
+          '5분 안에 시스템을 복구하지 못했습니다. 다시 응시할 수 있습니다.',
+        );
+      return this.lifecycle.monitor(a);
+    }
     if (!a.pausedAt && expired(a.deadlineAt))
       return this.submission.automatic(a);
     if (a.state === 'READY' && loginExpired(a)) {
@@ -208,6 +273,8 @@ export class WorkspaceWorker
     }
     if (a.state === 'AWAY') {
       if (a.taskId) await this.lifecycle.retire(a);
+      else if (elapsed(a.disconnectedAt) >= disconnectWindow)
+        await this.submission.automatic(a);
       return;
     }
     return this.lifecycle.monitor(a);

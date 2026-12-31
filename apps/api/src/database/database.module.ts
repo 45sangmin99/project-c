@@ -18,7 +18,12 @@ const LOCAL_DATABASE_URL =
     {
       provide: DATABASE,
       useFactory: () =>
-        createDatabase(process.env.DATABASE_URL ?? LOCAL_DATABASE_URL),
+        createDatabase(
+          process.env.DATABASE_URL ?? LOCAL_DATABASE_URL,
+          process.env.WORKSPACE_RUNTIME === 'kubernetes'
+            ? { connectionTimeoutMillis: 2500, query_timeout: 6000 }
+            : {},
+        ),
     },
   ],
   exports: [DATABASE],

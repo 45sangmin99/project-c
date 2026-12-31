@@ -7,6 +7,7 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -64,7 +65,22 @@ async function each<T>(
 export class WorkspaceStorage implements OnApplicationShutdown {
   private readonly s3: S3Client;
   private readonly bucket: string;
+  private readonly versioned: boolean;
+  private readonly publicMaterials =
+    process.env.WORKSPACE_SHARED_MATERIALS_BUCKET;
+  private readBucket(key: string) {
+    if (
+      this.versioned &&
+      /^practice-materials\/[A-Za-z0-9_-]+\/shared\//.test(key)
+    ) {
+      if (!this.publicMaterials)
+        fail('CONFIG', '공유 초기 파일 저장소가 없습니다.', 503);
+      return this.publicMaterials;
+    }
+    return this.bucket;
+  }
   constructor(config: WorkspaceConfig) {
+    this.versioned = config.runtime === 'kubernetes';
     this.bucket = config.bucket;
     this.s3 = new S3Client({
       region: config.region,
@@ -94,13 +110,16 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     );
   }
 
-  async put(key: string, data: Buffer): Promise<void> {
+  async put(key: string, data: Buffer, batchDigest?: string): Promise<void> {
     const sha = hash(data);
     await this.s3.send(
       new PutObjectCommand({
         Bucket: this.bucket,
         Key: key,
         Body: data,
+        ...(this.versioned && batchDigest
+          ? { Metadata: { 'batch-sha256': batchDigest } }
+          : {}),
         ChecksumSHA256: checksum(sha),
         CacheControl: 'private, no-store',
       }),
@@ -158,7 +177,7 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   async get(key: string): Promise<Buffer> {
     const response = await this.s3.send(
       new GetObjectCommand({
-        Bucket: this.bucket,
+        Bucket: this.readBucket(key),
         Key: key,
         ChecksumMode: 'ENABLED',
       }),
@@ -191,7 +210,7 @@ export class WorkspaceStorage implements OnApplicationShutdown {
       '-' +
       digest +
       '.json.gz';
-    await this.put(key, await compress(JSON.stringify(data)));
+    await this.put(key, await compress(JSON.stringify(data)), digest);
     return key;
   }
   async readBatch(key: string): Promise<WorkspaceBatch> {
@@ -247,7 +266,7 @@ export class WorkspaceStorage implements OnApplicationShutdown {
       urls[sha] = await getSignedUrl(
         this.s3,
         new GetObjectCommand({
-          Bucket: this.bucket,
+          Bucket: this.readBucket(key),
           Key: objectKey(root, sha),
         }),
         { expiresIn: 300 },
@@ -336,6 +355,7 @@ export class WorkspaceStorage implements OnApplicationShutdown {
     keep = new Set<string>(),
     before = Infinity,
   ): Promise<void> {
+    if (this.versioned) return this.removeVersions(root, keep, before);
     let token: string | undefined;
     do {
       const page = await this.s3.send(
@@ -363,5 +383,58 @@ export class WorkspaceStorage implements OnApplicationShutdown {
       }
       token = page.NextContinuationToken;
     } while (token);
+  }
+  // 버전 관리 버킷의 현재 객체만 지우면 이전 파일과 행동 기록이 남는다.
+  private async removeVersions(
+    root: string,
+    keep: Set<string>,
+    before: number,
+  ) {
+    if (!/^(?:workspaces|training)\/[A-Za-z0-9_-]+\/(?:backup\/)?$/.test(root))
+      fail('CLEANUP', '정리할 경로를 확인해 주세요.', 503);
+    let key: string | undefined;
+    let version: string | undefined;
+    for (;;) {
+      const page = await this.s3.send(
+        new ListObjectVersionsCommand({
+          Bucket: this.bucket,
+          Prefix: root,
+          KeyMarker: key,
+          VersionIdMarker: version,
+        }),
+      );
+      const objects = [
+        ...(page.Versions ?? []),
+        ...(page.DeleteMarkers ?? []),
+      ].flatMap((item) => {
+        if (
+          !item.Key?.startsWith(root) ||
+          !item.VersionId ||
+          !item.LastModified
+        )
+          fail('CLEANUP', '저장 버전을 확인할 수 없습니다.', 503);
+        if (keep.has(item.Key) || item.LastModified.getTime() >= before)
+          return [];
+        return [{ Key: item.Key, VersionId: item.VersionId }];
+      });
+      if (objects.length) {
+        const removed = await this.s3.send(
+          new DeleteObjectsCommand({
+            Bucket: this.bucket,
+            Delete: { Objects: objects, Quiet: true },
+          }),
+        );
+        if (removed.Errors?.length)
+          fail('CLEANUP', '버전 정리를 재시도합니다.', 503);
+      }
+      if (!page.IsTruncated) return;
+      if (
+        !page.NextKeyMarker ||
+        (key === page.NextKeyMarker && version === page.NextVersionIdMarker)
+      )
+        fail('CLEANUP', '저장 목록을 다시 확인합니다.', 503);
+      key = page.NextKeyMarker;
+      version = page.NextVersionIdMarker;
+    }
   }
 }

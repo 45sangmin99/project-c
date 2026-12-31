@@ -290,7 +290,11 @@ export class PracticeLibrary {
       .where(
         and(
           eq(workspaces.userId, userId),
-          notInArray(workspaces.state, ['ABANDONED', 'INVALIDATED']),
+          notInArray(workspaces.state, [
+            'ABANDONED',
+            'INVALIDATED',
+            'INCOMPLETE',
+          ]),
         ),
       )
       .orderBy(asc(workspaces.createdAt));

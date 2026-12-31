@@ -15,6 +15,8 @@ const response = z.object({
   data: z.unknown(),
 });
 export const checkResult = z.object({
+  provider: z.enum(['raon', 'antigravity']).optional(),
+  suspendedAt: z.number().optional(),
   loginReady: z.boolean(),
   busy: z.boolean(),
   warnings: z.array(z.string()),
@@ -53,9 +55,14 @@ export class GatewayLink {
     a: Attempt,
     kind: 'control' | 'browser',
     fresh = false,
+    logout = false,
   ): Promise<WebSocket> {
-    const task = await this.store.task(a);
-    const route = await this.runtime.resolve(a, task, fresh);
+    const route = await this.runtime.resolve(
+      a,
+      () => this.store.task(a),
+      fresh,
+      kind === 'control' && logout,
+    );
     const key = await importPKCS8(this.config.signingKey, 'ES256');
     const token = await new SignJWT({
       attemptId: a.id,
@@ -88,7 +95,7 @@ export class GatewayLink {
       return socket;
     } catch {
       socket.terminate();
-      if (!fresh) return this.connect(a, kind, true);
+      if (!fresh) return this.connect(a, kind, true, logout);
       fail('GATEWAY', '작업 환경에 연결하지 못했습니다.', 503);
     }
   }
@@ -100,7 +107,7 @@ export class GatewayLink {
     args: Record<string, unknown> = {},
     timeout = 12000,
   ): Promise<T> {
-    const socket = await this.connect(a, 'control');
+    const socket = await this.connect(a, 'control', false, action === 'logout');
     try {
       const raw = await new Promise<string>((resolve, reject) => {
         const timer = setTimeout(
@@ -122,7 +129,9 @@ export class GatewayLink {
             ...(action === 'probe'
               ? {
                   collector: {
-                    token: this.store.collectorToken(a),
+                    ...(a.runtime === 'kubernetes'
+                      ? {}
+                      : { token: this.store.collectorToken(a) }),
                     sequence: a.lastSequence,
                     batchNumber: a.lastBatch,
                     limit: a.submissionLimit,
@@ -135,7 +144,7 @@ export class GatewayLink {
       const answer = response.parse(JSON.parse(raw));
       if (!answer.ok) {
         if (answer.code === 'LOGIN_REQUIRED')
-          fail('LOGIN_REQUIRED', '라온 연결을 확인해 주세요.');
+          fail('LOGIN_REQUIRED', 'AI 연결을 확인해 주세요.');
         if (answer.code === 'MODEL')
           fail('MODEL', '선택한 도구를 열 수 없습니다.');
         if (answer.code === 'BUSY')
@@ -152,8 +161,12 @@ export class GatewayLink {
     }
   }
 
-  check(a: Attempt, action: 'probe' | 'check' = 'check'): Promise<CheckResult> {
-    return this.call(a, action, checkResult);
+  check(
+    a: Attempt,
+    action: 'probe' | 'check' = 'check',
+    renew = false,
+  ): Promise<CheckResult> {
+    return this.call(a, action, checkResult, { renew });
   }
   async command(
     a: Attempt,

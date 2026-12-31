@@ -1,0 +1,7 @@
+# Build on a reviewed base image containing aws, kubectl, psql, Python 3.11+
+# and the public Seoul RDS CA. No credentials or kubeconfig in any layer.
+ARG OPS_BASE
+FROM ${OPS_BASE}
+COPY control.py safety.py runs.py /opt/sphinx/ops/
+RUN command -v aws && command -v kubectl && command -v psql && test -s /etc/ssl/rds.pem && python3 -B -c 'import sys; assert sys.version_info >= (3, 11)'
+ENV PYTHONDONTWRITEBYTECODE=1

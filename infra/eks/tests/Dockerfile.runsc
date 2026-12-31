@@ -1,0 +1,5 @@
+FROM sphinx-eks-compat:check
+ADD gvisor.tar.bz2 /opt/gvisor/
+ENV PATH=/opt/gvisor:${PATH}
+USER 11001:12000
+ENTRYPOINT ["runsc","--root=/tmp/runtime","--rootless","--ignore-cgroups","--network=none","--platform=systrap","--overlay2=all:memory","do"]

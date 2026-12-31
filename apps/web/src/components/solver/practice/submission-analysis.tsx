@@ -15,10 +15,12 @@ import { api, describe } from './api';
 
 export function SubmissionAnalysis({
   attemptId,
+  followUp,
   problemId,
   children,
 }: {
   readonly attemptId: string;
+  readonly followUp?: boolean;
   readonly problemId: string;
   readonly children: ReactNode;
 }) {
@@ -41,6 +43,25 @@ export function SubmissionAnalysis({
       });
     return () => controller.abort();
   }, [path, retry]);
+  useEffect(() => {
+    if (!followUp || result?.state !== 'written') return;
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      void api(path, writtenResult, undefined, undefined, controller.signal)
+        .then((next) => {
+          if (!controller.signal.aborted && next.state === 'complete')
+            setResult(next);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setError('연결을 확인하고 다시 시도해 주세요.');
+        });
+    }, 20000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [followUp, path, result?.state]);
   if (!result)
     return (
       <section role="status" className="p-6">
@@ -108,11 +129,19 @@ export function SubmissionAnalysis({
     );
   }
   return (
-    <WrittenForm
-      onSubmit={async (input) =>
-        setResult(await api(path, writtenResult, input))
-      }
-    />
+    <>
+      {followUp && (
+        <p role="status">
+          {error ||
+            '답변 전 10분 연속 연결이 끊기면 미완료로 처리하고 파일과 행동 기록을 삭제합니다.'}
+        </p>
+      )}
+      <WrittenForm
+        onSubmit={async (input) =>
+          setResult(await api(path, writtenResult, input))
+        }
+      />
+    </>
   );
 }
 

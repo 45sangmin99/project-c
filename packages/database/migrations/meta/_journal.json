@@ -169,6 +169,13 @@
       "when": 1798647519278,
       "tag": "0023_problem_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798651103867,
+      "tag": "0024_eks_workspaces",
+      "breakpoints": true
     }
   ]
 }

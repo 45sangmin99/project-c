@@ -17,7 +17,7 @@ export const workspaceConsent = z.strictObject({
   training: z.boolean(),
 });
 export const workspaceStart = z.strictObject({
-  provider: z.literal('raon'),
+  provider: z.enum(['raon', 'antigravity']),
   model: z.string().trim().min(1).max(160),
 });
 export const workspaceSubmit = z.strictObject({
@@ -31,6 +31,7 @@ export const workspaceTicket = z.strictObject({
   expiresAt: z.iso.datetime(),
 });
 export const workspaceState = z.enum([
+  'QUEUED',
   'PREPARING',
   'READY',
   'RUNNING',
@@ -41,6 +42,7 @@ export const workspaceState = z.enum([
   'SUBMITTED',
   'ABANDONED',
   'INVALIDATED',
+  'INCOMPLETE',
 ]);
 /**
  * 가상 환경을 준비하는 단계
@@ -53,6 +55,13 @@ export const workspacePreparing = z.object({
   since: z.iso.datetime(),
 });
 export type WorkspacePreparing = z.infer<typeof workspacePreparing>;
+export const workspaceSections = z.array(
+  z.object({
+    title: z.string(),
+    intro: z.string().optional(),
+    items: z.array(z.string()),
+  }),
+);
 export const workspaceStatus = z.object({
   attemptId: z.uuid(),
   problemVersionId: z.uuid().nullish(),
@@ -62,10 +71,12 @@ export const workspaceStatus = z.object({
       client: z.string(),
       request: z.string(),
       number: z.int().positive(),
+      sections: workspaceSections.optional(),
     })
     .optional(),
   problemId: workspaceProblem,
   state: workspaceState,
+  queuePosition: z.int().positive().optional(),
   loginReady: z.boolean(),
   prepareUntil: z.iso.datetime().nullable(),
   extended: z.boolean(),
@@ -78,6 +89,7 @@ export const workspaceStatus = z.object({
   submissionId: z.uuid().nullable(),
   fallbackAt: z.iso.datetime().nullable(),
   logsIncomplete: z.boolean(),
+  followUpPending: z.boolean().optional(),
   notice: z.string().nullable(),
   submissionLimit: z.number().int().positive(),
   generation: z.number().int(),
@@ -112,6 +124,10 @@ export const workspaceAuth = z.strictObject({
   ticket: z.string().regex(/^[\w-]{43}$/),
 });
 export const workspaceInput = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('login.choose'),
+    data: z.strictObject({ provider: z.enum(['raon', 'antigravity']) }),
+  }),
   z.strictObject({ type: z.literal('login.open'), data: empty }),
   z.strictObject({ type: z.literal('login.logout'), data: empty }),
   z.strictObject({ type: z.literal('terminal.open'), data: empty }),

@@ -1,0 +1,268 @@
+{
+  "uid": "sphinx-dev",
+  "title": "Sphinx 개발 환경",
+  "schemaVersion": 40,
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "panels": [
+    {
+      "id": 1,
+      "title": "서비스 준비",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx_service_ready",
+          "legendFormat": "{{service}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sphinx_db_reachable",
+          "legendFormat": "DB",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sphinx_probe_ready",
+          "legendFormat": "수집",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "응시 환경",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx_nodes",
+          "legendFormat": "워커",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sphinx_attempt_jobs",
+          "legendFormat": "응시 작업",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sphinx_recent_pod_failures",
+          "legendFormat": "최근 생성 실패",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "메모리 사용률",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx_host_memory_ratio",
+          "legendFormat": "PlayGround",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sphinx_peak_node_memory_ratio",
+          "legendFormat": "워커 최대",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "루트 디스크",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx_root_free_bytes",
+          "legendFormat": "여유",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "prometheus_tsdb_storage_blocks_bytes",
+          "legendFormat": "완성된 TSDB 블록",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "최근 24시간 블록 순증가량",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx:tsdb_daily_net_bytes",
+          "legendFormat": "용량 차이",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "월 비용",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "sphinx"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sphinx_monthly_cost_usd",
+          "legendFormat": "누적",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sphinx_monthly_limit_usd",
+          "legendFormat": "한도",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "sphinx"
+          }
+        }
+      ]
+    }
+  ]
+}

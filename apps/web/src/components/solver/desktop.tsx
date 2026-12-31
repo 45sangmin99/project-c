@@ -26,6 +26,7 @@ type DesktopProps = {
   readonly contents: Partial<Record<AppId, AppFrameProps['children']>>;
   readonly practice?: {
     readonly preparing?: boolean;
+    readonly personal?: boolean;
     readonly disabled: boolean;
     readonly notice?: string;
   };
@@ -52,9 +53,23 @@ export function Desktop({
   // 문제 시작 전에는 도구 선택 창만 열고, 풀이 앱은 마운트하지 않는다.
   const preparing = practice?.preparing;
   const locked = (app: AppId) => !!preparing && app !== 'orca';
-  const titles = preparing ? { ...APP_NAMES, orca: 'AI 도구 선택' } : APP_NAMES;
+  const titles = {
+    ...APP_NAMES,
+    orca: preparing
+      ? 'AI 준비'
+      : practice?.personal
+        ? 'Antigravity'
+        : APP_NAMES.orca,
+  };
+  const visibleApp = (app: AppId) =>
+    !practice || (app !== 'codex' && app !== 'claude');
   function artwork(app: AppId, size = 18) {
-    return <AppIcon app={app} size={size} />;
+    return (
+      <AppIcon
+        app={app === 'orca' && practice?.personal ? 'antigravity' : app}
+        size={size}
+      />
+    );
   }
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
@@ -315,11 +330,11 @@ export function Desktop({
           )}
           inert={hidden || panelCoversWorkspace}
         >
-          {DOCK.map(renderWindow)}
+          {DOCK.filter(visibleApp).map(renderWindow)}
         </div>
       </div>
       <Dock
-        apps={compact ? MAIN_APPS : DOCK}
+        apps={compact ? MAIN_APPS : DOCK.filter(visibleApp)}
         titles={titles}
         locked={locked}
         shortLabels={compact ? { files: '파일' } : undefined}
@@ -378,7 +393,7 @@ export function Desktop({
           className="mac-more p-2 text-ink"
           aria-label="다른 앱"
         >
-          {OTHER_APPS.map((app) => (
+          {OTHER_APPS.filter(visibleApp).map((app) => (
             <button
               type="button"
               key={app}

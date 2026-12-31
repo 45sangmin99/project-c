@@ -51,12 +51,10 @@ export const workspaceAnalysis = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('pending') }),
   z.strictObject({
     state: z.enum(['available', 'disabled', 'balanced', 'insufficient']),
-    demoId: z.uuid().optional(),
     scores: workspaceScores,
   }),
   z.strictObject({
     state: z.literal('complete'),
-    demoId: z.uuid().optional(),
     scores: workspaceScores,
     feedback: workspaceFeedback,
   }),

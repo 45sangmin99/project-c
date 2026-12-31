@@ -33,12 +33,16 @@ const result = {
     { name: 'other.py', text: 'x = 3' },
   ],
 };
-for (const tool of ['라온', 'Codex', 'Claude Code']) {
+test('등록하지 않은 공급사로 위장하지 않는다',()=>{
+ const {agent}=setup();
+ assert.deepEqual(agent.models,['raon-1-mini']);
+ for(const tool of ['Codex','Claude Code'])assert.throws(()=>agent.select(tool),{code:'MODEL'});
+});
   test(
-    tool + ' 선택 시 동일한 라온 요청과 파일 변경 기록을 남긴다',
+    '실제 라온 모델과 파일 변경 기록을 남긴다',
     async () => {
       const { agent, files, events, promise } = setup();
-      agent.select(tool);
+      agent.select('raon-1-mini');
       agent.prompt('a', '수정해');
       const { input } = await promise;
       assert.deepEqual(input.files, [
@@ -60,11 +64,10 @@ for (const tool of ['라온', 'Codex', 'Claude Code']) {
       assert.equal(agent.active, null);
     },
   );
-}
 for (const mode of ['cancel', 'conflict', 'path']) {
   test(mode + ' 처리 후 작업 파일에 잘못된 쓰기가 없다', async () => {
     const { agent, promise, files } = setup();
-    agent.select('라온');
+    agent.select('raon-1-mini');
     agent.prompt('b', '수정해');
     await promise;
     if (mode === 'cancel') agent.cancel('b');

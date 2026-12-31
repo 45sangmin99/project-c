@@ -188,7 +188,7 @@ test('본인의 풀이 상태만 붙이고 회원 정보는 모델에 보내지 
   expect(raonBodies.join()).not.toContain(member.id);
 });
 
-test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만둔 응시는 세지 않는다', async () => {
+test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만두거나 미완료로 끝난 응시는 세지 않는다', async () => {
   const attempt = {
     userId: member.id,
     consentVersion: 'test',
@@ -208,6 +208,12 @@ test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만둔 �
   vi.stubEnv('WORKSPACES_ENABLED', 'true');
   expect((await ask()).problems[0].progress).toBe('submitted');
   raonReply = () => answer('allra-basket');
+  expect((await ask()).problems[0].progress).toBe('not-started');
+
+  await db
+    .update(workspaces)
+    .set({ state: 'INCOMPLETE' })
+    .where(eq(workspaces.problemId, 'allra-basket'));
   expect((await ask()).problems[0].progress).toBe('not-started');
 });
 

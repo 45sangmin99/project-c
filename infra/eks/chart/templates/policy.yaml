@@ -1,0 +1,99 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: isolate-attempts, namespace: {{ include "sphinx.attempts" . }}}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}}
+          podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [api, worker, relay]}
+      ports: [{port: 8787, protocol: TCP}]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: api}}
+      ports: [{port: 4443, protocol: TCP}]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+---
+# VPC CNI strict 모드에서 서비스 Pod에는 기존 DB·저장소·인증과 외부 통신을 허용한다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: service-network, namespace: {{ .Release.Namespace }}}
+spec:
+  podSelector: {matchLabels: {sphinx.run/type: service}}
+  policyTypes: [Ingress, Egress]
+  egress: [{}]
+  ingress:
+    - ports: [{port: 3000, protocol: TCP}, {port: 4000, protocol: TCP}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ include "sphinx.attempts" . }}}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: workspace}}
+      ports: [{port: 4443, protocol: TCP}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: sphinx-attempts.{{ .Release.Namespace }}.sphinx.run}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["jobs"]
+  variables:
+    - name: p
+      expression: object.spec.template.spec
+  validations:
+    - expression: >-
+        variables.p.runtimeClassName == 'gvisor' &&
+        variables.p.serviceAccountName == 'workspace' &&
+        variables.p.automountServiceAccountToken == false &&
+        !has(variables.p.nodeName) &&
+        variables.p.nodeSelector['sphinx.run/pool'] == 'attempts' &&
+        variables.p.restartPolicy == 'Never' && object.spec.backoffLimit == 0 &&
+        object.spec.parallelism == 1 && object.spec.completions == 1
+      message: Require the isolated single-attempt runtime.
+    - expression: >-
+        variables.p.volumes.all(v, has(v.emptyDir)) &&
+        !has(variables.p.initContainers) &&
+        size(variables.p.containers) == 3 &&
+        variables.p.containers.all(c, c.name in ['gateway','sidecar','runner'] &&
+          c.image.matches('^.+@sha256:[0-9a-f]{64}$') && !has(c.envFrom) &&
+          c.securityContext.allowPrivilegeEscalation == false &&
+          c.securityContext.privileged == false &&
+          c.env.all(e, !has(e.valueFrom) || has(e.valueFrom.fieldRef) ||
+            (c.name == 'sidecar' && e.name == 'COLLECTOR_TOKEN' &&
+              e.valueFrom.secretKeyRef.name == object.metadata.name &&
+              e.valueFrom.secretKeyRef.key == 'token')))
+      message: Disallow host volumes, unpinned images and unexpected credentials.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: sphinx-attempts.{{ .Release.Namespace }}.sphinx.run}
+spec:
+  policyName: sphinx-attempts.{{ .Release.Namespace }}.sphinx.run
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: {{ include "sphinx.attempts" . }}}
