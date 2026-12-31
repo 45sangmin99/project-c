@@ -14,6 +14,7 @@ import {
   type ChatMessage,
   type ChooseTools,
   define,
+  isPlainText,
   type ToolCall,
   type ToolDefinition,
 } from './model-tools.js';
@@ -137,7 +138,9 @@ function writeText(
   problems: AssistantReply['problems'],
 ): string {
   if (problems.length === 0) {
-    return message || '조건에 맞는 문제를 찾지 못했어요.';
+    return message && isPlainText(message)
+      ? message
+      : '조건에 맞는 문제를 찾지 못했어요.';
   }
   const found =
     problems[0].fit === 'match'

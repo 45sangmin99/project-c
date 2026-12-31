@@ -60,6 +60,11 @@ const toolCallSchema = z.object({
     arguments: z.string().max(16_384),
   }),
 });
+/** 모델이 쓴 글에 도구 이름이나 코드가 섞이면 그대로 보여 주지 않는다. */
+export function isPlainText(text: string): boolean {
+  return !/[a-z]+_[a-z]+|[{}<>]/.test(text);
+}
+
 export type ToolCall = z.infer<typeof toolCallSchema>;
 
 const replySchema = z.object({
