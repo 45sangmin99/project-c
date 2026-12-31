@@ -14,7 +14,7 @@
   flex-direction: column;
   padding: 3vh 0 2vh;
   gap: 2.1vh;
-  --accent: #586c54;
+  --accent: #171b20;
   container-type: inline-size;
 }
 .stage[data-mark='!!'] {
@@ -91,12 +91,16 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #94a38f;
+  background: #262b30;
+  transition: transform 0.16s ease;
 }
-.rail button[aria-pressed='true']:before,
+.rail button:not([data-tone])[aria-pressed='true']:before,
 .rail button:not([data-tone]):hover:before {
   background: var(--accent);
   transform: scale(1.6);
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 3px var(--accent);
 }
 .stage [data-tone='!!'] {
   --hue: #00786b;

@@ -1,4 +1,5 @@
 import { renderReplay } from '@/components/solver/replay/render';
+import { landingScores } from '@/components/solver/replay/landing';
 import { catalog, resolveReplay } from '@/lib/server/replays/catalog';
 import problem from '../../../../../public/problems/musinsa/manifest.json';
 
@@ -31,5 +32,6 @@ export async function GET() {
     problem,
     embedded: true,
     timeline: true,
+    landingScores: landingScores(steps, source.score),
   });
 }
