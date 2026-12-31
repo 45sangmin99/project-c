@@ -4,6 +4,9 @@ import {
   type AssistantRequest,
   type Coach,
   coachReplySchema,
+  type GreetingReply,
+  greetingReplySchema,
+  type GreetingRequest,
 } from '@project-c/contracts';
 
 const URL_PATH = '/api/practice-assistant';
@@ -57,4 +60,20 @@ export async function fetchCoach(signal: AbortSignal): Promise<Coach | null> {
     throw explain(response.status);
   }
   return coachReplySchema.parse(await response.json()).coach;
+}
+
+export async function fetchGreeting(
+  request: GreetingRequest,
+  signal: AbortSignal,
+): Promise<GreetingReply> {
+  const response = await fetch(`${URL_PATH}/greeting`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal,
+  });
+  if (!response.ok) {
+    throw explain(response.status);
+  }
+  return greetingReplySchema.parse(await response.json());
 }

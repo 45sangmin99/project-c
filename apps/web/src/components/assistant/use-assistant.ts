@@ -1,7 +1,18 @@
 import { useRouter } from 'next/navigation';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { askAssistant, AssistantFailure } from './api';
-import { createUserTurn, toRequest, type Turn } from './conversation';
+import {
+  createUserTurn,
+  replaceOpening,
+  toRequest,
+  type Turn,
+} from './conversation';
 
 const SLOW_MS = 8_000;
 
@@ -61,7 +72,27 @@ export function useAssistant() {
     }
   }
 
-  return { input, setInput, turns, failure, isAsking, isSlow, ask };
+  /** 도우미가 먼저 건네는 말. 대화의 첫 줄이라 "그거 시작해줘"도 알아듣는다. */
+  const open = useCallback((opening: Turn) => {
+    setTurns((current) => replaceOpening(current, opening));
+  }, []);
+
+  /** 버튼처럼 답이 정해진 말은 서버에 묻지 않는다. */
+  function answerLocally(text: string, reply: Turn): void {
+    setTurns([...turns, createUserTurn(text), reply]);
+  }
+
+  return {
+    input,
+    setInput,
+    turns,
+    failure,
+    isAsking,
+    isSlow,
+    ask,
+    open,
+    answerLocally,
+  };
 }
 
 /** 한글을 조합하는 중의 Enter는 글자를 확정하는 것이라 보내지 않는다. */

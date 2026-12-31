@@ -13,7 +13,6 @@
   padding: 40px 0 54px;
 }
 .heading,
-.heading button,
 .summary,
 .summary button,
 .task,
@@ -32,13 +31,14 @@
   letter-spacing: -0.045em;
   color: #293722;
 }
-.heading button {
+.heading time {
   font-size: 15px;
   color: #57644d;
   font-weight: 560;
   padding: 8px;
 }
 .week {
+  list-style: none;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   margin: 23px 0 0;
@@ -46,7 +46,7 @@
   border-radius: 20px;
   padding: 18px 10px;
 }
-.week button {
+.week li {
   display: grid;
   grid-template-rows: 22px 46px 15px;
   place-items: center;
@@ -64,10 +64,7 @@
   border-radius: 50%;
   font-weight: 620;
 }
-.week button:hover strong {
-  background: #e1e8d7;
-}
-.week button[aria-current='date'] strong {
+.week li[aria-current='date'] strong {
   background: #526c40;
   color: white;
 }
@@ -102,7 +99,6 @@
   font-size: 14px;
   color: #9b500d;
   margin-bottom: 15px;
-  text-align: left;
 }
 .task {
   padding: 19px 22px;

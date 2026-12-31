@@ -1,12 +1,7 @@
 'use client';
 import type { Coach } from '@project-c/contracts';
 import Link from 'next/link';
-import {
-  IconCalendar,
-  IconArrowRight,
-  IconCheck,
-  IconX,
-} from '@tabler/icons-react';
+import { IconArrowRight, IconCheck, IconX } from '@tabler/icons-react';
 import { SkillRadar } from '@/components/report/skill-triangle';
 import { CoachGoal } from './coach-goal';
 import { type Plan, ongoing, submitted, destination } from './use-practice';
@@ -28,13 +23,11 @@ export function PracticeTrail({
   plan,
   coach,
   today,
-  onDate,
   clearGoal,
 }: {
   plan: Plan;
   coach: Coach | null;
   today: string;
-  onDate: (date: string) => void;
   clearGoal: () => void;
 }) {
   const { current, rows, assessment, goal, job } = plan;
@@ -50,37 +43,26 @@ export function PracticeTrail({
       <div className={styles.wrap}>
         <header className={styles.heading}>
           <h2>이번 주 연습</h2>
-          <button type="button" onClick={() => onDate(today)}>
-            <IconCalendar size={18} />
-            {dayLabel(today)}
-          </button>
+          <time dateTime={today}>{dayLabel(today)}</time>
         </header>
-        <div className={styles.week}>
+        <ol className={styles.week}>
           {days.map(({ date, label }) => {
             const completed = rows.some((p) => p.submitted === date);
             const deadline = due === date;
             return (
-              <button
-                key={date}
-                type="button"
-                onClick={() => onDate(date)}
-                aria-current={date === today ? 'date' : undefined}
-                aria-label={
-                  dayLabel(date) +
-                  ' ' +
-                  label +
-                  '요일' +
-                  (completed ? ' 제출 기록' : '') +
-                  (deadline ? ' 지원 마감' : '')
-                }
-              >
+              <li key={date} aria-current={date === today ? 'date' : undefined}>
                 <span>{label}</span>
                 <strong>{Number(date.slice(8))}</strong>
                 {completed ? <IconCheck size={15} /> : deadline ? <i /> : null}
-              </button>
+                {(completed || deadline) && (
+                  <span className="visually-hidden">
+                    {completed ? '제출 기록' : '지원 마감'}
+                  </span>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ol>
         <div className={styles.summary}>
           <span>
             진행 중 <b>{rows.filter(ongoing).length}개</b>
@@ -100,14 +82,9 @@ export function PracticeTrail({
           )}
         </div>
         {due && (
-          <button
-            className={styles.due}
-            type="button"
-            onClick={() => onDate(due)}
-          >
+          <p className={styles.due}>
             {dayLabel(due)} 마감 · {job.position}
-            <IconCalendar size={16} />
-          </button>
+          </p>
         )}
         {current && (
           <Link className={styles.task} href={destination(current)}>

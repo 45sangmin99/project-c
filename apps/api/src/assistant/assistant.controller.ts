@@ -14,6 +14,10 @@ import {
   assistantRequestSchema,
   type CoachReply,
   coachReplySchema,
+  type GreetingReply,
+  greetingReplySchema,
+  type GreetingRequest,
+  greetingRequestSchema,
 } from '@project-c/contracts';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
@@ -50,5 +54,20 @@ export class AssistantController {
   @ApiOkResponse({ standardSchema: coachReplySchema })
   async coach(@User() user: CurrentUser): Promise<CoachReply> {
     return { coach: await this.assistant.coach(user.id) };
+  }
+
+  @Post('greeting')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary:
+      '풀이 기록, 평가, 준비 목표를 보고 먼저 권할 것 하나를 고른다. 모델 없이 규칙으로 정한다',
+  })
+  @ApiOkResponse({ standardSchema: greetingReplySchema })
+  greet(
+    @Body({ schema: greetingRequestSchema }) request: GreetingRequest,
+    @User() user: CurrentUser,
+  ): Promise<GreetingReply> {
+    return this.assistant.greet(user.id, request);
   }
 }

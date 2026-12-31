@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import {
   type AssistantReply,
   assistantReplySchema,
+  greetingReplySchema,
 } from '@project-c/contracts';
 import { practiceReviews } from '@project-c/contracts/practice-review';
 import {
@@ -187,7 +188,7 @@ test('본인의 풀이 상태만 붙이고 회원 정보는 모델에 보내지 
   expect(raonBodies.join()).not.toContain(member.id);
 });
 
-test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만둔 응시는 세지 않는다', async () => {
+test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만두거나 미완료로 끝난 응시는 세지 않는다', async () => {
   const attempt = {
     userId: member.id,
     consentVersion: 'test',
@@ -207,6 +208,12 @@ test('가상 환경에서 제출한 문제도 푼 것으로 보고, 그만둔 �
   vi.stubEnv('WORKSPACES_ENABLED', 'true');
   expect((await ask()).problems[0].progress).toBe('submitted');
   raonReply = () => answer('allra-basket');
+  expect((await ask()).problems[0].progress).toBe('not-started');
+
+  await db
+    .update(workspaces)
+    .set({ state: 'INCOMPLETE' })
+    .where(eq(workspaces.problemId, 'allra-basket'));
   expect((await ask()).problems[0].progress).toBe('not-started');
 });
 
@@ -504,4 +511,31 @@ test('코치의 모델이 실패하면 마지막 평가의 조언을 보여 주�
       .from(practiceGoals)
       .where(eq(practiceGoals.userId, member.id)),
   ).toEqual([]);
+});
+
+test('먼저 건네는 말은 모델 없이 본인의 기록과 목표로 정한다', async () => {
+  const greet = (body: object, cookie = member.cookie): Promise<Response> =>
+    realFetch(`${url}/greeting`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie,
+      },
+      body: JSON.stringify(body),
+    });
+  const goal = { role: '백엔드' };
+  vi.stubEnv('RAON_API_KEY', '');
+
+  expect((await greet({ goal: null, excluded: [] }, '')).status).toBe(401);
+  expect((await greet({ goal: {} })).status).toBe(400);
+
+  const first = greetingReplySchema.parse(
+    await (await greet({ goal, excluded: [] })).json(),
+  );
+  expect(first.kind).toBe('goal');
+  const next = greetingReplySchema.parse(
+    await (await greet({ goal, excluded: [first.problem?.id] })).json(),
+  );
+  expect(next.problem?.id).not.toBe(first.problem?.id);
+  expect(raonBodies).toEqual([]);
 });
