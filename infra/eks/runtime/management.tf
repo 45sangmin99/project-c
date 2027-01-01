@@ -31,6 +31,7 @@ resource "aws_vpc_security_group_egress_rule" "management_https" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 resource "aws_vpc_security_group_egress_rule" "management_db" {
+  depends_on                   = [aws_vpc_peering_connection.database]
   count                        = local.manager ? 1 : 0
   security_group_id            = aws_security_group.management[0].id
   referenced_security_group_id = var.network.db_security_group
@@ -39,6 +40,7 @@ resource "aws_vpc_security_group_egress_rule" "management_db" {
   to_port                      = 5432
 }
 resource "aws_vpc_security_group_ingress_rule" "management_db" {
+  depends_on                   = [aws_vpc_peering_connection.database]
   count                        = local.manager ? 1 : 0
   security_group_id            = var.network.db_security_group
   referenced_security_group_id = aws_security_group.management[0].id

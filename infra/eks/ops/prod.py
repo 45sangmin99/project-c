@@ -16,8 +16,9 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from control import Hold, REGION, require
 from prod_cleanup import inventory, remove_runtime, remove_state_bucket, remove_trial
-from prod_config import chart_values, inputs, latest_main, release_images, SHA
+from prod_config import chart_values, inputs, latest_main, release_images, shared_network, SHA
 from prod_remote import remote
+from prod_shared import database_paths_clear, forwarding_host, instance, shared_database
 from prod_state import CLUSTER, LIVE, State, wait_for
 
 CONFIG = "operations/runtime.json"
@@ -30,35 +31,16 @@ def remember(state, phase, run=None, revision=None):
     print(phase, run or "", revision or "", flush=True)
 
 
-def database(state):
+def trial_database(state):
+    require(state.trial, "expected a disposable database")
     base = state.outputs("production")["base"]
     db = state.session.client("rds").describe_db_instances(DBInstanceIdentifier=state.name)["DBInstances"][0]
     tags = {t["Key"]: t["Value"] for t in db.get("TagList", [])}
     require(db["DBInstanceIdentifier"] == base["rds"] == state.name and
             db["DBSubnetGroup"]["VpcId"] == base["network"]["vpc_id"] and
             tags.get("SphinxBase") == state.name and not db["PubliclyAccessible"] and
-            db["StorageEncrypted"] and (state.trial or
-            (db["DeletionProtection"] and db["MultiAZ"] and db["BackupRetentionPeriod"] >= 14)),
-            "unrecognized database or missing protection")
+            db["StorageEncrypted"], "unrecognized database or missing protection")
     return db
-
-
-def power_db(state, on):
-    require(not state.trial, "trial databases are disposed of with the trial")
-    rds = state.session.client("rds")
-    desired = "available" if on else "stopped"
-    current = database(state)["DBInstanceStatus"]
-    if current not in ("available", "stopped"):
-        wait_for(lambda: database(state)["DBInstanceStatus"] in ("available", "stopped"),
-                 "database did not settle", 1800, 20)
-        current = database(state)["DBInstanceStatus"]
-    if current != desired:
-        action = rds.start_db_instance if on else rds.stop_db_instance
-        action(DBInstanceIdentifier=state.name)
-        wait_for(lambda: database(state)["DBInstanceStatus"] == desired,
-                 "database operation not complete, check AWS", 2400, 20)
-    db = database(state)
-    print("RDS:", desired, "automatic restart:", db.get("AutomaticRestartTime", "n/a"), flush=True)
 
 
 def delivery(state):
@@ -118,14 +100,18 @@ def vacant(state):
 
 def prepare(state):
     require(not state.items("runtime"), "runtime exists")
-    state.apply("production", {"trial_id": state.name[-10:] if state.trial else "", "account_id": state.account})
+    config = {"trial_id": state.name[-10:] if state.trial else "", "account_id": state.account}
+    if not state.trial:
+        config["shared_db"] = shared_database(state, state.outputs("production").get("base"))
+    state.apply("production", config)
     base = state.outputs("production")["base"]
     require(base["state"] == state.bucket and base["name"] == state.name, "unexpected production foundation")
-    database(state)
-    if not state.trial:
+    if state.trial:
+        trial_database(state)
+    else:
+        shared_database(state, base)
         print("Set GitHub variable PROJECT_C_PROD_ROLE_ARN to", base["delivery_role"])
         print("Database TLS host:", base["db_host"])
-        power_db(state, False)
     remember(state, "prepared")
 
 
@@ -148,20 +134,19 @@ def check_db_tunnel():
         raise Hold("local port 15432 is unavailable for the database tunnel") from err
 
 
-def db_session(state, base, outputs):
-    # The first DBA session uses the operator's own AWS identity. No DB
-    # administrator credential is ever granted to EC2, Kubernetes or CI.
-    require(not state.trial and delivery(state) is None and base["name"] == LIVE
-            and base["db_host"].startswith("sphinx-prod.")
-            and base["db_host"].endswith(".ap-northeast-2.rds.amazonaws.com"),
-            "database setup unavailable")
-    instance = outputs["operator_instance"]
+def db_session(state, base=None):
+    # Use a pre-authorized SSM tunnel without creating EKS, ALB, NAT or DB resources.
+    require(not state.trial and state.name == LIVE and delivery(state) is None,
+            "database setup unavailable while production is running")
+    check_db_tunnel()
+    shared = shared_database(state, base)
+    instance = forwarding_host(state, shared)
     wait_for(lambda: any(i["PingStatus"] == "Online" for i in state.session.client("ssm")
                          .describe_instance_information(Filters=[{"Key": "InstanceIds", "Values": [instance]}])
                          ["InstanceInformationList"]), "SSM unavailable", 420)
-    print("Database TLS host:", base["db_host"], flush=True)
+    print("Database TLS host:", shared["host"], flush=True)
     print("Local PostgreSQL forwarding on 127.0.0.1:15432. End this session when done.", flush=True)
-    params = {"host": [base["db_host"]], "portNumber": ["5432"], "localPortNumber": ["15432"]}
+    params = {"host": [shared["host"]], "portNumber": ["5432"], "localPortNumber": ["15432"]}
     result = subprocess.run(["aws", "ssm", "start-session", "--profile", state.session.profile_name,
                              "--region", REGION, "--target", instance,
                              "--document-name", "AWS-StartPortForwardingSessionToRemoteHost",
@@ -169,47 +154,43 @@ def db_session(state, base, outputs):
     require(result.returncode == 0, "database session ended, check status before continuing")
 
 
-def start(state, settings, revision=None, setup_db=False):
+def start(state, settings, revision=None):
     require("base" in state.outputs("production"), "prepare the production base first")
     base = state.outputs("production")["base"]
     config = state.read(CONFIG)
     progress = state.read(STATUS) or {}
     if not state.trial:
+        shared_database(state, base)
         if delivery(state):
-            require(not setup_db, "refusing setup on running production")
             active(state, config)
             remote(state, "check")
             print("Production is already running.")
             return
-        require(setup_db or (settings.get("compatibilityVerified") is True and settings.get("raonOptOutConfirmed") is True),
+        require(settings.get("compatibilityVerified") is True and settings.get("raonOptOutConfirmed") is True,
                 "provider compatibility and data-use settings must be approved")
-        if setup_db:
-            check_db_tunnel()
-        else:
-            check_secret_metadata(state)
+        check_secret_metadata(state)
         revision = latest_main()
-    if setup_db:
-        require(not state.trial and progress.get("phase") in ("prepared", "starting", "off", "database"),
-                "setup is only available before a public launch")
-    images = {} if setup_db else release_images(state, revision, settings.get("attempt_images", {}))
-    require(setup_db or re.fullmatch(r"ami-[0-9a-f]{17}", settings.get("attempt_ami", "")), "pin the attempt AMI")
+    images = release_images(state, revision, settings.get("attempt_images", {}))
+    require(re.fullmatch(r"ami-[0-9a-f]{17}", settings.get("attempt_ami", "")), "pin the attempt AMI")
     if config and progress.get("phase") != "off":
-        require(progress.get("phase") in ("starting", "database", "bootstrapping", "deploying", "checking"),
+        require(progress.get("phase") in ("starting", "bootstrapping", "deploying", "checking"),
                 "finish shutdown before starting")
         run = config["runtime_id"]
         require(run == progress.get("runtime") and config["network"] == base["network"] and
                 config["account_id"] == state.account and config["private_trial"] == state.trial
-                and (state.trial or (config["ingress"] == settings["ingress"] and
+                and (state.trial or (config["shared_db"] == shared_network(base) and
+                     config["ingress"] == settings["ingress"] and
                      config.get("dns_zone_id") == settings.get("dns_zone_id") and
                      config.get("monitor") == settings.get("monitor"))), "start settings changed")
     else:
         vacant(state)
+        if not state.trial:
+            require(database_paths_clear(state, base["network"], base["shared_db"]),
+                    "unexpected existing database route or peer, inspect before starting")
         run = state.name if state.trial else "sphinx-prod-live-" + secrets.token_hex(5)
         config = inputs(state, base, run, settings)
         remember(state, "starting", run, revision)
         state.put(CONFIG, config)
-    if not state.trial:
-        power_db(state, True)
     state.apply("runtime", config)
     active(state, config)
     if not config.get("system_policy_ready"):
@@ -218,10 +199,6 @@ def start(state, settings, revision=None, setup_db=False):
         state.put(CONFIG, config)
         state.apply("runtime", config)
     outputs = state.outputs("runtime")
-    if setup_db:
-        remember(state, "database", run, revision)
-        db_session(state, base, outputs)
-        return
     values = chart_values(state, base, outputs, images, settings)
     remember(state, "bootstrapping", run, revision)
     remote(state, "probe", values, revision)
@@ -242,13 +219,15 @@ def start(state, settings, revision=None, setup_db=False):
     remember(state, "ready", run, revision)
 
 
-def stop(state, keep_db=False):
+def stop(state):
     cfg = state.read(CONFIG)
     current = state.read(STATUS) or {}
     record = None if state.trial else delivery(state)
     if cfg:
         run = cfg["runtime_id"]
-        require(current.get("runtime") in (run, None) and cfg["network"] == state.outputs("production")["base"]["network"],
+        base = state.outputs("production")["base"]
+        require(current.get("runtime") in (run, None) and cfg["network"] == base["network"]
+                and cfg.get("shared_db") == (None if state.trial else shared_network(base)),
                 "wrong runtime for shutdown")
         if state.items("runtime"):
             # Before mutation, a failed admission or integrity check must
@@ -257,7 +236,7 @@ def stop(state, keep_db=False):
                 inventory(state, cfg)
                 try:
                     prelaunch = not record and current.get("phase") in (
-                        "starting", "database", "bootstrapping", "deploying", "draining-prelaunch")
+                        "starting", "bootstrapping", "deploying", "draining-prelaunch")
                     remote(state, "drain", prelaunch=prelaunch)
                 except Exception:
                     if current.get("phase") == "ready":
@@ -274,22 +253,22 @@ def stop(state, keep_db=False):
         remove_runtime(state, cfg)
     require(not record or not delivery(state), "release path is still open")
     require(not state.items("runtime"), "production runtime is not empty")
-    if not state.trial and not keep_db:
-        power_db(state, False)
     remember(state, "off")
     state.s3.delete_object(Bucket=state.bucket, Key=CONFIG)
 
 
 def describe(state):
+    if not state.trial:
+        db = instance(state)
+        print("Shared RDS:", db["DBInstanceIdentifier"], db["DBInstanceStatus"], "(externally managed)")
     if not state.has_bucket():
         print("No managed base for", state.name)
         return
     state.check()
     print("Last operator step:", (state.read(STATUS) or {}).get("phase", "unknown"))
     print("Managed objects:", len(state.items("production")), "base,", len(state.items("runtime")), "runtime")
-    if state.outputs("production").get("base"):
-        db = database(state)
-        print("DB:", db["DBInstanceStatus"], "automatic restart:", db.get("AutomaticRestartTime", "n/a"))
+    if state.trial and state.outputs("production").get("base"):
+        print("Trial DB:", trial_database(state)["DBInstanceStatus"])
     config = state.read(CONFIG)
     if config:
         cluster, lb = inventory(state, config)
@@ -306,7 +285,7 @@ def run():
     parser.add_argument("--profile", default="project-c")
     parser.add_argument("--account", default=os.environ.get("AWS_ACCOUNT_ID"))
     parser.add_argument("--settings", type=Path, help="non-secret production configuration JSON")
-    parser.add_argument("--keep-db-running", action="store_true", help="stop only the production compute tier")
+    parser.add_argument("--keep-db-running", action="store_true", help="compatibility flag, shared RDS is always preserved")
     parser.add_argument("--trial-id", help="inspect or clean up the exact ten-digit rehearsal ID")
     parser.add_argument("--revision", help="full SHA of a verified dev build, only used for rehearsal")
     args = parser.parse_args()
@@ -325,6 +304,15 @@ def run():
     state = State(session, args.account, name)
     if args.action == "status":
         describe(state)
+        return
+    if args.action == "setup-db":
+        if state.has_bucket():
+            state.check()
+            with state.lease():
+                require(not state.items("runtime"), "finish shutdown before database setup")
+                db_session(state, state.outputs("production").get("base"))
+        else:
+            db_session(state)
         return
     if args.action == "rehearse":
         print("Private rehearsal. Recovery ID:", name[-10:], flush=True)
@@ -354,11 +342,11 @@ def run():
     with state.lease():
         if args.action == "prepare":
             prepare(state)
-        elif args.action in ("start", "setup-db"):
+        elif args.action == "start":
             require(args.settings, "pass --settings with reviewed production settings")
-            start(state, json.loads(args.settings.read_text(encoding="utf-8-sig")), setup_db=args.action == "setup-db")
+            start(state, json.loads(args.settings.read_text(encoding="utf-8-sig")))
         elif args.action == "stop":
-            stop(state, args.keep_db_running)
+            stop(state)
         elif args.action == "check":
             require(delivery(state), "production is not running")
             active(state, state.read(CONFIG))

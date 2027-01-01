@@ -163,8 +163,13 @@ def probe(ctx):
 const net=require('node:net'), dns=require('node:dns'), fs=require('node:fs')
 if(fs.existsSync('/var/run/secrets/kubernetes.io/serviceaccount/token') ||
    Object.keys(process.env).some(k=>k.startsWith('AWS_')))process.exit(40)
+const expected=new net.BlockList()
+for (const cidr of process.argv.slice(2)){
+ const [ip,bits]=cidr.split('/')
+ expected.addSubnet(ip,Number(bits),'ipv4')
+}
 dns.lookup(process.argv[1], {family:4}, (err,address)=>{
- if(err || !address.startsWith(process.argv[2]))process.exit(41)
+ if(err || !expected.check(address,'ipv4'))process.exit(41)
  const s=net.createConnection({host:address,port:5432,timeout:3500})
  function blocked(){s.destroy();console.log('sphinx-isolated');setInterval(()=>{}, 30000)}
  s.once('connect',()=>process.exit(42))
@@ -181,8 +186,7 @@ dns.lookup(process.argv[1], {family:4}, (err,address)=>{
                    "securityContext": {"runAsNonRoot": True, "runAsUser": 1000,
                                        "seccompProfile": {"type": "RuntimeDefault"}},
                    "containers": [{"name": "probe", "image": values["images"]["api"],
-                       "command": ["node", "-e", program, ctx["base"]["db_host"],
-                                   ".".join(ctx["base"]["operator_cidr"].split(".")[:2]) + "."],
+                       "command": ["node", "-e", program, ctx["base"]["db_host"], *ctx["base"]["db_cidrs"]],
                        "securityContext": {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                            "capabilities": {"drop": ["ALL"]}},
                        "resources": {"requests": {"cpu": "100m", "memory": "128Mi"},
@@ -263,7 +267,7 @@ def deploy(ctx):
         log("installing schema in disposable database")
         db.migrate(ctx, passwords)
         prepared = db.trial_env(passwords)
-    require(db.operator(ctx, "SELECT current_database();") == "sphinx_prod", "operator access missing")
+    db.verify_access(ctx)
     log("database ready")
     release.install_secrets(values, namespace=NS, prepared=prepared)
     for name in ("web", "api", "relay"):
@@ -325,6 +329,8 @@ def api_ok(ctx):
 
 
 def verify(ctx):
+    import prod_database as db
+    db.verify_access(ctx)
     if ctx["trial"]:
         Path("trial-ca.pem").write_text(ctx["ca"], encoding="ascii")
     placements()

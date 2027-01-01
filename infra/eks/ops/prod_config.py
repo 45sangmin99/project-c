@@ -88,6 +88,11 @@ def trial_certificate(state):
     return arn
 
 
+def shared_network(base):
+    return {**{key: base["shared_db"][key] for key in ("vpc_id", "security_group", "subnets")},
+            "worker_cidrs": base["worker_cidrs"]}
+
+
 def inputs(state, base, run, settings):
     require(base["name"] == state.name and base["state"] == state.bucket, "base mismatch")
     if state.trial:
@@ -107,6 +112,7 @@ def inputs(state, base, run, settings):
         Name="/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64")["Parameter"]["Value"]
     return dict(account_id=state.account, environment="prod", runtime_id=run,
                 network=base["network"], roles=base["roles"], ingress=ingress,
+                shared_db=None if state.trial else shared_network(base),
                 operator_cidr=base["operator_cidr"], versions=VERSIONS,
                 private_trial=state.trial, dns_zone_id=None if state.trial else settings.get("dns_zone_id"),
                 management={"ami": ami, "profile": base["operator_profile"], "delivery_role": base["delivery_role"]},
