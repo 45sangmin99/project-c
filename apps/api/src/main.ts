@@ -24,7 +24,7 @@ const root =
       : AppModule;
 const app = await NestFactory.create(root);
 // 미리보기 도메인으로 온 요청은 다른 경로와 본문 해석을 거치지 않고 작업 공간으로 보낸다.
-if (!split || settings.role === 'relay') {
+if (settings.enabled && (!split || settings.role === 'relay')) {
   const preview = app.get(PreviewProxy);
   app.use((req: Request, res: Response, next: NextFunction) =>
     preview.matches(req) ? preview.serve(req, res) : next(),
