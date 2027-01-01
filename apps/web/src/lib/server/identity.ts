@@ -9,6 +9,7 @@ import {
 import { getIdentityConfig, type IdentityConfig } from './identity-config';
 
 import { getDatabase } from './identity-storage';
+import { guestCookieName, isDevSite } from './dev-access';
 import { isRefreshToken, verifyAccessToken } from './identity-tokens';
 export { getDatabase };
 
@@ -26,7 +27,11 @@ export async function currentUser(): Promise<IdentityUser | null> {
   if (!config) {
     return null;
   }
-  const token = (await cookies()).get(config.accessCookie)?.value;
+  const jar = await cookies();
+  if (isDevSite(config) && jar.get(guestCookieName(config))?.value === '1') {
+    return null;
+  }
+  const token = jar.get(config.accessCookie)?.value;
   return (await verifyAccessToken(config, token))?.user ?? null;
 }
 
@@ -34,12 +39,13 @@ export async function currentUser(): Promise<IdentityUser | null> {
 export async function startSession(
   config: IdentityConfig,
   profile: IdentityProfile,
+  seconds = SESSION_SECONDS,
 ): Promise<string | null> {
   const previousToken = await readSessionToken(config);
   return issueIdentitySession(getDatabase(config), {
     profile,
     previousToken,
-    expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000),
+    expiresAt: new Date(Date.now() + seconds * 1000),
   });
 }
 

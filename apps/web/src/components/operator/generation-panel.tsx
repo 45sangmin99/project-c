@@ -25,6 +25,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { createGenerationPreview } from './generation-preview';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '@/components/ui/button';
 import styles from './generation-panel.module.css';
@@ -125,7 +126,12 @@ async function load(suffix = '') {
     );
   return res.json() as Promise<unknown>;
 }
-export function GenerationPanel() {
+export function GenerationPanel({
+  preview = false,
+}: {
+  readonly preview?: boolean;
+}) {
+  const [sample] = useState(() => (preview ? createGenerationPreview() : null));
   const [assessment, setAssessment] = useState<AssessmentType>('knowledge');
   const [legacy, setLegacy] = useState(false);
   const [audit, setAudit] = useState(true);
@@ -153,7 +159,9 @@ export function GenerationPanel() {
   const refresh = useCallback(async () => {
     const n = ++lastRead.current;
     try {
-      const next = generationDashboard.parse(await load());
+      const next = generationDashboard.parse(
+        sample ? sample.load() : await load(),
+      );
       if (n !== lastRead.current) return;
       setData(next);
       setFailure('');
@@ -170,25 +178,31 @@ export function GenerationPanel() {
             : '출제 서버 응답을 확인해 주세요.',
         );
     }
-  }, []);
-  const open = useCallback(async (id: string) => {
-    const request = ++lastDetailRead.current;
-    activeDetail.current = id;
-    try {
-      const d = generationDetail.parse(await load('/' + id));
-      if (activeDetail.current === id && lastDetailRead.current === request) {
-        setDetail(d);
+  }, [sample]);
+  const open = useCallback(
+    async (id: string) => {
+      const request = ++lastDetailRead.current;
+      activeDetail.current = id;
+      try {
+        const d = generationDetail.parse(
+          sample ? sample.load(id) : await load('/' + id),
+        );
+        if (activeDetail.current === id && lastDetailRead.current === request) {
+          setDetail(d);
+        }
+      } catch {
+        if (activeDetail.current === id && lastDetailRead.current === request) {
+          setMessage('초안을 열지 못했습니다. 목록을 다시 확인해 주세요.');
+        }
       }
-    } catch {
-      if (activeDetail.current === id && lastDetailRead.current === request) {
-        setMessage('초안을 열지 못했습니다. 목록을 다시 확인해 주세요.');
-      }
-    }
-  }, []);
+    },
+    [sample],
+  );
   useEffect(() => {
     void refresh();
   }, [refresh]);
   useEffect(() => {
+    if (sample) return;
     const timer = setInterval(() => {
       if (document.hidden) return;
       void refresh();
@@ -198,8 +212,12 @@ export function GenerationPanel() {
       }
     }, 7000);
     return () => clearInterval(timer);
-  }, [refresh, open, pendingId]);
+  }, [refresh, open, pendingId, sample]);
   async function send(action: GenerationAction) {
+    if (sample) {
+      sample.send(action);
+      return;
+    }
     const res = await sendJson('POST', path, action);
     if (!res) {
       setRetry(action);

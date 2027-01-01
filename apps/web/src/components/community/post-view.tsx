@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { AttemptStatus, type AttemptState } from '../attempt/attempt-status';
 import { Avatar } from '../ui/avatar';
+import { MemberOnly } from '../account/guest-view';
 import { Button } from '../ui/button';
 import { TextArea } from '../ui/fields';
 import { Icon } from '../ui/icon';
@@ -90,25 +91,27 @@ export function PostView({ post, attemptState, viewerName }: PostViewProps) {
       </div>
       {!isHidden && (
         <>
-          <div className="mt-[26px] flex flex-wrap gap-2">
-            <Button
-              size="small"
-              variant={isLiked ? 'subtle' : 'secondary'}
-              aria-pressed={isLiked}
-              onClick={() => setIsLiked(!isLiked)}
-            >
-              <Icon icon={IconHeart} size={16} />
-              좋아요 {post.likeCount + (isLiked ? 1 : 0)}
-            </Button>
-            <Button
-              size="small"
-              disabled={isReported}
-              onClick={() => setIsReported(true)}
-            >
-              <Icon icon={IconFlag} size={16} />
-              {isReported ? '신고했어요' : '숨은 조건 신고'}
-            </Button>
-          </div>
+          <MemberOnly>
+            <div className="mt-[26px] flex flex-wrap gap-2">
+              <Button
+                size="small"
+                variant={isLiked ? 'subtle' : 'secondary'}
+                aria-pressed={isLiked}
+                onClick={() => setIsLiked(!isLiked)}
+              >
+                <Icon icon={IconHeart} size={16} />
+                좋아요 {post.likeCount + (isLiked ? 1 : 0)}
+              </Button>
+              <Button
+                size="small"
+                disabled={isReported}
+                onClick={() => setIsReported(true)}
+              >
+                <Icon icon={IconFlag} size={16} />
+                {isReported ? '신고했어요' : '숨은 조건 신고'}
+              </Button>
+            </div>
+          </MemberOnly>
           <section className="mt-11" aria-labelledby="replies-title">
             <h3
               id="replies-title"
@@ -145,7 +148,9 @@ export function PostView({ post, attemptState, viewerName }: PostViewProps) {
                 ))}
               </ul>
             )}
-            <ReplyForm hasProblem={problem !== null} onSubmit={addReply} />
+            <MemberOnly>
+              <ReplyForm hasProblem={problem !== null} onSubmit={addReply} />
+            </MemberOnly>
           </section>
         </>
       )}

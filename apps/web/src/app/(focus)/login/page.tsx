@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { AuthPanel } from '@/components/account/auth-panel';
 import { SocialLogin } from '@/components/account/social-login';
 import { getIdentityConfig, getReturnPath } from '@/lib/server/identity-config';
+import { isDevSite, isGuest, canShowTestLogin } from '@/lib/server/dev-access';
 import { BrandBar } from '@/components/brand-bar';
 
 export const metadata: Metadata = { title: '로그인' };
@@ -28,8 +29,18 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
           <SocialLogin
             providers={config.clients.map((client) => client.provider)}
             hasDevLogin={config.hasDevLogin}
+            showGuestLogin={isDevSite(config)}
+            showTestLogin={canShowTestLogin(config)}
+            isGuest={await isGuest()}
             nextHref={nextHref}
-            error={error === 'oauth' || error === 'suspended' ? error : null}
+            error={
+              error === 'oauth' ||
+              error === 'suspended' ||
+              error === 'test' ||
+              error === 'session'
+                ? error
+                : null
+            }
             isPreparing={isPreparing}
           />
         ) : (

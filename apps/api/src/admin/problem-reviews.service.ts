@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -21,7 +20,7 @@ import {
   identityUsers,
 } from '@project-c/database';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { DATABASE } from '../database/database.module.js';
+import { OperatorAccess } from './operator-access.js';
 import { catalogEnabled, freezeProblem } from '../catalog/freeze-problem.js';
 import { type ReviewRow, toReviewSummary } from './review-summary.js';
 
@@ -39,7 +38,10 @@ const summaryColumns = {
 
 @Injectable()
 export class ProblemReviewsService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(private readonly access: OperatorAccess) {}
+  private get db(): Database {
+    return this.access.database;
+  }
 
   async findProblems(): Promise<AdminProblems> {
     const [waiting, decided] = await Promise.all([
@@ -120,7 +122,8 @@ export class ProblemReviewsService {
         if (already) return;
       }
       requireDecided(approved);
-      if (catalogEnabled()) await freezeProblem(tx, problemId);
+      if (!this.access.isTest && catalogEnabled())
+        await freezeProblem(tx, problemId);
       await tx.insert(adminLogs).values({
         adminId,
         action: 'problem-approved',

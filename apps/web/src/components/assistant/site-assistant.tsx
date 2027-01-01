@@ -19,6 +19,7 @@ import {
 import { IconButton } from '../ui/button';
 import { Icon } from '../ui/icon';
 import appear from './appear.module.css';
+import { useGuestView } from '../account/guest-view';
 import { MAX_INPUT_LENGTH } from './conversation';
 import { resetConversation, setInput, settleTurns } from './conversation-store';
 import { ReplyCards } from './reply-cards';
@@ -35,6 +36,10 @@ const EXAMPLES = [
 
 /** 문제를 찾고 사이트를 안내하는 대화창. 시험과 풀이 화면에는 두지 않는다. */
 export function SiteAssistant() {
+  return useGuestView() ? null : <AssistantContent />;
+}
+
+function AssistantContent() {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const {

@@ -8,12 +8,15 @@ import {
   jwks,
   login,
   loginForDevelopment,
+  loginAsGuest,
+  loginAsTestAdmin,
   logout,
   status,
 } from './identity-routes';
 import { createSigningKey } from './signing-key.fixture';
 import {
   createDatabase,
+  hasTestAdmin,
   issueIdentitySession,
   revokeIdentitySession,
 } from '@project-c/database';
@@ -23,6 +26,12 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: 't'.repeat(43) }) }),
 }));
 vi.mock('@project-c/database', () => ({
+  TEST_ADMIN_PROFILE: {
+    subject: 'dev:test-admin',
+    provider: 'github',
+    name: '테스트 관리자',
+  },
+  hasTestAdmin: vi.fn(async () => false),
   createDatabase: vi.fn(() => ({})),
   issueIdentitySession: vi.fn(async () => 's'.repeat(43)),
   revokeIdentitySession: vi.fn(),
@@ -374,4 +383,83 @@ test('개발용 계정은 배포 빌드에서 쓸 수 없고, 로컬에서도 �
   const done = await enter('applicant', ORIGIN);
   expect(done.headers.get('location')).toBe(`${ORIGIN}/`);
   expect(issueIdentitySession).toHaveBeenCalledOnce();
+});
+
+const dev = 'https://sphinxjudge.duckdns.org';
+const visit = (path: string, origin = dev) =>
+  new NextRequest(dev + '/api/auth/login/' + path, {
+    method: 'POST',
+    headers: { origin },
+  });
+
+test('배포 호스트가 dev이고 같은 출처로 제출한 경우에만 테스트 로그인과 게스트 로그인이 열린다', async () => {
+  for (const loginAs of [loginAsTestAdmin, loginAsGuest]) {
+    expect((await loginAs(visit('test'))).status).toBe(404);
+  }
+  vi.stubEnv('AUTH_URL', dev);
+  vi.stubEnv('API_ORIGIN', 'http://api:4000');
+  for (const loginAs of [loginAsTestAdmin, loginAsGuest]) {
+    expect((await loginAs(visit('test', ORIGIN))).status).toBe(403);
+  }
+  expect((await loginForDevelopment(visit('dev?as=admin'))).status).toBe(404);
+  expect(issueIdentitySession).not.toHaveBeenCalled();
+});
+
+test('게스트는 기존 세션을 폐기하고 응시 화면 대신 공개 목록을 본다', async () => {
+  vi.stubEnv('AUTH_URL', dev);
+  vi.stubEnv('API_ORIGIN', 'http://api:4000');
+  const guest = await loginAsGuest(
+    visit('guest?returnTo=/problems/test/solve'),
+  );
+  expect(guest.headers.get('location')).toBe(dev + '/problems');
+  expect(guest.cookies.get('__Host-sphinx-guest')).toMatchObject({
+    value: '1',
+    httpOnly: true,
+    secure: true,
+    path: '/',
+  });
+  for (const key of ['access', 'session', 'oauth']) {
+    expect(guest.cookies.get('__Host-sphinx-' + key)?.maxAge).toBe(0);
+  }
+  expect(revokeIdentitySession).toHaveBeenCalledWith({}, 't'.repeat(43));
+  expect(issueIdentitySession).not.toHaveBeenCalled();
+  expect(
+    (await loginAsGuest(visit('guest?returnTo=/community/notice'))).headers.get(
+      'location',
+    ),
+  ).toBe(dev + '/community/notice');
+  const done = await logout(visit('guest'));
+  expect(done.cookies.get('__Host-sphinx-guest')?.maxAge).toBe(0);
+});
+
+test('비밀번호 없이 준비된 테스트 관리자만 선택하고 기존 쿠키를 교체한다', async () => {
+  vi.stubEnv('AUTH_URL', dev);
+  vi.stubEnv('API_ORIGIN', 'http://api:4000');
+  const request = visit('test?as=admin&userId=other&returnTo=//other.example');
+  expect((await loginAsTestAdmin(request)).headers.get('location')).toBe(
+    dev + '/login?error=test',
+  );
+  expect(issueIdentitySession).not.toHaveBeenCalled();
+  vi.mocked(hasTestAdmin).mockResolvedValueOnce(true);
+  const response = await loginAsTestAdmin(request);
+  expect(response.status).toBe(303);
+  expect(response.headers.get('location')).toBe(dev + '/operator');
+  expect(issueIdentitySession).toHaveBeenCalledWith(
+    {},
+    expect.objectContaining({
+      profile: {
+        subject: 'dev:test-admin',
+        provider: 'github',
+        name: '테스트 관리자',
+      },
+      previousToken: 't'.repeat(43),
+    }),
+  );
+  expect(response.cookies.get('__Host-sphinx-session')).toMatchObject({
+    httpOnly: true,
+    secure: true,
+    maxAge: 3600,
+  });
+  expect(response.cookies.get('__Host-sphinx-guest')?.maxAge).toBe(0);
+  expect(response.cookies.get('__Host-sphinx-access')?.maxAge).toBe(0);
 });

@@ -6,6 +6,7 @@ const statusSchema = z.object({
   isEnabled: z.boolean(),
   user: z.object({ id: z.string(), name: z.string() }).nullable(),
   isAdmin: z.boolean(),
+  isGuest: z.boolean().optional(),
 });
 type AccountStatus = z.infer<typeof statusSchema> | null | 'unavailable';
 
@@ -31,7 +32,11 @@ export function useAccountStatus(isPersonal: boolean): AccountStatus {
         if (isPersonal) {
           stop?.();
           stop = trackAttendance(
-            next.isEnabled ? (next.user?.id ?? null) : null,
+            next.isGuest
+              ? undefined
+              : next.isEnabled
+                ? (next.user?.id ?? null)
+                : null,
           );
         }
       } catch {

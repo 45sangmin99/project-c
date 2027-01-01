@@ -66,15 +66,22 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
   const demo = !status.isEnabled;
-  const viewer = demo
-    ? account
-    : status.user && { name: status.user.name, note: 'Sphinx 계정' };
+  const viewer = status.isGuest
+    ? { name: '게스트', note: '둘러보기 전용' }
+    : demo
+      ? account
+      : status.user && { name: status.user.name, note: 'Sphinx 계정' };
   if (!viewer) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
   const showOperator = status.isAdmin && area !== 'operator';
   return (
     <div className={styles.accounts}>
+      {status.isGuest && (
+        <ButtonLink href="/login" size="small">
+          로그인
+        </ButtonLink>
+      )}
       {demo && (
         <AlertsMenu
           alerts={alerts}
@@ -96,7 +103,8 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
         area={area}
         name={viewer.name}
         note={viewer.note}
-        showConnections={!demo}
+        isGuest={status.isGuest}
+        showConnections={!demo && !status.isGuest}
         showOperator={showOperator}
         onSignOut={demo ? () => router.push('/login') : signOut}
       />
