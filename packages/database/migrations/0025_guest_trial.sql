@@ -1,5 +1,5 @@
 CREATE TABLE "workspace_guests" (
-	"id" uuid PRIMARY KEY DEFAULT uuidv7() NOT NULL,
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"browser_hash" text NOT NULL,
 	"request_key" text NOT NULL
 );

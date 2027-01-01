@@ -34,9 +34,7 @@ export const workspaceConsents = pgTable('workspace_consents', {
 export const workspaceGuests = pgTable(
   'workspace_guests',
   {
-    id: uuid()
-      .primaryKey()
-      .default(sql`uuidv7()`),
+    id: uuid().primaryKey().defaultRandom(),
     browserHash: text('browser_hash').notNull(),
     requestKey: text('request_key').notNull(),
   },

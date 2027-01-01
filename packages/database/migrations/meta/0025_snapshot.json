@@ -2771,7 +2771,7 @@
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
-          "default": "uuidv7()"
+          "default": "gen_random_uuid()"
         },
         "browser_hash": {
           "name": "browser_hash",
