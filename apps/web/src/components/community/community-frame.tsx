@@ -4,6 +4,7 @@ import { IconPencil } from '@tabler/icons-react';
 import { useParams, useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { ProblemSummary } from '../problems/problem';
+import { useGuestView } from '../account/guest-view';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { BackLink, EmptyState } from '../ui/layout';
@@ -31,6 +32,7 @@ export function CommunityFrame({
   submittedProblemIds,
   children,
 }: CommunityFrameProps) {
+  const guest = useGuestView();
   const { postId } = useParams<{ postId?: string }>();
   const router = useRouter();
   const hasSelected = postId !== undefined;
@@ -49,6 +51,7 @@ export function CommunityFrame({
 
   function content(): ReactNode {
     if (isWriting) {
+      if (guest) return null;
       return (
         <PostEditor
           initialCompany={findCompany(filter.section)}
@@ -96,7 +99,7 @@ export function CommunityFrame({
         <div className="mx-auto max-w-[860px]">
           <div className="mb-6 flex items-center justify-between">
             <BackLink href="/community">커뮤니티 목록</BackLink>
-            {!isWriting && (
+            {!guest && !isWriting && (
               <ButtonLink href="/community/new" variant="primary">
                 <Icon icon={IconPencil} size={18} />
                 글쓰기

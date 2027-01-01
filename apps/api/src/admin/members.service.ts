@@ -1,6 +1,5 @@
 import {
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,7 +35,7 @@ import {
   not,
   sql,
 } from 'drizzle-orm';
-import { DATABASE } from '../database/database.module.js';
+import { OperatorAccess } from './operator-access.js';
 import { toReviewSummary as toSummary } from './review-summary.js';
 
 const MAX_MEMBERS = 100;
@@ -50,7 +49,10 @@ const isSuspended = sql<boolean>`${isNotNull(identitySuspensions.userId)}`;
 /** 회원이 응시한 시험은 관리자에게 보내지 않는다. 정지할 때 끝나는 시각을 정하는 데만 쓴다. */
 @Injectable()
 export class MembersService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(private readonly access: OperatorAccess) {}
+  private get db(): Database {
+    return this.access.database;
+  }
 
   async findMembers(query: AdminMemberQuery): Promise<AdminMembers> {
     const rows = await this.db

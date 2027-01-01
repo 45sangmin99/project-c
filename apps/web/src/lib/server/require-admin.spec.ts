@@ -5,7 +5,10 @@ import { getIdentityConfig, type IdentityConfig } from './identity-config';
 import { requireAdmin } from './require-admin';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@project-c/database', () => ({ isAdmin: vi.fn() }));
+vi.mock('@project-c/database', () => ({
+  isAdmin: vi.fn(),
+  TEST_ADMIN_ID: 'test-admin',
+}));
 vi.mock('./identity', () => ({
   currentUser: vi.fn(),
   getDatabase: () => ({}),
@@ -37,7 +40,7 @@ const open = () => requireAdmin('/operator/overview');
 test('관리자만 통과시키고, 다른 회원에게는 없는 화면으로 답한다', async () => {
   await expect(open()).rejects.toThrow('404');
   vi.mocked(isAdmin).mockResolvedValue(true);
-  await expect(open()).resolves.toBeUndefined();
+  await expect(open()).resolves.toEqual({ isTest: false });
   expect(isAdmin).toHaveBeenLastCalledWith({}, user.id);
 });
 

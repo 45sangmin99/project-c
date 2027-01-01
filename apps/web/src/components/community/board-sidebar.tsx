@@ -7,6 +7,7 @@ import {
 } from '@tabler/icons-react';
 import { useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
+import { useGuestView } from '../account/guest-view';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import {
@@ -38,11 +39,14 @@ export function BoardSidebar({
   problems,
   onSelect,
 }: BoardSidebarProps) {
+  const guest = useGuestView();
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [favorites, setFavorites] = useState<readonly string[]>([]);
   const companies = COMPANIES.map(sectionLink);
-  const sections = OTHER_SECTIONS.map(sectionLink);
+  const sections = OTHER_SECTIONS.map(sectionLink).filter(
+    ({ title }) => !guest || !['내가 쓴 글', '스크랩한 글'].includes(title),
+  );
   const byProblem: BoardLink[] = [...problems].map(([id, title]) => ({
     id,
     title,
@@ -86,15 +90,20 @@ export function BoardSidebar({
               >
                 {link.title}
               </button>
-              <button
-                type="button"
-                aria-pressed={isFavorite}
-                aria-label={`${link.title} 즐겨찾기`}
-                onClick={() => toggleFavorite(link.id)}
-                className="grid size-9 shrink-0 place-items-center rounded-control text-control-border-hover hover:bg-(--accent-soft) hover:text-(--accent-ink) aria-pressed:text-(--accent-ink)"
-              >
-                <Icon icon={isFavorite ? IconStarFilled : IconStar} size={17} />
-              </button>
+              {!guest && (
+                <button
+                  type="button"
+                  aria-pressed={isFavorite}
+                  aria-label={`${link.title} 즐겨찾기`}
+                  onClick={() => toggleFavorite(link.id)}
+                  className="grid size-9 shrink-0 place-items-center rounded-control text-control-border-hover hover:bg-(--accent-soft) hover:text-(--accent-ink) aria-pressed:text-(--accent-ink)"
+                >
+                  <Icon
+                    icon={isFavorite ? IconStarFilled : IconStar}
+                    size={17}
+                  />
+                </button>
+              )}
             </li>
           );
         })}
@@ -104,11 +113,13 @@ export function BoardSidebar({
 
   return (
     <aside className="min-w-0">
-      <div className="mb-1.5 pt-3.5 max-lg:hidden">
-        <ButtonLink href="/activity" variant="secondary" className="w-full">
-          <Icon icon={IconUser} size={17} />내 활동 보기
-        </ButtonLink>
-      </div>
+      {!guest && (
+        <div className="mb-1.5 pt-3.5 max-lg:hidden">
+          <ButtonLink href="/activity" variant="secondary" className="w-full">
+            <Icon icon={IconUser} size={17} />내 활동 보기
+          </ButtonLink>
+        </div>
+      )}
       <button
         type="button"
         aria-expanded={isOpen}
@@ -131,39 +142,41 @@ export function BoardSidebar({
           !isOpen && 'max-lg:hidden',
         )}
       >
-        <div>
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="title-sub flex min-h-12 w-full items-center gap-1.5 px-3 text-ink hover:text-blue-hover"
-          >
-            즐겨찾기
-            <Icon
-              icon={IconStarFilled}
-              size={16}
-              className={
-                starred.length ? 'text-(--accent)' : 'text-control-border'
-              }
-            />
-            <Icon
-              icon={IconChevronDown}
-              size={17}
-              className={joinClassNames(
-                'ml-auto text-muted',
-                isExpanded && 'rotate-180',
-              )}
-            />
-          </button>
-          {isExpanded &&
-            (starred.length ? (
-              renderLinks(starred)
-            ) : (
-              <p className="text-cell px-3 pb-4 text-muted">
-                게시판 옆 별을 눌러 추가하세요.
-              </p>
-            ))}
-        </div>
+        {!guest && (
+          <div>
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={() => setIsExpanded(!isExpanded)}
+              className="title-sub flex min-h-12 w-full items-center gap-1.5 px-3 text-ink hover:text-blue-hover"
+            >
+              즐겨찾기
+              <Icon
+                icon={IconStarFilled}
+                size={16}
+                className={
+                  starred.length ? 'text-(--accent)' : 'text-control-border'
+                }
+              />
+              <Icon
+                icon={IconChevronDown}
+                size={17}
+                className={joinClassNames(
+                  'ml-auto text-muted',
+                  isExpanded && 'rotate-180',
+                )}
+              />
+            </button>
+            {isExpanded &&
+              (starred.length ? (
+                renderLinks(starred)
+              ) : (
+                <p className="text-cell px-3 pb-4 text-muted">
+                  게시판 옆 별을 눌러 추가하세요.
+                </p>
+              ))}
+          </div>
+        )}
         <button
           type="button"
           aria-pressed={filter.section === '전체글' && filter.problem === 'all'}

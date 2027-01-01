@@ -12,6 +12,7 @@ import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
+import { useGuestView } from '../account/guest-view';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -45,11 +46,12 @@ export function PracticeDetail({
   workspace,
   canProctor = false,
 }: PracticeDetailProps) {
+  const guest = useGuestView();
   const [state, setState] = useState<AttemptState | null>(null);
   const assessment = practice.publication?.assessmentType;
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
-    if (workspace || assessment) return;
+    if (guest || workspace || assessment) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -57,7 +59,7 @@ export function PracticeDetail({
     return () => {
       active = false;
     };
-  }, [id, workspace, assessment]);
+  }, [guest, id, workspace, assessment]);
   const href = '/problems/' + id;
   const exam = practiceExams.get(id);
   const submitted = state === 'submitted';
@@ -179,7 +181,15 @@ export function PracticeDetail({
               ))}
             </dl>
             <div className={styles.actions}>
-              {assessment ? (
+              {guest ? (
+                <ButtonLink
+                  href={`/login?next=${encodeURIComponent(href)}`}
+                  variant="primary"
+                  size="large"
+                >
+                  로그인하고 응시하기
+                </ButtonLink>
+              ) : assessment ? (
                 <ButtonLink
                   href={href + '/exam'}
                   prefetch={false}

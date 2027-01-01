@@ -1,11 +1,16 @@
 import { ACCESS_TOKEN_SECONDS } from '@project-c/contracts';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  guestCookieName,
+  isBrowsePath,
+  isDevSite,
+} from './lib/server/dev-access';
 import { getIdentityConfig } from './lib/server/identity-config';
 import { renewAccessToken, type Renewal } from './lib/server/identity-tokens';
 
 /**
  * 화면과 API로 가는 요청의 액세스 토큰이 만료됐으면 새로 만들어 이 요청부터 쓴다. 토큰을 만드는 곳은 여기뿐이다.
- * 로그인했는지에 따라 막지는 않는다. 막는 것은 화면과 API가 각자 한다.
+ * 게스트는 공개 화면만 보여 준다. 회원 권한은 화면과 API가 각자 확인한다.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const config = getIdentityConfig();
@@ -13,6 +18,43 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
   const { accessCookie, sessionCookie, cookieOptions } = config;
+  if (
+    isDevSite(config) &&
+    request.cookies.get(guestCookieName(config))?.value === '1'
+  ) {
+    const { pathname, search } = request.nextUrl;
+    // 로그인·로그아웃 경로는 matcher에서 제외한다. 게스트에게는 회원 쿠키를 재발급하지 않는다.
+    if (
+      !['GET', 'HEAD'].includes(request.method) ||
+      pathname.startsWith('/ws/')
+    ) {
+      return new NextResponse(null, {
+        status: 403,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    if (pathname.startsWith('/api/')) {
+      if (
+        pathname !== '/api/auth/status' &&
+        !/^\/api\/practice-problems(?:\/[\w-]+)?$/.test(pathname)
+      ) {
+        return new NextResponse(null, {
+          status: 403,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+      }
+    } else if (!isBrowsePath(pathname)) {
+      const login = new URL('/login', config.origin);
+      login.searchParams.set('next', pathname + search);
+      return NextResponse.redirect(login, {
+        status: 303,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+    request.cookies.delete(accessCookie);
+    request.cookies.delete(sessionCookie);
+    return NextResponse.next({ request: { headers: request.headers } });
+  }
   let renewal: Renewal;
   try {
     renewal = await renewAccessToken(config, {

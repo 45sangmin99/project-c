@@ -146,3 +146,44 @@ test('로그인과 로그아웃, 정적 파일은 거치지 않는다', () => {
     expect(pattern.test(path), path).toBe(false);
   }
 });
+
+test('게스트는 공개 페이지만 열고 회원 갱신, 글쓰기, 응시, 관리자 API를 쓸 수 없다', async () => {
+  const origin = 'https://sphinxjudge.duckdns.org';
+  vi.stubEnv('AUTH_URL', origin);
+  vi.stubEnv('API_ORIGIN', 'http://api:4000');
+  const request = (path: string, method = 'GET') =>
+    proxy(
+      new NextRequest(origin + path, {
+        method,
+        headers: {
+          cookie: `__Host-sphinx-guest=1; ${SESSION}=${refreshToken}; ${ACCESS}=old`,
+        },
+      }),
+    );
+  for (const path of [
+    '/home',
+    '/problems',
+    '/problems/abc-123',
+    '/community/1',
+    '/api/auth/status',
+  ]) {
+    const response = await request(path);
+    expect(response.status, path).toBe(200);
+    expect(readForwarded(response)).toBe('__Host-sphinx-guest=1');
+  }
+  for (const path of [
+    '/operator',
+    '/author',
+    '/activity',
+    '/company/hiring',
+    '/problems/a/solve',
+    '/community/new',
+  ]) {
+    const response = await request(path);
+    expect(response.status, path).toBe(303);
+    expect(new URL(response.headers.get('location')!).pathname).toBe('/login');
+  }
+  expect((await request('/api/admin/members')).status).toBe(403);
+  expect((await request('/api/practice-problems', 'POST')).status).toBe(403);
+  expect(findIdentityUser).not.toHaveBeenCalled();
+});

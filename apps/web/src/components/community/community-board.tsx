@@ -5,6 +5,7 @@ import {
   IconPencil,
 } from '@tabler/icons-react';
 import { useRef, useState } from 'react';
+import { useGuestView } from '../account/guest-view';
 import { Button, ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
 import { EmptyState } from '../ui/layout';
@@ -32,6 +33,7 @@ export function CommunityBoard({
   submittedProblemIds,
   viewerName,
 }: CommunityBoardProps) {
+  const guest = useGuestView();
   const [isFeed, setIsFeed] = useState(true);
   const showFeed = isFeed && filter.section !== '공지사항';
   const [saved, setSaved] = useState<readonly string[]>([]);
@@ -113,13 +115,15 @@ export function CommunityBoard({
                 </p>
               )}
             </div>
-            <ButtonLink
-              variant="primary"
-              className="shrink-0"
-              href="/community/new"
-            >
-              <Icon icon={IconPencil} size={18} /> 글쓰기
-            </ButtonLink>
+            {!guest && (
+              <ButtonLink
+                variant="primary"
+                className="shrink-0"
+                href="/community/new"
+              >
+                <Icon icon={IconPencil} size={18} /> 글쓰기
+              </ButtonLink>
+            )}
           </div>
           {filter.section !== '공지사항' && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line max-md:mb-3">
@@ -151,7 +155,9 @@ export function CommunityBoard({
                     className="h-9 max-w-44 cursor-pointer appearance-none truncate rounded-small border-0 bg-transparent pr-6 [font:inherit] text-[inherit] text-right hover:text-blue-hover max-md:w-full max-md:max-w-none max-md:bg-soft max-md:pl-3 max-md:text-left"
                   >
                     <option value="all">모든 문제</option>
-                    <option value="submitted">내가 제출한 문제</option>
+                    {!guest && (
+                      <option value="submitted">내가 제출한 문제</option>
+                    )}
                     {[...problems].map(([id, label]) => (
                       <option value={id} key={id}>
                         {label}
