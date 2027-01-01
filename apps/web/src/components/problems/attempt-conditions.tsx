@@ -2,6 +2,7 @@ import {
   PracticeEntry,
   PracticeButtons,
 } from '../solver/practice/practice-entry';
+import { MemberOnly } from '../account/guest-view';
 import { BookmarkToggle } from './bookmark-toggle';
 import type { ProblemDetails } from './problem';
 
@@ -43,17 +44,19 @@ export function AttemptConditions({
           </div>
         ))}
       </dl>
-      <div className="mt-3 grid gap-[9px]">
-        {workspace ? (
-          <PracticeEntry problemId={problem.id} canProctor={canProctor} />
-        ) : (
-          <PracticeButtons problemId={problem.id} />
-        )}
-        <BookmarkToggle />
-      </div>
-      <p className="text-caption mt-3.5">
-        문제 시작을 누르면 풀이 시간이 흐릅니다.
-      </p>
+      <MemberOnly>
+        <div className="mt-3 grid gap-[9px]">
+          {workspace ? (
+            <PracticeEntry problemId={problem.id} canProctor={canProctor} />
+          ) : (
+            <PracticeButtons problemId={problem.id} />
+          )}
+          <BookmarkToggle />
+        </div>
+        <p className="text-caption mt-3.5">
+          문제 시작을 누르면 풀이 시간이 흐릅니다.
+        </p>
+      </MemberOnly>
     </section>
   );
 }

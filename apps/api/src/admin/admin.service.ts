@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,6 +12,7 @@ import type {
 } from '@project-c/contracts';
 import {
   adminLogs,
+  TEST_ADMIN_ID,
   type Database,
   examInvites,
   exams,
@@ -21,7 +21,7 @@ import {
   organizations,
 } from '@project-c/database';
 import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
-import { DATABASE } from '../database/database.module.js';
+import { OperatorAccess } from './operator-access.js';
 import { isOpenToday } from '../exams/korean-date.js';
 
 const MAX_ORGANIZATIONS = 500;
@@ -34,7 +34,10 @@ interface Reviewer {
 /** 지원자의 이름과 기록은 읽지 않는다. 응시는 수만 센다. */
 @Injectable()
 export class AdminService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(private readonly access: OperatorAccess) {}
+  private get db(): Database {
+    return this.access.database;
+  }
 
   async findOverview(): Promise<AdminOverview> {
     const [[members], [companies], [reviewers], [tests], [applicants]] =
@@ -126,6 +129,11 @@ export class AdminService {
     adminId: string,
     { name, contact, reviewerIds }: CreateOrganization,
   ): Promise<Created> {
+    if (!this.access.isTest && reviewerIds.includes(TEST_ADMIN_ID)) {
+      throw new BadRequestException(
+        '테스트 관리자를 실제 기업에 추가할 수 없습니다.',
+      );
+    }
     return this.db.transaction(async (tx) => {
       const found = await tx
         .select({ id: identityUsers.id })
@@ -191,6 +199,11 @@ export class AdminService {
     adminId: string,
     { organizationId, userId }: Reviewer,
   ): Promise<void> {
+    if (!this.access.isTest && userId === TEST_ADMIN_ID) {
+      throw new BadRequestException(
+        '테스트 관리자를 실제 기업에 추가할 수 없습니다.',
+      );
+    }
     await this.db.transaction(async (tx) => {
       // 없는 기업이나 회원이면 넣을 행이 없다. 외래 키 오류 대신 404로 답한다.
       const [target] = await tx

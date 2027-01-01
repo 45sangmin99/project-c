@@ -26,14 +26,14 @@ import {
 import { z } from 'zod';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
-import { AdminGuard } from './admin.guard.js';
+import { OperatorGuard } from './operator-access.js';
 import { ProblemReviewsService } from './problem-reviews.service.js';
 
 const idSchema = z.uuid();
 
 @ApiTags('운영')
 @Controller('admin/problems')
-@UseGuards(UserGuard, AdminGuard)
+@UseGuards(UserGuard, OperatorGuard)
 export class ProblemReviewsController {
   constructor(private readonly reviews: ProblemReviewsService) {}
 

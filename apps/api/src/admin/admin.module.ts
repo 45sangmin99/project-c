@@ -1,4 +1,5 @@
 import { GenerationController } from './generation.controller.js';
+import { OperatorAccess, TestAdminDatabase } from './operator-access.js';
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller.js';
 import { AdminService } from './admin.service.js';
@@ -14,6 +15,12 @@ import { ProblemReviewsService } from './problem-reviews.service.js';
     MembersController,
     ProblemReviewsController,
   ],
-  providers: [AdminService, MembersService, ProblemReviewsService],
+  providers: [
+    OperatorAccess,
+    TestAdminDatabase,
+    AdminService,
+    MembersService,
+    ProblemReviewsService,
+  ],
 })
 export class AdminModule {}
