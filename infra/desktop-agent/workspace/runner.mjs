@@ -24,12 +24,14 @@ import {
   root,
 } from './files.mjs';
 import { failure, listen, runnerSocket } from './local-link.mjs';
+import { deadlineFor } from './deadline.mjs';
 import { Shells } from './shells.mjs';
 import { gitEnvironment, Terminals, shellUid } from './terminal.mjs';
 
 process.umask(0o002);
 await initRoot();
 const profile=process.env.WORKSPACE_PROVIDER??'raon';
+const trial = process.env.WORKSPACE_TRIAL === 'true';
 const piOptions = piSettings(process.env.WORKSPACE_PI);
 const available = ['raon', 'antigravity', ...(await nativeProviders()), ...(piOptions && (await hasPi()) ? ['pi'] : [])];
 if (profile !== 'choice' && !available.includes(profile)) throw failure('MODEL');
@@ -264,6 +266,9 @@ async function finalize({ manual, submit }) {
   if (manual || submit) {
     await repository.finalize().catch(() => record({ type: 'git.failed', source: 'web', actor: 'UNKNOWN', content: {} }));
     isFinal = true;
+  } else if (trial) {
+    // 회수 후에는 이 묶음만으로 다른 워크트리까지 복원해야 한다.
+    await repository.save();
   } else await repository.save().catch(() => undefined);
 }
 function serialize(fn) {
@@ -455,12 +460,13 @@ async function input(message) {
       return agent.cancel(requestId);
     case 'tool.decision':
       if(agent!==personal&&(!pi||agent!==pi))throw failure('INPUT');
-      return agent.decide(data.callId, data.allow, data.always);
+      return agent.decide(data.callId, data.allow, !trial && data.always);
     case 'chat.queue':
       return onlyPi().queued(data);
     case 'session.create':
       return onlyPi().create(data);
     case 'session.update':
+      if (trial && data.approval === 'auto') throw failure('INPUT');
       return onlyPi().update(data);
     case 'session.remove':
       return onlyPi().remove(data.session);
@@ -580,28 +586,33 @@ async function handle({ method, data }) {
         loginReady: loggedIn,
         models: agent.models,
         busy: !!agent.active || terminals.agentBusy,
+        supportsTrial: trial && provider === 'pi' && piOptions?.approval === 'ask',
+        ...(agent === pi ? pi.activity() : {}),
       };
     }
     case 'select':
       if (!(await verify())) throw failure('LOGIN_REQUIRED');
       await agent.select(data.model);
       break;
-    case 'start':
+    case 'start': {
       if (!loggedIn || agent.fixed !== data.model)
         throw failure('LOGIN_REQUIRED');
+      const nextDeadline = deadlineFor(data);
+      if (trial && (provider !== 'pi' || piOptions?.approval !== 'ask')) throw failure('MODEL');
       if(agent===personal)agent.newTask = data.restore;
       // 첫 요청을 기다리지 않게 미리 켜고, 고를 수 있는 추론 강도도 이때 안다.
       if(agent===pi)pi?.open();
       hookDetails=data.hookDetails===true;
-      if (existsSync('/usr/bin/git')) await repository.open().catch(() => undefined);
+      if (trial) await repository.open();
+      else if (existsSync('/usr/bin/git')) await repository.open().catch(() => undefined);
       notes = await readText(notesPath).then(JSON.parse, () => null);
       started = true;
       limit = data.limit;
-      deadlineAt = Date.parse(data.deadlineAt);
-      if (!Number.isFinite(deadlineAt)) throw failure('STATE');
+      deadlineAt = nextDeadline;
       sync();
       emit({ type: 'file.list', ...(await list(limit)) });
       break;
+    }
     case 'pause':
       pausedSince??=Date.now();
       paused = true;
@@ -612,10 +623,10 @@ async function handle({ method, data }) {
       break;
     case 'resume':
       if (!data.preparation) {
-        deadlineAt = Date.parse(data.deadlineAt);
-        if (!Number.isFinite(deadlineAt)) throw failure('STATE');
+        deadlineAt = deadlineFor(data);
       }
       await signalChildren('SIGCONT');
+      if (trial) isFinal = false;
       paused = false;
       pausedSince=undefined;
       frozen = false;

@@ -196,7 +196,7 @@ export function ReplayLanding() {
         </div>
         <div className={styles.actions}>
           <button onClick={() => controls.current()}>↻　다시 보기</button>
-          <a href="/login?next=/problems">로그인하고 문제 풀기　→</a>
+          <a href="/problems">문제 목록 보기　→</a>
         </div>
       </div>
     </main>

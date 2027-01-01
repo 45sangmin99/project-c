@@ -15,16 +15,37 @@ import {
   type Task,
   assertOwner,
   canConnect,
+  isWorking,
   fail,
   hash,
   required,
 } from './workspace-policy.js';
 
 export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Owner = string | { readonly guestId: string };
+
+export function ownerOf(a: Attempt): Owner {
+  return a.guestId ? { guestId: a.guestId } : required(a.userId);
+}
+
+export function ownedBy(owner: Owner) {
+  return typeof owner === 'string'
+    ? eq(w.userId, owner)
+    : eq(w.guestId, owner.guestId);
+}
+
+export function liveTrial() {
+  return and(
+    isNull(w.trialRevokedAt),
+    sql`(${w.trialExpiresAt} is null or ${w.trialExpiresAt} > clock_timestamp())`,
+  );
+}
+
 export const current = (a: Attempt) =>
   and(
     eq(w.id, a.id),
-    eq(w.userId, a.userId),
+    ownedBy(ownerOf(a)),
+    a.guestId && !a.trialRevokedAt ? isNull(w.trialRevokedAt) : undefined,
     eq(w.generation, a.generation),
     eq(w.state, a.state),
   );
@@ -38,11 +59,17 @@ export class WorkspaceStore {
     private readonly config: WorkspaceConfig,
   ) {}
 
-  async owned(userId: string, id: string): Promise<Attempt> {
+  async owned(userId: Owner, id: string): Promise<Attempt> {
     const [item] = await this.db
       .select()
       .from(w)
-      .where(and(eq(w.id, id), eq(w.userId, userId)))
+      .where(
+        and(
+          eq(w.id, id),
+          ownedBy(userId),
+          typeof userId === 'string' ? undefined : liveTrial(),
+        ),
+      )
       .limit(1);
     return assertOwner(item);
   }
@@ -57,12 +84,18 @@ export class WorkspaceStore {
     return a ?? null;
   }
 
-  async consume(userId: string, id: string, ticket: string): Promise<Attempt> {
+  async consume(userId: Owner, id: string, ticket: string): Promise<Attempt> {
     return this.db.transaction(async (tx) => {
       const [a] = await tx
         .select()
         .from(w)
-        .where(and(eq(w.id, id), eq(w.userId, userId)))
+        .where(
+          and(
+            eq(w.id, id),
+            ownedBy(userId),
+            typeof userId === 'string' ? undefined : liveTrial(),
+          ),
+        )
         .for('update');
       if (
         !a ||
@@ -128,6 +161,7 @@ export class WorkspaceStore {
           eq(w.id, id),
           eq(w.taskId, taskId),
           isNull(w.endedAt),
+          isNull(w.trialRevokedAt),
           this.config.runtime === 'kubernetes'
             ? and(
                 eq(w.runtimeId, this.config.runtimeId),
@@ -164,6 +198,18 @@ export class WorkspaceStore {
   async update(a: Attempt, values: Partial<Attempt>): Promise<Attempt> {
     const conditions = [current(a)];
     if (a.lease) conditions.push(eq(w.lease, a.lease));
+    if (a.guestId && a.lease && a.state === 'RUNNING') {
+      if (values.state === 'SAVING' || values.lastActivityAt !== undefined) {
+        conditions.push(
+          sql`date_trunc('milliseconds', ${w.lastActivityAt}) is not distinct from ${a.lastActivityAt?.toISOString() ?? null}::timestamptz`,
+        );
+      }
+      if (values.state === 'SAVING' || values.disconnectedAt !== undefined) {
+        conditions.push(
+          sql`date_trunc('milliseconds', ${w.disconnectedAt}) is not distinct from ${a.disconnectedAt?.toISOString() ?? null}::timestamptz`,
+        );
+      }
+    }
     // 색인을 쓰는 사이 늦은 묶음·백업이 도착하면 다시 조립한다.
     if (values.state === 'SUBMITTED') {
       conditions.push(
@@ -185,6 +231,14 @@ export class WorkspaceStore {
       fail('CHANGED', '응시 상태가 변경됐습니다. 다시 확인해 주세요.');
     return updated;
   }
+  async activity(a: Attempt): Promise<void> {
+    if (!a.guestId || !isWorking(a)) return;
+    await this.db
+      .update(w)
+      .set({ lastActivityAt: new Date() })
+      .where(and(current(a), liveTrial()));
+  }
+
   async presence(a: Attempt, connected: boolean): Promise<void> {
     await this.db
       .update(w)

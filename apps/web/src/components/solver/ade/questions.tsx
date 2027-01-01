@@ -1,6 +1,7 @@
 import type { WorkspaceSubmit } from '@project-c/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { formatBytes } from '../practice/api';
+import { DeleteTrial } from '../practice/trial-record';
 import { nativeProvider } from '../practice/studio-session';
 import {
   type Question,
@@ -386,7 +387,9 @@ function SubmitDialog({ actions, onClose }: AttemptDialogProps) {
     useWork();
   const list = lists[MAIN] ?? [];
   const bytes = list.reduce((sum, file) => sum + file.size, 0);
-  const unsaved = Object.values(files).filter(isDirty);
+  const unsaved = Object.values(files).filter(
+    (file) => isDirty(file) || (attempt.trial && file.writing),
+  );
   const trees = git.state?.trees ?? [];
   const main = trees.find((tree) => tree.branch === MAIN);
   const loose = main?.changes.length ?? 0;
@@ -427,8 +430,9 @@ function SubmitDialog({ actions, onClose }: AttemptDialogProps) {
       >
         <p className="text-(--ade-muted)">
           전체 {formatBytes(attempt.submissionLimit)}, 파일당 100MB까지 제출할
-          수 있습니다. 시간이 끝나면 한도 안에서 저장된 마지막 사본을
-          제출합니다.
+          수 있습니다.{' '}
+          {!attempt.trial &&
+            '시간이 끝나면 한도 안에서 저장된 마지막 사본을 제출합니다.'}
         </p>
       </Dialog>
     );
@@ -461,7 +465,7 @@ function SubmitDialog({ actions, onClose }: AttemptDialogProps) {
           <TextButton
             look="solid"
             isLarge
-            disabled={actions.isBusy}
+            disabled={actions.isBusy || (!!attempt.trial && unsaved.length > 0)}
             onClick={() => {
               submit().catch(reportError);
             }}
@@ -487,7 +491,9 @@ function SubmitDialog({ actions, onClose }: AttemptDialogProps) {
         <div className="rounded-[10px] bg-(--ade-raise) p-3">
           <p className="flex items-center gap-2">
             <span className="flex-1">
-              저장하지 않은 파일 {unsaved.length}개는 제출되지 않습니다.
+              {attempt.trial
+                ? `파일 ${unsaved.length}개를 저장한 뒤 제출할 수 있어요.`
+                : `저장하지 않은 파일 ${unsaved.length}개는 제출되지 않습니다.`}
             </span>
             <TextButton
               look="line"
@@ -536,11 +542,13 @@ function SubmitDialog({ actions, onClose }: AttemptDialogProps) {
 }
 
 function ExitDialog({ actions, onClose }: AttemptDialogProps) {
-  const { files } = useWork();
+  const { attempt, files } = useWork();
   const { link } = useConversation();
   const { provider } = useAssistant();
   const [isAbandoning, setIsAbandoning] = useState(false);
-  const hasUnsaved = Object.values(files).some(isDirty);
+  const hasUnsaved = Object.values(files).some(
+    (file) => isDirty(file) || (attempt.trial && file.writing),
+  );
   if (isAbandoning) {
     return (
       <Dialog
@@ -579,17 +587,25 @@ function ExitDialog({ actions, onClose }: AttemptDialogProps) {
           <TextButton look="line" isLarge onClick={onClose}>
             계속 풀기
           </TextButton>
-          <TextButton
-            look="danger"
-            isLarge
-            onClick={() => setIsAbandoning(true)}
-          >
-            응시 포기
-          </TextButton>
+          {attempt.trial ? (
+            <DeleteTrial attempt={attempt} />
+          ) : (
+            <TextButton
+              look="danger"
+              isLarge
+              onClick={() => setIsAbandoning(true)}
+            >
+              응시 포기
+            </TextButton>
+          )}
           <TextButton
             look="solid"
             isLarge
-            disabled={actions.isBusy || !link.connected}
+            disabled={
+              actions.isBusy ||
+              !link.connected ||
+              (!!attempt.trial && hasUnsaved)
+            }
             onClick={() => {
               actions.leave().then(onClose, reportError);
             }}
@@ -600,14 +616,23 @@ function ExitDialog({ actions, onClose }: AttemptDialogProps) {
       }
     >
       <p className="text-(--ade-muted)">
-        {nativeProvider(provider)
-          ? '파일을 보관하고 나갑니다. CLI 화면은 보관하지 않습니다.'
-          : '파일과 대화를 보관하고 나갑니다.'}{' '}
-        풀이 시간은 계속 흐르고, 10분 동안 돌아오지 않으면 자동으로 제출됩니다.
+        {attempt.trial ? (
+          '파일과 대화를 저장하고 실행 중인 프로그램을 종료해요. 나가도 풀이 시간은 계속 흘러요. 마감 전까지 같은 브라우저에서 이어 풀 수 있고, 마감되면 저장한 파일을 자동 제출해요.'
+        ) : (
+          <>
+            {nativeProvider(provider)
+              ? '파일을 보관하고 나갑니다. CLI 화면은 보관하지 않습니다.'
+              : '파일과 대화를 보관하고 나갑니다.'}{' '}
+            풀이 시간은 계속 흐르고, 10분 동안 돌아오지 않으면 자동으로
+            제출됩니다.
+          </>
+        )}
       </p>
       {hasUnsaved && (
         <p role="alert" className="text-(--ade-warn)">
-          저장하지 않은 편집 내용은 보관되지 않습니다.
+          {attempt.trial
+            ? '저장되지 않은 파일이 있어요. 편집기로 돌아가 저장 상태를 확인해 주세요.'
+            : '저장하지 않은 편집 내용은 보관되지 않습니다.'}
         </p>
       )}
     </Dialog>

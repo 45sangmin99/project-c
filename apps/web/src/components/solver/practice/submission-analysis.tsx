@@ -11,6 +11,7 @@ import {
   writtenPrompt,
   writtenResult,
   type WrittenInput,
+  type WorkspaceStatus,
   type WrittenResult,
 } from '@project-c/contracts';
 import { ActivityLog } from './activity-log';
@@ -19,40 +20,51 @@ import { ResultCoach } from './result-coach';
 import { CoachingReport } from './coaching-report';
 
 import { Button } from '../../ui/button';
-import { api, describe } from './api';
+import { api, attemptPath, describe } from './api';
+import { trialHref } from './event-trial';
 
 export function SubmissionAnalysis({
   attemptId,
+  trial,
+  onAnalysisAccepted,
   followUp,
   evidenceEnabled,
   problemId,
   children,
 }: {
   readonly attemptId: string;
+  readonly trial?: WorkspaceStatus['trial'];
+  readonly onAnalysisAccepted?: () => void;
   readonly followUp?: boolean;
   readonly evidenceEnabled?: boolean;
   readonly problemId: string;
   readonly children: ReactNode;
 }) {
-  const path = '/' + attemptId + '/analysis/written';
+  const path = attemptPath(attemptId, !!trial) + '/analysis/written';
   const [result, setResult] = useState<WrittenResult>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (trial?.analysisPending) return;
     const controller = new AbortController();
+    setError('');
+    setBusy(true);
     api(path, writtenResult, undefined, undefined, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setResult(data);
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(describe(err));
+        if (!controller.signal.aborted) {
+          setError(describe(err));
+          setResult(undefined);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [path, retry]);
+  }, [path, retry, trial?.reviewed, trial?.analysisPending]);
   useEffect(() => {
     if (!followUp || result?.state !== 'written') return;
     const controller = new AbortController();
@@ -72,6 +84,17 @@ export function SubmissionAnalysis({
       controller.abort();
     };
   }, [followUp, path, result?.state]);
+  if (trial?.analysisPending) {
+    return (
+      <section className="grid gap-4 p-6">
+        <p role="status">
+          라온이 제출한 파일과 답안을 분석하고 있어요. 이 창을 닫아도 같은
+          브라우저에서 결과를 확인할 수 있어요.
+        </p>
+        {children}
+      </section>
+    );
+  }
   if (!result)
     return (
       <section role="status" className="p-6">
@@ -95,11 +118,14 @@ export function SubmissionAnalysis({
     );
   if (result.state === 'complete') {
     const { grade, ranking, points, rounds = [] } = result;
-    const index = rounds.findIndex((r) => r.attemptId === attemptId);
+    const index = trial
+      ? -1
+      : rounds.findIndex((r) => r.attemptId === attemptId);
     const multiple = index >= 0 && rounds.length > 1;
     return (
       <>
         <ResultCoach
+          isTrial={!!trial}
           files={
             <>
               {result.design && (
@@ -128,21 +154,29 @@ export function SubmissionAnalysis({
             <>
               <CoachingReport
                 round={multiple ? entry.round : undefined}
-                review={multiple ? undefined : { attemptId, problemId }}
-                retryHref={'/problems/' + problemId}
+                review={
+                  multiple || trial ? undefined : { attemptId, problemId }
+                }
+                retryHref={trial ? undefined : '/problems/' + problemId}
                 scores={entry.scores}
-                ranking={entry.attemptId === attemptId ? ranking : undefined}
+                ranking={
+                  !trial && entry.attemptId === attemptId ? ranking : undefined
+                }
                 feedback={entry.feedback ?? grade.feedback}
                 progress={
-                  !multiple && points.length > 1
+                  !trial && !multiple && points.length > 1
                     ? { points, summary: grade.summary, next: grade.next }
                     : undefined
                 }
               />
               {evidenceEnabled && entry.attemptId === attemptId && (
-                <ActivityLog key={attemptId} attemptId={attemptId} />
+                <ActivityLog
+                  key={attemptId}
+                  attemptId={attemptId}
+                  isTrial={!!trial}
+                />
               )}
-              {problemId === 'musinsa' && entry.attemptId && (
+              {!trial && problemId === 'musinsa' && entry.attemptId && (
                 <FunctionalCheck
                   key={entry.attemptId}
                   attemptId={entry.attemptId}
@@ -166,7 +200,9 @@ export function SubmissionAnalysis({
             : rounds
           ).map((r) => ({
             ...r,
-            href: '/problems/' + problemId + '/review?attempt=' + r.attemptId,
+            href: trial
+              ? trialHref(problemId, attemptId, 'review')
+              : '/problems/' + problemId + '/review?attempt=' + r.attemptId,
           }))}
         />
       </>
@@ -180,35 +216,52 @@ export function SubmissionAnalysis({
             '답변 전 10분 연속 연결이 끊기면 미완료로 처리하고 파일과 행동 기록을 삭제합니다.'}
         </p>
       )}
-      {problemId === 'musinsa' && (
+      {trial?.analysisError && <p role="alert">{trial.analysisError}</p>}
+      {!trial && problemId === 'musinsa' && (
         <FunctionalCheck key={attemptId} attemptId={attemptId} />
       )}
       <WrittenForm
+        initial={result.input}
         material={
           result.materialNumber
             ? practiceMaterial(problemId, result.materialNumber)
             : undefined
         }
-        onSubmit={async (input) =>
-          setResult(await api(path, writtenResult, input))
-        }
+        onSubmit={async (input) => {
+          const next = await api(path, writtenResult, input);
+          if (trial && next.state === 'written') {
+            setResult(undefined);
+            setBusy(true);
+            onAnalysisAccepted?.();
+          } else {
+            setResult(next);
+          }
+        }}
       />
+      {trial && children}
     </>
   );
 }
 
 export function WrittenForm({
   onSubmit,
+  initial,
   material,
 }: {
   readonly material?: PracticeMaterial;
+  readonly initial?: WrittenInput;
   readonly onSubmit: (input: WrittenInput) => Promise<void>;
 }) {
   const form = material && designForm(material);
-  const [answers, setAnswers] = useState<string[]>(
-    () => form?.questions.map(() => '') ?? [''],
+  const [answers, setAnswers] = useState<string[]>(() => {
+    if (initial && 'answer' in initial) return [initial.answer];
+    return (
+      form?.questions.map((_, i) => initial?.design.answers[i] ?? '') ?? ['']
+    );
+  });
+  const [url, setUrl] = useState(
+    initial && 'design' in initial ? (initial.design.url ?? '') : '',
   );
-  const [url, setUrl] = useState('');
   const complete =
     answers.slice(0, form?.required ?? answers.length).every((a) => a.trim()) &&
     (!form?.link || url.trim());

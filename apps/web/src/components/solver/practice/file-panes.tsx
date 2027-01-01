@@ -16,7 +16,8 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { Button, ButtonLink, IconButton } from '../../ui/button';
-import { api, describe, formatBytes } from './api';
+import { api, attemptPath, describe, formatBytes } from './api';
+import { TrialRecord } from './trial-record';
 import { WriteReview } from '../../problems/version-reviews';
 import { SubmissionAnalysis } from './submission-analysis';
 import styles from './submission.module.css';
@@ -157,11 +158,13 @@ export function FileTools({
 
 export function Submission({
   attempt,
+  onAnalysisAccepted,
   title,
   browserRecordHref,
   children,
 }: {
   readonly attempt: WorkspaceStatus;
+  readonly onAnalysisAccepted?: () => void;
   readonly title: string;
   readonly browserRecordHref?: string;
   readonly children?: ReactNode;
@@ -169,16 +172,23 @@ export function Submission({
   return (
     <ResultLayout
       heading={
-        attempt.pinnedProblem &&
-        practiceMaterial(attempt.problemId, attempt.pinnedProblem.number)
-          ? '작업 기록을 저장했어요'
-          : undefined
+        attempt.trial?.reviewed
+          ? '분석 결과'
+          : attempt.pinnedProblem &&
+              practiceMaterial(attempt.problemId, attempt.pinnedProblem.number)
+            ? '작업 기록을 저장했어요'
+            : undefined
       }
       title={attempt.pinnedProblem?.title ?? title}
       problemId={attempt.problemId}
       browserRecordHref={browserRecordHref}
       warnings={
         <>
+          {attempt.trial && (
+            <div className={styles.warning}>
+              <TrialRecord attempt={attempt} />
+            </div>
+          )}
           {attempt.fallbackAt && (
             <p className={styles.warning}>
               {new Date(attempt.fallbackAt).toLocaleString('ko-KR')}에 저장한
@@ -195,8 +205,10 @@ export function Submission({
     >
       {children ?? (
         <SubmissionAnalysis
-          followUp={attempt.followUpPending}
-          evidenceEnabled={attempt.evidenceEnabled}
+          trial={attempt.trial}
+          onAnalysisAccepted={onAnalysisAccepted}
+          followUp={!attempt.trial && attempt.followUpPending}
+          evidenceEnabled={!!attempt.trial || attempt.evidenceEnabled}
           problemId={attempt.problemId}
           key={attempt.attemptId}
           attemptId={attempt.attemptId}
@@ -204,7 +216,9 @@ export function Submission({
           <SubmittedFiles attempt={attempt} />
         </SubmissionAnalysis>
       )}
-      {attempt.problemVersionId && <WriteReview attempt={attempt} />}
+      {!attempt.trial && attempt.problemVersionId && (
+        <WriteReview attempt={attempt} />
+      )}
     </ResultLayout>
   );
 }
@@ -261,7 +275,7 @@ function SubmittedFiles({ attempt }: { readonly attempt: WorkspaceStatus }) {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const latest = useRef('');
-  const path = '/' + attempt.attemptId + '/submission';
+  const path = attemptPath(attempt.attemptId, !!attempt.trial) + '/submission';
   useEffect(() => {
     const controller = new AbortController();
     void api(path, workspaceFileList, undefined, undefined, controller.signal)

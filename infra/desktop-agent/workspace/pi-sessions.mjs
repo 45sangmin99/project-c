@@ -26,7 +26,11 @@ export class PiSessions {
       direct: (notice) => pi.tree === 'main' && this.workspace.direct(notice),
       restore: (path, before, after) => this.workspace.restore(path, before, after, pi.tree),
     };
-    const pi = new Pi(emit, this.write, workspace, {
+    const record = (event) => {
+      if (event.type === 'chat.answer') this.completedAt = Date.now();
+      this.write(event);
+    };
+    const pi = new Pi(emit, record, workspace, {
       directory: this.options.pathOf?.(tree) ?? this.options.directory,
       ...this.options, ...(id === 'main' ? {} : { id }), ...extra,
     });
@@ -50,6 +54,22 @@ export class PiSessions {
   get fixed() { return this.main.fixed; }
   /** 일하는 대화가 하나라도 있으면 그 요청. 제출할 때 묻고 멈추는 데 쓴다. */
   get active() { return [...this.items.values()].find((pi) => pi.active)?.active ?? null; }
+
+  /** 승인 대기나 응답이 끊긴 요청 때문에 무한히 작업 중으로 보이지 않게 한다. */
+  activity() {
+    let latest = 0;
+    for (const pi of this.items.values()) {
+      const turn = pi.active;
+      if (turn && !turn.cancelled && !pi.decisions.size) {
+        latest = Math.max(latest, turn.progressAt ?? turn.started);
+      }
+    }
+    return {
+      aiBusy: latest > Date.now() - 2 * 60_000,
+      aiProgressAt: latest || undefined,
+      aiCompletedAt: this.completedAt,
+    };
+  }
 
   select(model) {
     this.main.select(model);

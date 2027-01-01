@@ -36,7 +36,12 @@ import {
   isWorking,
 } from './workspace-policy.js';
 import { WorkspaceStorage, submitted, prefix } from './workspace-storage.js';
-import { WorkspaceStore, type Transaction } from './workspace-store.js';
+import {
+  WorkspaceStore,
+  type Transaction,
+  ownedBy,
+  ownerOf,
+} from './workspace-store.js';
 
 const conflictRanges = z.array(
   z.tuple([z.int().positive(), z.int().positive()]),
@@ -183,7 +188,8 @@ export class WorkspaceEvents {
       .where(
         and(
           eq(w.id, a.id),
-          eq(w.userId, a.userId),
+          ownedBy(ownerOf(a)),
+          isNull(w.trialRevokedAt),
           eq(w.generation, a.generation),
           isNotNull(w.startedAt),
           isNull(w.endedAt),

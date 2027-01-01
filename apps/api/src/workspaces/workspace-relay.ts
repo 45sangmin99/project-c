@@ -27,16 +27,53 @@ import {
   loginExpired,
 } from './workspace-policy.js';
 import { WorkspaceStore } from './workspace-store.js';
+import { browserHash, guestOwner } from './guest-access.js';
+
+function humanActivity(msg: WorkspaceInput): boolean {
+  switch (msg.type) {
+    case 'file.write':
+    case 'file.delete':
+    case 'notes.save':
+    case 'staff.send':
+    case 'tool.decision':
+    case 'chat.send':
+    case 'chat.queue':
+    case 'chat.cancel':
+    case 'session.create':
+    case 'session.update':
+    case 'session.remove':
+    case 'session.undo':
+    case 'git.commit':
+    case 'git.tree':
+    case 'git.branch':
+    case 'git.switch':
+    case 'git.merge':
+      return true;
+    case 'terminal.input':
+    case 'shell.input':
+      return !!msg.data.text;
+    case 'web.action':
+      return msg.data.action.startsWith('edit.') || msg.data.action === 'paste';
+    default:
+      return false;
+  }
+}
 
 function allowed(a: Attempt, msg: WorkspaceInput): boolean {
   if (!canConnect(a)) return false;
+  if (
+    a.guestId &&
+    msg.type === 'session.update' &&
+    msg.data.approval === 'auto'
+  )
+    return false;
   if (a.state === 'READY' && loginExpired(a)) return false;
   if (
     msg.type.startsWith('login.') ||
     ((msg.type === 'terminal.input' || msg.type === 'terminal.resize') &&
       msg.data.terminal === 'login')
   ) {
-    return a.state === 'READY' || isWorking(a);
+    return !a.guestId && (a.state === 'READY' || isWorking(a));
   }
   return isWorking(a);
 }
@@ -131,14 +168,26 @@ export class WorkspaceRelay
     id: string,
     raw: string,
   ): Promise<void> {
-    const user = await this.verifier.findSession(request);
     const auth = workspaceAuth.safeParse(JSON.parse(raw));
-    if (!user || !auth.success) {
+    if (!auth.success) {
       deny(browser, 'AUTH', false);
       return;
     }
+    const user = await this.verifier.findSession(request);
+    const owner =
+      user?.id ??
+      (await guestOwner(
+        this.store,
+        browserHash(request, this.config),
+        id,
+      ).catch(() => null));
+    if (!owner) {
+      deny(browser, 'AUTH', false);
+      return;
+    }
+    const expiresAt = user?.expiresAt ?? Date.now() + 5 * 60_000;
     const a = await this.store
-      .consume(user.id, id, auth.data.ticket)
+      .consume(owner, id, auth.data.ticket)
       .catch(() => null);
     if (!a) {
       deny(browser, 'TICKET', false);
@@ -154,7 +203,7 @@ export class WorkspaceRelay
     // 재접속은 웹의 쿠키 갱신과 새 일회용 접속권 발급을 거친다.
     const renew = setTimeout(
       () => browser.close(1012, 'REAUTHENTICATE'),
-      Math.max(0, user.expiresAt - Date.now()),
+      Math.max(0, expiresAt - Date.now()),
     );
     const heartbeat = setInterval(() => {
       if (Date.now() - lastAlive > 45000) {
@@ -212,6 +261,7 @@ export class WorkspaceRelay
       browser.send(data.toString());
     });
     let queue = Promise.resolve();
+    let lastActivity = 0;
     browser.on('message', (data, binary) => {
       if (binary || !connected) {
         deny(browser, 'INPUT', false);
@@ -224,10 +274,10 @@ export class WorkspaceRelay
             !msg.success ||
             gateway.readyState !== WebSocket.OPEN ||
             browser.readyState !== WebSocket.OPEN ||
-            user.expiresAt <= Date.now()
+            expiresAt <= Date.now()
           )
             return;
-          const latest = await this.store.owned(user.id, id);
+          const latest = await this.store.owned(owner, id);
           if (latest.taskId !== a.taskId || !allowed(latest, msg.data)) {
             if (browser.readyState === WebSocket.OPEN)
               browser.send(
@@ -242,6 +292,14 @@ export class WorkspaceRelay
           if (gateway.bufferedAmount > 16 * 1024 * 1024) {
             deny(browser, 'SLOW', true);
             return;
+          }
+          if (
+            latest.guestId &&
+            humanActivity(msg.data) &&
+            Date.now() - lastActivity >= 1000
+          ) {
+            await this.store.activity(latest);
+            lastActivity = Date.now();
           }
           if (msg.data.type === 'staff.send') {
             const { text, person, quote } = msg.data.data;
@@ -259,7 +317,11 @@ export class WorkspaceRelay
                 type: 'preview.result',
                 requestId,
                 ok: true,
-                data: { url: this.preview.urlFor(latest, data.port) },
+                data: {
+                  url: latest.guestId
+                    ? null
+                    : this.preview.urlFor(latest, data.port),
+                },
               }),
             );
           } else gateway.send(JSON.stringify(msg.data));
@@ -267,7 +329,7 @@ export class WorkspaceRelay
         .catch(() => deny(browser, 'INPUT', true));
     });
     const history =
-      a.generation > 1 && a.startedAt
+      !a.guestId && a.generation > 1 && a.startedAt
         ? await this.events
             .resumable(a)
             .catch(() => ({ lines: [], sessions: [] }))

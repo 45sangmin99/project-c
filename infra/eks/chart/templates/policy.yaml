@@ -2,7 +2,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: isolate-attempts, namespace: {{ include "sphinx.attempts" . }}}
 spec:
-  podSelector: {}
+  podSelector:
+    matchExpressions:
+      - {key: sphinx.run/trial, operator: DoesNotExist}
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
@@ -34,6 +36,40 @@ spec:
               - 198.18.0.0/15
               - 224.0.0.0/4
               - 240.0.0.0/4
+---
+# NetworkPolicy 허용 규칙은 합집합이므로 회원의 인터넷 허용 규칙에서 체험 Pod를 제외한다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: isolate-trials, namespace: {{ include "sphinx.attempts" . }}}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: sphinx.run/trial, operator: Exists}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}}
+          podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/name, operator: In, values: [api, worker, relay]}
+      ports: [{port: 8787, protocol: TCP}]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: {{ .Release.Namespace }}}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: api}}
+      ports: [{port: 4443, protocol: TCP}]
+    {{- range .Values.trialStorageCidrs }}
+    {{- if not (regexMatch `^[0-9.]+/(1[6-9]|2[0-9]|3[0-2])$` .) }}
+    {{- fail "trialStorageCidrs must contain only scoped S3 IPv4 prefixes (/16 to /32)" }}
+    {{- end }}
+    - to:
+        - ipBlock: {cidr: {{ . | quote }}}
+      ports: [{port: 443, protocol: TCP}]
+    {{- end }}
 ---
 # VPC CNI strict 모드에서 서비스 Pod에는 기존 DB·저장소·인증과 외부 통신을 허용한다.
 apiVersion: networking.k8s.io/v1

@@ -118,6 +118,16 @@ export type WorkspaceDeliverable = z.infer<
   typeof workspaceDeliverables
 >[number];
 export const workspaceStatus = z.object({
+  trial: z
+    .object({
+      expiresAt: z.iso.datetime().nullable(),
+      idleAt: z.iso.datetime().nullable(),
+      reviewed: z.boolean(),
+      analysisPending: z.boolean(),
+      analysisError: z.string().nullable(),
+      retentionHours: z.int().positive(),
+    })
+    .optional(),
   attemptId: z.uuid(),
   problemVersionId: z.uuid().nullish(),
   pinnedProblem: z
@@ -156,6 +166,21 @@ export const workspaceStatus = z.object({
   preparing: workspacePreparing.nullish(),
 });
 export type WorkspaceStatus = z.infer<typeof workspaceStatus>;
+export const trialInfo = z.object({
+  available: z.boolean(),
+  problemVersionId: z.uuid().nullable(),
+  durationSeconds: z.int().positive().nullable(),
+  retentionHours: z.int().positive(),
+  attempts: z.array(workspaceStatus),
+  activeProblemId: workspaceProblem.nullable(),
+});
+export type TrialInfo = z.infer<typeof trialInfo>;
+export const trialCreate = z.strictObject({
+  problemId: workspaceProblem,
+  problemVersionId: z.uuid(),
+  consent: workspaceConsent.extend({ training: z.literal(false) }),
+});
+export type TrialCreate = z.infer<typeof trialCreate>;
 export type WorkspaceSubmit = z.infer<typeof workspaceSubmit>;
 export type WorkspaceStart = z.infer<typeof workspaceStart>;
 export type WorkspaceConsent = z.infer<typeof workspaceConsent>;

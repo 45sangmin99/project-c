@@ -13,7 +13,7 @@ const SLOW_SECONDS = 45;
 interface PreparingWorkspaceProps {
   readonly attempt: Pick<
     WorkspaceStatus,
-    'preparing' | 'deadlineAt' | 'pausedAt'
+    'preparing' | 'deadlineAt' | 'pausedAt' | 'trial'
   >;
   /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값 */
   readonly offset: number;
@@ -36,13 +36,15 @@ export function PreparingWorkspace({
     <PreparingSteps
       stage={preparing?.stage ?? 'placing'}
       seconds={Math.max(0, Math.floor((now - since) / 1000))}
-      isResuming={deadlineAt !== null}
+      isTrial={!!attempt.trial}
+      isResuming={deadlineAt !== null || !!attempt.trial?.expiresAt}
       isTimeRunning={deadlineAt !== null && pausedAt === null}
     />
   );
 }
 
 interface PreparingStepsProps {
+  readonly isTrial?: boolean;
   readonly stage: (typeof STEPS)[number]['stage'];
   /** 준비하기 시작한 뒤로 지난 시간 */
   readonly seconds: number;
@@ -52,6 +54,7 @@ interface PreparingStepsProps {
 }
 
 export function PreparingSteps({
+  isTrial,
   stage,
   seconds,
   isResuming,
@@ -117,8 +120,14 @@ export function PreparingSteps({
       </p>
       <section className="border-t border-divider pt-4">
         <h2 className="title-sub">
-          열리면 {WORKSPACE_LOGIN_MS / 60_000}분 안에{' '}
-          {isResuming ? '풀이를 재개해 주세요' : '도구를 선택해 주세요'}
+          {isTrial ? (
+            '준비가 끝나면 Pi와 라온을 연결해요.'
+          ) : (
+            <>
+              열리면 {WORKSPACE_LOGIN_MS / 60_000}분 안에{' '}
+              {isResuming ? '풀이를 재개해 주세요' : '도구를 선택해 주세요'}
+            </>
+          )}
         </h2>
       </section>
     </>

@@ -2,7 +2,6 @@ import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { ProblemViewProvider } from '@/components/problems/problem-view';
 import { SiteFooter } from '@/components/site-footer';
-import { isGuest } from '@/lib/server/dev-access';
 import { currentUser } from '@/lib/server/identity';
 import { completedExamples } from '@/lib/server/replays/assigned';
 import { getPracticeGuide } from '@/components/problems/practice-exams';
@@ -34,7 +33,7 @@ export default async function PracticeLayout({
   ) : (
     panel
   );
-  if (await isGuest()) return content;
+  if (!user) return content;
   const problem = await getProblem('musinsa');
   if (!problem?.practice) return content;
   const guide = getPracticeGuide(problem.id, problem.practice);

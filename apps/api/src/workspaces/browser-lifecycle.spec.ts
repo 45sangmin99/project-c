@@ -42,7 +42,7 @@ function fixture(rastraKind = 'knowledge', origin = 'rastra') {
     taskId: null,
     generation: 1,
     lease: null,
-  } as Attempt;
+  } as Attempt & { userId: string };
   const locked = { lastCheckpoint: '' };
   const insert = vi.fn((table: unknown) => ({
     values: (values: Partial<Attempt>) => {

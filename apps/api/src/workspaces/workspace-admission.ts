@@ -3,10 +3,53 @@ import {
   workspaces as w,
   workspaceTasks as tasks,
 } from '@project-c/database';
-import { and, asc, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import type { WorkspaceConfig } from './workspace-config.js';
 import { fail, holdWindow } from './workspace-policy.js';
 import type { Transaction } from './workspace-store.js';
+
+// AWAY가 되어도 Kubernetes에서 실제 종료를 확인하기 전까지 자리를 차지한다.
+const occupying = and(
+  isNull(w.cleanedAt),
+  ne(w.state, 'QUEUED'),
+  or(isNull(w.guestId), ne(w.state, 'AWAY'), isNotNull(w.taskId)),
+  sql`(${w.provider} is distinct from 'assessment' or ${w.taskId} is not null)`,
+);
+
+export async function admitTrial(
+  tx: Transaction,
+  config: WorkspaceConfig,
+): Promise<void> {
+  const max = Number(process.env.GUEST_TRIAL_MAX_CONCURRENT ?? 3);
+  if (
+    !Number.isSafeInteger(max) ||
+    max <= 0 ||
+    !config.maxActive ||
+    (await admission(tx, config, true)) !== 'PREPARING'
+  ) {
+    fail(
+      'CAPACITY',
+      '지금은 체험할 자리가 없습니다. 잠시 후 다시 시도해 주세요.',
+    );
+  }
+  const [row] = await tx
+    .select({ total: count() })
+    .from(w)
+    .where(and(occupying, isNotNull(w.guestId)));
+  if (row.total >= max)
+    fail('CAPACITY', '체험 정원이 찼습니다. 잠시 후 다시 시도해 주세요.');
+}
 
 export async function admission(
   tx: Transaction,
@@ -34,14 +77,7 @@ export async function admission(
   const [occupied] = await tx
     .select({ total: count() })
     .from(w)
-    .where(
-      and(
-        isNull(w.cleanedAt),
-        ne(w.state, 'QUEUED'),
-        // 도구 선택 전인 일반 응시는 provider가 NULL이어도 한 자리를 쓴다.
-        sql`(${w.provider} is distinct from 'assessment' or ${w.taskId} is not null)`,
-      ),
-    );
+    .where(occupying);
   const free = Math.max(0, config.maxActive - occupied.total);
   if (!config.maxWaiting) {
     if (!free)

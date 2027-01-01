@@ -18,7 +18,7 @@ interface HeaderProps {
 }
 
 export function Header({ remaining, column, onColumn }: HeaderProps) {
-  const { problem, isBlocked, ask, hasChat } = useWork();
+  const { problem, attempt, isBlocked, ask, hasChat } = useWork();
   const { unread } = useConversation();
   const views: readonly (readonly [Column, string])[] = [
     ['left', '문제'],
@@ -66,7 +66,13 @@ export function Header({ remaining, column, onColumn }: HeaderProps) {
           </button>
         ))}
       </nav>
-      <Recording />
+      {attempt.trial ? (
+        <TextButton look="line" onClick={() => ask({ type: 'exit' })}>
+          저장 후 나가기
+        </TextButton>
+      ) : (
+        <Recording />
+      )}
       {remaining !== null && (
         <span
           role="timer"

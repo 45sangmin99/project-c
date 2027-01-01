@@ -43,7 +43,7 @@ function scenario(assessment: AssessmentType = 'application') {
     deadlineAt: new Date(Date.now() + 60000),
     lastBatch: 1,
     lastSequence: 2,
-  } as Attempt;
+  } as Attempt & { userId: string };
   const paths = assessment === 'knowledge' ? [] : ['brief.pdf', 'evidence.png'];
   if (assessment === 'professional') paths.push('ledger.xlsx', 'events.txt');
   const row = {

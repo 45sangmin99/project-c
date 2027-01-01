@@ -40,7 +40,7 @@ export function averages(db: Database) {
     })
     .from(r)
     .innerJoin(w, and(eq(w.id, r.attemptId), eq(w.state, 'SUBMITTED')))
-    .where(isNotNull(w.problemVersionId))
+    .where(and(isNotNull(w.problemVersionId), isNotNull(w.userId)))
     .groupBy(w.problemVersionId)
     .as('ratings');
 }

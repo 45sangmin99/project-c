@@ -63,7 +63,7 @@ const output = z.object({
   retryable: z.boolean(),
 });
 @Catch()
-class WorkspaceErrors implements ExceptionFilter {
+export class WorkspaceErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
     const status = error instanceof HttpException ? error.getStatus() : 503;

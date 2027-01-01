@@ -81,6 +81,7 @@ export default async function ProblemPage({ params }: ProblemPageProps) {
     return (
       <Detail hasAgent={Boolean(user)} className={styles.page}>
         <PracticeDetail
+          isMember={!!user}
           example={example ? exampleLink(example) : undefined}
           id={problem.id}
           practice={problem.practice}

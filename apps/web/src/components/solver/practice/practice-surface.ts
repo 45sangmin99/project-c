@@ -10,6 +10,7 @@ export function isFreePractice(
   query: Readonly<Record<string, string | string[] | undefined>>,
 ): boolean {
   return (
+    query.trial === undefined &&
     query.attempt === undefined &&
     query.prepared !== '1' &&
     query.workspace !== '1'
@@ -43,6 +44,7 @@ export function isNewWorkspacePractice(
 ): boolean {
   return (
     query.workspace === '1' &&
+    query.trial === undefined &&
     query.attempt === undefined &&
     query.prepared !== '1' &&
     query.preview === undefined

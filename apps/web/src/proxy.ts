@@ -1,12 +1,31 @@
 import { ACCESS_TOKEN_SECONDS } from '@project-c/contracts';
 import { NextResponse, type NextRequest } from 'next/server';
+import { z } from 'zod';
 import {
   guestCookieName,
   isBrowsePath,
   isDevSite,
 } from './lib/server/dev-access';
-import { getIdentityConfig } from './lib/server/identity-config';
+import { canPost, getIdentityConfig } from './lib/server/identity-config';
+import { hasMemberCookie, trialCookieName } from './lib/server/trial-cookie';
 import { renewAccessToken, type Renewal } from './lib/server/identity-tokens';
+
+const trialId = z.uuid();
+
+function deny(): NextResponse {
+  return new NextResponse(null, {
+    status: 403,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
+/** API_ORIGIN은 독립 실행 빌드를 배포한 뒤에 정해질 수 있다. */
+function relay(request: NextRequest): NextResponse {
+  const origin = process.env.API_ORIGIN;
+  if (!origin) return NextResponse.next();
+  const { pathname, search } = request.nextUrl;
+  return NextResponse.rewrite(new URL(pathname + search, origin));
+}
 
 /**
  * 화면과 API로 가는 요청의 액세스 토큰이 만료됐으면 새로 만들어 이 요청부터 쓴다. 토큰을 만드는 곳은 여기뿐이다.
@@ -14,6 +33,67 @@ import { renewAccessToken, type Renewal } from './lib/server/identity-tokens';
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const config = getIdentityConfig();
+  const { pathname, searchParams } = request.nextUrl;
+  const trialApi = /^\/api\/v1\/attempts\/trial(?:\/|$)/.test(pathname);
+  const trialPage =
+    /^\/problems\/[\w-]+\/(?:solve|review)$/.test(pathname) &&
+    searchParams.has('trial');
+  const socketId = /^\/ws\/v1\/attempts\/([^/]+)$/.exec(pathname)?.[1];
+  const trialCookie = trialCookieName(
+    config?.cookieOptions.secure ?? request.nextUrl.protocol === 'https:',
+  );
+  const hasTrial = request.cookies.has(trialCookie);
+  const hasMember =
+    (trialApi || trialPage || !!socketId) && hasMemberCookie(request.cookies);
+  if (trialApi || trialPage) {
+    if (hasMember) return deny();
+    const read = request.method === 'GET' || request.method === 'HEAD';
+    if (trialPage) {
+      if (
+        !read ||
+        !hasTrial ||
+        !trialId.safeParse(searchParams.get('trial')).success ||
+        searchParams.getAll('trial').length !== 1 ||
+        [...searchParams.keys()].some(
+          (name) => name !== 'trial' && name !== '_rsc',
+        )
+      )
+        return deny();
+      const response = NextResponse.next();
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
+    if (
+      !read &&
+      (request.method !== 'POST' ||
+        !canPost(request.headers, config?.origin ?? request.nextUrl.origin) ||
+        request.headers.get('x-sphinx-trial') !== '1' ||
+        request.headers.get('content-type')?.split(';')[0] !==
+          'application/json')
+    )
+      return deny();
+    if (
+      !hasTrial &&
+      !(
+        (read && /^\/api\/v1\/attempts\/trial\/info\/[\w-]+$/.test(pathname)) ||
+        (request.method === 'POST' &&
+          pathname === '/api/v1/attempts/trial/session')
+      )
+    )
+      return deny();
+    return relay(request);
+  }
+  if (socketId && hasTrial && !hasMember) {
+    if (
+      request.method !== 'GET' ||
+      !trialId.safeParse(socketId).success ||
+      request.headers.get('upgrade')?.toLowerCase() !== 'websocket' ||
+      request.headers.get('origin') !==
+        (config?.origin ?? request.nextUrl.origin)
+    )
+      return deny();
+    return relay(request);
+  }
   if (!config) {
     return NextResponse.next();
   }

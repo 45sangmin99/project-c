@@ -1,6 +1,7 @@
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { redactText } from '@project-c/contracts/observation';
+import { readLimitedText } from '@project-c/contracts/raon';
 import type { Response as HttpResponse } from 'express';
 import { z } from 'zod';
 import { fail } from './workspace-policy.js';
@@ -18,8 +19,8 @@ export const modelApi = z.enum([
 const RAON_URL = 'https://raon-api.krafton.ai/v1';
 /** 하위 에이전트 넷과 메인이 함께 요청할 수 있다. */
 const MAX_CONCURRENT = 5;
-/** 이 시간 동안 한 글자도 오지 않으면 끊는다. */
-const IDLE_MS = 120_000;
+/** 회원은 무응답 시간, 체험은 응답을 포함한 요청 전체 시간을 제한한다. */
+const TIMEOUT_MS = 120_000;
 const MAX_ERROR_LENGTH = 2000;
 
 const gatewaySchema = z.object({
@@ -31,18 +32,20 @@ export interface GatewayConfig {
   readonly url: string;
   readonly key: string;
 }
-/**
- * AI 게이트웨이를 만들기 전에는 라온을 바로 부른다. 주소만 적고 키를 빠뜨린 설정은 라온으로 넘어가지 않는다.
- * 라온은 서비스 계정의 학습 이용 거부를 확인한 환경에서만 쓴다.
- */
+/** 라온은 서비스 계정의 학습 이용 거부를 확인한 환경에서만 쓴다. */
+export function readRaonGateway(
+  env: NodeJS.ProcessEnv = process.env,
+): GatewayConfig | null {
+  const key = env.RAON_API_KEY?.trim();
+  const isAllowed = env.WORKSPACE_RAON_OPT_OUT_CONFIRMED === 'true';
+  return key && isAllowed ? { url: RAON_URL, key } : null;
+}
+
+/** 게이트웨이 주소만 적고 키를 빠뜨린 설정은 라온으로 넘어가지 않는다. */
 export function readGateway(
   env: NodeJS.ProcessEnv = process.env,
 ): GatewayConfig | null {
-  if (!env.AI_GATEWAY_URL) {
-    const key = env.RAON_API_KEY?.trim();
-    const isAllowed = env.WORKSPACE_RAON_OPT_OUT_CONFIRMED === 'true';
-    return key && isAllowed ? { url: RAON_URL, key } : null;
-  }
+  if (!env.AI_GATEWAY_URL) return readRaonGateway(env);
   const parsed = gatewaySchema.safeParse(env);
   if (!parsed.success) return null;
   return {
@@ -55,6 +58,10 @@ export const modelBody = z.looseObject({
   model: z.string(),
   stream: z.literal(true),
 });
+export interface RelayBudget {
+  readonly maxInputBytes: number;
+  readonly maxOutputBytes: number;
+}
 interface ModelRequest {
   readonly attemptId: string;
   /** 응시를 시작할 때 정한 모델 */
@@ -63,6 +70,7 @@ interface ModelRequest {
   readonly path: string;
   readonly callId?: string;
   readonly body: z.infer<typeof modelBody>;
+  readonly budget?: RelayBudget;
 }
 
 const active = new Map<string, number>();
@@ -73,18 +81,23 @@ export async function relayModel(
   response: HttpResponse,
   gateway: GatewayConfig | null = readGateway(),
 ): Promise<void> {
-  const { attemptId, body } = request;
+  const { attemptId, body, budget } = request;
   if (!gateway) fail('MODEL', 'AI 게이트웨이 설정을 확인해 주세요.', 503);
   if (request.path !== PATHS[request.api] || body.model !== request.model)
     fail('MODEL', '응시를 시작할 때 정한 모델만 쓸 수 있습니다.', 403);
   const running = active.get(attemptId) ?? 0;
   if (running >= MAX_CONCURRENT)
     fail('BUSY', '동시에 보낼 수 있는 요청 수를 넘었습니다.', 429);
+  const payload = JSON.stringify(body);
+  if (budget && Buffer.byteLength(payload) > budget.maxInputBytes) {
+    fail('INPUT', '체험용 AI 요청 크기를 초과했습니다.', 413);
+  }
   active.set(attemptId, running + 1);
   const stopped = new AbortController();
   response.once('close', () => stopped.abort());
-  let timer = setTimeout(() => stopped.abort(), IDLE_MS);
+  const timer = setTimeout(() => stopped.abort(), TIMEOUT_MS);
   try {
+    if (response.destroyed) return;
     const upstream = await fetch(gateway.url + '/' + request.path, {
       method: 'POST',
       redirect: 'error',
@@ -96,11 +109,14 @@ export async function relayModel(
           : { authorization: 'Bearer ' + gateway.key }),
         ...(request.callId ? { 'x-sphinx-call': request.callId } : {}),
       },
-      body: JSON.stringify(body),
+      body: payload,
     });
     if (!upstream.ok || !upstream.body) {
       // Pi는 오류 문구를 읽고 재시도할지, 대화를 줄일지 정한다. 키가 섞였을 때만 뺀다.
-      const text = (await upstream.text()).replaceAll(gateway.key, '');
+      const detail = budget
+        ? await readLimitedText(upstream.body, budget.maxOutputBytes)
+        : await upstream.text();
+      const text = (detail ?? 'model error').replaceAll(gateway.key, '');
       response.status(upstream.ok ? 502 : upstream.status).json({
         error: {
           message: redactText(text.slice(0, MAX_ERROR_LENGTH)) ?? 'model error',
@@ -114,11 +130,23 @@ export async function relayModel(
     response.setHeader('x-accel-buffering', 'no');
     response.flushHeaders();
     const chunks = Readable.from(upstream.body);
-    chunks.on('data', () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => stopped.abort(), IDLE_MS);
-    });
-    await pipeline(chunks, response);
+    if (budget) {
+      let bytes = 0;
+      const limit = new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          bytes += chunk.byteLength;
+          if (bytes > budget.maxOutputBytes) {
+            done(new Error('AI response too large'));
+          } else {
+            done(null, chunk);
+          }
+        },
+      });
+      await pipeline(chunks, limit, response, { signal: stopped.signal });
+    } else {
+      chunks.on('data', () => timer.refresh());
+      await pipeline(chunks, response);
+    }
   } catch (error) {
     // 응시자가 취소했거나 답을 보내던 중이면 상태를 바꿀 수 없다.
     if (response.headersSent || response.destroyed) response.destroy();

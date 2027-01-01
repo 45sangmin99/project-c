@@ -26,7 +26,7 @@ import {
   problemRatings as r,
   workspaces as w,
 } from '@project-c/database';
-import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, like, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DATABASE } from '../database/database.module.js';
 import type { CurrentUser } from '../identity/access-token.js';
@@ -211,7 +211,7 @@ export class CatalogController {
         .innerJoin(w, and(eq(w.id, r.attemptId), eq(w.state, 'SUBMITTED')))
         .innerJoin(v, eq(v.id, w.problemVersionId))
         .innerJoin(p, eq(p.id, v.problemId))
-        .where(filter)
+        .where(and(filter, isNotNull(w.userId)))
         .orderBy(desc(r.createdAt))
         .limit(100),
     ]);

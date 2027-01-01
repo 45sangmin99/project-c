@@ -9,12 +9,20 @@ import {
   elapsed,
   isBrowserAssessment,
   minute,
+  resumedDeadline,
 } from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
-import { WorkspaceStore } from './workspace-store.js';
+import { WorkspaceStore, ownerOf } from './workspace-store.js';
 
 const flush = z.object({ complete: z.boolean() });
-const saved = z.object({ valid: z.boolean() });
+const saved = z.object({
+  valid: z.boolean(),
+  savedAt: z.iso.datetime().optional(),
+});
+
+function trialExpiry(a: Attempt, since: Date): Date {
+  return new Date(since.getTime() + a.retentionHours * 60 * minute);
+}
 
 @Injectable()
 export class WorkspaceSubmission {
@@ -26,9 +34,18 @@ export class WorkspaceSubmission {
     private readonly gateway: GatewayLink,
   ) {}
 
+  async saveForReturn(a: Attempt): Promise<void> {
+    await this.store.update(a, {
+      state: 'SAVING',
+      faultAt: null,
+      notice: '작업 파일과 대화를 저장하고 있습니다.',
+    });
+  }
+
   async automatic(a: Attempt): Promise<void> {
     await this.store.update(a, {
       state: 'SUBMITTING',
+      trialExpiresAt: null,
       submissionId: a.submissionId ?? randomUUID(),
       submittingAt: new Date(),
       notice: '풀이가 끝나 자동 제출하고 있습니다.',
@@ -52,7 +69,7 @@ export class WorkspaceSubmission {
     const logs = frozen
       ? await this.gateway.call(a, 'flush', flush, {}, 10000).catch(() => null)
       : null;
-    const current = await this.store.owned(a.userId, a.id);
+    const current = await this.store.owned(ownerOf(a), a.id);
     if (
       current.lease !== a.lease ||
       current.state !== 'SUBMITTING' ||
@@ -113,7 +130,9 @@ export class WorkspaceSubmission {
       state: 'SUBMITTED',
       endedAt,
       submissionRef: ref,
+      ...(a.guestId ? { trialExpiresAt: trialExpiry(a, endedAt) } : {}),
       reviewSeenAt:
+        !a.guestId &&
         a.runtime === 'kubernetes' &&
         process.env.WORKSPACE_REQUIRE_FOLLOWUP === 'true'
           ? new Date()
@@ -125,22 +144,75 @@ export class WorkspaceSubmission {
         : '제출 파일 저장을 확인했습니다.',
     });
   }
-  async park(a: Attempt): Promise<void> {
-    await this.gateway.command(a, 'freeze', { manual: false });
-    await this.gateway.call(a, 'save', saved, {}, 65000);
-    const log = await this.gateway.call(a, 'flush', flush, {}, 10000);
-    if (!log.complete) return;
-    const fresh = await this.store.owned(a.userId, a.id);
-    if (
-      fresh.state !== 'SAVING' ||
-      fresh.lease !== a.lease ||
-      !fresh.lastCheckpoint
-    )
-      return;
-    await this.store.update(fresh, {
+
+  async restore(a: Attempt): Promise<void> {
+    // EKS 중계 서버에는 S3 권한이 없다. 새 환경을 여는 작업자가 대화도 함께 복원한다.
+    const history = a.guestId ? await this.events.resumable(a) : undefined;
+    await this.gateway.command(
+      a,
+      'restore',
+      history ? { history: history.lines, sessions: history.sessions } : {},
+      65000,
+    );
+  }
+
+  async away(a: Attempt, notice: string): Promise<void> {
+    await this.store.update(a, {
       state: 'AWAY',
       loginReady: false,
-      notice: '파일과 대화를 보관했습니다. 풀이 시간은 계속 흐릅니다.',
+      ...(a.guestId
+        ? {
+            deadlineAt: resumedDeadline(a),
+            pausedAt: null,
+            faultAt: null,
+            trialExpiresAt: a.trialExpiresAt ?? trialExpiry(a, new Date()),
+          }
+        : {}),
+      notice,
     });
+  }
+
+  async park(a: Attempt): Promise<void> {
+    try {
+      await this.gateway.command(a, 'freeze', { manual: false });
+      const receipt = await this.gateway.call(a, 'save', saved, {}, 65000);
+      const log = await this.gateway.call(a, 'flush', flush, {}, 10000);
+      const fresh = await this.store.owned(ownerOf(a), a.id);
+      if (
+        fresh.state !== 'SAVING' ||
+        fresh.lease !== a.lease ||
+        fresh.generation !== a.generation ||
+        fresh.taskId !== a.taskId
+      ) {
+        return;
+      }
+      // 내용이 같으면 키도 같다. 이번 저장 영수증의 시각까지 대조한다.
+      if (
+        a.guestId &&
+        (!receipt.valid ||
+          !receipt.savedAt ||
+          !fresh.lastCheckpoint ||
+          fresh.lastCheckpoint !== fresh.lastValid ||
+          receipt.savedAt !== fresh.lastValidAt?.toISOString() ||
+          !log.complete ||
+          (await this.events.gaps(fresh)).length)
+      ) {
+        throw new Error('체험 저장 미확인');
+      }
+      if (!log.complete || !fresh.lastCheckpoint) return;
+      await this.away(
+        fresh,
+        a.guestId
+          ? '파일과 대화를 보관했습니다. 같은 브라우저에서 이어 풀 수 있습니다.'
+          : '파일과 대화를 보관했습니다. 풀이 시간은 계속 흐릅니다.',
+      );
+    } catch (error) {
+      if (!a.guestId) throw error;
+      this.logger.error('체험 저장 실패 ' + a.id);
+      await this.store.update(a, {
+        notice:
+          '저장을 확인하지 못해 다시 시도하고 있습니다. 작업 환경은 유지됩니다.',
+      });
+    }
   }
 }

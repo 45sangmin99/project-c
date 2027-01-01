@@ -14,6 +14,8 @@ import {
 } from '@/components/solver/practice/practice-surface';
 import { assignedCases, exampleLink } from '@/lib/server/replays/assigned';
 import { requireLogin } from '@/lib/server/require-login';
+import { requireTrial } from '@/lib/server/trial-access';
+import { SiteFooter } from '@/components/site-footer';
 
 export const metadata: Metadata = { title: '문제 풀이' };
 
@@ -23,6 +25,23 @@ export default async function SolvePage({
 }: PageProps<'/problems/[problemId]/solve'>) {
   const { problemId } = await params;
   const query = await searchParams;
+  if (query.trial !== undefined) {
+    if (Object.keys(query).some((key) => key !== 'trial')) notFound();
+    const attempt = await requireTrial(problemId, query.trial);
+    return (
+      <PracticeWorkspace
+        key={attempt.attemptId}
+        problemId={problemId}
+        title={attempt.pinnedProblem?.title ?? '비회원 체험'}
+        client={attempt.pinnedProblem?.client ?? ''}
+        request=""
+        initialId={attempt.attemptId}
+        isTrial
+        isAde
+        resultFooter={<SiteFooter />}
+      />
+    );
+  }
   if (typeof query.invite === 'string')
     redirect('/invite/' + encodeURIComponent(query.invite));
   const problem = await getProblem(problemId, false, {

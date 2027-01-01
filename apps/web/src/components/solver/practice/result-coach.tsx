@@ -11,7 +11,7 @@ import { verdicts } from '../replay/verdicts';
 import { Mascot } from '@/app/(site)/home/mascot';
 import { axes } from '../../report/triangle-scores';
 import { CoachingMarkdown } from './coaching-markdown';
-import { api, describe } from './api';
+import { api, attemptPath, describe } from './api';
 import { RoundHistory, type Entry } from './round-history';
 import styles from './result-coach.module.css';
 
@@ -31,7 +31,7 @@ function openReview(entry: Entry) {
   location.assign(entry.href);
 }
 
-function VerdictCounts({ entry }: { entry: Entry }) {
+function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
   const [saved, setSaved] = useState<string[]>([]);
   const id = entry.attemptId;
   useEffect(() => {
@@ -39,7 +39,7 @@ function VerdictCounts({ entry }: { entry: Entry }) {
     const controller = new AbortController();
     // 이미 생성한 리뷰만 읽는다. 새 분석은 리뷰를 시작할 때 요청한다.
     api(
-      '/' + id + '/analysis/replay',
+      attemptPath(id, isTrial) + '/analysis/replay',
       attemptReplay,
       undefined,
       undefined,
@@ -48,7 +48,7 @@ function VerdictCounts({ entry }: { entry: Entry }) {
       .then(({ notes }) => setSaved(notes.map(({ mark }) => mark)))
       .catch(() => setSaved([]));
     return () => controller.abort();
-  }, [id]);
+  }, [id, isTrial]);
   const marks = entry.marks ?? saved;
   if (!marks.length) return null;
   return (
@@ -73,12 +73,14 @@ function VerdictCounts({ entry }: { entry: Entry }) {
 
 export function ResultCoach({
   entries,
+  isTrial = false,
   current,
   exampleId,
   report,
   files,
 }: {
   entries: Entry[];
+  isTrial?: boolean;
   current: number;
   exampleId?: string;
   report: (entry: Entry) => ReactNode;
@@ -177,7 +179,7 @@ export function ResultCoach({
     try {
       const result = active.attemptId
         ? await api(
-            '/' + active.attemptId + '/analysis/written/chat',
+            attemptPath(active.attemptId, isTrial) + '/analysis/written/chat',
             coachingAction,
             input,
             undefined,
@@ -242,10 +244,14 @@ export function ResultCoach({
       >
         <div ref={feed} className={styles.feed}>
           <div className={styles.intro}>
-            <h2>{active.focus ?? lead}</h2>
+            <h2>
+              {isTrial
+                ? '이번 풀이에서 눈에 띈 점이에요.'
+                : (active.focus ?? lead)}
+            </h2>
             <p>{active.summary}</p>
             {!exampleId && <p>{active.next}</p>}
-            <VerdictCounts key={active.href} entry={active} />
+            <VerdictCounts key={active.href} entry={active} isTrial={isTrial} />
             <button
               type="button"
               className={styles.startReview}
@@ -300,7 +306,11 @@ export function ResultCoach({
         >
           <textarea
             aria-label="라온에게 질문"
-            placeholder={active.round + '회차 풀이에 대해 물어보세요'}
+            placeholder={
+              isTrial
+                ? '이번 분석 결과에 대해 물어보세요'
+                : active.round + '회차 풀이에 대해 물어보세요'
+            }
             rows={2}
             maxLength={600}
             value={draft}
@@ -323,13 +333,15 @@ export function ResultCoach({
           </button>
         </form>
       </aside>
-      <RoundHistory
-        current={index}
-        select={select}
-        entries={entries}
-        example={!!exampleId}
-        baseline={baseline}
-      />
+      {!isTrial && (
+        <RoundHistory
+          current={index}
+          select={select}
+          entries={entries}
+          example={!!exampleId}
+          baseline={baseline}
+        />
+      )}
       {report(active)}
       {index === current ? (
         files

@@ -26,6 +26,10 @@ const watch = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+export function clearStepDetails(): void {
+  details.clear();
+}
+
 export function receiveStepDetail(packet: unknown): void {
   const parsed = packetSchema.safeParse(packet);
   if (parsed.success) {

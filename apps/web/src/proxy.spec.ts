@@ -147,6 +147,123 @@ test('로그인과 로그아웃, 정적 파일은 거치지 않는다', () => {
   }
 });
 
+test.each(['', '__Host-sphinx-guest=1; '])(
+  '비회원 %s 체험 경로만 브라우저 자격과 같은 출처로 연다',
+  async (guest) => {
+    const origin = 'https://sphinxjudge.duckdns.org';
+    vi.stubEnv('AUTH_URL', origin);
+    vi.stubEnv('API_ORIGIN', 'http://api:4000');
+    const id = randomUUID();
+    const base = '/api/v1/attempts/trial';
+    const cookie = guest + '__Host-sphinx-trial=' + 'x'.repeat(43);
+    const page = '/problems/wishket/solve?trial=' + id;
+    const review = '/problems/wishket/review?trial=' + id;
+    const ws = '/ws/v1/attempts/' + id;
+    const request = (
+      path: string,
+      method = 'GET',
+      headers: Record<string, string> = {},
+    ) =>
+      proxy(
+        new NextRequest(origin + path, {
+          method,
+          headers: { cookie, origin, ...headers },
+        }),
+      );
+    const csrf = { 'X-Sphinx-Trial': '1', 'Content-Type': 'application/json' };
+    const anonymous = { cookie: guest };
+    expect(
+      (await request(base + '/info/wishket', 'GET', anonymous)).status,
+    ).toBe(200);
+    const session = await request(base + '/session', 'POST', {
+      ...csrf,
+      ...anonymous,
+    });
+    expect(session.headers.get('x-middleware-rewrite')).toBe(
+      'http://api:4000' + base + '/session',
+    );
+    expect(
+      (await request(base, 'POST', { ...csrf, ...anonymous })).status,
+    ).toBe(403);
+    expect((await request(base, 'POST', csrf)).status).toBe(200);
+    expect((await request(base + '/' + id + '/submit', 'POST')).status).toBe(
+      403,
+    );
+    expect(
+      (
+        await request(base + '/' + id + '/submit', 'POST', {
+          ...csrf,
+          origin: 'https://other.test',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await request(base + '/' + id + '/submit', 'POST', csrf)).status,
+    ).toBe(200);
+    for (const path of [page, review]) {
+      expect((await request(path)).headers.get('cache-control')).toContain(
+        'no-store',
+      );
+      expect((await request(path, 'GET', anonymous)).status).toBe(403);
+      expect((await request(path + '&attempt=' + id)).status).toBe(403);
+      expect((await request(path + '&case=sample')).status).toBe(403);
+      expect((await request(path + '&trial=' + id)).status).toBe(403);
+    }
+    const upgrade = { upgrade: 'websocket' };
+    expect(
+      (await request(ws, 'GET', upgrade)).headers.get('x-middleware-rewrite'),
+    ).toBe('http://api:4000' + ws);
+    expect(
+      (await request(ws, 'GET', { ...upgrade, origin: 'https://other.test' }))
+        .status,
+    ).toBe(403);
+    if (guest) {
+      expect(
+        (await request('/api/v1/attempts/' + id + '/submit', 'POST', csrf))
+          .status,
+      ).toBe(403);
+      expect(
+        (await request('/api/v1/attempts/trial-other', 'POST', csrf)).status,
+      ).toBe(403);
+      expect(
+        (await request(ws, 'GET', { ...upgrade, ...anonymous })).status,
+      ).toBe(403);
+    }
+    expect(findIdentityUser).not.toHaveBeenCalled();
+  },
+);
+
+test('회원 세션이 있는 탭은 체험 쿠키가 남아도 페이지·결과·API에 접근할 수 없다', async () => {
+  const id = randomUUID();
+  const token = await signAccessToken(readConfig(), user);
+  for (const member of [`${ACCESS}=${token}`, `${SESSION}=${refreshToken}`]) {
+    for (const path of [
+      '/problems/wishket/solve?trial=' + id,
+      '/problems/wishket/review?trial=' + id,
+      '/api/v1/attempts/trial/' + id + '/analysis/written',
+      '/api/v1/attempts/trial/info/wishket',
+    ]) {
+      const response = await proxy(
+        new NextRequest(ORIGIN + path, {
+          headers: {
+            cookie: `${member}; __Host-sphinx-trial=${'x'.repeat(43)}`,
+          },
+        }),
+      );
+      expect(response.status, path).toBe(403);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+    }
+  }
+  const member = await proxy(
+    new NextRequest(ORIGIN + '/problems/wishket/solve?attempt=' + id, {
+      headers: {
+        cookie: `${ACCESS}=${token}; __Host-sphinx-trial=${'x'.repeat(43)}`,
+      },
+    }),
+  );
+  expect(member.status).toBe(200);
+});
+
 test('게스트는 공개 페이지만 열고 회원 갱신, 글쓰기, 응시, 관리자 API를 쓸 수 없다', async () => {
   const origin = 'https://sphinxjudge.duckdns.org';
   vi.stubEnv('AUTH_URL', origin);

@@ -18,7 +18,15 @@ import {
   allowLeaving,
   finishPractice,
 } from '../../proctoring/proctoring-session';
-import { api, describe, PracticeFailure } from './api';
+import {
+  api,
+  attemptPath,
+  describe,
+  PracticeFailure,
+  TrialAccessDenied,
+} from './api';
+import { loadTrial } from './event-trial';
+import { TrialRecord } from './trial-record';
 import { ChangeConfirmation } from './change-confirmation';
 import type { ProblemBrief } from './problem-panel';
 import { WorkDesktop } from './work-desktop';
@@ -36,6 +44,8 @@ export interface PracticeProps extends ProblemBrief {
   readonly versionId?: string;
   /** 켜면 문제를 시작한 뒤 새 풀이 화면을 연다. 넣지 않으면 기존 화면이다. */
   readonly isAde?: boolean;
+  readonly isTrial?: boolean;
+  readonly resultFooter?: ReactNode;
 }
 function Page({
   title,
@@ -67,7 +77,9 @@ const labels = {
 };
 
 export function PracticeWorkspace(props: PracticeProps) {
-  const { problemId, initialId, versionId, prepared } = props;
+  const { problemId, initialId, versionId, prepared, isTrial } = props;
+  const [revoked, setRevoked] = useState(false);
+  const [actionError, setActionError] = useState('');
   const [changed, setChanged] = useState(false);
   const [attempt, setAttempt] = useState<WorkspaceStatus | null>(null);
   const [consent, setConsent] = useState(false);
@@ -78,21 +90,43 @@ export function PracticeWorkspace(props: PracticeProps) {
   const mounted = useRef(false);
   const [offset, setOffset] = useState(0);
   const time = useRef(0);
-  const adopt = useCallback((result: WorkspaceStatus) => {
-    if (!mounted.current) return;
-    const now = Date.parse(result.serverTime);
-    if (now < time.current) return;
-    time.current = now;
-    setOffset(now - Date.now());
-    setAttempt((previous) =>
-      previous?.attemptId === result.attemptId && !result.pinnedProblem
-        ? { ...result, pinnedProblem: previous.pinnedProblem }
-        : result,
-    );
-  }, []);
+  const adopt = useCallback(
+    (result: WorkspaceStatus) => {
+      if (!mounted.current) return;
+      if (
+        isTrial &&
+        (!result.trial ||
+          result.attemptId !== initialId ||
+          result.problemId !== problemId)
+      ) {
+        setRevoked(true);
+        return;
+      }
+      const now = Date.parse(result.serverTime);
+      if (now < time.current) return;
+      time.current = now;
+      setOffset(now - Date.now());
+      setAttempt((previous) =>
+        previous?.attemptId === result.attemptId && !result.pinnedProblem
+          ? { ...result, pinnedProblem: previous.pinnedProblem }
+          : result,
+      );
+    },
+    [isTrial, initialId, problemId],
+  );
   const open = useCallback(
     async (signal?: AbortSignal) => {
       setNotice('');
+      if (isTrial) {
+        if (!initialId) {
+          setRevoked(true);
+          return;
+        }
+        setAttempt(null);
+        const result = await loadTrial(problemId, initialId, signal);
+        if (!signal?.aborted) adopt(result);
+        return;
+      }
       const slot =
         'practice.request.' + problemId + (versionId ? '.' + versionId : '');
       let id = current.current;
@@ -142,14 +176,16 @@ export function PracticeWorkspace(props: PracticeProps) {
       }
       adopt(result);
     },
-    [problemId, versionId, initialId, prepared, adopt],
+    [problemId, versionId, initialId, prepared, adopt, isTrial],
   );
 
   useEffect(() => {
     mounted.current = true;
     const abort = new AbortController();
     void open(abort.signal).catch((error) => {
-      if (!abort.signal.aborted) setNotice(describe(error));
+      if (abort.signal.aborted) return;
+      if (error instanceof TrialAccessDenied) setRevoked(true);
+      else setNotice(describe(error));
     });
     return () => {
       mounted.current = false;
@@ -159,38 +195,93 @@ export function PracticeWorkspace(props: PracticeProps) {
 
   const id = attempt?.attemptId;
   const state = attempt?.state;
+  const isPending = attempt?.trial?.analysisPending;
+  useEffect(() => {
+    if (!isTrial || revoked) return;
+    const channel =
+      typeof BroadcastChannel === 'undefined'
+        ? null
+        : new BroadcastChannel('sphinx-trial');
+    channel?.addEventListener('message', (event) => {
+      if (event.data === initialId) setRevoked(true);
+    });
+    const hide = () => {
+      document.documentElement.hidden = true;
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
+    return () => {
+      channel?.close();
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', show);
+    };
+  }, [isTrial, revoked, initialId]);
   useEffect(() => {
     if (
       !id ||
       !state ||
-      ['SUBMITTED', 'ABANDONED', 'INVALIDATED', 'INCOMPLETE'].includes(state)
+      revoked ||
+      (!isTrial &&
+        ['SUBMITTED', 'ABANDONED', 'INVALIDATED', 'INCOMPLETE'].includes(state))
     )
       return;
-    const abort = new AbortController();
-    let handle: ReturnType<typeof setTimeout>;
+    const delay =
+      state === 'RUNNING'
+        ? 4000
+        : state === 'PREPARING'
+          ? 700
+          : isTrial &&
+              (state === 'AWAY' || (state === 'SUBMITTED' && !isPending))
+            ? 15000
+            : 1500;
+    let pending: AbortController | undefined;
+    let handle: number;
     const poll = async () => {
+      clearTimeout(handle);
+      pending?.abort();
+      const abort = new AbortController();
+      pending = abort;
       try {
-        const result = await openWorkspace(id, abort.signal);
+        const result = isTrial
+          ? await loadTrial(
+              problemId,
+              id,
+              AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
+            )
+          : await openWorkspace(id, abort.signal);
         if (!abort.signal.aborted) {
           adopt(result);
           setNotice('');
         }
-      } catch {
-        if (!abort.signal.aborted)
-          setNotice('응시 상태를 다시 확인하고 있습니다.');
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        if (error instanceof TrialAccessDenied) {
+          setRevoked(true);
+          return;
+        }
+        setNotice('응시 상태를 다시 확인하고 있습니다.');
       }
       if (!abort.signal.aborted)
-        handle = setTimeout(
-          () => void poll(),
-          state === 'RUNNING' ? 4000 : state === 'PREPARING' ? 700 : 1500,
-        );
+        handle = window.setTimeout(() => void poll(), delay);
     };
-    handle = setTimeout(() => void poll(), 1000);
+    const refresh = () => {
+      if (!document.hidden) void poll();
+    };
+    if (isTrial) {
+      window.addEventListener('focus', refresh);
+      document.addEventListener('visibilitychange', refresh);
+    }
+    handle = window.setTimeout(() => void poll(), 1000);
     return () => {
-      abort.abort();
+      pending?.abort();
       clearTimeout(handle);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [id, state, adopt]);
+  }, [id, state, adopt, isTrial, problemId, revoked, isPending]);
   useEffect(() => {
     if (
       state &&
@@ -201,6 +292,7 @@ export function PracticeWorkspace(props: PracticeProps) {
   }, [state]);
 
   useEffect(() => {
+    if (isTrial) return;
     // 로그인하려면 다른 탭을 열어야 하므로 푸는 동안만 창을 벗어났다고 알린다.
     allowLeaving(state !== 'RUNNING');
     // 응시가 끝나도 화면을 옮기지 않으므로 여기에서 카메라를 끈다.
@@ -211,7 +303,15 @@ export function PracticeWorkspace(props: PracticeProps) {
       finishPractice(problemId).catch(reportError);
     }
     return () => allowLeaving(false);
-  }, [state, problemId]);
+  }, [state, problemId, isTrial]);
+
+  if (revoked)
+    return (
+      <Page title="체험 기록을 열 수 없어요">
+        <p>로그인 중이거나 이 브라우저에 남아 있는 체험 기록이 없어요.</p>
+        <ButtonLink href={'/problems/' + problemId}>문제로 돌아가기</ButtonLink>
+      </Page>
+    );
 
   if (changed)
     return (
@@ -264,74 +364,114 @@ export function PracticeWorkspace(props: PracticeProps) {
         </ButtonLink>
       </Page>
     );
-  if (attempt.state === 'SUBMITTED')
-    return (
+  if (attempt.state === 'SUBMITTED') {
+    const submission = (
       <Submission
         key={attempt.attemptId}
         attempt={attempt}
         title={props.title}
+        onAnalysisAccepted={() =>
+          setAttempt((currentAttempt) =>
+            currentAttempt?.trial && !currentAttempt.trial.reviewed
+              ? {
+                  ...currentAttempt,
+                  trial: {
+                    ...currentAttempt.trial,
+                    analysisPending: true,
+                    analysisError: null,
+                  },
+                }
+              : currentAttempt,
+          )
+        }
       />
     );
+    return isTrial ? (
+      <div data-result-shell="" className="contents">
+        {submission}
+        {props.resultFooter}
+      </div>
+    ) : (
+      submission
+    );
+  }
   if (attempt.state === 'READY' || attempt.state === 'RUNNING') {
     // 내 활동의 기존 이어 풀기 주소도 서버가 확인한 브라우저 응시로 돌려보낸다.
-    if (attempt.provider === 'assessment')
+    if (!isTrial && attempt.provider === 'assessment')
       redirect('/problems/' + problemId + '/exam?attempt=' + attempt.attemptId);
-    const Studio = props.isAde ? AdeWorkspace : WorkDesktop;
-    return (
-      <ProctoringGate isFullHeight>
-        <Studio
-          key={attempt.generation}
-          problem={{
-            ...props,
-            ...attempt.pinnedProblem,
-            // 이어 푸는 동안 공개 버전이 바뀌었으면 새 지문을 섞지 않는다.
-            sections:
-              attempt.pinnedProblem?.sections ??
-              ((attempt.problemVersionId ?? undefined) ===
-              props.sectionVersionId
-                ? props.sections
-                : undefined),
-          }}
-          attempt={attempt}
-          adopt={adopt}
-          offset={offset}
-          serverNotice={notice}
-        />
-      </ProctoringGate>
+    const Studio = isTrial || props.isAde ? AdeWorkspace : WorkDesktop;
+    const studio = (
+      <Studio
+        key={attempt.generation}
+        problem={{
+          ...props,
+          ...attempt.pinnedProblem,
+          // 이어 푸는 동안 공개 버전이 바뀌었으면 새 지문을 섞지 않는다.
+          sections:
+            attempt.pinnedProblem?.sections ??
+            ((attempt.problemVersionId ?? undefined) === props.sectionVersionId
+              ? props.sections
+              : undefined),
+        }}
+        attempt={attempt}
+        adopt={adopt}
+        offset={offset}
+        serverNotice={notice}
+      />
+    );
+    return isTrial ? (
+      studio
+    ) : (
+      <ProctoringGate isFullHeight>{studio}</ProctoringGate>
     );
   }
   return (
     <Page title={labels[attempt.state]}>
+      {isTrial && <TrialRecord attempt={attempt} />}
       {attempt.state === 'QUEUED' && (
         <>
           <p role="status">
             현재 대기 순서 {attempt.queuePosition ?? '확인 중'} · 대기 중에는
             풀이 시간이 줄지 않습니다.
           </p>
-          <Button
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void api('/' + attempt.attemptId + '/abandon', workspaceStatus, {
-                confirm: true,
-              })
-                .then(adopt)
-                .catch((error) => setNotice(describe(error)))
-                .finally(() => setBusy(false));
-            }}
-          >
-            대기 취소
-          </Button>
+          {!isTrial && (
+            <Button
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void api(
+                  '/' + attempt.attemptId + '/abandon',
+                  workspaceStatus,
+                  {
+                    confirm: true,
+                  },
+                )
+                  .then(adopt)
+                  .catch((error) => setNotice(describe(error)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              대기 취소
+            </Button>
+          )}
         </>
       )}
       {attempt.state === 'PREPARING' && (
         <PreparingWorkspace attempt={attempt} offset={offset} />
       )}
       <p role="status" className="empty:hidden">
-        {notice ||
+        {actionError ||
+          notice ||
           attempt.notice ||
+          (isTrial &&
+            attempt.state === 'AWAY' &&
+            '마감 전까지 같은 브라우저에서 이어 풀 수 있어요. 마감되면 저장한 파일을 자동 제출해요.') ||
+          (isTrial &&
+            attempt.state === 'SAVING' &&
+            '파일과 대화를 저장하고 있어요. 풀이 시간은 계속 흘러요.') ||
           (attempt.state !== 'PREPARING' &&
             attempt.state !== 'QUEUED' &&
+            (!isTrial || attempt.state === 'RECOVERING') &&
             '개인 작업 폴더와 실행기가 준비되면 실습 화면이 열립니다.')}
       </p>
       {attempt.deadlineAt && !attempt.pausedAt && (
@@ -345,9 +485,20 @@ export function PracticeWorkspace(props: PracticeProps) {
           disabled={busy}
           onClick={() => {
             setBusy(true);
-            void api('/' + attempt.attemptId + '/resume', workspaceStatus, {})
+            setActionError('');
+            void api(
+              attemptPath(attempt.attemptId, isTrial) + '/resume',
+              workspaceStatus,
+              {},
+            )
               .then(adopt)
-              .catch((err) => setNotice(describe(err)))
+              .catch((err) => {
+                if (err instanceof TrialAccessDenied) setRevoked(true);
+                else
+                  setActionError(
+                    describe(err) + (isTrial ? ' 저장본은 유지돼요.' : ''),
+                  );
+              })
               .finally(() => setBusy(false));
           }}
         >

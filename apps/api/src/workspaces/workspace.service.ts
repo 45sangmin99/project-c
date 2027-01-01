@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { RAON_MODEL } from '@project-c/contracts/raon';
 import { Injectable } from '@nestjs/common';
 import {
   assessmentType,
@@ -20,7 +21,7 @@ import {
   workspaceTickets as tickets,
 } from '@project-c/database';
 import { and, count, desc, eq, isNull, lte, sql } from 'drizzle-orm';
-import { admission } from './workspace-admission.js';
+import { admission, admitTrial } from './workspace-admission.js';
 import { prepareBrowserAnswers } from './browser-answers.js';
 import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
@@ -51,6 +52,9 @@ import { visibleFiles, WorkspaceStorage } from './workspace-storage.js';
 import {
   WorkspaceStore,
   type Transaction,
+  type Owner,
+  ownedBy,
+  liveTrial,
   current,
 } from './workspace-store.js';
 
@@ -294,7 +298,7 @@ export class WorkspaceService {
       .limit(1);
     return a ? this.describe(a) : null;
   }
-  async get(userId: string, id: string): Promise<WorkspaceStatus> {
+  async get(userId: Owner, id: string): Promise<WorkspaceStatus> {
     return this.describe(await this.store.owned(userId, id));
   }
   private async describe(a: Attempt): Promise<WorkspaceStatus> {
@@ -325,7 +329,7 @@ export class WorkspaceService {
     return { ...view, preparing: this.progress.find(a) };
   }
 
-  async ticket(userId: string, id: string) {
+  async ticket(userId: Owner, id: string) {
     const a = await this.store.owned(userId, id);
     if (
       !canConnect(a) ||
@@ -351,7 +355,7 @@ export class WorkspaceService {
     };
   }
   /** 풀이 화면을 열었다. 미리 만든 환경이면 이때부터 로그인 시간을 잰다. 여러 번 불러도 늘어나지 않는다. */
-  async enter(userId: string, id: string): Promise<WorkspaceStatus> {
+  async enter(userId: Owner, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (!isHeld(a)) return this.describe(a);
     const prepareUntil =
@@ -371,7 +375,7 @@ export class WorkspaceService {
     const a = await this.store.owned(userId, id);
     return isHeld(a) ? this.abandon(userId, id) : status(a);
   }
-  async extend(userId: string, id: string): Promise<WorkspaceStatus> {
+  async extend(userId: Owner, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (
       a.state !== 'READY' ||
@@ -395,13 +399,16 @@ export class WorkspaceService {
     return status(required(updated));
   }
   async start(
-    userId: string,
+    userId: Owner,
     id: string,
     body: WorkspaceStart,
   ): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     const browser = isBrowserAssessment(a);
-    if (browser && (body.provider !== 'raon' || body.model !== 'raon-1-mini'))
+    if (a.guestId && (body.provider !== 'pi' || body.model !== RAON_MODEL)) {
+      fail('MODEL', '체험에서는 Pi와 라온만 사용할 수 있어요.', 403);
+    }
+    if (browser && (body.provider !== 'raon' || body.model !== RAON_MODEL))
       fail('MODEL', '사용 가능한 도구를 선택해 주세요.');
     if (
       !browser &&
@@ -461,6 +468,9 @@ export class WorkspaceService {
         state: 'RUNNING',
         ...body,
         startedAt: a.startedAt ?? new Date(now),
+        ...(a.guestId
+          ? { lastActivityAt: new Date(now), trialExpiresAt: null }
+          : {}),
         systemCheckedAt: new Date(now),
         deadlineAt,
         prepareUntil: null,
@@ -471,7 +481,13 @@ export class WorkspaceService {
         disconnectedAt: null,
         wakeAt: new Date(),
       })
-      .where(and(current(a), eq(w.taskId, required(a.taskId))))
+      .where(
+        and(
+          current(a),
+          eq(w.taskId, required(a.taskId)),
+          a.guestId ? liveTrial() : undefined,
+        ),
+      )
       .returning();
     if (!running) fail('CHANGED', '이미 상태가 변경됐습니다.');
     try {
@@ -502,7 +518,7 @@ export class WorkspaceService {
       return status(required(recovering));
     }
   }
-  async resume(userId: string, id: string): Promise<WorkspaceStatus> {
+  async resume(userId: Owner, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (a.state !== 'AWAY' || isBrowserAssessment(a)) {
       if (a.endedAt) fail('ENDED', '종료된 응시입니다.');
@@ -517,6 +533,7 @@ export class WorkspaceService {
       );
     const previous = await this.store.task(a);
     return this.store.db.transaction(async (tx) => {
+      if (a.guestId) await admitTrial(tx, this.config);
       const [next] = await tx
         .update(w)
         .set({
@@ -530,7 +547,7 @@ export class WorkspaceService {
           wakeAt: new Date(),
           notice: '저장한 파일을 복원합니다.',
         })
-        .where(current(a))
+        .where(and(current(a), a.guestId ? liveTrial() : undefined))
         .returning();
       if (!next) fail('CHANGED', '이미 복원을 시작했습니다.');
       await tx.insert(tasks).values({
@@ -541,7 +558,7 @@ export class WorkspaceService {
       return status(next);
     });
   }
-  async leave(userId: string, id: string): Promise<WorkspaceStatus> {
+  async leave(userId: Owner, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (a.state === 'SAVING' || a.state === 'AWAY') return status(a);
     if (!isWorking(a))
@@ -559,7 +576,7 @@ export class WorkspaceService {
       ),
     );
   }
-  async abandon(userId: string, id: string): Promise<WorkspaceStatus> {
+  async abandon(userId: Owner, id: string): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     if (a.state === 'ABANDONED') return status(a);
     if (a.endedAt || a.state === 'SUBMITTING')
@@ -577,17 +594,26 @@ export class WorkspaceService {
     );
   }
   async submit(
-    userId: string,
+    userId: Owner,
     id: string,
     body: WorkspaceSubmit,
     key: string | undefined,
   ): Promise<Receipt> {
     const request = signature(key, ['submit', id, body]);
-    const prior = await this.store.db.transaction((tx) =>
-      this.cached(tx, userId, request),
-    );
-    if (prior) return prior;
+    if (typeof userId === 'string') {
+      const prior = await this.store.db.transaction((tx) =>
+        this.cached(tx, userId, request),
+      );
+      if (prior) return prior;
+    }
     const a = await this.store.owned(userId, id);
+    if (
+      a.guestId &&
+      a.submissionId &&
+      (a.state === 'SUBMITTING' || a.state === 'SUBMITTED')
+    ) {
+      return { attemptId: id, state: a.state, submissionId: a.submissionId };
+    }
     if (!isWorking(a))
       fail('NOT_RUNNING', '진행 중인 응시만 제출할 수 있습니다.');
     const browser = isBrowserAssessment(a);
@@ -611,13 +637,35 @@ export class WorkspaceService {
     try {
       return await this.store.db.transaction(async (tx) => {
         const [locked] = await tx
-          .select({ id: w.id, lastCheckpoint: w.lastCheckpoint })
+          .select({
+            id: w.id,
+            lastCheckpoint: w.lastCheckpoint,
+            state: w.state,
+            submissionId: w.submissionId,
+          })
           .from(w)
-          .where(and(eq(w.id, id), eq(w.userId, userId)))
+          .where(
+            and(
+              eq(w.id, id),
+              ownedBy(userId),
+              a.guestId ? liveTrial() : undefined,
+            ),
+          )
           .for('update');
         assertOwner(locked);
-        const retry = await this.cached(tx, userId, request);
-        if (retry) return retry;
+        if (typeof userId === 'string') {
+          const retry = await this.cached(tx, userId, request);
+          if (retry) return retry;
+        } else if (
+          locked.submissionId &&
+          (locked.state === 'SUBMITTING' || locked.state === 'SUBMITTED')
+        ) {
+          return {
+            attemptId: id,
+            state: locked.state,
+            submissionId: locked.submissionId,
+          };
+        }
         // 소유 행을 잠그는 동안 다른 탭에서 저장을 마쳤다면 새 답안을 덮지 않는다.
         if (browser && locked.lastCheckpoint !== a.lastCheckpoint)
           answerConflict();
@@ -640,9 +688,11 @@ export class WorkspaceService {
           .returning({ attemptId: w.id, state: w.state });
         if (!changed) fail('CHANGED', '제출 상태를 확인해 주세요.');
         const result = { ...changed, submissionId };
-        await tx
-          .insert(r)
-          .values({ userId, ...request, attemptId: id, result });
+        if (typeof userId === 'string') {
+          await tx
+            .insert(r)
+            .values({ userId, ...request, attemptId: id, result });
+        }
         return result;
       });
     } catch (error) {
@@ -659,7 +709,7 @@ export class WorkspaceService {
       throw error;
     }
   }
-  async submission(userId: string, id: string, path?: string) {
+  async submission(userId: Owner, id: string, path?: string) {
     const a = await this.store.owned(userId, id);
     if (a.state !== 'SUBMITTED' || !a.submissionRef)
       fail('PENDING', '저장을 마친 제출본만 열 수 있습니다.');

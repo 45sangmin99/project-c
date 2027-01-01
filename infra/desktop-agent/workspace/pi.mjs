@@ -429,6 +429,7 @@ export class Pi {
     if (frame.type === 'message_update') {
       const update = frame.assistantMessageEvent;
       const turn = this.active;
+      if (turn && update?.type?.endsWith('_delta')) turn.progressAt = Date.now();
       if (update?.type !== 'text_delta' || !turn) return;
       turn.partial += update.delta;
       this.emit({ type: 'chat.delta', requestId: turn.id, index: turn.index++, text: update.delta });
@@ -482,6 +483,9 @@ export class Pi {
     if (event.type === 'agent_opened') return this.openAgent(name, event);
     const agent = this.agents.get(name);
     if (!agent) return;
+    if (this.active && ['model_request', 'message_end', 'tool_running', 'tool_execution_end'].includes(event.type)) {
+      this.active.progressAt = Date.now();
+    }
     switch (event.type) {
       case 'model_request':
         agent.call = event.callId;
