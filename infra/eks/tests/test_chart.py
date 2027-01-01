@@ -116,6 +116,27 @@ class Chart(unittest.TestCase):
         )
         self.assertEqual(nodepool["spec"]["template"]["spec"]["expireAfter"], "Never")
 
+    def test_trial_egress_is_separate_from_member_internet(self):
+        cidr = "192.0.2.0/24"
+        base, apps = release.render({**FIXTURE, "trialStorageCidrs": [cidr]})
+        policies = {
+            doc["metadata"]["name"]: doc["spec"]
+            for doc in yaml.safe_load_all(base)
+            if doc and doc["kind"] == "NetworkPolicy"
+        }
+        for name, operator in [("isolate-attempts", "DoesNotExist"), ("isolate-trials", "Exists")]:
+            self.assertEqual(policies[name]["podSelector"]["matchExpressions"], [
+                {"key": "sphinx.run/trial", "operator": operator}
+            ])
+        outbound = [entry for entry in policies["isolate-trials"]["egress"]
+                    if "ipBlock" in entry["to"][0]]
+        self.assertEqual(outbound, [{"to": [{"ipBlock": {"cidr": cidr}}],
+                                     "ports": [{"port": 443, "protocol": "TCP"}]}])
+        env = yaml.safe_load(apps["api"])["spec"]["template"]["spec"]["containers"][0]["env"]
+        self.assertIn({"name": "WORKSPACE_TRIAL_STORAGE_READY", "value": "true"}, env)
+        with self.assertRaises((Hold, subprocess.CalledProcessError)):
+            release.render({**FIXTURE, "trialStorageCidrs": ["0.0.0.0/0"]})
+
     def test_pilot_reaches_only_job_creators_and_needs_a_pinned_image(self):
         attempt = FIXTURE["attempt"]
         pilot = {

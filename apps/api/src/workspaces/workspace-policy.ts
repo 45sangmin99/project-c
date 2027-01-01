@@ -15,6 +15,7 @@ export const loginWindow = WORKSPACE_LOGIN_MS;
 export const holdWindow = 15 * minute;
 export const choiceWindow = 30_000;
 export const disconnectWindow = 10 * minute;
+export const trialIdleWindow = 15 * minute;
 export const recoveryWindow = 5 * minute;
 export const ticketLifetime = 30_000;
 
@@ -74,6 +75,30 @@ export function resumedDeadline(w: Attempt, now = Date.now()): Date | null {
 export function status(w: Attempt): WorkspaceStatus {
   return {
     attemptId: w.id,
+    ...(w.guestId
+      ? {
+          trial: {
+            expiresAt: w.trialExpiresAt?.toISOString() ?? null,
+            idleAt:
+              w.state === 'RUNNING' &&
+              w.lastActivityAt &&
+              !w.pausedAt &&
+              !w.disconnectedAt &&
+              w.deadlineAt &&
+              w.lastActivityAt.getTime() + trialIdleWindow <
+                w.deadlineAt.getTime()
+                ? new Date(
+                    w.lastActivityAt.getTime() + trialIdleWindow,
+                  ).toISOString()
+                : null,
+            reviewed: !!w.trialReviewedAt,
+            analysisPending:
+              !!w.analysisInput && !w.analysisError && !w.trialReviewedAt,
+            analysisError: w.analysisError,
+            retentionHours: w.retentionHours,
+          },
+        }
+      : {}),
     problemId: w.problemId,
     problemVersionId: w.problemVersionId,
     state: w.state,

@@ -10,6 +10,7 @@ import {
   workspaceProblem,
 } from '@project-c/contracts';
 import { requireLogin } from '@/lib/server/require-login';
+import { requireTrial } from '@/lib/server/trial-access';
 import { fetchApi } from '@/lib/server/api';
 import { getProblem } from '@/lib/practice-catalog';
 import { renderReplay } from '@/components/solver/replay/render';
@@ -22,6 +23,8 @@ export async function GET(
   const { problemId } = await params;
   const search = new URL(request.url).searchParams;
   const caseId = search.get('case');
+  const isTrial = search.has('trial');
+  if (isTrial && search.size !== 1) notFound();
   if (caseId !== null) {
     if (!workspaceProblem.safeParse(problemId).success || search.has('attempt'))
       notFound();
@@ -66,16 +69,22 @@ export async function GET(
       },
     });
   }
-  const id = z.uuid().safeParse(search.get('attempt'));
+  const id = z.uuid().safeParse(search.get(isTrial ? 'trial' : 'attempt'));
   if (!id.success || !workspaceProblem.safeParse(problemId).success) notFound();
-  const user = await requireLogin(
-    '/problems/' + problemId + '/review?attempt=' + id.data,
-  );
-  if (!user) notFound();
-  const base = '/v1/attempts/' + id.data;
-  const response = await fetchApi(base);
-  if (!response.ok) notFound();
-  const status = workspaceStatus.parse(await response.json());
+  const base = '/v1/attempts/' + (isTrial ? 'trial/' : '') + id.data;
+  let status;
+  if (isTrial) {
+    status = await requireTrial(problemId, id.data);
+    if (!status.trial?.reviewed) notFound();
+  } else {
+    const user = await requireLogin(
+      '/problems/' + problemId + '/review?attempt=' + id.data,
+    );
+    if (!user) notFound();
+    const response = await fetchApi(base);
+    if (!response.ok) notFound();
+    status = workspaceStatus.parse(await response.json());
+  }
   if (status.problemId !== problemId || status.state !== 'SUBMITTED')
     notFound();
   const result = await fetchApi(base + '/analysis/replay');
@@ -93,7 +102,12 @@ export async function GET(
       ? (task.practice?.sections ?? [])
       : (status.pinnedProblem?.sections ?? []);
   return renderReplay({
-    ...personalReplay(id.data, replay, text),
-    problem: { title: task.title, request: task.request, sections },
+    ...personalReplay(id.data, replay, text, isTrial),
+    problem: {
+      id: problemId,
+      title: task.title,
+      request: task.request,
+      sections,
+    },
   });
 }

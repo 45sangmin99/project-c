@@ -36,6 +36,7 @@ export default async function ProblemsPage({
   const catalog = (
     <section className={styles.sheet} aria-labelledby="problem-list-title">
       <ProblemTable
+        isMember={!!user}
         key={selected + ':' + query}
         problems={selected === 'company' ? company : sphinx}
         query={query}

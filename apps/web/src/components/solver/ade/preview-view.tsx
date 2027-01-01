@@ -22,15 +22,14 @@ import type { PreviewPage } from './use-preview';
 
 /** 켜 둔 서버의 웹 화면이나 응답을 본다. */
 export function PreviewView({ id }: { readonly id: string }) {
-  const { preview, send } = useWork();
-  const key = 'sphinx.studio.preview.' + id;
+  const { attempt, preview, send } = useWork();
+  const key = attempt.trial ? null : 'sphinx.studio.preview.' + id;
   const [state, setState] = useState(() =>
-    parsePreview(sessionStorage.getItem(key)),
+    parsePreview(key ? sessionStorage.getItem(key) : null),
   );
-  useEffect(
-    () => sessionStorage.setItem(key, JSON.stringify(state)),
-    [key, state],
-  );
+  useEffect(() => {
+    if (key) sessionStorage.setItem(key, JSON.stringify(state));
+  }, [key, state]);
   useEffect(() => {
     send({ type: 'web.action', data: { action: 'preview' } });
   }, [send]);

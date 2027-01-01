@@ -11,6 +11,7 @@ import {
 } from './local-link.mjs';
 import { proxyRequest, proxyUpgrade } from './preview-proxy.mjs';
 import { identify } from './task-identity.mjs';
+import { deadlineFor } from './deadline.mjs';
 
 const assignment = await identify();
 const publicKey = createPublicKey(
@@ -72,6 +73,7 @@ let browser = null,
   lastDuplicate,
   collectorParams;
 let inputChain = Promise.resolve();
+let freezing;
 let activeProvider;
 let disconnected=false;
 const waiting = [];
@@ -142,6 +144,27 @@ async function check() {
     suspendedAt,
   };
 }
+async function freeze(args) {
+  frozen = true;
+  try {
+    await inputChain;
+    await runner.call('freeze', { ...args, limit });
+    await events;
+    if (waiting.length) {
+      await initCollector(collectorParams);
+      await events;
+    }
+    if (waiting.length) throw failure('COLLECTOR');
+    await sidecar.call('drain', {}, 30000);
+    running = false;
+    return {};
+  } catch (error) {
+    frozen = false;
+    throw error;
+  } finally {
+    freezing = undefined;
+  }
+}
 async function control({ action, args = {}, collector }) {
   switch (action) {
     case 'probe':
@@ -153,11 +176,15 @@ async function control({ action, args = {}, collector }) {
     case 'restart-collector':
       await initCollector(collectorParams);
       return {};
-    case 'restore':
-      return sidecar.call('restore', {}, 60000);
+    case 'restore': {
+      const restored = await sidecar.call('restore', {}, 60000);
+      if (collectorParams?.trial) await runner.call('attach', args);
+      return restored;
+    }
     case 'select':
       return runner.call('select', { model: args.model }, 29000);
     case 'start':
+      deadlineFor(args);
       if (running && !frozen) return {};
       activeProvider=args.provider ?? (await runner.call('check',{limit})).provider;
       await sidecar.call('begin', {provider:activeProvider},60000);
@@ -179,7 +206,10 @@ async function control({ action, args = {}, collector }) {
       return {};
     case 'resume':
     case 'reopen':
-      if (!args.preparation) await sidecar.call('continue');
+      if (!args.preparation) {
+        deadlineFor(args);
+        await sidecar.call('continue');
+      }
       await runner.call('resume', args);
       running = !args.preparation;
       renewedAt=Date.now();
@@ -188,25 +218,12 @@ async function control({ action, args = {}, collector }) {
       frozen = false;
       return {};
     case 'freeze':
+      if (freezing) return freezing;
       if (frozen) return {};
-      frozen = true;
-      try {
-        await inputChain;
-        await runner.call('freeze', { ...args, limit });
-        await events;
-        if(waiting.length) {
-          await initCollector(collectorParams);
-          await events;
-        }
-        if(waiting.length) throw failure('COLLECTOR');
-        await sidecar.call('drain',{},30000);
-        running = false;
-        return {};
-      } catch (error) {
-        frozen = false;
-        throw error;
-      }
+      freezing = freeze(args);
+      return freezing;
     case 'save':
+      if (freezing) await freezing;
       if (!frozen) throw failure('STATE');
       return sidecar.call('save', {}, 64000);
     case 'flush':
@@ -284,10 +301,16 @@ async function attach(socket, initial) {
   });
   send(socket, { type: 'auth.ok' });
   socket.on('message', (raw) => {
+    // 이미 받은 편집은 저장하기 전에 반영하고, 동결 이후 도착한 입력만 거절한다.
+    const trial = collectorParams?.trial === true;
+    if (trial && (browser !== socket || frozen || paused)) {
+      send(socket, { type: 'error', code: 'STATE', retryable: true });
+      return;
+    }
     let input;
     inputChain = inputChain
       .then(async () => {
-        if (browser !== socket || frozen || paused) throw failure('STATE');
+        if (!trial && (browser !== socket || frozen || paused)) throw failure('STATE');
         input = JSON.parse(raw.toString());
         const login=input.type?.startsWith('login.') ||
           (['terminal.input','terminal.resize'].includes(input.type)&&input.data?.terminal==='login');

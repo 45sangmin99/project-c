@@ -9,6 +9,7 @@ import { ProctoredPracticeLink } from '../../attempt/proctored-practice-link';
 import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, latestSchema } from './api';
 import { PracticeGuide } from './practice-guide';
+import { TrialEntry } from './trial-entry';
 import type { GuideInfo } from '../../problems/practice-exams';
 import {
   freePracticeHref,
@@ -17,6 +18,7 @@ import {
 } from './practice-surface';
 
 export interface PracticeEntryProps {
+  readonly visitor?: boolean;
   readonly problemId: string;
   readonly versionId?: string;
   readonly canProctor: boolean;
@@ -24,14 +26,20 @@ export interface PracticeEntryProps {
   readonly guide?: GuideInfo;
 }
 
-export function PracticeEntry({
+type EntryProps = PracticeEntryProps & { readonly onDismiss?: () => void };
+
+export function PracticeEntry(props: EntryProps) {
+  return props.visitor ? <TrialEntry {...props} /> : <MemberEntry {...props} />;
+}
+
+function MemberEntry({
   problemId,
   versionId,
   canProctor,
   workspace = true,
   guide,
   onDismiss,
-}: PracticeEntryProps & { readonly onDismiss?: () => void }) {
+}: EntryProps) {
   const [isOpen, setOpen] = useState(false);
   const [latest, setLatest] = useState<WorkspaceStatus | null>();
   useEffect(() => {

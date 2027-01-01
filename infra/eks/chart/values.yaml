@@ -4,6 +4,8 @@ runtimeId: ""
 origin: ""
 bucket: ""
 sharedMaterialsBucket: ""
+# 체험 Pod의 서명 URL 전송에 필요한 S3 전용 주소만 지정한다. 비어 있으면 체험을 열지 않는다.
+trialStorageCidrs: []
 cluster: ""
 region: ap-northeast-2
 followUp: false

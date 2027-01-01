@@ -66,6 +66,7 @@ spec:
             - {name: WORKSPACE_REQUIRE_FOLLOWUP, value: {{ $.Values.followUp | quote }}}
             {{- if eq $role "api" }}
             - {name: S3_BUCKET, value: {{ required "bucket" $.Values.bucket | quote }}}
+            - {name: WORKSPACE_TRIAL_STORAGE_READY, value: {{ not (empty $.Values.trialStorageCidrs) | quote }}}
             {{- end }}
             {{- if ne $role "relay" }}
             {{- if and (eq $.Values.environment "dev") $.Values.sharedMaterialsBucket }}

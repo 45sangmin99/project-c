@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   Injectable,
   Logger,
+  Optional,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import {
   sql,
   notExists,
 } from 'drizzle-orm';
+import { GuestService } from './guest.service.js';
 import { admission } from './workspace-admission.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceLifecycle } from './workspace-lifecycle.js';
@@ -35,7 +37,7 @@ import {
   recoveryWindow,
 } from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
-import { WorkspaceStore } from './workspace-store.js';
+import { WorkspaceStore, ownerOf } from './workspace-store.js';
 import { WorkspaceSubmission } from './workspace-submission.js';
 
 @Injectable()
@@ -53,6 +55,7 @@ export class WorkspaceWorker
     private readonly lifecycle: WorkspaceLifecycle,
     private readonly submission: WorkspaceSubmission,
     private readonly files: WorkspaceStorage,
+    @Optional() private readonly guests?: GuestService,
   ) {}
   onApplicationBootstrap(): void {
     if (!this.config.enabled) return;
@@ -69,6 +72,9 @@ export class WorkspaceWorker
     await Promise.allSettled(this.pending);
   }
   private async clean(): Promise<void> {
+    await this.guests
+      ?.clean()
+      .catch(() => this.logger.error('체험 기록 정리 실패'));
     await this.store.db
       .delete(tickets)
       .where(lte(tickets.expiresAt, new Date()));
@@ -106,6 +112,7 @@ export class WorkspaceWorker
           eq(w.runtime, 'kubernetes'),
           eq(w.runtimeId, this.config.runtimeId),
           eq(w.state, 'SUBMITTED'),
+          isNull(w.guestId),
           lte(w.reviewSeenAt, new Date(Date.now() - disconnectWindow)),
           notExists(
             db
@@ -212,6 +219,7 @@ export class WorkspaceWorker
           lease: null,
           leaseUntil: null,
           wakeAt: sql`case when ${w.cleanedAt} is not null then null
+        when ${w.guestId} is not null and ${w.state}='AWAY' and ${w.taskId} is null then ${w.deadlineAt}
         when ${w.state}<>${a.state} then now() else now()+${delay} * interval '1 millisecond' end`,
         })
         .where(owned);
@@ -232,7 +240,7 @@ export class WorkspaceWorker
       a.runtime === 'kubernetes' &&
       elapsed(a.systemCheckedAt) >= 8000
     ) {
-      if (elapsed(a.systemCheckedAt) >= recoveryWindow + 8000)
+      if (!a.guestId && elapsed(a.systemCheckedAt) >= recoveryWindow + 8000)
         return this.lifecycle.invalidate(
           a,
           '5분 안에 시스템을 복구하지 못했습니다. 다시 응시할 수 있습니다.',
@@ -250,6 +258,8 @@ export class WorkspaceWorker
             ? '평가 준비 시간이 끝났습니다.'
             : '로그인 준비 시간이 끝났습니다.',
         });
+      } else if (a.guestId) {
+        await this.submission.away(a, '저장된 파일을 다시 불러올 수 있습니다.');
       } else {
         // 복구 로그인 창이 끝나면 시간 정지를 해제하고 파일을 보존한다.
         const deadlineAt = a.deadlineAt
@@ -269,16 +279,16 @@ export class WorkspaceWorker
     if (a.state === 'PREPARING') return this.lifecycle.prepare(a);
     if (a.state === 'RECOVERING') return this.lifecycle.replace(a);
     if (a.state === 'SAVING') {
-      if (elapsed(a.heartbeatAt) >= 60000) {
+      if (!a.guestId && elapsed(a.heartbeatAt) >= 60000) {
         await this.lifecycle.monitor(a);
-        const latest = await this.store.owned(a.userId, a.id);
+        const latest = await this.store.owned(ownerOf(a), a.id);
         if (latest.state !== 'SAVING') return;
       }
       return this.submission.park(a);
     }
     if (a.state === 'AWAY') {
       if (a.taskId) await this.lifecycle.retire(a);
-      else if (elapsed(a.disconnectedAt) >= disconnectWindow)
+      else if (!a.guestId && elapsed(a.disconnectedAt) >= disconnectWindow)
         await this.submission.automatic(a);
       return;
     }

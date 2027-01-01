@@ -17,6 +17,10 @@ import { WorkspaceSubmission } from './workspace-submission.js';
 import { WorkspaceWorker } from './workspace-worker.js';
 import { WorkspaceController } from './workspace.controller.js';
 import { WorkspaceService } from './workspace.service.js';
+import { EventAnalysis } from './event-analysis.js';
+import { GuestService } from './guest.service.js';
+import { EventTrialController } from './event-trial.controller.js';
+import { GuestAccess } from './guest-access.js';
 
 const shared = [
   WorkspaceConfig,
@@ -29,9 +33,12 @@ const shared = [
 const worker = [WorkspaceLifecycle, WorkspaceSubmission, WorkspaceWorker];
 
 @Module({
-  controllers: [WorkspaceController, CollectorController],
+  controllers: [EventTrialController, WorkspaceController, CollectorController],
   providers: [
     ...shared,
+    GuestService,
+    GuestAccess,
+    EventAnalysis,
     WorkspaceAnalysisService,
     WorkspaceService,
     PreparationProgress,
@@ -45,7 +52,7 @@ export class WorkspaceModule {}
 // 별도 프로세스에는 응시 등록·자료 수집 HTTP 컨트롤러와 감독 기능을 올리지 않는다.
 @Module({
   imports: [DatabaseModule],
-  providers: [...shared, PreparationProgress, ...worker],
+  providers: [...shared, GuestService, PreparationProgress, ...worker],
 })
 export class WorkerModule {}
 

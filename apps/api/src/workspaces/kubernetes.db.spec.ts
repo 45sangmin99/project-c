@@ -19,7 +19,7 @@ import { admission } from './workspace-admission.js';
 import { GatewayLink } from './gateway-link.js';
 import { PreparationProgress } from './preparation-progress.js';
 import { WorkspaceStorage } from './workspace-storage.js';
-import { WorkspaceStore } from './workspace-store.js';
+import { WorkspaceStore, ownerOf } from './workspace-store.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import { WorkspaceWorker } from './workspace-worker.js';
 import { WorkspaceLifecycle } from './workspace-lifecycle.js';
@@ -125,16 +125,16 @@ test('개발 동시 요청 10명과 대기 5명, 초과 차단 및 FIFO 승격, 
   for (const [i, a] of queue.entries()) {
     expect(a.deadlineAt).toBeNull();
     expect(a.wakeAt).toBeNull();
-    expect((await api.get(a.userId, a.id)).queuePosition).toBe(i + 1);
-    await expect(api.ticket(a.userId, a.id)).rejects.toThrow();
+    expect((await api.get(ownerOf(a), a.id)).queuePosition).toBe(i + 1);
+    await expect(api.ticket(ownerOf(a), a.id)).rejects.toThrow();
   }
   const first = rows[0];
-  await api.abandon(first.userId, first.id);
+  await api.abandon(ownerOf(first), first.id);
   await expect(create(ids[15])).rejects.toThrow();
-  await worker.step(await store.owned(first.userId, first.id));
+  await worker.step(await store.owned(ownerOf(first), first.id));
   const last = await create(ids[15]);
   expect(last.state).toBe('QUEUED');
-  expect((await store.owned(queue[0].userId, queue[0].id)).state).toBe(
+  expect((await store.owned(ownerOf(queue[0]), queue[0].id)).state).toBe(
     'PREPARING',
   );
   expect((await api.get(ids[15], last.attemptId)).queuePosition).toBe(5);

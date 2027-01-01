@@ -35,16 +35,20 @@ GRANT SELECT, INSERT ON public.problem_revisions, public.problem_files, public.p
 GRANT INSERT ON public.problem_publication_actions TO :"api";
 
 GRANT SELECT, INSERT, UPDATE ON workspaces, workspace_tasks, workspace_consents TO :"api";
+GRANT SELECT, INSERT ON workspace_guests TO :"api";
+GRANT SELECT, INSERT, UPDATE ON workspace_trial_limits TO :"api";
+GRANT SELECT, DELETE ON workspace_guests, workspace_trial_limits TO :"worker";
+GRANT SELECT ON workspace_guests TO :"relay";
 GRANT SELECT, INSERT ON workspace_batches, workspace_written_reviews, workspace_requests, workspace_tickets TO :"api";
 GRANT SELECT ON workspace_runtime_controls TO :"api",:"worker";
 GRANT SELECT, UPDATE ON workspaces, workspace_consents TO :"worker";
 GRANT SELECT, INSERT, UPDATE, DELETE ON workspace_tasks TO :"worker";
 GRANT SELECT, DELETE ON workspace_batches, workspace_tickets TO :"worker";
 GRANT SELECT (attempt_id) ON workspace_written_reviews TO :"worker";
-GRANT SELECT, UPDATE (disconnected_at) ON workspaces TO :"relay";
+GRANT SELECT, UPDATE (disconnected_at, last_activity_at) ON workspaces TO :"relay";
 GRANT SELECT, DELETE ON workspace_tickets TO :"relay";
 GRANT SELECT ON workspace_tasks TO :"relay";
-GRANT SELECT (id,problem_id,state,request) ON problem_versions TO :"relay";
+GRANT SELECT (id,problem_id,state,request,details) ON problem_versions TO :"relay";
 GRANT SELECT (version_id,conditions) ON problem_version_secrets TO :"relay";
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO :"api";
 COMMIT;

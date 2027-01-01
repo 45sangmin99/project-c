@@ -41,6 +41,7 @@ export const podPilot = z.strictObject({
   gateway: container.optional(),
 });
 export const podSettings = z.strictObject({
+  trial: z.literal(true).optional(),
   namespace: z
     .string()
     .max(63)
@@ -76,6 +77,7 @@ export function createJob(
     'sphinx.run/launch': task.launchId,
     'sphinx.run/attempt': task.attemptId,
     'sphinx.run/generation': String(task.generation),
+    ...(spec.trial ? { 'sphinx.run/trial': 'true' } : {}),
   };
   // 한 sandbox 안에서 여러 컨테이너가 사용하는 볼륨만 공유한다.
   // gVisor가 별도 tmpfs를 만들면 Gateway가 두 Unix 소켓을 찾지 못한다.
@@ -190,6 +192,7 @@ export function createJob(
               ...base('runner'),
               env: [
                 env('WORKSPACE_PROVIDER', spec.provider),
+                ...(spec.trial ? [env('WORKSPACE_TRIAL', 'true')] : []),
                 ...(spec.pi
                   ? [env('WORKSPACE_PI', JSON.stringify(spec.pi))]
                   : []),

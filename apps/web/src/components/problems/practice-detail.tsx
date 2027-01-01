@@ -12,7 +12,6 @@ import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import type { PracticeManifest } from '@/lib/practice-catalog';
 import type { AttemptState } from '../attempt/attempt-status';
-import { useGuestView } from '../account/guest-view';
 import { practiceStates } from '../solver/practice-record';
 import { ButtonLink } from '../ui/button';
 import { Icon } from '../ui/icon';
@@ -40,18 +39,18 @@ export interface PracticeDetailProps {
 }
 
 export function PracticeDetail({
+  isMember,
   example,
   id,
   practice,
   workspace,
   canProctor = false,
-}: PracticeDetailProps) {
-  const guest = useGuestView();
+}: PracticeDetailProps & { readonly isMember: boolean }) {
   const [state, setState] = useState<AttemptState | null>(null);
   const assessment = practice.publication?.assessmentType;
   const hasFollowUp = practice.questions.length > 0;
   useEffect(() => {
-    if (guest || workspace || assessment) return;
+    if (!isMember || workspace || assessment) return;
     let active = true;
     void practiceStates([id]).then((states) => {
       if (active) setState(states[id] ?? 'not-started');
@@ -59,7 +58,7 @@ export function PracticeDetail({
     return () => {
       active = false;
     };
-  }, [guest, id, workspace, assessment]);
+  }, [isMember, id, workspace, assessment]);
   const href = '/problems/' + id;
   const exam = practiceExams.get(id);
   const submitted = state === 'submitted';
@@ -181,14 +180,15 @@ export function PracticeDetail({
               ))}
             </dl>
             <div className={styles.actions}>
-              {guest ? (
-                <ButtonLink
-                  href={`/login?next=${encodeURIComponent(href)}`}
-                  variant="primary"
-                  size="large"
-                >
-                  로그인하고 응시하기
-                </ButtonLink>
+              {!isMember ? (
+                <PracticeEntry
+                  visitor
+                  workspace={workspace}
+                  problemId={id}
+                  versionId={practice.publication?.versionId}
+                  canProctor={false}
+                  guide={getPracticeGuide(id, practice)}
+                />
               ) : assessment ? (
                 <ButtonLink
                   href={href + '/exam'}
@@ -318,7 +318,7 @@ export function PracticeDetail({
                 <ExamResources id={id} source={practice.sourceUrl} />
               )}
             </article>
-            {workspace && practice.publication && (
+            {isMember && workspace && practice.publication && (
               <VersionReviews problem={practice.publication} />
             )}
             <ExamDetail reviews={exam?.reviews ?? []} />

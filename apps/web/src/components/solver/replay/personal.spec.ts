@@ -48,6 +48,11 @@ test('제출자의 실제 평가와 대화만 연결하고 서술형 답안은 �
   });
   expect(data.exit).toBe('/problems/musinsa/solve?attempt=one');
 });
+test('체험 복기에서 나오면 회원의 최신 결과가 아니라 같은 체험으로 돌아간다', () => {
+  const data = personalReplay('trial-one', replay, 'print(1)', true);
+  expect(data.exit).toBe('/problems/musinsa/solve?trial=trial-one');
+  expect(data.steps.at(-1)?.prompt).toBe(replay.answer);
+});
 test('AI 기록이 없는 제출에는 서술형 답안만 남긴다', () => {
   const data = personalReplay('two', { ...replay, turns: [], notes: [] }, null);
   expect(data.steps).toHaveLength(1);

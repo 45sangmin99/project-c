@@ -6,7 +6,7 @@ import {
 } from '@project-c/contracts';
 import { useRef, useState } from 'react';
 import { finishPractice } from '../../proctoring/proctoring-session';
-import { api, describe, PracticeFailure } from '../practice/api';
+import { api, attemptPath, describe, PracticeFailure } from '../practice/api';
 
 export type SubmitResult =
   | { readonly type: 'submitted' }
@@ -32,7 +32,7 @@ export function useAttemptActions(
   notify: (text: string) => void,
 ): AttemptActions {
   const [isBusy, setIsBusy] = useState(false);
-  const base = '/' + attempt.attemptId;
+  const base = attemptPath(attempt.attemptId, !!attempt.trial);
   // 응답을 받지 못해 다시 보내도 같은 제출로 처리되게 한다.
   const sent = useRef<{ key: string; body: string } | null>(null);
 
@@ -45,7 +45,7 @@ export function useAttemptActions(
     try {
       adopt(await api(base + '/' + name, workspaceStatus, body));
       // 임시로 나가면 화면은 그대로여도 풀지 않으므로 카메라를 끈다.
-      if (name === 'leave') {
+      if (name === 'leave' && !attempt.trial) {
         finishPractice(attempt.problemId).catch(reportError);
       }
     } catch (error) {

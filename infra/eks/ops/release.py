@@ -285,6 +285,19 @@ def install_secrets(values):
                 not any("RAON" in key or "AI_GATEWAY" in key for key in env),
                 "AI key must not be on worker or relay",
             )
+        if role == "api" and env.get("GUEST_TRIAL_ENABLED") == "true":
+            require(
+                values.get("trialStorageCidrs")
+                and values.get("raonOptOutConfirmed")
+                and env.get("RAON_API_KEY", "").strip(),
+                "trial storage isolation and Raon configuration required",
+            )
+            runtime = json.loads(env.get("GUEST_TRIAL_VERIFIED_RUNTIME", "{}"))
+            require(
+                runtime.get("isolated") is True,
+                "unverified guest runtime",
+            )
+            validate_images([runtime.get(name, "") for name in ("runner", "gateway", "sidecar")])
         if role == "api" and values["attempt"]["provider"] in ("raon", "choice"):
             require(
                 env.get("RAON_API_KEY", "").strip(),

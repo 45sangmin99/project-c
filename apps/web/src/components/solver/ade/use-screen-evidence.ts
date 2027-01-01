@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 export function useScreenEvidence(
   send: (message: WorkspaceInput) => boolean,
   notify: (text: string) => void,
+  isTrial = false,
 ): void {
   useEffect(() => {
     const report = (
@@ -14,15 +15,17 @@ export function useScreenEvidence(
     const screen = () => {
       if (!document.fullscreenElement) {
         report('fullscreen.exit');
-        notify('전체화면이 해제됐습니다. 풀이 시간은 계속 흐릅니다.');
+        if (!isTrial)
+          notify('전체화면이 해제됐습니다. 풀이 시간은 계속 흐릅니다.');
       }
     };
     const visibility = () => {
       if (document.hidden) {
         report('tab.hidden');
-        notify(
-          '다른 탭으로 이동했거나 창을 최소화했습니다. 풀이 시간은 계속 흐릅니다.',
-        );
+        if (!isTrial)
+          notify(
+            '다른 탭으로 이동했거나 창을 최소화했습니다. 풀이 시간은 계속 흐릅니다.',
+          );
       }
     };
     const blur = () => report('focus.lost');
@@ -37,5 +40,5 @@ export function useScreenEvidence(
       document.removeEventListener('fullscreenchange', screen);
       document.removeEventListener('visibilitychange', visibility);
     };
-  }, [send, notify]);
+  }, [send, notify, isTrial]);
 }

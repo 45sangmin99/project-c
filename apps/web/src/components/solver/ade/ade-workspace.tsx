@@ -7,6 +7,7 @@ import type { PracticeProps } from '../practice/practice-workspace';
 import { usePracticeLink } from '../practice/use-practice-link';
 import { WorkDesktopView } from '../practice/work-desktop';
 import { AdeScreen } from './ade-screen';
+import { TrialReady } from './trial-ready';
 import { emptySessions, receiveSessions } from './sessions-state';
 
 const stateSchema = z.object({ type: z.literal('session.state') });
@@ -47,7 +48,10 @@ export function AdeWorkspace(props: AdeWorkspaceProps) {
     !!problemVersionId &&
     problemId.startsWith('rastra-') &&
     (!provider || provider === 'raon');
-  if (stage === 'READY' || isAssessment) {
+  if (props.attempt.trial && stage === 'READY') {
+    return <TrialReady {...props} link={link} />;
+  }
+  if (stage === 'READY' || (isAssessment && !props.attempt.trial)) {
     return <WorkDesktopView {...props} link={link} />;
   }
   return (

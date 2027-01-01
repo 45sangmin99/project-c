@@ -31,11 +31,50 @@ export const workspaceConsents = pgTable('workspace_consents', {
   erasePending: boolean('erase_pending').notNull().default(false),
 });
 
+export const workspaceGuests = pgTable(
+  'workspace_guests',
+  {
+    id: uuid()
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    browserHash: text('browser_hash').notNull(),
+    requestKey: text('request_key').notNull(),
+  },
+  (g) => [
+    uniqueIndex('workspace_guests_request').on(g.browserHash, g.requestKey),
+  ],
+);
+
+// 발급 횟수는 체험 기록을 삭제해도 해당 시간대가 끝날 때까지 유지한다.
+export const workspaceTrialLimits = pgTable(
+  'workspace_trial_limits',
+  {
+    bucket: text().primaryKey(),
+    issued: integer().notNull(),
+    expiresAt: instant('expires_at').notNull(),
+  },
+  (l) => [index('workspace_trial_limits_expiry').on(l.expiresAt)],
+);
+
 export const workspaces = pgTable(
   'workspaces',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: member(),
+    userId: uuid('user_id').references(() => identityUsers.id, {
+      onDelete: 'cascade',
+    }),
+    guestId: uuid('guest_id').references(() => workspaceGuests.id, {
+      onDelete: 'cascade',
+    }),
+    lastActivityAt: instant('last_activity_at'),
+    trialExpiresAt: instant('trial_expires_at'),
+    trialRevokedAt: instant('trial_revoked_at'),
+    trialReviewedAt: instant('trial_reviewed_at'),
+    retentionHours: integer('retention_hours').notNull().default(24),
+    analysisRemaining: integer('analysis_remaining').notNull().default(0),
+    analysisInput: jsonb('analysis_input'),
+    analysisLeaseUntil: instant('analysis_lease_until'),
+    analysisError: text('analysis_error'),
     problemId: text('problem_id').notNull(),
     queueOrder: bigint('queue_order', {
       mode: 'bigint',
@@ -108,6 +147,22 @@ export const workspaces = pgTable(
     cleanedAt: instant('cleaned_at'),
   },
   (w) => [
+    check('workspaces_owner', sql`num_nonnulls(${w.userId}, ${w.guestId}) = 1`),
+    check(
+      'workspaces_trial_restrictions',
+      sql`${w.guestId} is null or (not ${w.training} and ${w.retentionHours}>0 and ${w.analysisRemaining}>=0)`,
+    ),
+    uniqueIndex('workspaces_guest')
+      .on(w.guestId)
+      .where(sql`${w.guestId} is not null`),
+    index('workspaces_guest_due')
+      .on(w.trialExpiresAt)
+      .where(sql`${w.guestId} is not null`),
+    index('workspaces_guest_analysis')
+      .on(w.analysisLeaseUntil)
+      .where(
+        sql`${w.guestId} is not null and ${w.analysisInput} is not null and ${w.analysisError} is null`,
+      ),
     uniqueIndex('workspaces_active_member')
       .on(w.userId)
       .where(sql`${w.endedAt} is null`),

@@ -35,11 +35,13 @@ export interface Notes {
  * 저장하지 못하는 예전 작업 공간에서는 이 브라우저에만 남는다.
  */
 export function useNotes(
-  attemptId: string,
+  attemptId: string | undefined,
   send: (message: WorkspaceInput) => boolean,
 ): Notes {
-  const key = 'sphinx.studio.notes.' + attemptId;
-  const [items, setItems] = useState(() => restore(key));
+  const key = attemptId && 'sphinx.studio.notes.' + attemptId;
+  const [items, setItems] = useState<readonly WorkspaceNote[]>(() =>
+    key ? restore(key) : [],
+  );
   const latest = useRef(items);
   const canSave = useRef(false);
   // 아직 서버에 보내지 못한 것이 있으면 서버의 것으로 덮지 않는다.
@@ -68,7 +70,7 @@ export function useNotes(
     (next: readonly WorkspaceNote[]) => {
       latest.current = next;
       setItems(next);
-      localStorage.setItem(key, JSON.stringify(next));
+      if (key) localStorage.setItem(key, JSON.stringify(next));
     },
     [key],
   );

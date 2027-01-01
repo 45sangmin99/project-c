@@ -11,6 +11,12 @@ export class PracticeFailure extends Error {
     super(message);
   }
 }
+export function attemptPath(id: string, isTrial = false): string {
+  return (isTrial ? '/trial/' : '/') + id;
+}
+
+export class TrialAccessDenied extends PracticeFailure {}
+
 export async function api<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -18,6 +24,7 @@ export async function api<T>(
   key?: string,
   signal?: AbortSignal,
 ): Promise<T> {
+  const isTrial = path === '/trial' || path.startsWith('/trial/');
   const response = await fetch('/api/v1/attempts' + path, {
     method: body === undefined ? 'GET' : 'POST',
     cache: 'no-store',
@@ -26,12 +33,19 @@ export async function api<T>(
     headers: {
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(key ? { 'Idempotency-Key': key } : {}),
+      ...(isTrial && body !== undefined ? { 'X-Sphinx-Trial': '1' } : {}),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const result: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const value = workspaceError.safeParse(result);
+    if (isTrial && [401, 403, 404, 410].includes(response.status)) {
+      throw new TrialAccessDenied(
+        value.data?.code ?? 'DENIED',
+        value.data?.message ?? '이 브라우저에서 체험 기록을 열 수 없어요.',
+      );
+    }
     if (value.success)
       throw new PracticeFailure(
         value.data.code,

@@ -12,7 +12,7 @@ import {
 } from '@project-c/contracts';
 import { z } from 'zod';
 import { redactText } from '@project-c/contracts/observation';
-import { api } from './api';
+import { api, attemptPath } from './api';
 
 const permission = z.object({ callId: z.string(), summary: z.string() });
 const step = permission.extend({ status: z.string() });
@@ -93,6 +93,7 @@ export function usePracticeLink(
   });
   const id = attempt?.attemptId;
   const generation = attempt?.generation;
+  const isTrial = !!attempt?.trial;
   const available = attempt?.state === 'READY' || attempt?.state === 'RUNNING';
   const [version, setVersion] = useState(0);
   const [connected, setConnected] = useState(false);
@@ -150,6 +151,7 @@ export function usePracticeLink(
   }, [id, generation]);
   useEffect(() => {
     if (!id || !available) return;
+    const ticketPath = attemptPath(id, isTrial) + '/tickets';
     let stopped = false,
       timeout: ReturnType<typeof setTimeout> | undefined,
       backoff = 500,
@@ -316,8 +318,10 @@ export function usePracticeLink(
             setBlocked(true);
           }
           setNotice(
-            issues[code] ??
-              '요청을 완료하지 못했습니다. 작업 상태를 확인해 주세요.',
+            isTrial && (code === 'AUTH' || code === 'LOGIN_REQUIRED')
+              ? '체험 연결이 종료됐어요. 같은 브라우저에서 체험 기록을 확인해 주세요.'
+              : (issues[code] ??
+                  '요청을 완료하지 못했습니다. 작업 상태를 확인해 주세요.'),
           );
           break;
         }
@@ -325,11 +329,12 @@ export function usePracticeLink(
     }
     async function connect() {
       try {
-        const ticket = await api('/' + id + '/tickets', workspaceTicket, {});
+        const ticket = await api(ticketPath, workspaceTicket, {});
         if (stopped) return;
         const endpoint = new URL(ticket.wsUrl);
         if (
           endpoint.host !== location.host ||
+          (isTrial && endpoint.pathname !== '/ws/v1/attempts/' + id) ||
           endpoint.protocol !==
             (location.protocol === 'https:' ? 'wss:' : 'ws:')
         )
@@ -391,7 +396,7 @@ export function usePracticeLink(
       onHide();
       setConnected(false);
     };
-  }, [available, id, generation, version, send]);
+  }, [available, id, generation, version, send, isTrial]);
   return {
     current,
     connected,

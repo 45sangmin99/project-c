@@ -420,6 +420,12 @@ export class WorkspaceStorage implements OnApplicationShutdown {
   async cleanup(w: Attempt): Promise<void> {
     await this.remove(w.state === 'SUBMITTED' ? backup(w.id) : prefix(w.id));
   }
+  async eraseGuest(a: Attempt): Promise<void> {
+    if (!a.guestId || !a.trialRevokedAt || !a.cleanedAt) {
+      fail('FORBIDDEN', '종료한 체험 기록만 정리할 수 있습니다.', 403);
+    }
+    await this.remove(prefix(a.id));
+  }
   async eraseTraining(userId: string): Promise<void> {
     await this.remove('training/' + userId + '/');
   }

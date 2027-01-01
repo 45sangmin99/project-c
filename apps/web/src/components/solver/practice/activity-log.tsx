@@ -15,7 +15,7 @@ import {
   sequenceOf,
   titleOf,
 } from './activity-detail';
-import { api, describe } from './api';
+import { api, attemptPath, describe } from './api';
 
 const actors = { USER: '나', AI: 'AI', UNKNOWN: '주체 미상' };
 const labels: Record<string, string> = {
@@ -250,7 +250,13 @@ function intervals(ranges: number[][]): string {
     .join(', ');
 }
 
-export function ActivityLog({ attemptId }: { readonly attemptId: string }) {
+export function ActivityLog({
+  attemptId,
+  isTrial,
+}: {
+  readonly attemptId: string;
+  readonly isTrial?: boolean;
+}) {
   const [log, setLog] = useState<WorkspaceActivity>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -261,7 +267,7 @@ export function ActivityLog({ attemptId }: { readonly attemptId: string }) {
     setError('');
     try {
       const page = await api(
-        '/' + attemptId + '/activity?after=' + (log?.next ?? 0),
+        attemptPath(attemptId, isTrial) + '/activity?after=' + (log?.next ?? 0),
         workspaceActivity,
       );
       setLog((old) =>

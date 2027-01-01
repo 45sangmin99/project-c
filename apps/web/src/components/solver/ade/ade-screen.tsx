@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { z } from 'zod';
 import { setDeadline } from '../../proctoring/deadline';
+import { TrialIdleWarning, useTrialAutosave } from './trial-activity';
 import type { PracticeLink } from '../practice/use-practice-link';
 import {
   type Column,
@@ -52,7 +53,7 @@ import { isDirty } from './open-files';
 import { Questions } from './questions';
 import type { SessionsState } from './sessions-state';
 import { useSettings } from './settings';
-import { receiveStepDetail } from './step-details';
+import { clearStepDetails, receiveStepDetail } from './step-details';
 import { TipLayer } from './tip-layer';
 import { useAttemptActions } from './use-attempt-actions';
 import { useGit } from './use-git';
@@ -97,7 +98,10 @@ export function AdeScreen({
 }: AdeScreenProps) {
   const { send, current, connected, notice, setNotice } = link;
   const { settings, theme, change: changeSettings } = useSettings();
-  const notes = useNotes(attempt.attemptId, send);
+  const isTrial = !!attempt.trial;
+  const savedViewId = isTrial ? undefined : attempt.attemptId;
+  useEffect(() => clearStepDetails, []);
+  const notes = useNotes(savedViewId, send);
   const { receive: receiveNotes } = notes;
   const preview = usePreview(send, connected);
   const { receive: receivePreview } = preview;
@@ -108,17 +112,17 @@ export function AdeScreen({
   );
   const hasChat = staff.length > 0;
   const attemptActions = useAttemptActions(attempt, adopt, setNotice);
-  const layoutKey = 'sphinx.studio.layout.' + attempt.attemptId;
+  const layoutKey = savedViewId && 'sphinx.studio.layout.' + savedViewId;
   const [layout, dispatch] = useReducer(
     reduceLayout,
     layoutKey,
     (key) =>
-      parseLayout(sessionStorage.getItem(key)) ?? createLayout([mainSession]),
+      parseLayout(key ? sessionStorage.getItem(key) : null) ??
+      createLayout([mainSession]),
   );
-  useEffect(
-    () => sessionStorage.setItem(layoutKey, JSON.stringify(layout)),
-    [layoutKey, layout],
-  );
+  useEffect(() => {
+    if (layoutKey) sessionStorage.setItem(layoutKey, JSON.stringify(layout));
+  }, [layoutKey, layout]);
   const [column, setColumn] = useState<Column>('center');
   const [left, setLeft] = useState<LeftView>('problem');
   const [right, setRight] = useState<RightView>(hasChat ? 'chat' : 'files');
@@ -131,8 +135,9 @@ export function AdeScreen({
   const [question, ask] = useState<Question | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const can = useCallback(
-    (feature: string) => features.includes(feature),
-    [features],
+    (feature: string) =>
+      !(isTrial && feature === 'approval') && features.includes(feature),
+    [features, isTrial],
   );
 
   /* 시간 */
@@ -156,7 +161,7 @@ export function AdeScreen({
   }, [until, isPaused, offset]);
   const isOver = remaining !== null && remaining <= 0;
   const isBlocked = !connected || attemptActions.isBusy || isPaused || isOver;
-  useScreenEvidence(send, setNotice);
+  useScreenEvidence(send, setNotice, isTrial);
 
   /* Git */
   const git = useGit(send, connected);
@@ -211,6 +216,7 @@ export function AdeScreen({
     };
   });
   const hasUnsaved = Object.values(files).some(isDirty);
+  useTrialAutosave(isTrial && !isBlocked && hasUnsaved, files, fileActions);
   useEffect(() => {
     if (!hasUnsaved) {
       return;
@@ -344,7 +350,7 @@ export function AdeScreen({
   const isChatShown =
     right === 'chat' && !folded.right && (column === 'right' || !isNarrow());
   const talks = useStaff(
-    attempt.attemptId,
+    savedViewId,
     staff,
     link,
     connected && isChatShown ? (chat?.person ?? null) : null,
@@ -664,6 +670,18 @@ export function AdeScreen({
               column={column}
               onColumn={setColumn}
             />
+            {attempt.trial &&
+              connected &&
+              !isPaused &&
+              !sessions.some(
+                (session) => session.active && !session.permissions.length,
+              ) && (
+                <TrialIdleWarning
+                  attempt={attempt}
+                  now={now + offset}
+                  adopt={adopt}
+                />
+              )}
             <Columns ref={stage} column={column} />
           </div>
           <Notice
@@ -697,6 +715,8 @@ export function AdeScreen({
               className="fixed inset-x-0 bottom-6 z-20 mx-auto w-fit rounded-[10px] bg-(--ade-solid) px-4 py-2.5 text-(length:--ade-m) text-(--ade-on-solid)"
             >
               작업 환경에 연결하고 있습니다. 연결될 때까지 입력할 수 없습니다.
+              {isTrial &&
+                ' 연결이 10분 동안 끊기면 작업을 저장하고 작업 공간을 닫아요. 풀이 시간은 계속 흘러요.'}
             </div>
           ) : (
             question && (

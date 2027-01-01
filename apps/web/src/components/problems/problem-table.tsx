@@ -17,7 +17,6 @@ import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
-import { useGuestView } from '../account/guest-view';
 import { practiceStates } from '../solver/practice-record';
 import { useEffect, useState } from 'react';
 import { bestPracticeRanks } from '@project-c/contracts';
@@ -72,6 +71,7 @@ const GROUPS = [
 ] as const;
 
 interface ProblemTableProps {
+  readonly isMember: boolean;
   readonly group: 'company' | 'sphinx';
   readonly counts: Readonly<Record<'company' | 'sphinx', number>>;
   readonly query: string;
@@ -79,18 +79,18 @@ interface ProblemTableProps {
 }
 
 export function ProblemTable({
+  isMember,
   problems,
   query,
   group,
   counts,
 }: ProblemTableProps) {
   const groupHref = group === 'sphinx' ? '/problems?group=sphinx' : '/problems';
-  const guest = useGuestView();
   const { view, setView } = useProblemView();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
-    if (guest) return;
+    if (!isMember) return;
     let pending: AbortController | undefined;
     function refresh() {
       pending?.abort();
@@ -123,7 +123,7 @@ export function ProblemTable({
       pending?.abort();
       window.removeEventListener('pageshow', refresh);
     };
-  }, [guest, problems]);
+  }, [isMember, problems]);
   const [audience, setAudience] = useState<PracticeReview['audience'] | null>(
     null,
   );

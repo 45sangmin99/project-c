@@ -21,6 +21,8 @@ import {
   required,
   resumedDeadline,
   disconnectWindow,
+  recoveryWindow,
+  trialIdleWindow,
 } from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceStore, current, sameTask } from './workspace-store.js';
@@ -111,7 +113,19 @@ export class WorkspaceLifecycle {
     await this.route(task, 'connecting', state.route.ip);
     const ready = await this.gateway.check(attached, 'probe');
     if (!ready.collector) return;
-    if (a.startedAt) await this.gateway.command(attached, 'restore', {}, 65000);
+    if (
+      a.guestId &&
+      (!ready.supportsTrial ||
+        ready.provider !== 'pi' ||
+        !ready.models.includes('raon-1-mini'))
+    ) {
+      await this.invalidate(
+        attached,
+        '이 환경에서는 비회원 체험을 시작할 수 없습니다.',
+      );
+      return;
+    }
+    if (a.startedAt) await this.submissions.restore(attached);
     const now = new Date();
     await this.store.update(attached, {
       state: 'READY',
@@ -121,7 +135,11 @@ export class WorkspaceLifecycle {
       heartbeatAt: now,
       loginReady: ready.loginReady,
       disconnectedAt: now,
-      notice: a.startedAt ? '파일을 복원했습니다. 다시 로그인해 주세요.' : null,
+      notice: a.startedAt
+        ? a.guestId
+          ? '저장한 파일을 복원했습니다.'
+          : '파일을 복원했습니다. 다시 로그인해 주세요.'
+        : null,
     });
     this.progress.clear(a.id);
   }
@@ -204,6 +222,22 @@ export class WorkspaceLifecycle {
   }
 
   async invalidate(a: Attempt, message: string): Promise<void> {
+    if (a.guestId && a.startedAt) {
+      this.logger.error('체험 환경 복구 실패 ' + a.id);
+      if (a.state === 'RUNNING') {
+        // 현재 작업 공간이 유일한 사본일 수 있다. 저장 확인 전에 폐기하지 않는다.
+        await this.submissions.saveForReturn(a);
+        return;
+      }
+      if (a.lastCheckpoint) {
+        if (!a.taskId) await this.retireTask(a);
+        await this.submissions.away(
+          a,
+          '환경 복구에 실패했습니다. 마지막 백업부터 다시 이어 풀 수 있습니다.',
+        );
+        return;
+      }
+    }
     await this.store.update(a, {
       state: 'INVALIDATED',
       endedAt: new Date(),
@@ -218,6 +252,14 @@ export class WorkspaceLifecycle {
   ): Promise<void> {
     const user = cause === 'confirmed-user-limit' && !!a.startedAt;
     if (user && a.recoveries >= 2) {
+      if (a.guestId) {
+        this.logger.error('체험 환경 자원 한도 초과 ' + a.id);
+        await this.submissions.away(
+          a,
+          '실행 환경이 종료되었습니다. 마지막 백업부터 다시 이어 풀 수 있습니다.',
+        );
+        return;
+      }
       await this.submissions.automatic(a);
       return;
     }
@@ -229,9 +271,11 @@ export class WorkspaceLifecycle {
       pausedAt: user ? null : (a.pausedAt ?? now),
       recoveries: a.recoveries + (user ? 1 : 0),
       loginReady: false,
-      notice: user
-        ? '자원 한도를 초과해 환경을 복원합니다. 시간은 계속 흐릅니다.'
-        : '작업 환경에 문제가 있어 시간을 멈추고 복원하고 있습니다.',
+      notice: a.guestId
+        ? '작업 환경에 문제가 있어 마지막 백업을 복원하고 있습니다.'
+        : user
+          ? '자원 한도를 초과해 환경을 복원합니다. 시간은 계속 흐릅니다.'
+          : '작업 환경에 문제가 있어 시간을 멈추고 복원하고 있습니다.',
     });
   }
 
@@ -298,6 +342,13 @@ export class WorkspaceLifecycle {
         a.runtime === 'kubernetes' && a.state === 'RUNNING',
       );
     } catch {
+      if (a.guestId && a.state === 'RUNNING') {
+        // 응답이 느린 실행기를 종료된 것으로 간주하면 마지막 변경을 잃는다.
+        if (elapsed(a.systemCheckedAt) >= recoveryWindow) {
+          await this.invalidate(a, '실행 환경에 연결하지 못했습니다.');
+        }
+        return;
+      }
       if (
         lost ||
         (a.runtime === 'kubernetes' && elapsed(a.systemCheckedAt) >= 8000)
@@ -346,9 +397,10 @@ export class WorkspaceLifecycle {
         pausedAt: null,
         notice: null,
         systemCheckedAt: new Date(),
-        disconnectedAt: a.disconnectedAt
-          ? new Date(a.disconnectedAt.getTime() + elapsed(since))
-          : null,
+        disconnectedAt:
+          a.disconnectedAt && !a.guestId
+            ? new Date(a.disconnectedAt.getTime() + elapsed(since))
+            : a.disconnectedAt,
       });
       return;
     }
@@ -377,19 +429,40 @@ export class WorkspaceLifecycle {
         await this.store.update(a, { loginReady: info.loginReady });
       return;
     }
+    const now = new Date();
+    const fields: Partial<Attempt> = {
+      systemCheckedAt: now,
+      loginReady: info.loginReady,
+      disconnectedAt: info.connected ? null : (a.disconnectedAt ?? now),
+    };
     if (
       !info.connected &&
       elapsed(a.disconnectedAt) >= disconnectWindow &&
-      !a.pausedAt
+      (!a.pausedAt || a.guestId)
     ) {
+      if (a.guestId) return this.submissions.saveForReturn(a);
       await this.submissions.automatic(a);
       return;
     }
-    const fields: Partial<Attempt> = {
-      systemCheckedAt: new Date(),
-      loginReady: info.loginReady,
-      disconnectedAt: info.connected ? null : (a.disconnectedAt ?? new Date()),
-    };
+    if (a.guestId && a.state === 'RUNNING') {
+      const last = a.lastActivityAt ?? a.startedAt;
+      // busy에는 승인 대기도 포함된다. 조회 시각이 아니라 Pi에서 실제로 진행한 시각만 쓴다.
+      const activity = Math.max(
+        info.aiCompletedAt ?? 0,
+        info.aiBusy && elapsed(last) >= minute ? (info.aiProgressAt ?? 0) : 0,
+      );
+      if (activity > (last?.getTime() ?? 0) && activity <= now.getTime()) {
+        fields.lastActivityAt = new Date(activity);
+      } else if (
+        info.connected &&
+        !a.pausedAt &&
+        !info.aiBusy &&
+        elapsed(last) >= trialIdleWindow
+      ) {
+        await this.submissions.saveForReturn(a);
+        return;
+      }
+    }
     if (a.pausedAt && elapsed(a.pausedAt) >= 5 * minute) {
       await this.invalidate(
         a,

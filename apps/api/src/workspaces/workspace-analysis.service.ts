@@ -3,11 +3,10 @@ import { functionalResult } from './functional-result.js';
 import { attemptMaterial } from '../catalog/practice-materials.js';
 import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
 import { workspaces as w, writtenReviews } from '@project-c/database';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
   designSubmission,
   designForm,
-  checkDesignSubmission,
   replayNotes,
   type AttemptReplay,
   storedGrade,
@@ -20,6 +19,7 @@ import {
 import {
   bestRanks,
   showReview,
+  writtenAnswer,
   reviewContext,
   evaluate,
   discuss,
@@ -52,7 +52,12 @@ import {
   disconnectWindow,
 } from './workspace-policy.js';
 import { submitted, WorkspaceStorage } from './workspace-storage.js';
-import { WorkspaceStore } from './workspace-store.js';
+import {
+  liveTrial,
+  type Owner,
+  ownedBy,
+  WorkspaceStore,
+} from './workspace-store.js';
 
 @Injectable()
 export class WorkspaceAnalysisService {
@@ -70,21 +75,28 @@ export class WorkspaceAnalysisService {
     return bestRanks(this.store.db, userId);
   }
 
-  private async writtenAttempt(userId: string, id: string) {
-    const a = await this.store.owned(userId, id);
-    if (a.state !== 'SUBMITTED' || !a.submissionRef || !a.submissionId)
+  async submittedForReview(owner: Owner, id: string): Promise<Attempt> {
+    const a = await this.store.owned(owner, id);
+    if (a.state !== 'SUBMITTED' || !a.submissionRef || !a.submissionId) {
       fail('PENDING', '제출을 마친 뒤 평가할 수 있어요.');
+    }
+    return a;
+  }
+
+  private async writtenAttempt(owner: Owner, id: string) {
+    const a = await this.submittedForReview(owner, id);
     const [saved] = await this.store.db
       .select()
       .from(writtenReviews)
       .where(eq(writtenReviews.attemptId, id));
-    if (!saved && a.reviewSeenAt) {
+    if (typeof owner === 'string' && !saved && a.reviewSeenAt) {
       const [seen] = await this.store.db
         .update(w)
         .set({ reviewSeenAt: new Date() })
         .where(
           and(
             eq(w.id, a.id),
+            ownedBy(owner),
             eq(w.state, 'SUBMITTED'),
             gt(w.reviewSeenAt, new Date(Date.now() - disconnectWindow)),
           ),
@@ -107,18 +119,46 @@ export class WorkspaceAnalysisService {
       this.chatting.delete(id);
     }
   }
+  // 제출 파일을 읽는 동안 취소됐거나 호출 제한 시간(최대 48초)을 보장할 수 없으면 전송하지 않는다.
+  private async checkLease(
+    owner: Owner,
+    id: string,
+    until?: Date,
+  ): Promise<void> {
+    const [active] = await this.store.db
+      .select({ id: w.id })
+      .from(w)
+      .where(
+        and(
+          eq(w.id, id),
+          ownedBy(owner),
+          eq(w.state, 'SUBMITTED'),
+          liveTrial(),
+          eq(w.analysisLeaseUntil, required(until)),
+          gt(
+            w.analysisLeaseUntil,
+            sql`clock_timestamp() + interval '55 seconds'`,
+          ),
+        ),
+      );
+    if (!active) fail('UNAVAILABLE', '평가 요청이 만료되었습니다.', 503);
+  }
+
   async written(
-    userId: string,
+    owner: Owner,
     id: string,
     input?: WrittenInput,
+    leaseUntil?: Date,
   ): Promise<WrittenResult> {
-    const { a, saved } = await this.writtenAttempt(userId, id);
+    const { a, saved } = await this.writtenAttempt(owner, id);
     const db = this.store.db;
     const material = await attemptMaterial(db, a);
     if (saved) {
       const result = await showReview(db, a, storedGrade.parse(saved.report));
-      const { designHash } = storedReview.parse(saved.report);
-      if (result.state === 'complete' && material && designHash) {
+      const { designHash, design } = storedReview.parse(saved.report);
+      if (result.state === 'complete' && design) {
+        result.design = design;
+      } else if (result.state === 'complete' && material && designHash) {
         const raw = await this.storage.get(
           submitted(a) + 'design-' + designHash + '.json',
           a,
@@ -130,21 +170,10 @@ export class WorkspaceAnalysisService {
       return result;
     }
     if (!input) return { state: 'written', materialNumber: material?.number };
+    const answer = writtenAnswer(material, input);
     const design = 'design' in input ? input.design : undefined;
-    if (material && design) {
-      const error = checkDesignSubmission(material, design);
-      if (error) fail('INPUT', error, 400);
-    } else if (material || design)
-      fail('INPUT', '응시한 문제의 제출 형식을 확인해 주세요.', 400);
-    const answer =
-      'answer' in input
-        ? input.answer
-        : input.design.answers
-            .map((answer, i) => i + 1 + '. ' + answer)
-            .join('\n\n');
     const selected = 'file' in input ? input.file : undefined;
-    if (!usable(answer))
-      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
+    const guest = typeof owner !== 'string';
     return this.withCoach(id, async (key) => {
       const { files } = await this.storage.manifest(
         required(a.submissionRef),
@@ -182,6 +211,7 @@ export class WorkspaceAnalysisService {
         file,
       });
       checkTransfer(context, [file]);
+      if (guest) await this.checkLease(owner, id, leaseUntil);
       const report = await evaluate(key, context, official).catch(() =>
         fail(
           'FEEDBACK_UNAVAILABLE',
@@ -189,7 +219,9 @@ export class WorkspaceAnalysisService {
           503,
         ),
       );
-      const bytes = design && Buffer.from(JSON.stringify(design));
+      // 체험 답안은 외부 객체를 새로 쓰지 않고 권한 확인과 같은 트랜잭션에서 저장한다.
+      const bytes =
+        !guest && design ? Buffer.from(JSON.stringify(design)) : undefined;
       const designHash = bytes && hash(bytes);
       if (bytes)
         await this.storage.put(
@@ -199,8 +231,33 @@ export class WorkspaceAnalysisService {
       await db.transaction(async (tx) => {
         const [confirmed] = await tx
           .update(w)
-          .set({ reviewSeenAt: null })
-          .where(and(eq(w.id, id), eq(w.state, 'SUBMITTED')))
+          .set({
+            reviewSeenAt: null,
+            ...(guest
+              ? {
+                  trialReviewedAt: sql`now()`,
+                  trialExpiresAt: sql`now() + ${w.retentionHours} * interval '1 hour'`,
+                  analysisInput: null,
+                  analysisError: null,
+                  analysisLeaseUntil: null,
+                }
+              : {}),
+          })
+          .where(
+            and(
+              eq(w.id, id),
+              ownedBy(owner),
+              eq(w.state, 'SUBMITTED'),
+              guest
+                ? and(
+                    liveTrial(),
+                    isNull(w.trialReviewedAt),
+                    eq(w.analysisLeaseUntil, required(leaseUntil)),
+                    gt(w.analysisLeaseUntil, sql`clock_timestamp()`),
+                  )
+                : undefined,
+            ),
+          )
           .returning({ id: w.id });
         if (!confirmed) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
         await tx
@@ -209,30 +266,40 @@ export class WorkspaceAnalysisService {
             attemptId: id,
             answer,
             file,
-            report: designHash ? { ...report, designHash } : report,
+            report:
+              guest && design
+                ? { ...report, design }
+                : designHash
+                  ? { ...report, designHash }
+                  : report,
           })
           .onConflictDoNothing();
       });
-      return this.written(userId, id);
+      if (guest) {
+        const view = await showReview(db, a, report);
+        return { ...view, design };
+      }
+      return this.written(owner, id);
     });
   }
-  async activity(userId: string, id: string, after: number) {
-    const { a, saved } = await this.writtenAttempt(userId, id);
+  async activity(owner: Owner, id: string, after: number) {
+    const { a, saved } = await this.writtenAttempt(owner, id);
     if (!saved) fail('PENDING', '평가를 마친 뒤 기록을 열 수 있어요.');
     return this.events.activity(a, after);
   }
   async replay(
-    userId: string,
+    owner: Owner,
     id: string,
     generate = false,
   ): Promise<AttemptReplay> {
-    const { a, saved } = await this.writtenAttempt(userId, id);
+    const { a, saved } = await this.writtenAttempt(owner, id);
     if (!saved) fail('PENDING', '평가를 마친 뒤 리뷰를 열 수 있어요.');
     const grade = storedGrade.parse(saved.report);
     const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
     const { turns, partial } = pairTurns(history.lines);
     const input =
+      typeof owner !== 'string' ||
       a.provider === 'antigravity' ||
       a.provider === 'codex' ||
       a.provider === 'claude' ||
@@ -272,8 +339,13 @@ export class WorkspaceAnalysisService {
       model: a.model,
     };
   }
-  async writtenChat(userId: string, id: string, raw: WrittenQuestion) {
-    const { a, saved } = await this.writtenAttempt(userId, id);
+  async writtenChat(
+    owner: Owner,
+    id: string,
+    raw: WrittenQuestion,
+    leaseUntil?: Date,
+  ) {
+    const { a, saved } = await this.writtenAttempt(owner, id);
     if (!saved) fail('PENDING', '서술형 평가를 마친 뒤 질문해 주세요.');
     const question = chatText(raw.question);
     if (!question) fail('INPUT', '민감한 내용을 제외하고 질문해 주세요.', 400);
@@ -295,6 +367,8 @@ export class WorkspaceAnalysisService {
         { answer: saved.answer, file: saved.file },
       );
       checkTransfer([input, context]);
+      if (typeof owner !== 'string')
+        await this.checkLease(owner, id, leaseUntil);
       return discuss(
         key,
         context,

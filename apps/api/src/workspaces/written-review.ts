@@ -3,6 +3,9 @@ import {
   storedGrade,
   writtenPrompt,
   designForm,
+  checkDesignSubmission,
+  type PracticeMaterial,
+  type WrittenInput,
   type WrittenQuestion,
   type WrittenGrade,
   type WrittenResult,
@@ -14,7 +17,7 @@ import {
   problemVersions as p,
   type Database,
 } from '@project-c/database';
-import { and, eq, desc, sql } from 'drizzle-orm';
+import { and, eq, desc, isNotNull, sql } from 'drizzle-orm';
 import { attemptMaterial } from '../catalog/practice-materials.js';
 import { z } from 'zod';
 import { type Attempt, fail } from './workspace-policy.js';
@@ -35,7 +38,11 @@ const date = new Intl.DateTimeFormat('ko-KR', {
 });
 const submittedAt = sql<Date>`coalesce(${w.endedAt},${w.createdAt})`;
 const sameProblem = (a: Attempt) =>
-  and(eq(w.problemId, a.problemId), eq(w.state, 'SUBMITTED'));
+  and(
+    eq(w.problemId, a.problemId),
+    eq(w.state, 'SUBMITTED'),
+    isNotNull(w.userId),
+  );
 // 동일한 비교 집단에서는 내 최고 총점이 곧 최고 종합 순위다.
 // 문제별 조회를 반복하지 않고 본인이 평가를 마친 문제만 한 번에 집계한다.
 export async function bestRanks(db: Database, userId: string) {
@@ -54,7 +61,7 @@ export async function bestRanks(db: Database, userId: string) {
  ), latest as (
  select distinct on (${w.problemId},${w.userId}) ${w.problemId} as problem, ${total} as score
  from ${w} join ${r} on ${r.attemptId}=${w.id} join mine on mine.problem=${w.problemId}
- where ${w.state}='SUBMITTED' and ${w.userId}<>${userId}
+ where ${w.state}='SUBMITTED' and ${w.userId} is not null and ${w.userId}<>${userId}
  order by ${w.problemId},${w.userId},${submittedAt} desc,${w.id} desc
  )
  select mine.problem,mine.best,count(latest.score)::int as peers,
@@ -131,6 +138,7 @@ async function ranking(db: Database, a: Attempt, s: WrittenGrade['scores']) {
   };
 }
 export async function previousReviews(db: Database, a: Attempt) {
+  if (!a.userId) return [];
   return db
     .select({
       report: r.report,
@@ -151,6 +159,19 @@ export async function previousReviews(db: Database, a: Attempt) {
     .limit(4);
 }
 async function reviewRounds(db: Database, a: Attempt, grade: WrittenGrade) {
+  if (!a.userId) {
+    return [
+      {
+        attemptId: a.id,
+        round: 1,
+        label: date
+          .format(a.endedAt ?? a.createdAt)
+          .replace(/\s/g, '')
+          .replace(/\.$/, ''),
+        ...grade,
+      },
+    ];
+  }
   // 같은 문제의 미채점 제출도 회차 번호에 포함한다. 다른 응시의 답변과 파일은 보내지 않는다.
   const rows = await db
     .select({
@@ -199,8 +220,31 @@ export async function showReview(
     grade,
     rounds,
     points,
-    ranking: await ranking(db, a, grade.scores),
+    ...(a.userId ? { ranking: await ranking(db, a, grade.scores) } : {}),
   };
+}
+
+export function writtenAnswer(
+  material: PracticeMaterial | undefined,
+  input: WrittenInput,
+): string {
+  const design = 'design' in input ? input.design : undefined;
+  if (material && design) {
+    const error = checkDesignSubmission(material, design);
+    if (error) fail('INPUT', error, 400);
+  } else if (material || design) {
+    fail('INPUT', '응시한 문제의 제출 형식을 확인해 주세요.', 400);
+  }
+  const answer =
+    'answer' in input
+      ? input.answer
+      : input.design.answers
+          .map((answer, i) => i + 1 + '. ' + answer)
+          .join('\n\n');
+  if (!usable(answer)) {
+    fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
+  }
+  return answer;
 }
 
 const instructions =
@@ -299,7 +343,8 @@ export async function discuss(
   db: Database,
   a: Attempt,
 ) {
-  if (input.explore) {
+  // 체험은 현재 제출 한 건만 다룬다. 회차 탐색용 모델 호출은 하지 않는다.
+  if (input.explore && a.userId) {
     const history = await reviewRounds(db, a, grade);
     return planCoaching(
       key,
@@ -319,6 +364,7 @@ export async function discuss(
     );
   }
   return {
+    ...(input.explore ? { action: 'answer' as const, round: 0, base: 0 } : {}),
     reply: await completeRaon({
       key,
       messages: [

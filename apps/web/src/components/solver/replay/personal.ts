@@ -4,6 +4,7 @@ export function personalReplay(
   id: string,
   r: AttemptReplay,
   text: string | null,
+  isTrial = false,
 ) {
   const { feedback, scores, next } = r.grade;
   const model = (r.model || r.provider || '').toLowerCase();
@@ -39,7 +40,12 @@ export function personalReplay(
   };
   return {
     attemptId: id,
-    exit: '/problems/' + r.problemId + '/solve?attempt=' + id,
+    isTrial,
+    exit:
+      '/problems/' +
+      r.problemId +
+      (isTrial ? '/solve?trial=' : '/solve?attempt=') +
+      id,
     icon,
     scores,
     partial: r.partial,

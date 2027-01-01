@@ -16,14 +16,16 @@ function restore(key: string): Readonly<Record<string, number>> {
 
 /** 담당자와의 대화를 사람마다 나누고, 화면에 보이는 대화는 읽은 것으로 한다. */
 export function useStaff(
-  attemptId: string,
+  attemptId: string | undefined,
   staff: readonly WorkspaceStaff[],
   { current }: PracticeLink,
   /** 지금 화면에 열려 보이는 대화 */
   shown: string | null,
 ): readonly Talk[] {
-  const key = 'sphinx.studio.read.' + attemptId;
-  const [read, setRead] = useState(() => restore(key));
+  const key = attemptId && 'sphinx.studio.read.' + attemptId;
+  const [read, setRead] = useState<Readonly<Record<string, number>>>(() =>
+    key ? restore(key) : {},
+  );
   const { history, staff: live } = current;
   const talks = useMemo(
     () =>
@@ -44,7 +46,7 @@ export function useStaff(
           return all;
         }
         const next = { ...all, [person]: count };
-        localStorage.setItem(key, JSON.stringify(next));
+        if (key) localStorage.setItem(key, JSON.stringify(next));
         return next;
       }),
     [key],

@@ -7,6 +7,7 @@
     verdicts,
     maximum = 120,
     attemptId,
+    isTrial,
     exit,
     icon,
     scores,
@@ -19,6 +20,43 @@
     problem: task,
   } = JSON.parse($('#sample').textContent);
   let at = 0;
+  const attemptApi =
+    '/api/v1/attempts/' + (isTrial ? 'trial/' : '') + attemptId;
+  if (isTrial) {
+    const hide = () => {
+      document.documentElement.hidden = true;
+    };
+    const leave = () => {
+      hide();
+      location.replace('/problems/' + task.id);
+    };
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch(attemptApi, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10000),
+        });
+        if ([401, 403, 404, 410].includes(response.status)) leave();
+      } catch {
+        // 일시적으로 연결이 끊기면 다음 확인 때 다시 시도한다.
+      }
+    };
+    const channel =
+      typeof BroadcastChannel === 'undefined'
+        ? null
+        : new BroadcastChannel('sphinx-trial');
+    channel?.addEventListener('message', ({ data }) => {
+      if (data === attemptId) leave();
+    });
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) location.reload();
+    });
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 15000);
+  }
   document.title = task.title + ' · 풀이 리뷰';
   attempt.done = true;
   $('.worktop h1').textContent = task.title;
@@ -481,16 +519,16 @@
     sessionStorage.removeItem(key);
     if (steps.length < 2) return;
     $('#work').setAttribute('aria-busy', 'true');
-    const response = await fetch(
-      '/api/v1/attempts/' + attemptId + '/analysis/replay',
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{}',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(45000),
+    const response = await fetch(attemptApi + '/analysis/replay', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(isTrial ? { 'X-Sphinx-Trial': '1' } : {}),
       },
-    );
+      body: '{}',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(45000),
+    });
     if (!response.ok) return;
     const { notes } = await response.json();
     for (const n of notes) {

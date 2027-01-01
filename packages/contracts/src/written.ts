@@ -47,6 +47,7 @@ export const writtenGrade = z.strictObject({
 });
 // S3 참조는 DB에서만 사용한다. 평가 모델의 출력 규격과 응답에는 포함하지 않는다.
 export const storedReview = writtenGrade.extend({
+  design: designSubmission.optional(),
   designHash: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -78,6 +79,7 @@ export type ReviewRound = z.infer<typeof reviewRound>;
 export const writtenResult = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('written'),
+    input: writtenInput.optional(),
     materialNumber: z.int().positive().optional(),
   }),
   z.object({
