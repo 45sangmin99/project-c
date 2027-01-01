@@ -41,10 +41,11 @@ const sources = {
   terminal: ['terminal.command','terminal.exit','test.result','terminal.error'],
   acp: ['chat.send','chat.answer','chat.usage','tool.progress'],
   runner: ['chat.send','chat.answer','file.write','tool.call','tool.result','chat.cancel','model.request','model.response','model.retry','agent.start','agent.end','tool.decision'],
-  web: ['staff.send','staff.message','web.action','file.read','web.file.write','web.file.delete','tool.decision','chat.send','chat.answer','chat.attempt','chat.failure','chat.cancel','session.start','session.end'],
+  web: ['staff.send','staff.message','web.action','file.read','web.file.write','web.file.delete','tool.decision','chat.send','chat.answer','chat.attempt','chat.failure','chat.cancel','session.start','session.end','session.create','session.update','session.remove','session.undo','git.commit','git.merge','git.branch','git.switch','git.tree','git.failed'],
 };
 // 우리 게이트웨이로 실행하는 Pi만 남기는 기록이다. 개인 계정의 CLI에는 쓰지 않는다.
 const piOnly = ['model.unlinked','model.request','model.response','model.retry','agent.start','agent.end'];
+const sessionChanges = ['session.create','session.update','session.remove','session.undo'];
 const stops = ['stop','length','toolUse','error','aborted'];
 const textLimit = 512000;
 const changeLimit = 384*1024;
@@ -93,6 +94,10 @@ export function filterEvidence(event, provider, enhanced, cliDetails=false) {
   };
   if (!Object.hasOwn(sources,source) || !sources[source].includes(type)) return unknown();
   if (!enhanced && ['session.start','session.end','session.restore','connection.lost','connection.restored','file.excluded','test.result','terminal.error','chat.attempt','chat.failure','chat.cancel'].includes(type)) return null;
+  // 제출하는 폴더가 아닌 워크트리의 이름
+  const copyTree = () => {
+    if(enhanced && typeof c.tree==='string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,60}$/u.test(c.tree) && redactText(c.tree)===c.tree) out.tree=c.tree;
+  };
   const copyUsage = () => {
     if(!c.usage || typeof c.usage!=='object') return;
     const usage=Object.fromEntries(counts.filter(k=>number(c.usage[k])).map(k=>[k,c.usage[k]]));
@@ -127,6 +132,23 @@ export function filterEvidence(event, provider, enhanced, cliDetails=false) {
       copyUsage();
       if(c.text && body) copyText('text',textLimit);
     }
+  } else if(type.startsWith('git.')) {
+    if(!enhanced) return null;
+    copyTree();
+    if(typeof c.branch==='string') copyText('branch',60);
+    if(/^[a-f0-9]{40}$/.test(c.commit)) out.commit=c.commit;
+    copyNumbers('files','added','removed','conflicts');
+    if(typeof c.text==='string') copyText('text',8192);
+  } else if(sessionChanges.includes(type)) {
+    copyTree();
+    if(!enhanced) return null;
+    if(!pi) { omit('restricted'); return unknown(); }
+    for(const key of ['sessionId','requestId','forkOf']) if(uuid.test(c[key])) out[key]=c[key];
+    if(c.fork===true) out.fork=true;
+    if(['ask','auto'].includes(c.approval)) out.approval=c.approval;
+    if(['off','minimal','low','medium','high','xhigh','max'].includes(c.effort)) out.effort=c.effort;
+    if(typeof c.title==='string') copyText('title',80);
+    copyNumbers('restored','kept');
   } else if (type.startsWith('chat.') || type.startsWith('staff.')) {
     if(type.startsWith('chat.')) {
       if(!['raon','antigravity','pi'].includes(provider) ||
@@ -137,11 +159,14 @@ export function filterEvidence(event, provider, enhanced, cliDetails=false) {
       if(uuid.test(c.requestId)) out.requestId=c.requestId;
       if(enhanced && uuid.test(c.retryOf)) out.retryOf=c.retryOf;
       if(enhanced && pi && c.steer===true) out.steer=true;
+      if(enhanced && pi) copyNumbers('images');
       if(enhanced) copyNumbers('durationMs');
       if(type==='chat.usage') copyNumbers('used','size');
       copyUsage();
       if(['end_turn','cancelled','interrupted','max_tokens','refusal','provider','timeout','sensitive','invalid','disconnected','conflict'].includes(c.reason)) out.reason=c.reason;
     }
+    if(type.startsWith('staff.') && /^[a-z0-9][a-z0-9-]{0,39}$/.test(c.person)) out.person=c.person;
+    if(type==='staff.send' && typeof c.quote==='string') copyText('quote',300);
     if(['staff.send','staff.message','chat.answer','chat.send'].includes(type)) copyText('text',512000);
   } else if (type==='web.action') {
     if(!basicActions.includes(c.action) && !(enhanced && fileActions.includes(c.action))) return unknown();
@@ -163,6 +188,7 @@ export function filterEvidence(event, provider, enhanced, cliDetails=false) {
       return unknown();
     }
     out.path=c.path;
+    copyTree();
     if(uuid.test(c.requestId)) out.requestId=c.requestId;
     if(enhanced && type==='file.read' && c.automatic === true) out.automatic=true;
     if(enhanced) {
@@ -192,6 +218,7 @@ export function filterEvidence(event, provider, enhanced, cliDetails=false) {
     if(source==='runner' && (!enhanced || !['raon','pi'].includes(provider))) return null;
     if(source==='runner' && uuid.test(c.requestId)) out.requestId=c.requestId;
     out.tool=tools.has(c.tool)?c.tool:'other';
+    if(pi) copyTree();
     if(source==='runner' && pi) {
       if(c.path!==undefined) {
         if(typeof c.path!=='string' || protectedPath(c.path)) {

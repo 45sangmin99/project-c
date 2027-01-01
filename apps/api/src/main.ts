@@ -1,11 +1,13 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { configureApp } from './configure-app.js';
 import { ExpiredSessionCleaner } from './proctoring/expired-session-cleaner.js';
 import { RecordingStorage } from './proctoring/recording-storage.js';
 import { BrowserModelsService } from './vision/browser-models.service.js';
 
+import { PreviewProxy } from './workspaces/preview-proxy.js';
 import { RelayModule, WorkerModule } from './workspaces/workspace.module.js';
 import { configureService } from './workspaces/service-endpoints.js';
 import { WorkspaceConfig } from './workspaces/workspace-config.js';
@@ -21,6 +23,13 @@ const root =
       ? RelayModule
       : AppModule;
 const app = await NestFactory.create(root);
+// 미리보기 도메인으로 온 요청은 다른 경로와 본문 해석을 거치지 않고 작업 공간으로 보낸다.
+if (settings.enabled && (!split || settings.role === 'relay')) {
+  const preview = app.get(PreviewProxy);
+  app.use((req: Request, res: Response, next: NextFunction) =>
+    preview.matches(req) ? preview.serve(req, res) : next(),
+  );
+}
 if (split) configureService(app);
 configureApp(app, { hasDocs: process.env.API_DOCS === 'true' });
 if (root === AppModule) {

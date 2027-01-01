@@ -22,6 +22,16 @@ const labels: Record<string, string> = {
   'session.start': '풀이 시작',
   'session.end': '작업 종료',
   'session.restore': '저장본에서 복구',
+  'session.create': '새 세션 시작',
+  'session.update': '세션 설정 변경',
+  'session.remove': '세션 삭제',
+  'session.undo': '대화 되돌리기',
+  'git.commit': '커밋',
+  'git.merge': '브랜치 합치기',
+  'git.branch': '브랜치 만들기',
+  'git.switch': '브랜치 바꾸기',
+  'git.tree': '워크트리 만들기',
+  'git.failed': '제출할 커밋 이력 정리 실패',
   'connection.duplicate': '중복 접속',
   'connection.lost': '연결 끊김',
   'connection.restored': '다시 연결',
@@ -127,11 +137,14 @@ function EventRow({ event, events, links }: EventRowProps) {
   const rerun = c.rerunOf
     ? events.find((e) => e.type === 'test.result' && e.runId === c.rerunOf)
     : undefined;
+  // 편집 기록은 글자를, 커밋은 줄을 센다.
+  const unit = event.type.startsWith('git.') ? '줄' : '자';
   const metrics = [
     ...detailsOf(event),
     typeof c.characters === 'number' && c.characters.toLocaleString() + '자',
-    typeof c.added === 'number' && c.added.toLocaleString() + '자 추가',
-    typeof c.removed === 'number' && c.removed.toLocaleString() + '자 삭제',
+    typeof c.added === 'number' && c.added.toLocaleString() + unit + ' 추가',
+    typeof c.removed === 'number' &&
+      c.removed.toLocaleString() + unit + ' 삭제',
     typeof c.slot === 'number' && c.slot + 1 + '번',
     c.retryOf && '이전 요청 재시도',
     typeof c.allow === 'boolean' && (c.allow ? '승인' : '거절'),

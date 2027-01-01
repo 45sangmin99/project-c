@@ -76,6 +76,73 @@ const selectRange = {
   lastSequence: b.lastSequence,
 };
 
+type Sessions = Map<
+  string,
+  { title: string | null; lines: WorkspaceChatLine[] }
+>;
+export interface ResumableChat {
+  readonly lines: readonly WorkspaceChatLine[];
+  readonly sessions: readonly {
+    readonly id: string;
+    readonly title: string | null;
+    readonly lines: readonly WorkspaceChatLine[];
+  }[];
+}
+
+const isStaffLine = ({ role }: WorkspaceChatLine): boolean =>
+  role === 'staff' || role === 'me';
+
+/** AI와의 대화만 최근 것으로 줄인다. 담당자와 나눈 말은 확인한 내용이 몇 번째 말인지로 가리키므로 줄이지 않는다. */
+function keepRecent(
+  lines: readonly WorkspaceChatLine[],
+): readonly WorkspaceChatLine[] {
+  return lines.filter(
+    (line, index) => isStaffLine(line) || index >= lines.length - 100,
+  );
+}
+
+/** 개인 계정으로 쓴 AI의 대화는 제출한 뒤에 다시 읽지 않는다. */
+function hasPrivateChat(a: Attempt): boolean {
+  return (
+    a.state === 'SUBMITTED' &&
+    ['antigravity', 'codex', 'claude'].includes(a.provider ?? '')
+  );
+}
+
+/** 세션을 나누고 지우고 되돌린 기록을 읽어, 응시자가 마지막에 보던 대화로 맞춘다. */
+function changeSession(
+  event: WorkspaceBatch['events'][number],
+  main: WorkspaceChatLine[],
+  sessions: Sessions,
+): void {
+  const { sessionId, title, requestId, forkOf, fork } = event.content;
+  const id = typeof sessionId === 'string' ? sessionId : null;
+  const session = id ? sessions.get(id) : undefined;
+  if (event.type === 'session.create' && id) {
+    const source =
+      typeof forkOf === 'string' ? (sessions.get(forkOf)?.lines ?? []) : main;
+    const last = source.findLastIndex((line) => line.requestId === requestId);
+    sessions.set(id, {
+      title: typeof title === 'string' ? title : null,
+      lines: fork === true ? source.slice(0, last + 1) : [],
+    });
+  } else if (event.type === 'session.update' && session) {
+    session.title = typeof title === 'string' ? title : session.title;
+  } else if (event.type === 'session.remove' && id) {
+    sessions.delete(id);
+  } else if (event.type === 'session.undo') {
+    const lines = sessions.get(event.agentId ?? '')?.lines ?? main;
+    const first = lines.findIndex(
+      (line) => line.role === 'user' && line.requestId === requestId,
+    );
+    if (first >= 0) {
+      // 담당자와 나눈 말은 되돌리지 않는다.
+      const kept = lines.slice(first).filter(isStaffLine);
+      lines.splice(first, lines.length, ...kept);
+    }
+  }
+}
+
 @Injectable()
 export class WorkspaceEvents {
   constructor(
@@ -368,16 +435,14 @@ export class WorkspaceEvents {
       a.lastSequence,
     );
     const objectKey = await this.storage.writeBatch(batch, digest);
-    await tx
-      .insert(b)
-      .values({
-        attemptId: a.id,
-        batchNumber: batch.batchNumber,
-        objectKey,
-        digest,
-        ...range,
-        ...ack,
-      });
+    await tx.insert(b).values({
+      attemptId: a.id,
+      batchNumber: batch.batchNumber,
+      objectKey,
+      digest,
+      ...range,
+      ...ack,
+    });
     await tx
       .update(w)
       .set({
@@ -500,14 +565,31 @@ export class WorkspaceEvents {
     };
   }
   async history(a: Attempt, batches = 40): Promise<WorkspaceChatLine[]> {
-    if (
-      a.state === 'SUBMITTED' &&
-      ['antigravity', 'codex', 'claude'].includes(a.provider ?? '')
-    )
-      return [];
-    return (await this.conversation(a, true, batches)).lines.slice(-100);
+    if (hasPrivateChat(a)) return [];
+    const { lines } = await this.conversation(a, true, batches);
+    return lines.slice(-100);
   }
-  async conversation(a: Attempt, recent = false, batches = 40) {
+  /** 새 컨테이너에 돌려줄 대화. 응시자가 나눈 세션은 따로 묶고, 되돌린 요청은 뺀다. */
+  async resumable(a: Attempt, batches = 40): Promise<ResumableChat> {
+    if (hasPrivateChat(a)) return { lines: [], sessions: [] };
+    const sessions: Sessions = new Map();
+    const { lines } = await this.conversation(a, true, batches, sessions);
+    return {
+      lines: keepRecent(lines),
+      sessions: [...sessions].map(([id, session]) => ({
+        id,
+        title: session.title,
+        lines: session.lines.slice(-100),
+      })),
+    };
+  }
+  async conversation(
+    a: Attempt,
+    recent = false,
+    batches = 40,
+    /** 넣으면 세션마다 나눠 담는다. 넣지 않으면 모든 세션의 대화를 시간순으로 함께 돌려준다. */
+    sessions?: Sessions,
+  ) {
     this.logger.log({
       access: recent ? 'attempt-context' : 'attempt-review',
       attemptId: a.id,
@@ -536,6 +618,10 @@ export class WorkspaceEvents {
             event.type.startsWith('chat.')
           )
             continue;
+          if (sessions && event.type.startsWith('session.')) {
+            changeSession(event, lines, sessions);
+            continue;
+          }
           const { text, requestId } = event.content;
           if (typeof text !== 'string') {
             if (event.type === 'chat.send' || event.type === 'chat.answer')
@@ -555,10 +641,23 @@ export class WorkspaceEvents {
           if (role && !recent && (length += text.length) > 2000000)
             return { lines, partial: true };
           if (role)
-            lines.push({
+            (sessions?.get(event.agentId ?? '')?.lines ?? lines).push({
               role,
               text,
               requestId: typeof requestId === 'string' ? requestId : undefined,
+              ...(role === 'staff' || role === 'me'
+                ? {
+                    at: Date.parse(event.timestamp),
+                    person:
+                      typeof event.content.person === 'string'
+                        ? event.content.person
+                        : undefined,
+                    quote:
+                      typeof event.content.quote === 'string'
+                        ? event.content.quote
+                        : undefined,
+                  }
+                : {}),
             });
         }
       }

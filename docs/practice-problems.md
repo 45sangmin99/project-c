@@ -44,6 +44,16 @@ problems/
 6. 공식 제출 경로를 확인한 경우에만 `deliverables`로 검사한다. 제출할 파일을 미리 생성하지 않는다. 이전 `starters`와 `criteria`는 사용하지 않는다. `paths` 중 하나가 있으면 해당 조건을 충족하며 끝이 /인 경로는 폴더 아래를 검사한다. `exclude`와 빈 파일은 건너뛴다. `implementation.allowed`, `directory`, `requiresBuild`는 허용 언어, 소스 폴더와 빌드 설정을 확인한다. 형식 검사로 기능 구현 여부를 판정하지 않는다.
 7. `packages/contracts/src/practice-review.ts`에 검토한 ID, 추천 대상, 근거 분류만 넣고 `index.json`에 한 번 등록한다. `npm run prepare`와 `npm run test:apps`를 실행한다. 목록, 상세, 풀이, 제출, 결과를 차례로 열어 공식 질문의 문구와 순서가 일치하고 추가 조건이 생기지 않았는지 확인한다. 빈 값과 금지된 링크, 초안 복원, 원문 서버 연결 실패도 확인한다.
 
+## 담당자와 제출물
+
+문제 판의 `details`와 비공개 조건에 넣는다. 없으면 지금까지처럼 담당자 한 명이 모든 조건에 답한다. 새 풀이 화면(ADE)에서 사람마다 따로 대화하고, 기존 풀이 화면에서는 첫 담당자와만 대화한다.
+
+| 자리 | 형식 |
+|---|---|
+| `details.staff` | `[{ "id": "care", "name": "정하윤", "team": "고객경험팀", "role": "알림 대상과 문구", "opening": [{ "text": "안녕하세요." }, { "file": "data/requests.csv", "note": "신청 8건" }] }]`. 빈 목록이면 채팅이 없는 문제다 |
+| `problem_version_secrets.conditions[].person` | 그 조건을 아는 담당자의 `id`. 없으면 첫 담당자다. 다른 사람에게 물으면 누가 아는지 알려 준다 |
+| `details.deliverables` | 등록 절차 6번과 같은 형식이다. 문제 화면과 제출 창에 준비되었는지 나온다 |
+
 ## S3로 옮기기
 
 `problems/`의 **내용 전체**를 같은 경로 구조로 올린다. 문제별 파일을 먼저 올리고 마지막에 목록을 갱신한다. 웹 서버의 환경 변수 `PROBLEM_BASE_URL`에 `https://static.example.com/problems/`처럼 서버에서 GET 가능한 S3 또는 CDN 경로를 지정하고 서버를 다시 시작한다. 변수를 비우면 로컬 파일을 읽는다. CDN에 예전 형식의 `timeNote`가 남아 있으면 검토한 로컬 지문을 사용한다. 서버가 파일을 가져오므로 클라이언트에 AWS 키를 넣지 않는다. 비공개 버킷 직접 인증은 구현하지 않았다.

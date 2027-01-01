@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { AccessTokenVerifier } from '../identity/access-token.js';
 import { staffReply } from '../catalog/attempt-version.js';
 import { GatewayLink } from './gateway-link.js';
+import { PreviewProxy } from './preview-proxy.js';
 import { WorkspaceConfig } from './workspace-config.js';
 import { WorkspaceEvents } from './workspace-events.js';
 import {
@@ -65,6 +66,7 @@ export class WorkspaceRelay
     private readonly config: WorkspaceConfig,
     private readonly gateway: GatewayLink,
     private readonly events: WorkspaceEvents,
+    private readonly preview: PreviewProxy,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -91,6 +93,10 @@ export class WorkspaceRelay
     stream: Duplex,
     head: Buffer,
   ): void => {
+    if (this.preview.matches(request)) {
+      this.preview.upgrade(request, stream, head);
+      return;
+    }
     const match = request.url?.match(/^\/ws\/v1\/attempts\/([a-f0-9-]+)$/i);
     if (
       !match ||
@@ -238,10 +244,23 @@ export class WorkspaceRelay
             return;
           }
           if (msg.data.type === 'staff.send') {
-            const { text } = msg.data.data;
-            const reply = await staffReply(this.store.db, latest, text);
+            const { text, person, quote } = msg.data.data;
+            const reply = await staffReply(this.store.db, latest, text, person);
             gateway.send(
-              JSON.stringify({ type: 'staff.send', data: { text, reply } }),
+              JSON.stringify({
+                type: 'staff.send',
+                data: { text, reply, person, quote },
+              }),
+            );
+          } else if (msg.data.type === 'preview.open') {
+            const { requestId, data } = msg.data;
+            browser.send(
+              JSON.stringify({
+                type: 'preview.result',
+                requestId,
+                ok: true,
+                data: { url: this.preview.urlFor(latest, data.port) },
+              }),
             );
           } else gateway.send(JSON.stringify(msg.data));
         })
@@ -249,9 +268,18 @@ export class WorkspaceRelay
     });
     const history =
       a.generation > 1 && a.startedAt
-        ? await this.events.history(a).catch(() => [])
-        : [];
+        ? await this.events
+            .resumable(a)
+            .catch(() => ({ lines: [], sessions: [] }))
+        : { lines: [], sessions: [] };
     if (gateway.readyState === WebSocket.OPEN)
-      gateway.send(JSON.stringify({ type: 'attach', history, model: a.model }));
+      gateway.send(
+        JSON.stringify({
+          type: 'attach',
+          history: history.lines,
+          sessions: history.sessions,
+          model: a.model,
+        }),
+      );
   }
 }

@@ -52,6 +52,11 @@ export class WorkspaceStore {
     return required(item);
   }
 
+  async find(id: string): Promise<Attempt | null> {
+    const [a] = await this.db.select().from(w).where(eq(w.id, id)).limit(1);
+    return a ?? null;
+  }
+
   async consume(userId: string, id: string, ticket: string): Promise<Attempt> {
     return this.db.transaction(async (tx) => {
       const [a] = await tx

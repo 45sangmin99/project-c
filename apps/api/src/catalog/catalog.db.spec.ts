@@ -395,7 +395,13 @@ test('승인부터 개인 실습, 구판 재접속, 버전별 리뷰와 공개�
     ...draft,
     request: '신규 요청문',
     timeLimitMinutes: 90,
-    conditions: [{ id: 1, topic: '요금', answer: '두 번째 답변' }],
+    conditions: [
+      { id: 1, topic: '요금', answer: '두 번째 답변', person: 'fare' },
+    ],
+    staff: [
+      { id: 'route', name: '김노선', team: '노선팀', role: '정류장' },
+      { id: 'fare', name: '이요금', team: '요금팀', role: '요금' },
+    ],
   });
   await approve(next, updated);
   const source = await storage.get(
@@ -442,7 +448,19 @@ test('승인부터 개인 실습, 구판 재접속, 버전별 리뷰와 공개�
   expect(newer.materialsKey).not.toEqual(pinned.materialsKey);
   expect(newer.durationSeconds).toBe(5400);
   expect(await staffReply(db, pinned, '요금은요?')).toBe('비공개 규칙 1판');
-  expect(await staffReply(db, newer, '요금은요?')).toBe('두 번째 답변');
+  // 담당자가 여럿인 판에서는 아는 사람만 답하고, 조건은 공개 정보에 싣지 않는다.
+  expect(await staffReply(db, newer, '요금은요?', 'fare')).toBe('두 번째 답변');
+  expect(await staffReply(db, newer, '요금은요?', 'route')).toContain(
+    '요금팀 이요금',
+  );
+  await db.update(w).set({ startedAt: new Date() }).where(eq(w.id, third));
+  const opened = await (await request(c, attempts + '/' + third, 200)).text();
+  expect(
+    workspaceStatus
+      .parse(JSON.parse(opened))
+      .pinnedProblem?.staff?.map(({ id }) => id),
+  ).toEqual(['route', 'fare']);
+  expect(opened).not.toContain('두 번째 답변');
   await request(null, item + '/versions/' + one.versionId, 200);
 
   const reviews = item + '/reviews';

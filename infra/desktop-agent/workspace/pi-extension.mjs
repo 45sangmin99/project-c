@@ -1,5 +1,6 @@
 // Pi 안에서 돌아가는 확장이다. 실행 전 확인, 기록, 하위 에이전트를 맡는다.
 // Pi의 표준 출력으로만 Runner와 이야기한다. 작업 공간에 로그 파일을 만들지 않으므로 AI가 고칠 수 없다.
+import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -21,13 +22,19 @@ const forwarded = [
 ];
 const maxAgents = 4;
 
-async function digest(path) {
+const maxText = 1024 * 1024;
+const absent = { hash: null, text: null };
+/** 되돌리기와 고친 줄 표시에 쓸 내용도 함께 읽는다. 큰 파일이나 글이 아닌 파일은 해시만 남긴다. */
+async function readState(path) {
+  let data;
   try {
-    return createHash('sha256').update(await readFile(path)).digest('hex');
+    data = await readFile(path);
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
+    if (error.code === 'ENOENT') return absent;
     throw error;
   }
+  const isText = data.length <= maxText && !data.includes(0) && isUtf8(data);
+  return { hash: createHash('sha256').update(data).digest('hex'), text: isText ? data.toString() : undefined };
 }
 // 파일을 고치는 도구는 경로만 본다. 파일 내용에 '.env'라는 글자가 있다고 막으면 안 된다.
 const target = ({ toolName, input }) =>
@@ -87,18 +94,18 @@ function observe(pi, agentId, connection) {
       post({ type: 'tool_running', toolCallId: event.toolCallId, startedAt: Date.now() });
     if (writers.includes(event.toolName)) {
       const path = resolve(ctx.cwd, target(event));
-      before.set(event.toolCallId, { path, hash: await digest(path).catch(() => undefined) });
+      before.set(event.toolCallId, { path, ...(await readState(path).catch(() => ({}))) });
     }
   });
   pi.on('tool_result', async (event) => {
     const change = before.get(event.toolCallId);
     if (!change) return;
     before.delete(event.toolCallId);
-    const afterSha256 = await digest(change.path).catch(() => undefined);
-    if (change.hash === undefined || afterSha256 === undefined || change.hash === afterSha256) return;
+    const after = await readState(change.path).catch(() => ({}));
+    if (change.hash === undefined || after.hash === undefined || change.hash === after.hash) return;
     post({
       type: 'file_changed', toolCallId: event.toolCallId, path: change.path,
-      beforeSha256: change.hash, afterSha256,
+      beforeSha256: change.hash, afterSha256: after.hash, before: change.text, after: after.text,
     });
   });
 }

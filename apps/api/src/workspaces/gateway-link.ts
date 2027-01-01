@@ -53,12 +53,13 @@ export class GatewayLink {
     private readonly config: WorkspaceConfig,
   ) {}
 
-  async connect(
+  /** 작업 공간의 주소와 30초 동안 한 번만 쓸 수 있는 접속권 */
+  async access(
     a: Attempt,
-    kind: 'control' | 'browser',
+    kind: 'control' | 'browser' | 'preview',
     fresh = false,
     logout = false,
-  ): Promise<WebSocket> {
+  ): Promise<{ readonly host: string; readonly token: string }> {
     const route = await this.runtime.resolve(
       a,
       () => this.store.task(a),
@@ -78,8 +79,18 @@ export class GatewayLink {
       .setJti(randomUUID())
       .setExpirationTime('30s')
       .sign(key);
+    return { host: route.ip, token };
+  }
+
+  async connect(
+    a: Attempt,
+    kind: 'control' | 'browser',
+    fresh = false,
+    logout = false,
+  ): Promise<WebSocket> {
+    const { host, token } = await this.access(a, kind, fresh, logout);
     const socket = new WebSocket(
-      'ws://' + route.ip + ':' + this.config.port + '/gateway',
+      'ws://' + host + ':' + this.config.port + '/gateway',
       {
         headers: { authorization: 'Bearer ' + token },
         handshakeTimeout: 3500,

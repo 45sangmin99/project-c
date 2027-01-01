@@ -7,6 +7,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { cli, environment } from './antigravity.mjs';
 import { root } from './files.mjs';
+import { countLines } from './line-diff.mjs';
 import { failure } from './local-link.mjs';
 import { channel, keyVariable } from './pi-channel.mjs';
 import { redactText } from './privacy.mjs';
@@ -20,6 +21,12 @@ const toolNames = {
 };
 // Pi의 기본 안내는 영어라서 짧은 한국어 요청에 영어로 답할 때가 있다.
 const instruction = 'Always reply in the language of the latest user message.';
+// 도구가 나란히 끝나면 순서가 섞이므로 경로순으로 보인다.
+const filesOf = (turn) => [...turn.files.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
+const maxDetails = 300;
+const maxDetail = 60_000;
+const maxQueue = 20;
+const rpcTimeout = 15_000;
 const answerReasons = { stop: 'end_turn', length: 'max_tokens', error: 'provider', aborted: 'cancelled' };
 
 export const piProgram = {
@@ -29,7 +36,12 @@ export const piProgram = {
   sessions: '/home/agent/.sphinx-pi',
   uid: cli.uid,
   gid: cli.gid,
-  env: environment('agent', cli.home),
+  env: {
+    ...environment('agent', cli.home), GIT_CONFIG_SYSTEM: new URL('./gitconfig', import.meta.url).pathname,
+    // 깃트리에서 AI가 한 커밋을 알아볼 수 있게 한다.
+    GIT_AUTHOR_NAME: 'AI', GIT_AUTHOR_EMAIL: 'ai@workspace.local',
+    GIT_COMMITTER_NAME: 'AI', GIT_COMMITTER_EMAIL: 'ai@workspace.local',
+  },
 };
 
 const apis = ['openai-completions', 'openai-responses', 'anthropic-messages'];
@@ -115,10 +127,26 @@ export class Pi {
   session = randomUUID();
   decisions = new Map();
   running = new Set();
+  /** 응시자가 답을 기다리지 않고 쌓아 둔 요청 */
+  queue = [];
+  /** 요청마다 한 일. 새로고침한 화면이 앞의 작업도 다시 보여 줄 수 있게 한다. */
+  turns = new Map();
+  /** 단계를 펼쳤을 때 보여 줄 내용. 많아지면 오래된 것부터 버린다. */
+  details = new Map();
+  levels = [];
+  waiting = new Map();
+  touched = Date.now();
 
-  /** workspace.direct는 파일 변경을 바로 확인하라고 Sidecar에 알린다. */
-  constructor(emit, record, workspace, { program = piProgram, directory = root, models, key = 'managed', approval = 'ask' }) {
-    Object.assign(this, { emit, workspace, program, directory, models, key, approval });
+  /**
+   * workspace.direct는 파일 변경을 바로 확인하라고 Sidecar에 알린다.
+   * workspace.restore(경로, 전 내용, 지금 내용)는 되돌리기에 쓴다. 지금 내용이 다르면 고치지 않고 false를 돌려준다.
+   */
+  constructor(emit, record, workspace, {
+    program = piProgram, directory = root, models, key = 'managed', approval = 'ask', thinking, id, fork, tree = 'main',
+  }) {
+    Object.assign(this, { emit, workspace, program, directory, models, key, approval, thinking, fork, tree });
+    // 하위 에이전트가 아닌 기록의 번호다. 세션을 나누면 세션의 번호와 같다.
+    if (id) this.main = id;
     this.write = record;
   }
 
@@ -128,7 +156,16 @@ export class Pi {
       partial: this.active?.partial ?? '', messages: this.history.slice(-100),
       permissions: [...this.decisions.values()].map(({ callId, summary }) => ({ callId, summary })),
       progress: this.progress, interrupted: this.interrupted,
+      turns: [...this.turns.values()].map(({ undo: _undo, ...turn }) => ({ ...turn, files: filesOf(turn) })),
+      tree: this.tree, queue: this.queueItems(), approval: this.approval, thinking: this.thinking ?? null, levels: this.levels,
     };
+  }
+
+  queueItems() {
+    return this.queue.map(({ id, text, images }) => ({ requestId: id, text, images: images?.length ?? 0 }));
+  }
+  showQueue() {
+    this.emit({ type: 'chat.queue', items: this.queueItems() });
   }
 
   select(model) {
@@ -150,7 +187,10 @@ export class Pi {
       ...(existsSync(skills) ? ['--skill', skills] : []),
       ...(existsSync(prompts) ? ['--prompt-template', prompts] : []),
       '--append-system-prompt', instruction,
-      '--session-dir', program.sessions, '--session-id', this.session,
+      '--session-dir', program.sessions,
+      // 처음 켤 때만 원래 대화를 베낀다. 그 뒤로는 이 세션의 번호로 이어 연다.
+      ...(this.fork ? ['--fork', this.fork] : []), '--session-id', this.session,
+      ...(this.thinking ? ['--thinking', this.thinking] : []),
       '--provider', provider, '--model', this.fixed,
     ], {
       cwd: directory, uid: program.uid, gid: program.gid, detached: true,
@@ -161,12 +201,14 @@ export class Pi {
       stdio: ['pipe', 'pipe', 'ignore'],
     });
     this.child = child;
+    this.fork = undefined;
     this.agents = new Map([['main', { id: this.main, attempt: 1, tools: new Map() }]]);
     child.stdin.on('error', () => undefined);
     const lost = () => {
       if (this.child !== child) return;
       this.child = null;
       this.decisions.clear();
+      this.dropRequests();
       if (!this.active) return;
       this.interrupted = true;
       this.emit({ type: 'cli.interrupted' });
@@ -191,11 +233,68 @@ export class Pi {
         this.receive(frame);
       }
     });
+    this.applyThinking();
   }
 
   send(command) {
     if (!this.child?.stdin.writable) throw failure('CLI');
     this.child.stdin.write(JSON.stringify(command) + '\n');
+  }
+
+  /** 답이 필요한 명령을 보낸다. Pi가 꺼지면 기다리던 것을 모두 실패로 끝낸다. */
+  request(command) {
+    const id = 'rpc/' + randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        reject(failure('CLI'));
+      }, rpcTimeout);
+      this.waiting.set(id, (frame) => {
+        clearTimeout(timer);
+        this.waiting.delete(id);
+        if (frame?.success) resolve(frame.data ?? {});
+        else reject(failure('CLI'));
+      });
+      try {
+        this.send({ id, ...command });
+      } catch (error) {
+        clearTimeout(timer);
+        this.waiting.delete(id);
+        reject(error);
+      }
+    });
+  }
+  dropRequests() {
+    for (const finish of [...this.waiting.values()]) finish(null);
+  }
+
+  /** 모델이 받는 추론 강도를 묻고, 응시자가 고른 값을 다시 건다. */
+  applyThinking() {
+    void this.request({ type: 'get_available_thinking_levels' }).then(async ({ levels = [] }) => {
+      this.levels = levels.filter((level) => level !== 'off').length ? levels : [];
+      if (this.thinking && this.levels.includes(this.thinking))
+        await this.request({ type: 'set_thinking_level', level: this.thinking });
+      else if (this.levels.length) this.thinking = (await this.request({ type: 'get_state' })).thinkingLevel;
+      this.showOptions();
+    }).catch(() => undefined);
+  }
+  showOptions() {
+    this.emit({
+      type: 'chat.options', approval: this.approval, thinking: this.thinking ?? null, levels: this.levels,
+    });
+  }
+  update({ approval, thinking }) {
+    if (approval) {
+      this.approval = approval;
+      // 묻지 않기로 했으면 지금 기다리는 것도 실행한다.
+      if (approval === 'auto') for (const callId of [...this.decisions.keys()]) this.decide(callId, true);
+    }
+    if (thinking) {
+      if (this.levels.length && !this.levels.includes(thinking)) throw failure('INPUT');
+      this.thinking = thinking;
+      if (this.child) void this.request({ type: 'set_thinking_level', level: thinking }).catch(() => undefined);
+    }
+    this.showOptions();
   }
 
   record(agent, event) {
@@ -205,13 +304,20 @@ export class Pi {
       ...(agent.parentId ? { parentAgentId: agent.parentId } : {}),
       parent: agent.link ?? (turn ? 'prompt/' + turn.id : undefined),
       ...event,
-      content: { ...(turn ? { requestId: turn.id } : {}), ...event.content },
+      content: {
+        ...(turn ? { requestId: turn.id } : {}),
+        // 다른 워크트리에서 한 일은 제출하는 폴더의 파일과 구별한다.
+        ...(this.tree === 'main' ? {} : { tree: this.tree }),
+        ...event.content,
+      },
     });
   }
 
-  prompt(id, input, previous = [], retryOf) {
-    if (this.seen.has(id)) return this.emit({ type: 'chat.sync', ...this.sync() });
-    if (this.active) return this.steer(id, input);
+  prompt(id, input, previous = [], retryOf, { images, when } = {}) {
+    if (this.seen.has(id) || this.queue.some((item) => item.id === id))
+      return this.emit({ type: 'chat.sync', ...this.sync() });
+    if (this.active && when === 'queue') return this.enqueue(id, input, images);
+    if (this.active) return this.steer(id, input, images);
     const text = safePrompt(input);
     const retried = this.retry === retryOf &&
       this.history.some((line) => line.role === 'user' && line.requestId === retryOf && line.text === text);
@@ -224,27 +330,61 @@ export class Pi {
     this.progress = [];
     const turn = { id, partial: '', text: '', index: 0, started: Date.now(), usage: undefined, reason: 'interrupted' };
     this.active = turn;
-    this.history.push({ requestId: id, role: 'user', text });
-    this.emit({ type: 'chat.accepted', requestId: id, text });
+    this.touched = Date.now();
+    this.turns.set(id, { requestId: id, startedAt: turn.started, steps: [], files: new Map(), undo: new Map(), tree: this.tree, branch: this.branchName ?? null });
+    this.accept(id, text, images);
     this.record(this.agents.get('main'), {
       type: 'chat.send', actor: 'USER', link: 'prompt/' + id, parent: undefined,
-      content: { requestId: id, text, ...(retried ? { retryOf } : {}) },
+      content: { requestId: id, text, ...(images?.length ? { images: images.length } : {}), ...(retried ? { retryOf } : {}) },
     });
-    this.send({ id: 'prompt/' + id, type: 'prompt', message: context + text });
+    this.send({ id: 'prompt/' + id, type: 'prompt', message: context + text, ...this.pictures(images) });
+  }
+  pictures(images) {
+    return images?.length ? { images: images.map(({ mimeType, data }) => ({ type: 'image', mimeType, data })) } : {};
+  }
+  accept(id, text, images) {
+    const count = images?.length ? { images: images.length } : {};
+    this.history.push({ requestId: id, role: 'user', text, ...count });
+    this.emit({
+      type: 'chat.accepted', requestId: id, text, ...count, tree: this.tree, branch: this.branchName ?? null,
+    });
+  }
+
+  enqueue(id, input, images) {
+    if (this.queue.length >= maxQueue) throw failure('BUSY');
+    this.queue.push({ id, text: safePrompt(input), images });
+    this.showQueue();
+  }
+  /** 기다리는 요청을 지금 보내거나 뺀다. */
+  takeQueued(id, action) {
+    const at = this.queue.findIndex((item) => item.id === id);
+    if (at < 0) return this.showQueue();
+    const [item] = this.queue.splice(at, 1);
+    this.showQueue();
+    if (action !== 'now') return;
+    try {
+      this.prompt(item.id, item.text, this.previous, undefined, { images: item.images, when: 'steer' });
+    } catch (error) {
+      this.queue.splice(at, 0, item);
+      this.showQueue();
+      throw error;
+    }
   }
 
   /** AI가 일하는 도중에 보낸 말이다. 지금 도구가 끝나면 AI가 읽는다. */
-  steer(id, input) {
+  steer(id, input, images) {
     const turn = this.active;
     if (!turn || turn.cancelled) throw failure('BUSY');
     const text = safePrompt(input);
     this.seen.add(id);
-    this.history.push({ requestId: id, role: 'user', text });
-    this.emit({ type: 'chat.accepted', requestId: id, text });
+    this.accept(id, text, images);
     this.record(this.agents.get('main'), {
-      type: 'chat.send', actor: 'USER', content: { requestId: id, text, steer: true },
+      type: 'chat.send', actor: 'USER',
+      content: { requestId: id, text, steer: true, ...(images?.length ? { images: images.length } : {}) },
     });
-    this.send({ id: 'steer/' + id, type: 'steer', message: text });
+    this.send({ id: 'steer/' + id, type: 'steer', message: text, ...this.pictures(images) });
+    // 허용을 기다리느라 멈춰 있으면 새 말을 읽지 못한다. 그 작업은 거절하고 넘어간다.
+    for (const callId of [...this.decisions.keys()]) this.decide(callId, false);
   }
 
   cancel(id) {
@@ -268,9 +408,10 @@ export class Pi {
     return decision;
   }
 
-  decide(callId, allow) {
+  decide(callId, allow, always = false) {
     const decision = this.answer(callId, allow);
     if (!decision) return;
+    if (allow && always) this.update({ approval: 'auto' });
     this.record(decision.agent, {
       type: 'tool.decision', actor: 'USER', toolCallId: decision.toolCallId,
       parent: 'tool/' + decision.toolCallId, content: { allow },
@@ -280,6 +421,8 @@ export class Pi {
   receive(frame) {
     if (frame.type === 'extension_ui_request') return this.receiveExtension(frame);
     if (frame.type === 'response') {
+      const finish = this.waiting.get(frame.id);
+      if (finish) return finish(frame);
       if (frame.success === false && frame.id === 'prompt/' + this.active?.id) this.finish('interrupted');
       return;
     }
@@ -302,6 +445,10 @@ export class Pi {
     if (frame.method === 'confirm' && frame.title === channel) {
       const { agentId, toolCallId, tool, target } = JSON.parse(frame.message);
       const agent = this.agents.get(agentId);
+      if (this.approval === 'auto' && this.active && !this.active.cancelled) {
+        this.send({ type: 'extension_ui_response', id: frame.id, confirmed: true });
+        return;
+      }
       const callId = randomUUID();
       const summary = summarizeTool(`${tool} ${tool === 'bash' ? target : this.pathOf(target)}`);
       this.decisions.set(callId, {
@@ -369,6 +516,10 @@ export class Pi {
             delayMs: event.delayMs, status: statusOf(event.errorMessage),
           },
         });
+        this.emit({
+          type: 'chat.retry', requestId: this.active?.id,
+          attempt: event.attempt, maxAttempts: event.maxAttempts, delayMs: event.delayMs,
+        });
         break;
       case 'auto_retry_end':
         agent.attempt = 1;
@@ -376,6 +527,7 @@ export class Pi {
           type: 'model.retry',
           content: { outcome: event.success ? 'success' : 'failed', attempt: event.attempt },
         });
+        this.emit({ type: 'chat.retry', requestId: this.active?.id, attempt: 0 });
         break;
       case 'tool_execution_start':
         this.startTool(agent, event);
@@ -415,7 +567,7 @@ export class Pi {
     const parent = this.agents.get('main');
     const tool = this.tool(parent, toolCallId);
     const agent = {
-      id: name, parentId: parent.id, link: 'agent/' + name,
+      id: name, parentId: parent.id, link: 'agent/' + name, toolCallId: tool.id,
       attempt: 1, tools: new Map(), started: Date.now(),
     };
     this.agents.set(name, agent);
@@ -497,19 +649,58 @@ export class Pi {
           : {}),
       },
     });
-    tool.summary = summarizeTool(`${toolName} ${path ?? args?.command ?? args?.task ?? ''}`);
+    const target = path ?? args?.command ?? args?.task ?? args?.pattern ?? '';
+    tool.summary = summarizeTool(`${toolName} ${target}`);
+    tool.step = {
+      callId: tool.id, tool: toolName, target: summarizeTool(String(target)),
+      ...(agent.toolCallId ? { parent: agent.toolCallId } : {}),
+    };
     this.show(tool, 'in_progress');
   }
 
   show(tool, status) {
-    const step = { type: 'tool.progress', callId: tool.id, summary: tool.summary, status };
+    // 앞의 값은 예전 웹도 읽는다. 뒤의 자세한 값은 새 풀이 화면만 쓴다.
+    const step = { type: 'tool.progress', callId: tool.id, summary: tool.summary, status, ...tool.step };
     this.progress = [...this.progress.filter((item) => item.callId !== tool.id), step].slice(-20);
+    const steps = this.active && this.turns.get(this.active.id)?.steps;
+    if (steps) {
+      const { type: _type, summary: _summary, ...kept } = step;
+      const at = steps.findIndex((item) => item.callId === tool.id);
+      if (at < 0) steps.push(kept);
+      else steps[at] = kept;
+    }
     this.emit(step);
   }
 
-  changeFile(agent, { toolCallId, path, beforeSha256, afterSha256 }) {
+  keepDetail(callId, detail) {
+    this.details.set(callId, detail);
+    while (this.details.size > maxDetails) this.details.delete(this.details.keys().next().value);
+  }
+
+  /** 되돌리기와 고친 줄에 쓸 앞뒤 내용을 모은다. 글이 아니거나 너무 큰 파일은 경로만 남긴다. */
+  keepChange(tool, path, before, after) {
+    const turn = this.active && this.turns.get(this.active.id);
+    const isText = before !== undefined && after !== undefined;
+    if (isText) {
+      Object.assign(tool.step ??= { callId: tool.id }, countLines(before ?? '', after ?? ''), { created: before === null });
+      this.keepDetail(tool.id, { kind: 'change', path, before: before?.slice(0, maxDetail) ?? null, after: after?.slice(0, maxDetail) ?? null });
+    }
+    if (!turn) return;
+    const first = turn.undo.get(path);
+    const kept = { before: first ? first.before : before, after };
+    turn.undo.set(path, kept);
+    const isWhole = isText && kept.before !== undefined;
+    if (isWhole && kept.before === kept.after) turn.files.delete(path);
+    else turn.files.set(path, {
+      path, created: kept.before === null,
+      ...(isWhole ? countLines(kept.before ?? '', kept.after ?? '') : {}),
+    });
+  }
+
+  changeFile(agent, { toolCallId, path, beforeSha256, afterSha256, before, after }) {
     const tool = this.tool(agent, toolCallId);
     const local = this.pathOf(path);
+    this.keepChange(tool, local, before, after);
     const parent = 'write/' + tool.id;
     this.record(agent, {
       type: 'file.write', toolCallId: tool.id, parent: 'tool/' + tool.id, link: parent,
@@ -525,8 +716,18 @@ export class Pi {
   endTool(agent, { toolCallId, result, isError, durationMs }) {
     const tool = this.tool(agent, toolCallId);
     const parent = 'tool/' + tool.id;
+    const output = result?.structuredContent?.output ?? textOf(result ?? {});
+    if (tool.step) {
+      const exitCode = result?.structuredContent?.exit_code;
+      if (Number.isInteger(exitCode)) tool.step.exitCode = exitCode;
+      if (tool.blocked) tool.step.blocked = tool.blocked;
+      if (Number.isFinite(durationMs)) tool.step.durationMs = Math.round(durationMs);
+      if (!this.details.has(tool.id) && output) {
+        if (tool.name === 'read_file' && !isError) tool.step.lines = output.replace(/\n$/, '').split('\n').length;
+        this.keepDetail(tool.id, { kind: 'text', text: output.slice(-maxDetail) });
+      }
+    }
     if (tool.name === 'run_command' && !tool.blocked) {
-      const output = result?.structuredContent?.output ?? textOf(result ?? {});
       const evidence = summarize(tool.command ?? '', output);
       if (evidence)
         this.write({ source: 'terminal', actor: 'AI', agentId: agent.id, toolCallId: tool.id, parent, ...evidence });
@@ -559,14 +760,116 @@ export class Pi {
     });
     if (turn.text) this.history.push({ requestId: turn.id, role: 'agent', text: turn.text });
     this.active = null;
+    this.touched = Date.now();
     if (['interrupted', 'provider'].includes(reason)) this.retry = turn.id;
-    this.emit({ type: 'chat.done', requestId: turn.id, reason });
+    const done = this.turns.get(turn.id);
+    if (done) Object.assign(done, { endedAt: Date.now(), outcome: reason });
+    this.emit({ type: 'chat.done', requestId: turn.id, reason, files: done ? filesOf(done) : [] });
+    // 응시자가 멈췄거나 실패했으면 기다리던 요청을 저절로 보내지 않는다.
+    if (this.queue.length && ['end_turn', 'max_tokens'].includes(reason)) setImmediate(() => this.next());
+  }
+  next() {
+    if (this.active || !this.queue.length || !this.child) return;
+    const [{ id }] = this.queue;
+    try {
+      this.takeQueued(id, 'now');
+    } catch {
+      this.emit({ type: 'error', code: 'BUSY', retryable: true });
+    }
+  }
+
+  /**
+   * 응시자의 말 가운데 Pi의 대화에서 같은 말을 찾는다. 도중에 전하려다 멈춘 말은 Pi에 없으므로
+   * 차례로 맞춰 보고, 없으면 그 뒤의 첫 말을 돌려준다. 뒤에도 없으면 null이다.
+   */
+  async entryOf(requestId) {
+    const lines = this.history.filter((line) => line.role === 'user');
+    const from = lines.findIndex((line) => line.requestId === requestId);
+    const { messages = [] } = await this.request({ type: 'get_fork_messages' });
+    let at = 0;
+    for (const message of messages) {
+      const found = lines.findIndex((line, index) => index >= at && message.text.endsWith(line.text));
+      if (found < 0) continue;
+      if (found >= from) return message.entryId;
+      at = found + 1;
+    }
+    return null;
+  }
+  async branch(entryId) {
+    if (!entryId) return;
+    const { cancelled } = await this.request({ type: 'fork', entryId });
+    if (cancelled) throw failure('CLI');
+    this.session = (await this.request({ type: 'get_state' })).sessionId;
+  }
+
+  /** 이 요청을 보내기 전의 대화와 파일로 돌아간다. 그 뒤에 다른 사람이 고친 파일은 그대로 둔다. */
+  async undo(requestId) {
+    if (this.active) throw failure('BUSY');
+    if (!this.turns.has(requestId)) throw failure('INPUT');
+    this.open();
+    await this.branch(await this.entryOf(requestId));
+    const ids = [...this.turns.keys()];
+    const dropped = ids.slice(ids.indexOf(requestId)).reverse();
+    const kept = new Set();
+    let restored = 0;
+    for (const id of dropped) {
+      for (const [path, { before, after }] of this.turns.get(id).undo) {
+        if (kept.has(path)) continue;
+        // 실행 명령이 바꾼 파일은 여기에 없다. 글이 아닌 파일은 앞 내용을 모른다.
+        if (before === undefined || after === undefined || !(await this.workspace.restore(path, before, after))) kept.add(path);
+        else restored++;
+      }
+      this.turns.delete(id);
+    }
+    const at = this.history.findIndex((line) => line.role === 'user' && line.requestId === requestId);
+    this.history.splice(at);
+    this.progress = [];
+    this.interrupted = false;
+    this.record({ id: this.main }, {
+      type: 'session.undo', source: 'web', actor: 'USER', parent: 'prompt/' + requestId,
+      content: { requestId, restored, kept: kept.size },
+    });
+    this.emit({ type: 'chat.sync', ...this.sync() });
+    this.emit({ type: 'chat.undone', requestId, kept: [...kept] });
+    if (restored) this.emit({ type: 'file.changed' });
+  }
+
+  /** 다른 워크트리로 옮긴다. Pi의 대화는 폴더에 묶여 있으므로 새 폴더에서 베껴 이어 간다. */
+  move(tree, directory) {
+    if (this.active) throw failure('BUSY');
+    if (tree === this.tree) return;
+    this.close();
+    if (this.history.length) {
+      this.fork = this.session;
+      this.session = randomUUID();
+    }
+    Object.assign(this, { tree, directory });
+    // 고친 파일은 그때의 워크트리에 있다. 옮긴 뒤에는 앞의 요청을 되돌릴 때 대화만 돌아간다.
+    for (const turn of this.turns.values()) turn.undo = new Map();
+  }
+
+  /** 다른 세션이 requestId의 답까지 이어받을 때 넘겨줄 것 */
+  copyUntil(requestId) {
+    const ids = [...this.turns.keys()];
+    const at = this.history.findLastIndex((line) => line.requestId === requestId);
+    if (at < 0 || this.active?.id === requestId) throw failure('INPUT');
+    const last = ids.indexOf(requestId);
+    // 고친 파일은 원래 세션에서만 되돌린다.
+    const turns = last < 0 ? [] : ids.slice(0, last + 1)
+      .map((id) => [id, { ...this.turns.get(id), undo: new Map(), files: new Map(this.turns.get(id).files), copied: true }]);
+    return {
+      session: this.session, tree: this.tree, history: this.history.slice(0, at + 1).map((line) => ({ ...line })),
+      next: this.history.slice(at + 1).find((line) => line.role === 'user')?.requestId,
+      turns: new Map(turns), details: new Map(this.details),
+      isStarted: this.history.length > 0,
+    };
   }
 
   close() {
     const child = this.child;
     this.child = null;
     this.decisions.clear();
+    this.dropRequests();
     if (this.active) this.finish(this.active.cancelled ? 'cancelled' : 'interrupted');
     if (!child?.pid) return;
     try {

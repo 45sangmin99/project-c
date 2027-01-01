@@ -105,7 +105,14 @@ export const problemSecrets = pgTable('problem_version_secrets', {
     .primaryKey()
     .references(() => problemVersions.id),
   conditions: jsonb()
-    .$type<readonly { topic: string; answer: string }[]>()
+    .$type<
+      readonly {
+        topic: string;
+        answer: string;
+        /** 이 조건을 아는 담당자. 없으면 첫 담당자다. */
+        person?: string;
+      }[]
+    >()
     .notNull()
     .default([]),
   original: text(),

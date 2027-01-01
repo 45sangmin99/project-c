@@ -41,6 +41,11 @@ export class WorkspaceConfig {
       process.env.WEB_ORIGIN ??
       'http://127.0.0.1:3000',
   ).origin;
+  /**
+   * 응시자가 켠 서버를 보여 줄 주소. `https://{id}.example.com`처럼 적는다.
+   * 응시자의 코드가 실행되므로 풀이 화면과 등록 도메인이 달라야 한다. 없으면 웹 화면 미리보기를 끈다.
+   */
+  readonly previewOrigin = process.env.WORKSPACE_PREVIEW_ORIGIN;
   readonly runtime = z
     .enum(['kubernetes', 'ecs'])
     .parse(process.env.WORKSPACE_RUNTIME ?? 'ecs');

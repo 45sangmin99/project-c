@@ -112,3 +112,17 @@ test('하위 에이전트는 시작한 순서로 번호를 붙이고 다른 AI�
   assert.deepEqual(detailsOf(hook), []);
   assert.deepEqual(changesOf(hook), []);
 });
+
+test('세션과 Git 기록은 브랜치, 파일, 충돌을 보여 준다', () => {
+  assert.deepEqual(
+    detailsOf(
+      event('git.merge', { branch: 'fix/returned', files: 2, conflicts: 1 }),
+    ),
+    ['fix/returned', '파일 2개', '충돌 1곳을 풂'],
+  );
+  assert.equal(
+    titleOf(event('session.create', { sessionId: 's', fork: true })),
+    '대화를 나눠 새 세션 시작',
+  );
+  assert.isNull(titleOf(event('session.create', { sessionId: 's' })));
+});

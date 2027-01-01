@@ -43,11 +43,12 @@ export async function initRoot() {
 }
 
 // 경로 요소를 매 단계 고정한다. 읽기와 교체 사이에 생긴 외부 심볼릭 링크를 따르지 않는다.
-export async function at(path, create, callback) {
+/** base를 넣으면 제출하는 폴더가 아닌 다른 워크트리를 다룬다. */
+export async function at(path, create, callback, base = root) {
   if (!validPath(path)) throw failure('PATH');
   const parts = path.split('/');
   const name = parts.pop();
-  let dir = await open(root, directoryFlags);
+  let dir = await open(base, directoryFlags);
   try {
     for (const part of parts) {
       const next = descriptor(dir) + '/' + part;
@@ -76,7 +77,7 @@ export async function at(path, create, callback) {
 export function signature(info) {
   return [info.dev, info.ino, info.size, info.ctimeMs, info.mtimeMs].join('/');
 }
-export async function readStable(path, callback) {
+export async function readStable(path, callback, base) {
   return at(path, false, async (name) => {
     const file = await open(name, regularFlags);
     try {
@@ -91,16 +92,16 @@ export async function readStable(path, callback) {
     } finally {
       await file.close();
     }
-  });
+  }, base);
 }
 
-export async function inventory() {
+export async function inventory(base = root) {
   const items = [];
   let bytes = 0;
-  const visit = async (dir, base) => {
+  const visit = async (dir, parent) => {
     const children = await readdir(descriptor(dir), { withFileTypes: true });
     for (const entry of children) {
-      const path = base + entry.name;
+      const path = parent + entry.name;
       if (!validPath(path) || entry.isSymbolicLink()) continue;
       const name = descriptor(dir) + '/' + entry.name;
       try {
@@ -128,7 +129,7 @@ export async function inventory() {
       }
     }
   };
-  const dir = await open(root, directoryFlags);
+  const dir = await open(base, directoryFlags);
   try {
     await visit(dir, '');
   } finally {
@@ -153,10 +154,12 @@ export function warnings(items, bytes, limit) {
     );
   return warn;
 }
-export async function list(limit) {
-  const { items, bytes } = await inventory();
+/** 저장소를 되살리려고 함께 저장하는 묶음이다. 응시자의 파일이 아니므로 목록에 보이지 않는다. */
+export const isInternal = (path) => path.startsWith('.sphinx/');
+export async function list(limit, base) {
+  const { items, bytes } = await inventory(base);
   return {
-    files: items.map(({ path, size }) => ({ path, size })),
+    files: items.filter(({ path }) => !isInternal(path)).map(({ path, size }) => ({ path, size })),
     bytes,
     warnings: warnings(items, bytes, limit),
   };
@@ -188,15 +191,15 @@ export async function details(limit) {
       : [],
   };
 }
-export async function readText(path) {
+export async function readText(path, base) {
   return readStable(path, async (file, info) => {
     if (info.size > previewLimit) throw failure('PREVIEW_LIMIT');
     const content = await file.readFile();
     if (content.includes(0)) throw failure('BINARY');
     return new TextDecoder('utf-8', { fatal: true }).decode(content);
-  });
+  }, base);
 }
-export async function replace(path, write) {
+export async function replace(path, write, base) {
   await at(path, true, async (destination, dir) => {
     const temp = dir + '/.sphinx-' + randomUUID();
     const handle = await open(
@@ -215,35 +218,35 @@ export async function replace(path, write) {
       await handle.close();
       await unlink(temp).catch(() => undefined);
     }
-  });
+  }, base);
 }
 // 실제 저장 직전의 파일을 측정한다. 관찰 중 교체된 파일의 주체는 추정하지 않는다.
-export async function beforeHash(path) {
+export async function beforeHash(path, base) {
   try {
     return await readStable(path, async file => {
       const hash=createHash('sha256');
       for await (const chunk of file.createReadStream({autoClose:false})) hash.update(chunk);
       return hash.digest('hex');
-    });
+    }, base);
   } catch (err) {
     if(err.code==='ENOENT') return null;
     throw err;
   }
 }
-export async function edit(path, text) {
+export async function edit(path, text, base) {
   if (sensitive(text)) throw failure('SENSITIVE');
   const data = Buffer.from(text);
   if (data.length > previewLimit) throw failure('PREVIEW_LIMIT');
-  const { items, bytes } = await inventory();
+  const { items, bytes } = await inventory(base);
   const previous = items.find((item) => item.path === path);
   if (
     (!previous && items.length >= maxFiles) ||
     bytes - (previous?.size ?? 0) + data.length > maxSize
   )
     throw failure('OVERSIZE');
-  await replace(path, (handle) => handle.writeFile(data));
+  await replace(path, (handle) => handle.writeFile(data), base);
   return createHash('sha256').update(data).digest('hex');
 }
-export async function remove(path) {
-  return at(path, false, (name) => unlink(name));
+export async function remove(path, base) {
+  return at(path, false, (name) => unlink(name), base);
 }

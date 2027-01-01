@@ -22,6 +22,7 @@ import { api, describe, PracticeFailure } from './api';
 import { ChangeConfirmation } from './change-confirmation';
 import type { ProblemBrief } from './problem-panel';
 import { WorkDesktop } from './work-desktop';
+import { AdeWorkspace } from '../ade/ade-workspace';
 import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
 import { PreparingWorkspace } from './preparing-workspace';
@@ -33,6 +34,8 @@ export interface PracticeProps extends ProblemBrief {
   readonly initialId?: string;
   readonly prepared?: boolean;
   readonly versionId?: string;
+  /** 켜면 문제를 시작한 뒤 새 풀이 화면을 연다. 넣지 않으면 기존 화면이다. */
+  readonly isAde?: boolean;
 }
 function Page({
   title,
@@ -273,9 +276,10 @@ export function PracticeWorkspace(props: PracticeProps) {
     // 내 활동의 기존 이어 풀기 주소도 서버가 확인한 브라우저 응시로 돌려보낸다.
     if (attempt.provider === 'assessment')
       redirect('/problems/' + problemId + '/exam?attempt=' + attempt.attemptId);
+    const Studio = props.isAde ? AdeWorkspace : WorkDesktop;
     return (
       <ProctoringGate isFullHeight>
-        <WorkDesktop
+        <Studio
           key={attempt.generation}
           problem={{
             ...props,
