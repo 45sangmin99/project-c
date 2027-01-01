@@ -94,6 +94,7 @@ export function PracticeEntry({
           <ButtonLink href={freePracticeHref(problemId)} prefetch={false}>
             자유 연습하기 (예시)
           </ButtonLink>
+          <StudioDemoLink />
           {dialog}
         </>
       ) : (
@@ -197,6 +198,22 @@ export function TrainingPreference() {
   );
 }
 
+function StudioDemoLink() {
+  if (process.env.NODE_ENV !== 'development') {
+    return null;
+  }
+  return (
+    <>
+      <ButtonLink href="/prototype/studio" prefetch={false}>
+        새 풀이 화면 체험하기 β
+      </ButtonLink>
+      <p className="text-caption">
+        실제 응시와 별개로 로컬 서버에서 예제 문제를 엽니다.
+      </p>
+    </>
+  );
+}
+
 export function PracticeButtons({
   problemId,
   versionId,
@@ -235,6 +252,7 @@ export function PracticeButtons({
           ? '자유 연습은 예시로 진행됩니다. 가상환경에서는 작업 파일과 활동, 제출 기록이 저장됩니다.'
           : '자유 연습은 이 탭에서 바로 시작할 수 있어요. 가상환경은 실습 자료가 준비되면 열립니다.'}
       </p>
+      <StudioDemoLink />
     </>
   );
 }

@@ -157,7 +157,7 @@ AWS, DB, 로그인 없이 실제 Gateway, Runner, Sidecar, Pi를 컨테이너 �
 npm run dev:web                                # STUDIO_PORT를 바꿨으면 API_ORIGIN=http://127.0.0.1:<포트>
 ```
 
-http://localhost:3000/prototype/studio 를 연다. 개발 서버에서만 열린다. `studio=classic`을 붙이면 같은 응시를 기존 화면으로 연다.
+개발 서버에서 문제 상세의 **새 풀이 화면 체험하기 β**를 누르거나 http://localhost:3000/prototype/studio 를 연다. 선택한 문제 대신 로컬 서버의 도서관 예제가 열린다. `studio=classic`을 붙이면 같은 응시를 기존 화면으로 연다.
 
 - 가짜 모델은 요청에 든 말로 할 일을 고른다. "고쳐"는 파일을 읽고 고치고 테스트까지 실행하고, "나눠"는 하위 에이전트를 부르고, "오래"는 긴 답을 쓴다. 대본은 `testing/local/model-script.mjs`다.
 - 실제 모델을 쓰려면 `STUDIO_MODEL_URL`, `STUDIO_MODEL`, `STUDIO_MODEL_KEY`를 넣는다. 키는 컨테이너의 환경 변수에만 두고 파일에 적지 않는다.
