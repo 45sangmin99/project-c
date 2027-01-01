@@ -42,7 +42,6 @@ import {
   tabKey,
   type Zone,
 } from './layout';
-import { MenuButton, type MenuEntry } from './menu-button';
 import { isDirty } from './open-files';
 import { previewId } from './preview-state';
 import { PreviewView } from './preview-view';
@@ -84,10 +83,9 @@ export function PaneView({
   unfoldLeft,
   unfoldRight,
 }: PaneViewProps) {
-  const { dispatch, ask, treeOf } = useWork();
+  const { dispatch, ask, treeOf, tree } = useWork();
   const { unread } = useConversation();
   const [zone, setZone] = useState<Zone | null>(null);
-  const openers = useOpeners(pane.id);
   const tab = activeTab(pane);
 
   /* 탭을 가장자리에 놓으면 나뉘고, 가운데에 놓으면 이 칸으로 옮긴다. */
@@ -167,13 +165,18 @@ export function PaneView({
           </IconButton>
         )}
         <Tabs pane={pane} onDrag={onDrag} />
-        <MenuButton
-          name="새로 열기"
-          entries={openers}
-          className="grid size-7.5 shrink-0 place-items-center rounded-[8px] text-(--ade-muted) hover:bg-(--ade-hover) hover:text-(--ade-ink) aria-expanded:bg-(--ade-hover)"
+        <IconButton
+          name="새 탭 열기"
+          onClick={() =>
+            dispatch({
+              type: 'open',
+              pane: pane.id,
+              tab: { kind: 'start', id: crypto.randomUUID(), tree },
+            })
+          }
         >
           <IconPlus size={16} />
-        </MenuButton>
+        </IconButton>
         <span className="flex-1" />
         <IconButton
           name="오른쪽으로 나누기"
@@ -237,7 +240,11 @@ export function PaneView({
         )}
       </div>
       <TreeContext value={tab ? treeOf(tab) : null}>
-        {tab ? <TabContent tab={tab} /> : <EmptyPane entries={openers} />}
+        {!tab || tab.kind === 'start' ? (
+          <EmptyPane pane={pane.id} />
+        ) : (
+          <TabContent tab={tab} />
+        )}
       </TreeContext>
       {dragged && zone && (
         <div
@@ -252,7 +259,7 @@ export function PaneView({
   );
 }
 
-function TabContent({ tab }: { readonly tab: Tab }) {
+function TabContent({ tab }: { readonly tab: Exclude<Tab, { kind: 'start' }> }) {
   switch (tab.kind) {
     case 'session':
       return <SessionView key={tab.id} id={tab.id} />;
@@ -273,8 +280,10 @@ function TabContent({ tab }: { readonly tab: Tab }) {
   }
 }
 
-/** 새로 열기 메뉴와 빈 칸에 나오는 것. 누른 칸에 연다. */
-function useOpeners(pane: string): readonly MenuEntry[] {
+const OPENER =
+  '-mx-2 flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left hover:bg-(--ade-hover)';
+
+function EmptyPane({ pane }: { readonly pane: string }) {
   const {
     dispatch,
     layout,
@@ -287,7 +296,6 @@ function useOpeners(pane: string): readonly MenuEntry[] {
     ask,
     tree,
   } = useWork();
-  const branch = git.state?.trees.find((item) => item.id === tree)?.branch;
   const { sessions } = useConversation();
   const isOpen = (tab: Tab) =>
     layout.panes.some((item) =>
@@ -298,100 +306,101 @@ function useOpeners(pane: string): readonly MenuEntry[] {
   const hidden = can('shells')
     ? shells.items.filter(({ id }) => !isOpen({ kind: 'terminal', id }))
     : [];
-  return [
-    ...(can('sessions')
-      ? [
-          {
-            label: '새 세션',
-            note: git.state
-              ? `${treeName(tree)}, ${branch ?? '브랜치 없음'}`
-              : undefined,
-            icon: <IconMessageCirclePlus size={16} />,
-            onSelect: () => createSession({ pane, tree }),
-          },
-          ...(git.state
-            ? [
-                {
-                  label: '새 워크트리에서 세션 시작',
-                  note: '파일과 브랜치를 따로 둡니다',
-                  icon: <IconGitBranch size={16} />,
-                  onSelect: () =>
-                    ask({
-                      type: 'new-tree',
-                      onMade: (made) => createSession({ pane, tree: made }),
-                    }),
-                },
-              ]
-            : []),
-        ]
-      : []),
-    {
-      label: '문제',
-      icon: <IconFileText size={16} />,
-      onSelect: () => dispatch({ type: 'open', tab: problemTab, pane }),
-    },
-    ...(can('preview')
-      ? [
-          {
-            label: '미리보기',
-            icon: <IconWorld size={16} />,
-            onSelect: () =>
-              dispatch({
-                type: 'open',
-                tab: { kind: 'preview', id: previewId(tree) },
-                pane,
-              }),
-          },
-        ]
-      : []),
-    {
-      label: can('shells') ? '새 터미널' : '터미널',
-      icon: <IconTerminal2 size={16} />,
-      end: '⌘J',
-      onSelect: () => openTerminal(pane),
-    },
-    ...(closed.length || hidden.length ? [{ title: '닫아 둔 탭' }] : []),
-    ...closed.map((session) => ({
-      label: titleOf(session),
-      icon: <AssistantIcon />,
-      onSelect: () => openSession(session.id, pane),
-    })),
-    ...hidden.map((shell) => ({
-      label: shell.command || shell.name,
-      icon: <IconTerminal2 size={16} />,
-      onSelect: () =>
-        dispatch({
-          type: 'open',
-          tab: { kind: 'terminal', id: shell.id },
-          pane,
-        }),
-    })),
-  ];
-}
-
-function EmptyPane({ entries }: { readonly entries: readonly MenuEntry[] }) {
   return (
-    <div className="m-auto w-full max-w-72 p-6">
+    <div className="m-auto min-h-0 w-full max-w-72 overflow-y-auto p-6">
       <h2 className="text-(length:--ade-title) font-bold text-(--ade-ink)">
         무엇을 열까요?
       </h2>
       <p className="mb-3 text-(--ade-muted)">
         오른쪽 파일 목록에서 골라도 됩니다.
       </p>
-      {entries.map(
-        (entry, index) =>
-          'label' in entry && (
+      {can('sessions') && (
+        <>
+          <button
+            type="button"
+            className={OPENER}
+            onClick={() => createSession({ pane, tree })}
+          >
+            <IconMessageCirclePlus size={16} aria-hidden />
+            새 세션
+          </button>
+          {git.state && (
             <button
-              key={index}
               type="button"
-              onClick={entry.onSelect}
-              className="-mx-2 flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left hover:bg-(--ade-hover)"
+              className={OPENER}
+              onClick={() =>
+                ask({
+                  type: 'new-tree',
+                  onMade: (made) => createSession({ pane, tree: made }),
+                })
+              }
             >
-              {entry.icon}
-              {entry.label}
+              <IconGitBranch size={16} aria-hidden />
+              새 워크트리에서 세션 시작
             </button>
-          ),
+          )}
+        </>
       )}
+      <button
+        type="button"
+        className={OPENER}
+        onClick={() => dispatch({ type: 'open', tab: problemTab, pane })}
+      >
+        <IconFileText size={16} aria-hidden />
+        문제
+      </button>
+      {can('preview') && (
+        <button
+          type="button"
+          className={OPENER}
+          onClick={() =>
+            dispatch({
+              type: 'open',
+              tab: { kind: 'preview', id: previewId(tree) },
+              pane,
+            })
+          }
+        >
+          <IconWorld size={16} aria-hidden />
+          미리보기
+        </button>
+      )}
+      <button
+        type="button"
+        className={OPENER}
+        onClick={() => openTerminal(pane)}
+      >
+        <IconTerminal2 size={16} aria-hidden />
+        {can('shells') ? '새 터미널' : '터미널'}
+      </button>
+      {closed.map((session) => (
+        <button
+          key={session.id}
+          type="button"
+          className={OPENER}
+          onClick={() => openSession(session.id, pane)}
+        >
+          <AssistantIcon />
+          {titleOf(session)}
+        </button>
+      ))}
+      {hidden.map((shell) => (
+        <button
+          key={shell.id}
+          type="button"
+          className={OPENER}
+          onClick={() =>
+            dispatch({
+              type: 'open',
+              tab: { kind: 'terminal', id: shell.id },
+              pane,
+            })
+          }
+        >
+          <IconTerminal2 size={16} aria-hidden />
+          {shell.command || shell.name}
+        </button>
+      ))}
     </div>
   );
 }
@@ -459,7 +468,9 @@ function PaneTab({
               ? '충돌 풀기'
               : tab.kind === 'preview'
                 ? '미리보기'
-                : '문제';
+                : tab.kind === 'start'
+                  ? '새 탭'
+                  : '문제';
   const tree = treeOf(tab);
   const place = git.state?.trees.find((item) => item.id === tree);
   // 같은 이름의 탭이 여럿일 수 있어, 오래 머물면 어느 워크트리의 것인지 보인다.
@@ -510,6 +521,8 @@ function PaneTab({
           <IconFileDiff size={16} aria-hidden />
         ) : tab.kind === 'merge' ? (
           <IconGitMerge size={16} aria-hidden />
+        ) : tab.kind === 'start' ? (
+          <IconPlus size={16} aria-hidden />
         ) : (
           <IconFileText size={16} aria-hidden />
         )}

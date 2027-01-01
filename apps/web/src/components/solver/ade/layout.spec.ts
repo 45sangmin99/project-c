@@ -36,6 +36,43 @@ describe('작업 칸 배치', () => {
     expect(keys(back, 'pane-1')).toEqual(['file:a', 'file:c']);
   });
 
+  it('새 탭을 오가다가 항목을 고르면 그 자리에서 열고 나머지 탭은 유지한다', () => {
+    const first: Tab = { kind: 'start', id: 'a', tree: 'feature' };
+    const second: Tab = { kind: 'start', id: 'b', tree: 'feature' };
+    const layout = run(
+      createLayout([chat]),
+      { type: 'open', tab: first, pane: 'pane-1' },
+      { type: 'open', tab: second, pane: 'pane-1' },
+      { type: 'open', tab: chat },
+      { type: 'open', tab: first },
+    );
+    expect(parseLayout(JSON.stringify(layout))).toEqual(layout);
+    const opened = run(layout, { type: 'open', tab: file('a') });
+    expect(keys(opened, opened.focus)).toEqual([
+      'session:main',
+      'file:a',
+      'start:b',
+    ]);
+    expect(findPane(opened, opened.focus).active).toBe('file:a');
+  });
+
+  it('새 탭에서 다른 칸에 열린 문제를 고르면 빈 탭만 닫고 문제로 간다', () => {
+    const problem: Tab = { kind: 'problem', id: 'problem' };
+    const layout = run(
+      createLayout([chat, problem]),
+      { type: 'split', pane: 'pane-1', direction: 'row' },
+      {
+        type: 'open',
+        tab: { kind: 'start', id: 'a', tree: 'main' },
+        pane: 'pane-2',
+      },
+      { type: 'open', tab: problem, pane: 'pane-2' },
+    );
+    expect(layout.focus).toBe('pane-1');
+    expect(keys(layout, 'pane-2')).toEqual(['session:main']);
+    expect(keys(layout, 'pane-1')).toEqual(['problem:problem']);
+  });
+
   it('이미 열린 탭은 다시 열지 않고 그 칸으로 간다', () => {
     const layout = run(
       createLayout([chat, file('a')]),

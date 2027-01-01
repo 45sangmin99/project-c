@@ -288,6 +288,8 @@ export function AdeScreen({
   const treeOf = useCallback(
     (tab: Tab): string => {
       switch (tab.kind) {
+        case 'start':
+          return tab.tree;
         case 'session':
           return sessions.find(({ id }) => id === tab.id)?.tree ?? MAIN;
         case 'file':

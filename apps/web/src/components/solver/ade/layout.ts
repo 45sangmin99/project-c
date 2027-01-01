@@ -2,6 +2,7 @@
 import { z } from 'zod';
 
 export type Tab =
+  | { readonly kind: 'start'; readonly id: string; readonly tree: string }
   | { readonly kind: 'session'; readonly id: string }
   | { readonly kind: 'file'; readonly id: string }
   | { readonly kind: 'terminal'; readonly id: string }
@@ -123,11 +124,15 @@ function updatePane(layout: Layout, next: Pane): Layout {
   };
 }
 
-function addTab(pane: Pane, tab: Tab): Pane {
-  const at = pane.tabs.findIndex((item) => tabKey(item) === pane.active) + 1;
+function addTab(pane: Pane, tab: Tab, replaceStart = false): Pane {
+  const current = pane.tabs.findIndex((item) => tabKey(item) === pane.active);
+  const replace = replaceStart && pane.tabs[current]?.kind === 'start';
+  const at = current + 1;
   return {
     ...pane,
-    tabs: [...pane.tabs.slice(0, at), tab, ...pane.tabs.slice(at)],
+    tabs: replace
+      ? pane.tabs.with(current, tab)
+      : [...pane.tabs.slice(0, at), tab, ...pane.tabs.slice(at)],
     active: tabKey(tab),
   };
 }
@@ -258,7 +263,15 @@ function openTab(
   const key = tabKey(tab);
   const shown = paneWith(layout, key);
   if (shown) {
-    return focusPane(updatePane(layout, { ...shown, active: key }), shown.id);
+    const focused = focusPane(
+      updatePane(layout, { ...shown, active: key }),
+      shown.id,
+    );
+    // 시작 화면에서 이미 열린 항목을 골랐을 때만 새 탭을 닫는다. 탭 전환은 그대로 둔다.
+    const start = pane && activeTab(findPane(layout, pane));
+    return start && start.kind === 'start' && tab.kind !== 'start'
+      ? reduceLayout(focused, { type: 'close', key: tabKey(start) })
+      : focused;
   }
   let target = findPane(layout, pane ?? layout.focus);
   const kindOf = (item: Pane) => activeTab(item)?.kind;
@@ -273,7 +286,8 @@ function openTab(
         return item.id !== origin && kind !== 'session' && kind !== 'terminal';
       }) ?? target;
   }
-  return focusPane(updatePane(layout, addTab(target, tab)), target.id);
+  const opened = addTab(target, tab, tab.kind !== 'start');
+  return focusPane(updatePane(layout, opened), target.id);
 }
 
 export function reduceLayout(layout: Layout, action: LayoutAction): Layout {
@@ -389,18 +403,21 @@ export function reduceLayout(layout: Layout, action: LayoutAction): Layout {
   }
 }
 
-const tabSchema: z.ZodType<Tab> = z.object({
-  kind: z.enum([
-    'session',
-    'file',
-    'terminal',
-    'problem',
-    'change',
-    'merge',
-    'preview',
-  ]),
-  id: z.string(),
-});
+const tabSchema: z.ZodType<Tab> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('start'), id: z.string(), tree: z.string() }),
+  z.object({
+    kind: z.enum([
+      'session',
+      'file',
+      'terminal',
+      'problem',
+      'change',
+      'merge',
+      'preview',
+    ]),
+    id: z.string(),
+  }),
+]);
 const nodeSchema: z.ZodType<LayoutNode> = z.lazy(() =>
   z.discriminatedUnion('type', [
     z.object({ type: z.literal('pane'), id: z.string() }),
