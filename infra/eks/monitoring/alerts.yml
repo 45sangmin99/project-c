@@ -9,10 +9,10 @@ groups:
         annotations:
           summary: '모니터링 수집 경로와 EKS·예산 조회 권한을 확인하세요.'
       - alert: ServiceUnreachable
-        expr: (sphinx_expected == 1 unless on() sphinx_cluster_present == 1) or sphinx_service_ready == 0 or sphinx_web_reachable == 0 or sphinx_api_reachable == 0
+        expr: (sphinx_expected == 1 unless on(job, instance) sphinx_cluster_present == 1) or sphinx_service_ready == 0 or sphinx_web_reachable == 0 or sphinx_api_reachable == 0
         for: 2m
         annotations:
-          summary: '개발 서비스 준비 상태나 ALB의 화면·API 응답에 문제가 있습니다.'
+          summary: '{{ $labels.instance }} 서비스의 복제본 수와 ALB의 웹·API 응답을 확인하세요.'
       - alert: DatabaseUnavailable
         expr: sphinx_db_reachable == 0
         for: 1m

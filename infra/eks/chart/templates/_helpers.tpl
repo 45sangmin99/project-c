@@ -4,6 +4,21 @@
 {{- define "sphinx.validate" -}}
 {{- if not (has .Values.environment (list "dev" "prod")) }}{{ fail "invalid environment" }}{{ end -}}
 {{- if ne .Release.Namespace .Values.environment }}{{ fail "namespace must match environment" }}{{ end -}}
+{{- if eq .Values.environment "prod" }}
+  {{- if or (ne .Values.cluster "sphinx-prod") (not (regexMatch "^sphinx-prod-[a-z0-9-]{1,40}$" .Values.runtimeId)) .Values.sharedMaterialsBucket .Values.pilot }}
+    {{- fail "require an isolated production runtime" }}
+  {{- end }}
+  {{- if or (not .Values.autoscaling) (not (deepEqual .Values.pool.capacityTypes (list "on-demand"))) }}
+    {{- fail "production requires autoscaling and on-demand nodes" }}
+  {{- end }}
+  {{- range $role := list "web" "api" "worker" "relay" }}
+    {{- $min := int (index $.Values.replicas $role) }}
+    {{- $max := int (index $.Values.autoscaling.max $role) }}
+    {{- if or (lt $min 2) (lt $max $min) (gt $max 32) }}
+      {{- fail "production requires at least two replicas and a bounded maximum for every service" }}
+    {{- end }}
+  {{- end }}
+{{- end }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,62}$" .Values.runtimeId) }}{{ fail "invalid runtimeId" }}{{ end -}}
 {{- if not (regexMatch "^https://[a-zA-Z0-9.-]+$" .Values.origin) }}{{ fail "origin must be HTTPS" }}{{ end -}}
 {{- if not .Values.pool.compatibilityVerified }}{{ fail "verify gVisor compatibility before rollout" }}{{ end -}}

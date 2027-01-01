@@ -110,11 +110,25 @@ resource "aws_launch_template" "service" {
     }
   }
 }
+# Preserve the existing dev address. Prod has a minimum in each AZ, even
+# when the autoscaler rebalances or replaces one of the groups.
+moved {
+  from = aws_eks_node_group.services
+  to   = aws_eks_node_group.services["services"]
+}
 resource "aws_eks_node_group" "services" {
+  for_each = local.dev ? {
+    services = { subnets = local.workers, maximum = var.capacity.service_max }
+    } : {
+    for i, zone in keys(var.network.zones) : "services-${substr(zone, -1, 1)}" => {
+      subnets = [var.network.zones[zone].worker]
+      maximum = floor((var.capacity.service_max + 1 - i) / 2)
+    }
+  }
   cluster_name    = aws_eks_cluster.main.name
-  node_group_name = "services"
+  node_group_name = each.key
   node_role_arn   = var.roles.node
-  subnet_ids      = local.workers
+  subnet_ids      = each.value.subnets
   ami_type        = "AL2023_x86_64_STANDARD"
   version         = var.versions.kubernetes
   release_version = var.versions.node_release
@@ -126,9 +140,9 @@ resource "aws_eks_node_group" "services" {
     version = aws_launch_template.service.latest_version
   }
   scaling_config {
-    min_size     = local.minimum
-    desired_size = local.minimum
-    max_size     = var.capacity.service_max
+    min_size     = 1
+    desired_size = 1
+    max_size     = each.value.maximum
   }
   lifecycle { ignore_changes = [scaling_config[0].desired_size] }
   depends_on = [aws_eks_addon.system]

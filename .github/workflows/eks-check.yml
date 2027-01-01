@@ -43,7 +43,7 @@ jobs:
           version: 'v3.19.0'
       - name: Simulate Terraform without connecting a backend
         run: |
-          for area in foundation runtime dev-delivery; do
+          for area in foundation runtime dev-delivery production; do
             terraform -chdir=infra/eks/$area init -backend=false -lockfile=readonly -input=false
             terraform -chdir=infra/eks/$area fmt -recursive -check
             terraform -chdir=infra/eks/$area validate
@@ -54,6 +54,7 @@ jobs:
           npm ci -w @project-c/api --omit=dev --ignore-scripts --no-audit --no-fund
           python -m pip install -r infra/eks/tests/requirements.txt
           helm lint infra/eks/chart -n dev -f infra/eks/tests/fixture.json
+          helm lint infra/eks/chart -n prod -f infra/eks/tests/fixture.json -f infra/eks/chart/values-prod.yaml --set runtimeId=sphinx-prod-ci
           python -m unittest discover -s infra/eks/tests -p 'test_*.py'
           for file in infra/eks/ops/*.sh infra/eks/tests/*.sh infra/eks/tests/system/*.sh; do bash -n "$file"; done
           for file in infra/eks/ops/*.mjs infra/eks/tests/*.mjs infra/eks/tests/system/*.mjs; do node --check "$file"; done

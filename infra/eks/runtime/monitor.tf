@@ -8,12 +8,12 @@ variable "monitor" {
   })
   default = null
   validation {
-    condition = var.monitor == null ? true : (var.environment == "dev"
+    condition = var.monitor == null ? true : ((!var.monitor.use_delivery_path || var.environment == "dev")
       && can(regex("^arn:aws:iam::${var.account_id}:role/[a-zA-Z0-9_+=,.@/-]+$", var.monitor.role))
       && !contains(values(var.roles), var.monitor.role) && var.monitor.role != var.cleanup_role
       && can(cidrnetmask(var.monitor.private_cidr))
     && can(regex("^(10[.]|172[.](1[6-9]|2[0-9]|3[01])[.]|192[.]168[.]).+/32$", var.monitor.private_cidr)))
-    error_message = "Use one dedicated PlayGround monitoring role and private IPv4 /32 in dev."
+    error_message = "Use one dedicated PlayGround monitoring role and private IPv4 /32. Reuse is dev-only."
   }
 }
 

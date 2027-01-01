@@ -23,7 +23,11 @@ READ_ERRORS = (
     TimeoutError,
     subprocess.SubprocessError,
 )
-CLUSTER = "sphinx-dev"
+ENVIRONMENT = os.environ.get("SPHINX_ENVIRONMENT", "dev")
+if ENVIRONMENT not in ("dev", "prod"):
+    raise ValueError("unknown monitoring scope")
+CLUSTER = "sphinx-" + ENVIRONMENT
+LIFECYCLE = "EXPECT_" + ENVIRONMENT.upper()
 REGION = "ap-northeast-2"
 METRICS = b"sphinx_probe_ready 0\n"
 
@@ -81,9 +85,9 @@ def memory_bytes(value):
 def observe_workloads(read, now):
     metrics = {}
     for role in ("web", "api", "worker", "relay"):
-        state = read("/apis/apps/v1/namespaces/dev/deployments/" + role + "/status")
+        state = read(f"/apis/apps/v1/namespaces/{ENVIRONMENT}/deployments/" + role + "/status")
         metrics['sphinx_service_ready{service="' + role + '"}'] = int(
-            state.get("status", {}).get("availableReplicas", 0) > 0
+            state.get("status", {}).get("availableReplicas", 0) >= (2 if ENVIRONMENT == "prod" else 1)
         )
     memory = {
         n["metadata"]["name"]: memory_bytes(n["status"]["allocatable"]["memory"])
@@ -100,13 +104,13 @@ def observe_workloads(read, now):
     metrics["sphinx_peak_node_memory_ratio"] = max(
         (usage[k] / v for k, v in memory.items() if k in usage), default=0
     )
-    jobs = read("/apis/batch/v1/namespaces/sphinx-attempts-dev/jobs")["items"]
+    jobs = read(f"/apis/batch/v1/namespaces/sphinx-attempts-{ENVIRONMENT}/jobs")["items"]
     metrics["sphinx_attempt_jobs"] = len(jobs)
     metrics["sphinx_failed_jobs"] = sum(
         bool(j.get("status", {}).get("failed")) for j in jobs
     )
     recent = 0
-    for event in read("/api/v1/namespaces/sphinx-attempts-dev/events")["items"]:
+    for event in read(f"/api/v1/namespaces/sphinx-attempts-{ENVIRONMENT}/events")["items"]:
         if event.get("reason") not in {
             "FailedCreate",
             "FailedMount",
@@ -141,6 +145,7 @@ def cluster_metrics(metrics):
     if (
         details["arn"] != f"arn:aws:eks:{REGION}:{account}:cluster/{CLUSTER}"
         or details["resourcesVpcConfig"]["endpointPublicAccess"]
+        or (ENVIRONMENT == "prod" and not details.get("tags", {}).get("SphinxRuntime", "").startswith("sphinx-prod-live-"))
     ):
         raise ValueError("unexpected EKS endpoint")
     context = ssl.create_default_context(
@@ -156,6 +161,8 @@ def cluster_metrics(metrics):
 
 def site_metrics(metrics):
     origin = os.environ["SPHINX_ORIGIN"]
+    if ENVIRONMENT == "prod" and origin in ("https://sphinxjudge.duckdns.org", "https://sphinx-prod.test"):
+        raise ValueError("production hostname required")
     if not re.fullmatch(r"https://[a-z0-9.-]+", origin):
         raise ValueError("invalid site origin")
     for name, path in (
@@ -213,7 +220,7 @@ def budget_metrics():
 
 
 def snapshot(budget):
-    metrics = {"sphinx_expected": int(os.environ.get("EXPECT_DEV") == "true"), **budget}
+    metrics = {"sphinx_expected": int(os.environ.get(LIFECYCLE) == "true"), **budget}
     memory = {
         row.split(":")[0]: int(row.split()[1]) * 1024
         for row in Path("/proc/meminfo").read_text().splitlines()
@@ -273,8 +280,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     if not re.fullmatch("[0-9]{12}", os.environ["AWS_ACCOUNT_ID"]) or os.environ[
-        "EXPECT_DEV"
+        LIFECYCLE
     ] not in ("true", "false"):
-        raise SystemExit("Check account and dev lifecycle settings")
+        raise SystemExit("Check account and environment lifecycle settings")
     threading.Thread(target=collect, daemon=True).start()
-    HTTPServer(("127.0.0.1", 9477), Handler).serve_forever()
+    HTTPServer(("127.0.0.1", 9478 if ENVIRONMENT == "prod" else 9477), Handler).serve_forever()

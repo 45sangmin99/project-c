@@ -38,7 +38,7 @@ run "shared_dev" {
     error_message = "ALB must preserve Next.js auth and route API and WebSocket separately."
   }
   assert {
-    condition     = length(aws_nat_gateway.outbound) == 1 && length(aws_eip.outbound) == 1 && length(aws_route.internet) == 2 && aws_eks_node_group.services.scaling_config[0].min_size == 1
+    condition     = length(aws_nat_gateway.outbound) == 1 && length(aws_eip.outbound) == 1 && length(aws_route.internet) == 2 && aws_eks_node_group.services["services"].scaling_config[0].min_size == 1
     error_message = "Dev shares one public NAT and starts with a single service node."
   }
   assert {
@@ -59,7 +59,7 @@ run "prod" {
     system_policy_ready = true
   }
   assert {
-    condition     = aws_eks_cluster.main.deletion_protection && length(aws_nat_gateway.outbound) == 2 && length(aws_eip.outbound) == 2 && length(aws_eks_addon.dns) == 1 && aws_eks_node_group.services.scaling_config[0].min_size == 2
+    condition     = aws_eks_cluster.main.deletion_protection && length(aws_nat_gateway.outbound) == 2 && length(aws_eip.outbound) == 2 && length(aws_eks_addon.dns) == 1 && length(aws_eks_node_group.services) == 2 && alltrue([for g in aws_eks_node_group.services : g.scaling_config[0].min_size == 1 && length(g.subnet_ids) == 1]) && length(distinct(flatten([for g in aws_eks_node_group.services : tolist(g.subnet_ids)]))) == 2 && sum([for g in aws_eks_node_group.services : g.scaling_config[0].max_size]) == var.capacity.service_max && aws_elasticache_replication_group.cache.multi_az_enabled && aws_lb.shared.enable_deletion_protection
     error_message = "Production requires protection, two nodes and an AZ-local NAT path."
   }
 }
@@ -98,4 +98,34 @@ run "reject_wide_monitor" {
   command = plan
   variables { monitor = { role = "arn:aws:iam::000000000000:role/PlayGroundObserver", private_cidr = "10.0.0.0/24" } }
   expect_failures = [var.monitor]
+}
+
+run "closed_rehearsal" {
+  command = plan
+  variables {
+    environment   = "prod"
+    runtime_id    = "sphinx-prod-trial-111"
+    cleanup_role  = null
+    private_trial = true
+    ingress       = { host = "sphinx-prod.test", certificate_arn = "arn:aws:acm:ap-northeast-2:000000000000:certificate/00000000-1234-1234-1234-000000000000", trusted_cidrs = ["10.0.0.15/32"] }
+  }
+  assert {
+    condition     = aws_lb.shared.internal && length(aws_nat_gateway.outbound) == 1 && length(aws_route53_record.service) == 0 && length(aws_eks_node_group.services) == 2
+    error_message = "A rehearsal must not have public ingress or a DNS record."
+  }
+}
+run "prod_dns" {
+  command = plan
+  variables {
+    environment         = "prod"
+    runtime_id          = "sphinx-prod-live"
+    cleanup_role        = null
+    system_policy_ready = true
+    dns_zone_id         = "Z0123456789ABC"
+    publish_dns         = true
+  }
+  assert {
+    condition     = length(aws_route53_record.service) == 1 && !aws_route53_record.service[0].allow_overwrite
+    error_message = "DNS must not overwrite an existing service."
+  }
 }

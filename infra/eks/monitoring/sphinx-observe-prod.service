@@ -1,0 +1,27 @@
+[Unit]
+Description=Sphinx production read-only metrics on PlayGround
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=true
+ExecStart=/usr/bin/python3 -IB /opt/sphinx-observe/probe.py
+EnvironmentFile=/etc/sphinx-observe/monitor-prod.env
+Environment=SPHINX_ENVIRONMENT=prod AWS_MAX_ATTEMPTS=2 AWS_REGION=ap-northeast-2 AWS_PAGER= HOME=/run/sphinx-observe-prod
+RuntimeDirectory=sphinx-observe-prod
+RuntimeDirectoryMode=0700
+MemoryMax=192M
+UMask=0077
+Restart=on-failure
+RestartSec=20
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

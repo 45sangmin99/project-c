@@ -1,13 +1,14 @@
-name: Verify and deploy dev site
+name: Verify and deploy Sphinx
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
   push:
-    branches: [dev]
+    branches: [dev, main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: project-c-dev-site-${{ github.ref }}
+  group: project-c-site-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
@@ -27,7 +28,7 @@ jobs:
       - name: Check the web and API workspaces
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-          # Next.js fixes the /api address at build time. The API Service in dev uses this name.
+          # Next.js fixes the /api address at build time. The API Service in both clusters uses this name.
           API_ORIGIN: http://api:4000
           # The host decides at run time whether proctoring is offered. This keeps its code in the shared layout.
           PROCTORING: 'on'
@@ -50,10 +51,10 @@ jobs:
       - name: Build the API container and test it with PostgreSQL 17
         run: bash deploy/build-api.sh
       - name: Export the tested images
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         run: docker save "project-c-dev-web:$GITHUB_SHA" "project-c-dev-api:$GITHUB_SHA" -o "$RUNNER_TEMP/web.tar"
       - name: Keep this delivery for one day
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         id: upload
         uses: actions/upload-artifact@v7
         with:
@@ -62,12 +63,25 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 1
+      - name: Report an unconfigured production account
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROJECT_C_PROD_ROLE_ARN == ''
+        run: |
+          echo '::warning::Production delivery is not configured. No AWS session or deployment was started.'
+          echo '### 운영 배포 대기' >> "$GITHUB_STEP_SUMMARY"
+          echo '앱 검증을 마쳤습니다. 운영 기반을 준비하고 PROJECT_C_PROD_ROLE_ARN을 등록한 뒤 main에서 이 워크플로를 다시 실행하세요.' >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository == '45sangmin99/project-c'
+    if: >-
+      github.repository == '45sangmin99/project-c' && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/dev') ||
+        (github.ref == 'refs/heads/main' && (
+          github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'push' && vars.PROJECT_C_PROD_ROLE_ARN != '')
+        ))
+      )
     needs: verify
     runs-on: ubuntu-24.04
-    timeout-minutes: 36
+    timeout-minutes: 56
     permissions:
       contents: read
       actions: read
@@ -79,17 +93,34 @@ jobs:
       - name: Load the exact images tested by this run
         id: delivery
         env:
-          ORIGINAL_ROLE: ${{ vars.PROJECT_C_DEV_ROLE_ARN }}
+          DEV_ROLE: ${{ vars.PROJECT_C_DEV_ROLE_ARN }}
+          PROD_ROLE: ${{ vars.PROJECT_C_PROD_ROLE_ARN }}
           ARTIFACT_ID: ${{ needs.verify.outputs.artifact }}
           DIGEST: ${{ needs.verify.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$ORIGINAL_ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/ProjectCDevDeploy$ ]]
-          account="${BASH_REMATCH[1]}"
+          case "$GITHUB_REF" in
+            refs/heads/dev)
+              [[ "$DEV_ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/ProjectCDevDeploy$ ]]
+              account="${BASH_REMATCH[1]}"
+              role=SphinxDevEksRelease
+              target=dev ;;
+            refs/heads/main)
+              [[ "$PROD_ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/SphinxProdEksRelease$ ]] || {
+                echo '::error::Set PROJECT_C_PROD_ROLE_ARN after preparing the production base'
+                exit 1
+              }
+              account="${BASH_REMATCH[1]}"
+              role=SphinxProdEksRelease
+              target=prod ;;
+            *) exit 1 ;;
+          esac
           echo "account=$account" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "role=$role" >> "$GITHUB_OUTPUT"
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
           archive="$RUNNER_TEMP/delivery.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
           echo "$DIGEST  $archive" | sha256sum --check -
@@ -108,17 +139,17 @@ jobs:
           test -x "$PWD/plugin/usr/local/sessionmanagerplugin/bin/session-manager-plugin"
           echo "$PWD/plugin/usr/local/sessionmanagerplugin/bin" >> "$GITHUB_PATH"
           command -v kubectl
-      - name: Authenticate for the dev service release only
+      - name: Authenticate for this branch only
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: arn:aws:iam::${{ steps.delivery.outputs.account }}:role/SphinxDevEksRelease
-          role-session-name: dev-images-${{ github.run_id }}-${{ github.run_attempt }}
-          role-duration-seconds: 2100
+          role-to-assume: arn:aws:iam::${{ steps.delivery.outputs.account }}:role/${{ steps.delivery.outputs.role }}
+          role-session-name: ${{ steps.delivery.outputs.target }}-images-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 3300
           aws-region: ap-northeast-2
           retry-max-attempts: 3
-      - name: Publish and roll out the tested service images on sphinx-dev
+      - name: Publish the tested service images and update an active cluster
         env:
-          INSTANCE_ID: ${{ vars.PROJECT_C_DEV_INSTANCE_ID }}
+          INSTANCE_ID: ${{ github.ref == 'refs/heads/dev' && vars.PROJECT_C_DEV_INSTANCE_ID || '' }}
           ACCOUNT: ${{ steps.delivery.outputs.account }}
           GH_TOKEN: ${{ github.token }}
         run: bash deploy/eks-release.sh

@@ -101,6 +101,8 @@ def configure_system():
 
 
 def install_controllers(values):
+    cluster_name = values.get("cluster", CLUSTER)
+    ha = 2 if cluster_name == "sphinx-prod" else 1
     versions = json.loads(os.environ["EKS_CONTROLLERS"])
     charts = [
         ("karpenter-crd", "oci://public.ecr.aws/karpenter/karpenter-crd", None, {}),
@@ -110,11 +112,11 @@ def install_controllers(values):
             None,
             {
                 "settings": {
-                    "clusterName": CLUSTER,
+                    "clusterName": cluster_name,
                     "clusterEndpoint": values["endpoint"],
                 },
                 "serviceAccount": {"name": "karpenter"},
-                "replicas": 1,
+                "replicas": ha,
             },
         ),
         (
@@ -122,7 +124,7 @@ def install_controllers(values):
             "cluster-autoscaler",
             "https://kubernetes.github.io/autoscaler",
             {
-                "autoDiscovery": {"clusterName": CLUSTER},
+                "autoDiscovery": {"clusterName": cluster_name},
                 "awsRegion": REGION,
                 "rbac": {"serviceAccount": {"name": "cluster-autoscaler"}},
                 "image": {"tag": versions["autoscalerImage"]},
@@ -133,11 +135,11 @@ def install_controllers(values):
             "aws-load-balancer-controller",
             "https://aws.github.io/eks-charts",
             {
-                "clusterName": CLUSTER,
+                "clusterName": cluster_name,
                 "region": REGION,
                 "vpcId": values["vpc"],
                 "serviceAccount": {"name": "aws-load-balancer-controller"},
-                "replicaCount": 1,
+                "replicaCount": ha,
             },
         ),
         (
@@ -149,6 +151,8 @@ def install_controllers(values):
     ]
     for name, chart, repo, options in charts:
         version = versions[name]
+        if cluster_name == "sphinx-prod":
+            print("SPHINX installing", name, version, flush=True)
         require(
             re.fullmatch(r"\d+\.\d+\.\d+", version), "controller version must be pinned"
         )
@@ -176,9 +180,9 @@ def install_controllers(values):
         )
 
 
-def secret(name):
+def secret(name, namespace=NS):
     raw = aws(
-        "secretsmanager", "get-secret-value", "--secret-id", "/sphinx/dev/eks/" + name
+        "secretsmanager", "get-secret-value", "--secret-id", "/sphinx/" + namespace + "/eks/" + name
     )
     value = json.loads(raw["SecretString"])
     require(
@@ -201,7 +205,7 @@ def apply(manifest):
     )
 
 
-def write_secret(name, values, kind="Opaque"):
+def write_secret(name, values, kind="Opaque", namespace=NS):
     # The manifest stays on stdin. Server-side apply avoids last-applied copies.
     data = {k: base64.b64encode(v.encode()).decode() for k, v in values.items()}
     apply(
@@ -210,21 +214,21 @@ def write_secret(name, values, kind="Opaque"):
                 "apiVersion": "v1",
                 "kind": "Secret",
                 "type": kind,
-                "metadata": {"namespace": NS, "name": name},
+                "metadata": {"namespace": namespace, "name": name},
                 "data": data,
             }
         )
     )
 
 
-def validate_collector(tls):
+def validate_collector(tls, namespace=NS):
     certificate = tls["tls.crt"]
     command("openssl", "x509", "-noout", "-checkend", "86400", stdin=certificate)
     dns = command(
         "openssl", "x509", "-noout", "-ext", "subjectAltName", stdin=certificate
     )
     require(
-        "collector.dev.svc" in re.findall(r"DNS:([^,\s]+)", dns),
+        f"collector.{namespace}.svc" in re.findall(r"DNS:([^,\s]+)", dns),
         "collector certificate SAN missing",
     )
     # Keep private keys off disk and out of command-line arguments and error messages.
@@ -242,25 +246,33 @@ def validate_collector(tls):
             "-purpose",
             "sslserver",
             "-verify_hostname",
-            "collector.dev.svc",
+            f"collector.{namespace}.svc",
             "-trusted",
             str(ca),
             stdin=certificate,
         )
 
 
-def install_secrets(values):
+def install_secrets(values, namespace=NS, prepared=None):
+    prod = namespace == "prod"
+    require(namespace in ("dev", "prod") and (not prod or values.get("environment") == "prod"), "wrong scope")
     keys = set()
     environments = {}
     for role in ORDER:
-        env = secret(role + "-env")
+        env = (prepared[role] if prepared else secret(role + "-env", namespace)) if prod else secret(role + "-env")
+        if prod:
+            require(not any(k.startswith(("DEV_", "TEST_", "SPHINX_SQLITE", "LOCAL_", "DEBUG", "AUTH_URL")) or k in {"API_DOCS", "PROCTORING"} for k in env), "development override in prod")
+            if role == "web" and not prepared:
+                require(env.get("AUTH_ENABLED") == "true" and env.get("AUTH_JWT_PRIVATE_KEY") and any(
+                    env.get(f"AUTH_{provider}_ID") and env.get(f"AUTH_{provider}_SECRET")
+                    for provider in ("GITHUB", "GOOGLE")), "production OAuth is not configured")
         database = urlparse(env["DATABASE_URL"])
         query = parse_qs(database.query)
         require(
-            database.path == "/" + dev_database()
+            database.path == "/" + ("sphinx_prod" if prod else dev_database())
             and database.scheme in ("postgres", "postgresql")
             and set(query) == {"sslmode", "sslrootcert"}
-            and database.username == "sphinx_dev_" + role
+            and database.username == f"sphinx_{namespace}_" + role
             and database.hostname == os.environ["PGHOST"]
             and query.get("sslmode") == ["verify-full"]
             and query.get("sslrootcert") == ["/etc/ssl/rds.pem"],
@@ -304,26 +316,29 @@ def install_secrets(values):
             )
         environments[role] = env
     require(len(keys) == 1 and next(iter(keys)).strip(), "signing material mismatch")
-    tls = secret("collector")
-    validate_collector(tls)
+    tls = (prepared["collector"] if prepared else secret("collector", namespace)) if prod else secret("collector")
+    if prod:
+        validate_collector(tls, namespace)
+    else:
+        validate_collector(tls)
     for role, env in environments.items():
-        write_secret(role + "-env", env)
-    write_secret("collector-trust", {"ca.crt": tls["ca.crt"]})
+        write_secret(role + "-env", env, namespace=namespace)
+    write_secret("collector-trust", {"ca.crt": tls["ca.crt"]}, namespace=namespace)
     write_secret(
         "collector-tls",
         {s: tls[s] for s in ["tls.crt", "tls.key"]},
-        "kubernetes.io/tls",
+        "kubernetes.io/tls", namespace=namespace,
     )
 
 
-def render(values):
+def render(values, namespace=NS):
     bundle = command(
         "helm",
         "template",
         "sphinx",
         str(ROOT / "chart"),
         "-n",
-        NS,
+        namespace,
         "-f",
         "-",
         stdin=json.dumps(values),

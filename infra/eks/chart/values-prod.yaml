@@ -1,0 +1,20 @@
+# 실제 VPC, 이미지 digest, 저장소, 인증정보는 실행 시 결정한다.
+environment: prod
+cluster: sphinx-prod
+replicas: {web: 2, api: 2, relay: 2, worker: 2}
+autoscaling:
+  max: {web: 6, api: 8, relay: 6, worker: 4}
+  cpu: 65
+services:
+  web:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  api:
+    requests: {cpu: 300m, memory: 512Mi}
+    limits: {cpu: "2", memory: 1536Mi}
+  relay:
+    requests: {cpu: 150m, memory: 256Mi}
+    limits: {cpu: "1", memory: 768Mi}
+  worker:
+    requests: {cpu: 200m, memory: 384Mi}
+    limits: {cpu: "1", memory: 1Gi}

@@ -26,8 +26,24 @@ spec:
       serviceAccountName: {{ $role }}
       automountServiceAccountToken: {{ eq $role "worker" }}
       nodeSelector: {sphinx.run/pool: services}
+      {{- if eq $.Values.environment "prod" }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 2
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: [pod-template-hash]
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: {{ $role }}}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: {{ $role }}}
+      {{- end }}
       enableServiceLinks: false
-      terminationGracePeriodSeconds: {{ ternary 150 60 (eq $role "worker") }}
+      terminationGracePeriodSeconds: {{ ternary 150 (ternary 75 60 (eq $.Values.environment "prod")) (eq $role "worker") }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -45,6 +61,9 @@ spec:
             - secretRef: {name: {{ $role }}-env}
           env:
             - {name: PORT, value: {{ $port | quote }}}
+            {{- if eq $.Values.environment "prod" }}
+            - {name: NODE_ENV, value: "production"}
+            {{- end }}
             - {name: AWS_REGION, value: {{ $.Values.region | quote }}}
             - {name: WORKSPACES_ENABLED, value: "true"}
             - {name: PROBLEM_CATALOG_ENABLED, value: "true"}
@@ -98,7 +117,12 @@ spec:
             initialDelaySeconds: 40
             periodSeconds: 15
             timeoutSeconds: 4
-          {{- if eq $role "relay" }}
+          {{- if and (eq $.Values.environment "prod") (ne $role "worker") }}
+          # Give the ALB controller time to remove a terminating target
+          # before the process gets SIGTERM. Leave time for in-flight work.
+          lifecycle:
+            preStop: {sleep: {seconds: 15}}
+          {{- else if eq $role "relay" }}
           lifecycle:
             preStop: {sleep: {seconds: 10}}
           {{- end }}

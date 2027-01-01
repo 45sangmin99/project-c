@@ -90,3 +90,45 @@ class DeliveryTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "identity"):
             release.rollout(REPO, NEW, self.check)
         self.assertFalse(self.updated)
+
+    def test_branch_is_the_only_source_of_target(self):
+        self.assertEqual(release.target("refs/heads/main", "push"), "prod")
+        self.assertEqual(release.target("refs/heads/main", "workflow_dispatch"), "prod")
+        self.assertEqual(release.target("refs/heads/dev", "push"), "dev")
+        for ref, event in [("main", "push"), ("refs/heads/dev", "workflow_dispatch"),
+                           ("refs/heads/main", "pull_request"), ("refs/heads/feature", "push")]:
+            with self.assertRaises(RuntimeError):
+                release.target(ref, event)
+
+    def test_production_smoke_failure_rolls_back_in_reverse_even_when_hpa_scaled(self):
+        prod_repo = REPO.replace("/dev-", "/prod-")
+        self.enterContext(patch.object(release, "TARGET", "prod"))
+        for item in self.live.values():
+            item["metadata"]["namespace"] = "prod"
+            item["spec"]["template"]["spec"]["containers"][0]["image"] = prod_repo + "@" + "sha256:" + "a" * 64
+            self.assertFalse(release.ready(item))
+            item["spec"]["replicas"] = 2
+            for metric in ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"):
+                item["status"][metric] = 2
+
+        def failed_check():
+            web = self.live["web"]
+            web["metadata"]["generation"] += 1
+            web["status"]["observedGeneration"] += 1
+            web["spec"]["replicas"] = 3
+            for metric in ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"):
+                web["status"][metric] = 3
+            raise RuntimeError("HTTPS broken")
+
+        with self.assertRaisesRegex(RuntimeError, "HTTPS broken"):
+            release.rollout(prod_repo, NEW, self.check, failed_check)
+        self.assertEqual(self.updated, list(release.ORDER) + list(reversed(release.ORDER)))
+        self.assertEqual(self.live["web"]["spec"]["replicas"], 3)
+
+    def test_production_does_not_treat_a_template_change_as_scaling(self):
+        old = deployment("worker")
+        new = copy.deepcopy(old)
+        new["metadata"]["generation"] += 2
+        new["spec"]["template"]["spec"]["containers"][0]["command"] = ["changed"]
+        with patch.object(release, "TARGET", "prod"):
+            self.assertFalse(release.matching_revision(new, old, 8))

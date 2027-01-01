@@ -81,9 +81,42 @@ variable "capacity" {
   }
 }
 locals {
-  cluster   = "sphinx-${var.environment}"
-  dev       = var.environment == "dev"
-  minimum   = local.dev ? 1 : 2
-  nat_zones = local.dev ? toset(["ap-northeast-2a"]) : toset(keys(var.network.zones))
-  workers   = [for z in var.network.zones : z.worker]
+  cluster    = "sphinx-${var.environment}"
+  dev        = var.environment == "dev"
+  single_nat = local.dev || var.private_trial
+  nat_zones  = local.single_nat ? toset(["ap-northeast-2a"]) : toset(keys(var.network.zones))
+  workers    = [for z in var.network.zones : z.worker]
+}
+
+variable "private_trial" {
+  type        = bool
+  default     = false
+  description = "Private, temporary rehearsal only. Never use this path for a public release."
+  validation {
+    condition = !var.private_trial || (
+      var.environment == "prod" && startswith(var.runtime_id, "sphinx-prod-trial-") &&
+      var.ingress.host == "sphinx-prod.test" && var.dns_zone_id == null &&
+      alltrue([for net in var.ingress.trusted_cidrs : startswith(net, "10.") && endswith(net, "/32")])
+    )
+    error_message = "Trial traffic is restricted to private test clients with no public DNS."
+  }
+}
+
+variable "dns_zone_id" {
+  description = "Optional existing Route 53 hosted zone. Publish only after readiness."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.dns_zone_id == null ? true : var.environment == "prod" && can(regex("^Z[A-Z0-9]{5,32}$", var.dns_zone_id))
+    error_message = "Provide a production hosted zone ID."
+  }
+}
+
+variable "publish_dns" {
+  type    = bool
+  default = false
+  validation {
+    condition     = !var.publish_dns || (var.dns_zone_id != null && var.system_policy_ready && !var.private_trial)
+    error_message = "Only a bootstrapped public prod runtime can publish a DNS alias."
+  }
 }

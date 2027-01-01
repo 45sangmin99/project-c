@@ -12,7 +12,7 @@ resource "aws_route" "internet" {
   for_each               = var.network.zones
   route_table_id         = each.value.worker_routes
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.outbound[local.dev ? "ap-northeast-2a" : each.key].id
+  nat_gateway_id         = aws_nat_gateway.outbound[local.single_nat ? "ap-northeast-2a" : each.key].id
 }
 
 # Additional service-only SG. The primary EKS group handles Kubernetes traffic.
@@ -56,7 +56,9 @@ resource "aws_elasticache_replication_group" "cache" {
   replication_group_id       = "${local.cluster}-routes"
   description                = "Disposable, non-authoritative Sphinx routing cache"
   node_type                  = var.capacity.redis_node
-  num_cache_clusters         = 1
+  num_cache_clusters         = local.single_nat ? 1 : 2
+  automatic_failover_enabled = !local.single_nat
+  multi_az_enabled           = !local.single_nat
   engine                     = "redis"
   engine_version             = var.versions.redis
   at_rest_encryption_enabled = true

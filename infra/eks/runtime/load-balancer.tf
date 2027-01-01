@@ -25,6 +25,17 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
   from_port         = 443
   to_port           = 443
 }
+# A restricted public launch still needs to verify the real certificate
+# before publishing DNS. The management host lives in zone A.
+resource "aws_vpc_security_group_ingress_rule" "operator_smoke" {
+  count             = local.delivery && !contains(var.ingress.trusted_cidrs, "0.0.0.0/0") ? 1 : 0
+  security_group_id = aws_security_group.front.id
+  cidr_ipv4         = "${aws_eip.outbound["ap-northeast-2a"].public_ip}/32"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "Verify HTTPS through the operator NAT before publishing DNS"
+}
 resource "aws_vpc_security_group_egress_rule" "targets" {
   for_each                     = toset(["3000", "4000"])
   security_group_id            = aws_security_group.front.id
@@ -43,10 +54,10 @@ resource "aws_vpc_security_group_ingress_rule" "targets" {
 }
 resource "aws_lb" "shared" {
   name                       = "${local.cluster}-alb"
-  internal                   = false
+  internal                   = var.private_trial
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.front.id]
-  subnets                    = [for zone in var.network.zones : zone.public]
+  subnets                    = var.private_trial ? local.workers : [for zone in var.network.zones : zone.public]
   idle_timeout               = 120
   enable_deletion_protection = !local.dev
   drop_invalid_header_fields = true
@@ -96,4 +107,18 @@ resource "aws_lb_listener_rule" "routes" {
     type             = "forward"
     target_group_arn = aws_lb_target_group.services[each.value.component].arn
   }
+}
+
+resource "aws_route53_record" "service" {
+  count           = var.publish_dns ? 1 : 0
+  zone_id         = var.dns_zone_id
+  name            = var.ingress.host
+  type            = "A"
+  allow_overwrite = false
+  alias {
+    name                   = aws_lb.shared.dns_name
+    zone_id                = aws_lb.shared.zone_id
+    evaluate_target_health = true
+  }
+  depends_on = [aws_lb_listener_rule.routes]
 }

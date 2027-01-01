@@ -1,6 +1,6 @@
 {
   "uid": "sphinx-dev",
-  "title": "Sphinx 개발 환경",
+  "title": "Sphinx 서비스 상태",
   "schemaVersion": 40,
   "timezone": "browser",
   "time": {
@@ -33,7 +33,7 @@
         {
           "refId": "A",
           "expr": "sphinx_service_ready",
-          "legendFormat": "{{service}}",
+          "legendFormat": "{{environment}} · {{service}}",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -42,7 +42,7 @@
         {
           "refId": "B",
           "expr": "sphinx_db_reachable",
-          "legendFormat": "DB",
+          "legendFormat": "{{environment}} · DB",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -51,7 +51,7 @@
         {
           "refId": "C",
           "expr": "sphinx_probe_ready",
-          "legendFormat": "수집",
+          "legendFormat": "{{environment}} · 수집",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -83,7 +83,7 @@
         {
           "refId": "A",
           "expr": "sphinx_nodes",
-          "legendFormat": "워커",
+          "legendFormat": "{{environment}} · 워커",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -92,7 +92,7 @@
         {
           "refId": "B",
           "expr": "sphinx_attempt_jobs",
-          "legendFormat": "응시 작업",
+          "legendFormat": "{{environment}} · 응시 작업",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -101,7 +101,7 @@
         {
           "refId": "C",
           "expr": "sphinx_recent_pod_failures",
-          "legendFormat": "최근 생성 실패",
+          "legendFormat": "{{environment}} · 최근 생성 실패",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -133,7 +133,7 @@
         {
           "refId": "A",
           "expr": "sphinx_host_memory_ratio",
-          "legendFormat": "PlayGround",
+          "legendFormat": "{{environment}} · PlayGround",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -142,7 +142,7 @@
         {
           "refId": "B",
           "expr": "sphinx_peak_node_memory_ratio",
-          "legendFormat": "워커 최대",
+          "legendFormat": "{{environment}} · 워커 최대",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -174,7 +174,7 @@
         {
           "refId": "A",
           "expr": "sphinx_root_free_bytes",
-          "legendFormat": "여유",
+          "legendFormat": "{{environment}} · 여유",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -247,7 +247,7 @@
         {
           "refId": "A",
           "expr": "sphinx_budget_cost_usd",
-          "legendFormat": "누적",
+          "legendFormat": "{{environment}} · 누적",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
@@ -256,7 +256,7 @@
         {
           "refId": "B",
           "expr": "sphinx_budget_limit_usd",
-          "legendFormat": "한도",
+          "legendFormat": "{{environment}} · 한도",
           "datasource": {
             "type": "prometheus",
             "uid": "sphinx"
