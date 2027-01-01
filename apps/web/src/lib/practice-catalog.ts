@@ -1,9 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cache } from 'react';
+import {
+  publicCatalog,
+  publicProblem,
+  workspaceProblem,
+  type PublicProblem,
+  type PublicSummary,
+} from '@project-c/contracts';
 import { z } from 'zod';
-import { practiceReviews, type PracticeReview } from './practice-review';
-import { getTossStatement, TOSS_CHALLENGE } from './toss-statement';
+import {
+  isListedPractice,
+  matchesPractice,
+  practiceReviews,
+  TOSS_CHALLENGE,
+  type PracticeReview,
+} from '@project-c/contracts/practice-review';
+import { getTossStatement } from './toss-statement';
 import { getGitHubStatement } from './github-statement';
 import { isPracticeSource } from './practice-source';
 import { findSampleProblem } from '../app/sample-problems';
@@ -116,6 +129,7 @@ const manifestSchema = z.object({
 export type PracticeManifest = z.infer<typeof manifestSchema> & {
   readonly review: PracticeReview;
   readonly statement?: string;
+  readonly publication?: PublicProblem;
 };
 const resourcesSchema = z.array(
   z.object({
@@ -180,7 +194,99 @@ const readManifest = cache(async (id: string): Promise<PracticeManifest> => {
   };
 });
 
+// 공개 정보만 조회한다. 사용자 쿠키와 채점 자료를 전달하지 않는다.
+const readPublication = cache(async (id?: string) => {
+  if (
+    process.env.PROBLEM_CATALOG_ENABLED !== 'true' ||
+    (id !== undefined && !workspaceProblem.safeParse(id).success)
+  )
+    return undefined;
+  const origin = process.env.API_ORIGIN ?? 'http://127.0.0.1:4000';
+  const response = await fetch(
+    new URL('/api/practice-problems' + (id ? '/' + id : ''), origin),
+    { cache: 'no-store', signal: AbortSignal.timeout(10000) },
+  );
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error('공개 문제를 불러오지 못했습니다.');
+  const json: unknown = await response.json();
+  return json;
+});
+
+function publishedSummary(row: PublicSummary) {
+  const {
+    id,
+    title,
+    client,
+    request,
+    job,
+    audience,
+    source: basis,
+    hasFollowUp,
+    timeLimitMinutes,
+    number,
+    averageRating,
+    ratingCount,
+  } = row;
+  return {
+    id,
+    title,
+    client,
+    request,
+    job,
+    difficulty: row.difficulty ?? undefined,
+    audience,
+    basis,
+    hasFollowUp,
+    timeLimitMinutes,
+    state: 'not-started' as const,
+    averageScore: null,
+    publication: {
+      number,
+      averageRating,
+      ratingCount,
+      workspace: row.workspace,
+    },
+  };
+}
+function publishedManifest(
+  row: PublicProblem,
+  legacy?: PracticeManifest,
+): PracticeManifest {
+  // 기존 모의 풀이에 쓰는 양식과 로컬 자료 목록은 유지한다. 외부 원문은 허가된 DB 지문만 사용한다.
+  const {
+    title,
+    client,
+    job,
+    request,
+    timeLimitMinutes,
+    keywords,
+    sourceUrl,
+    statement,
+  } = row;
+  return {
+    ...legacy,
+    title,
+    client,
+    job,
+    request,
+    timeLimitMinutes,
+    keywords,
+    sourceUrl,
+    statement,
+    difficulty: row.difficulty ?? undefined,
+    review: { basis: row.source, audience: row.audience },
+    sections: row.sections.length ? row.sections : (legacy?.sections ?? []),
+    questions: legacy?.questions ?? [],
+    implementation: row.implementation ?? legacy?.implementation,
+    deliverables: row.deliverables ?? legacy?.deliverables,
+    acceptFiles: row.acceptFiles ?? legacy?.acceptFiles,
+    submissionLinks: row.submissionLinks ?? legacy?.submissionLinks ?? [],
+    publication: row,
+  };
+}
+
 function summarize(id: string, manifest: PracticeManifest) {
+  if (manifest.publication) return publishedSummary(manifest.publication);
   const { title, client, request, difficulty, job, timeLimitMinutes } =
     manifest;
   return {
@@ -196,51 +302,72 @@ function summarize(id: string, manifest: PracticeManifest) {
     timeLimitMinutes: timeLimitMinutes ?? null,
     state: 'not-started' as const,
     averageScore: null,
+    publication: undefined,
   };
 }
 export type CatalogEntry = ReturnType<typeof summarize>;
 
 export async function listProblems(query = ''): Promise<CatalogEntry[]> {
+  const data = await readPublication();
+  const db = data ? publicCatalog.parse(data) : { problems: [], migrated: [] };
+  const published = new Map(db.problems.map((row) => [row.id, row]));
+  const migrated = new Set(db.migrated);
+  const ids = [...practiceReviews.keys()].every((id) => migrated.has(id))
+    ? []
+    : await readIndex();
   const entries = await Promise.all(
-    (await readIndex()).map(async (id) => ({
-      id,
-      manifest: await readManifest(id),
-    })),
+    [...new Set([...ids, ...published.keys()])].map(async (id) => {
+      const row = published.get(id);
+      if (row) return { item: publishedSummary(row), keywords: row.keywords };
+      if (migrated.has(id)) return undefined;
+      const manifest = await readManifest(id);
+      if (!isListedPractice(manifest.review, manifest)) return undefined;
+      return {
+        item: summarize(id, manifest),
+        keywords: manifest.keywords ?? [],
+      };
+    }),
   );
-  const words = query.trim().toLowerCase().split(/\s+/);
   return entries
-    .filter(({ id, manifest }) => {
-      const { title, client, job, request, review, keywords = [] } = manifest;
-      const terms = [
-        id,
-        title,
-        client,
-        job,
-        request,
-        review.audience,
-        review.basis,
-        ...keywords,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .replace(/\s/g, '');
-      return words.every((word) => terms.includes(word));
-    })
-    .map(({ id, manifest }) => summarize(id, manifest));
+    .filter((entry) => entry !== undefined)
+    .filter(({ item, keywords }) => matchesPractice(query, item, keywords))
+    .map(({ item }) => item);
 }
 
 export async function getProblem(
   id: string,
   withFiles = false,
+  options?: { forAttempt: boolean },
 ): Promise<ProblemDetails | undefined> {
   // 과거 초대장과 리포트의 숫자 링크는 유지하되 공개 목록에는 노출하지 않는다.
   if (/^\d+$/.test(id)) {
     return findSampleProblem(id);
   }
-  if (!(await readIndex()).includes(id)) {
-    return undefined;
+  let data = await readPublication(id);
+  if (!data && id.startsWith('rastra-')) {
+    // 공개 목록에서 내린 문제는 과거 응시 화면에서만 본인 확인 후 불러온다.
+    if (
+      !options?.forAttempt ||
+      process.env.PROBLEM_CATALOG_ENABLED !== 'true' ||
+      !workspaceProblem.safeParse(id).success
+    )
+      return undefined;
+    const { fetchApi } = await import('./server/api');
+    const response = await fetchApi(
+      '/practice-problems/' + id + '/attempt-copy',
+    );
+    if ([401, 403, 404].includes(response.status)) return undefined;
+    if (!response.ok) throw new Error('응시한 문제를 불러오지 못했습니다.');
+    data = (await response.json()) as unknown;
   }
-  const practice = await readManifest(id);
+  const row = data ? publicProblem.parse(data) : undefined;
+  const legacy =
+    (!row || (!row.workspace && practiceReviews.has(id))) &&
+    (await readIndex()).includes(id)
+      ? await readManifest(id)
+      : undefined;
+  const practice = row ? publishedManifest(row, legacy) : legacy;
+  if (!practice) return undefined;
   const files =
     withFiles && practice.files
       ? resourcesSchema.parse(await readProblemFile(`${id}/${practice.files}`))
@@ -248,10 +375,15 @@ export async function getProblem(
   return {
     ...summarize(id, practice),
     practice,
-    materials: files.map((file) => ({
-      ...file,
-      description: file.editable ? '편집 가능한 시작 파일' : '제공 자료',
-    })),
+    materials: practice.publication?.attachments.length
+      ? practice.publication.attachments.map(({ path, description }) => ({
+          path,
+          description,
+        }))
+      : files.map((file) => ({
+          ...file,
+          description: file.editable ? '편집 가능한 시작 파일' : '제공 자료',
+        })),
   };
 }
 
@@ -262,6 +394,7 @@ export async function getProblemWithStatement(
 ): Promise<ProblemDetails | undefined> {
   const problem = await getProblem(id, withFiles);
   const practice = problem?.practice;
+  if (practice?.publication) return problem;
   if (problem && practice?.sourceUrl === TOSS_CHALLENGE) {
     const original = await getTossStatement(practice);
     return { ...problem, ...summarize(id, original), practice: original };

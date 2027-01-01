@@ -38,7 +38,11 @@ export function AnswerSession({
   const [target, setTarget] = useState<AnswerTarget | null>();
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
-  const result = '/problems/' + encodeURIComponent(problemId) + '/result';
+  // 이전 브라우저 풀이의 답변을 저장한 뒤에는 그 풀이의 파일과 답변을 보여 준다.
+  const result =
+    '/problems/' +
+    encodeURIComponent(problemId) +
+    (isSample ? '/result' : '/result?source=browser');
 
   useEffect(() => {
     let active = true;

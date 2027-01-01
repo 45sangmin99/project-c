@@ -2,13 +2,18 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { z } from 'zod';
+import {
+  openConversation,
+  resetConversation,
+} from '../assistant/conversation-store';
 import type { SiteArea } from '../site-area';
 import { ButtonLink } from '../ui/button';
+import { Icon } from '../ui/icon';
 import { Toast, type ToastMessage } from '../ui/toast';
 import styles from './account.module.css';
 import { AlertsMenu, type UserAlert } from './alerts-menu';
-import { ProfileMenu } from './profile-menu';
+import { OPERATOR_LINK, ProfileMenu } from './profile-menu';
+import { useAccountStatus } from './use-account-status';
 
 export interface Account {
   readonly name: string;
@@ -23,52 +28,28 @@ interface HeaderAccountProps {
   readonly alerts: readonly UserAlert[];
 }
 
-const statusSchema = z.object({
-  providers: z.array(z.enum(['google', 'github'])),
-  user: z.object({ name: z.string() }).nullable(),
-});
-
 export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   const router = useRouter();
   const [hasUnread, setHasUnread] = useState(alerts.length > 0);
-  const [status, setStatus] = useState<
-    z.infer<typeof statusSchema> | null | 'unavailable'
-  >(null);
+  const status = useAccountStatus(area === 'personal');
   const [error, setError] = useState<ToastMessage | null>(null);
+  const memberId =
+    status && status !== 'unavailable' ? (status.user?.id ?? null) : undefined;
+
   useEffect(() => {
-    const controller = new AbortController();
-    async function refresh() {
-      try {
-        const response = await fetch('/api/auth/status', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error('계정 확인 실패');
-        }
-        setStatus(statusSchema.parse(await response.json()));
-      } catch {
-        if (!controller.signal.aborted) {
-          setStatus('unavailable');
-        }
-      }
+    // 다른 계정으로 바뀌면 앞 회원이 도우미와 나눈 대화를 지운다.
+    if (memberId !== undefined) {
+      openConversation(memberId);
     }
-    function checkStatus() {
-      void refresh();
-    }
-    checkStatus();
-    window.addEventListener('focus', checkStatus);
-    return () => {
-      controller.abort();
-      window.removeEventListener('focus', checkStatus);
-    };
-  }, []);
+  }, [memberId]);
+
   async function signOut() {
     try {
       const result = await fetch('/api/auth/logout', { method: 'POST' });
       if (!result.ok) {
         throw new Error('로그아웃 실패');
       }
+      resetConversation();
       window.location.replace('/login');
     } catch {
       setError({
@@ -84,15 +65,23 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
   if (status === 'unavailable') {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
-  const demo = status.providers.length === 0;
-  const viewer = demo
-    ? account
-    : status.user && { name: status.user.name, note: 'Sphinx 계정' };
+  const demo = !status.isEnabled;
+  const viewer = status.isGuest
+    ? { name: '게스트', note: '둘러보기 전용' }
+    : demo
+      ? account
+      : status.user && { name: status.user.name, note: 'Sphinx 계정' };
   if (!viewer) {
     return <ButtonLink href="/login">로그인</ButtonLink>;
   }
+  const showOperator = status.isAdmin && area !== 'operator';
   return (
     <div className={styles.accounts}>
+      {status.isGuest && (
+        <ButtonLink href="/login" size="small">
+          로그인
+        </ButtonLink>
+      )}
       {demo && (
         <AlertsMenu
           alerts={alerts}
@@ -100,11 +89,23 @@ export function HeaderAccount({ area, account, alerts }: HeaderAccountProps) {
           onReadAll={() => setHasUnread(false)}
         />
       )}
+      {showOperator && (
+        <ButtonLink
+          href={OPERATOR_LINK.href}
+          size="small"
+          className={styles.operatorButton}
+        >
+          <Icon icon={OPERATOR_LINK.icon} size={16} />
+          {OPERATOR_LINK.label}
+        </ButtonLink>
+      )}
       <ProfileMenu
         area={area}
         name={viewer.name}
         note={viewer.note}
-        showConnections={!demo}
+        isGuest={status.isGuest}
+        showConnections={!demo && !status.isGuest}
+        showOperator={showOperator}
         onSignOut={demo ? () => router.push('/login') : signOut}
       />
       <Toast message={error} onHide={() => setError(null)} />

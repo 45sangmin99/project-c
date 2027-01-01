@@ -7,11 +7,17 @@ import { createStudio } from '../../components/solver/solver';
 import { currentUser, endSession, getDatabase, startSession } from './identity';
 import { getIdentityConfig } from './identity-config';
 import { checkPlaygroundStorage } from './identity-storage';
+import { renewAccessToken } from './identity-tokens';
+import { createSigningKey } from './signing-key.fixture';
 
 vi.mock('server-only', () => ({}));
-const session = vi.hoisted(() => ({ token: '' }));
+const session = vi.hoisted(() => ({ token: '', access: '' }));
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ get: () => ({ value: session.token }) }),
+  cookies: async () => ({
+    get: (name: string) => ({
+      value: name.endsWith('access') ? session.access : session.token,
+    }),
+  }),
 }));
 
 const ORIGIN = 'https://sphinx.example';
@@ -26,6 +32,7 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', undefined);
   vi.stubEnv('AUTH_ENABLED', 'true');
   vi.stubEnv('AUTH_URL', ORIGIN);
+  vi.stubEnv('AUTH_JWT_PRIVATE_KEY', createSigningKey());
   vi.stubEnv('AUTH_GITHUB_ID', 'test');
   vi.stubEnv('AUTH_GITHUB_SECRET', 'test');
   vi.stubEnv('AUTH_GOOGLE_ID', undefined);
@@ -33,6 +40,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   session.token = '';
+  session.access = '';
   closeStorage();
   rmSync(directory, { recursive: true, force: true });
   vi.unstubAllEnvs();
@@ -61,11 +69,20 @@ test('웹 인증과 풀이 API가 같은 SQLite 파일을 공유하고 재시작
   }
   expect(checkPlaygroundStorage()).toBe(true);
   expect(getDatabase(config)).toBe(globalThis.sphinxPlaygroundDb);
-  session.token = await startSession(config, {
-    provider: 'github',
-    subject: '123',
-    name: '회원',
+  session.token =
+    (await startSession(config, {
+      provider: 'github',
+      subject: '123',
+      name: '회원',
+    })) ?? '';
+  const renewal = await renewAccessToken(config, {
+    accessToken: undefined,
+    refreshToken: session.token,
   });
+  if (renewal.status !== 'renewed') {
+    throw new Error('토큰을 만들지 못했습니다.');
+  }
+  session.access = renewal.token;
   const user = await currentUser();
   if (!user) {
     throw new Error('로그인 실패');
@@ -103,5 +120,13 @@ test('웹 인증과 풀이 API가 같은 SQLite 파일을 공유하고 재시작
     value: answer.value,
   });
   await endSession(config);
+  // 로그아웃하면 새 토큰을 만들 수 없다. 이미 만든 토큰은 만료될 때까지 남는다.
+  expect(
+    await renewAccessToken(config, {
+      accessToken: undefined,
+      refreshToken: session.token,
+    }),
+  ).toEqual({ status: 'ended' });
+  session.access = '';
   expect((await GET(new Request(url))).status).toBe(401);
 });

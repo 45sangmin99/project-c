@@ -124,7 +124,7 @@ export function Landing({ wallpaper }: LandingProps) {
             </motion.div>
           </div>
           <a
-            className="grid size-11 place-items-center rounded-round border border-line text-muted transition-colors hover:bg-soft hover:text-ink active:bg-track"
+            className="relative z-10 grid size-11 place-items-center rounded-round border border-line text-muted transition-colors hover:bg-soft hover:text-ink active:bg-track"
             href="#request"
             onClick={(event) => {
               if (
@@ -172,17 +172,17 @@ export function Landing({ wallpaper }: LandingProps) {
               style={{ opacity: scores }}
               className="text-center text-feature leading-tight font-bold tracking-[-0.045em] text-[#141416] md:col-start-2 md:row-start-1"
             >
-              여섯 가지 역량을 한눈에.
+              기술·의도·인지를 한눈에.
             </motion.h2>
             <Assessment {...chart} />
           </section>
         </div>
         <div className="grid min-h-[calc(100svh*0.32)] justify-items-center pt-10 pb-28 content-start">
           <Link
-            href="/problems"
+            href="/home"
             className="group title-part inline-flex min-h-15 items-center gap-4 rounded-window bg-ink px-8 text-on-fill hover:bg-blue-hover motion-safe:transition-transform motion-safe:active:scale-[0.97]"
           >
-            문제 풀러가기{' '}
+            내 홈으로 가기{' '}
             <Icon
               icon={IconArrowRight}
               className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1"

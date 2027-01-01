@@ -16,15 +16,18 @@ export function AiConnections({
   const [session, setSession] = useState<TerminalSession | null>(null);
   return (
     <>
-      <p className="mt-3 text-body">
-        처음 한 번만 각 도구에서 본인 계정을 승인하세요. 다음 풀이에서도 개인
-        환경의 로그인이 유지됩니다.
-      </p>
-      <ul className="mt-8 divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-line rounded-panel border border-line bg-surface px-6 shadow-(--panel-shadow) max-md:px-4">
         {providers.map((provider) => (
-          <li key={provider} className="flex flex-wrap items-center gap-3 py-5">
-            <TerminalSquare size={20} aria-hidden />
-            <h2 className="title-panel mr-auto">{labels[provider]}</h2>
+          <li
+            key={provider}
+            className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-5 max-md:grid-cols-2"
+          >
+            <h2 className="title-panel flex items-center gap-3 max-md:col-span-full">
+              <span className="grid size-10 place-items-center rounded-control bg-(--accent-soft) text-(--accent-ink)">
+                <TerminalSquare size={20} aria-hidden />
+              </span>
+              {labels[provider]}
+            </h2>
             <Button
               disabled={!!session}
               onClick={() =>
@@ -55,6 +58,10 @@ export function AiConnections({
           </li>
         ))}
       </ul>
+      <p className="text-cell mt-4 text-muted">
+        처음 한 번만 각 도구에서 본인 계정을 승인하세요. 다음 풀이에서도 개인
+        환경의 로그인이 유지됩니다.
+      </p>
       {session && (
         <section className="mt-6">
           <div className="mb-3 flex items-center justify-between gap-3">

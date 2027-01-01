@@ -1,0 +1,4 @@
+kubernetes-validate==1.37.0
+PyYAML==6.0.3
+
+boto3[crt]==1.45.11

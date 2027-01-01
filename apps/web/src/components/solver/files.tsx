@@ -18,21 +18,19 @@ import {
   Eye,
   Pencil,
   Paperclip,
-  Play,
+  Save,
   X,
 } from 'lucide-react';
 import { OriginalStatement } from '../problems/original-statement';
 import { PracticeItem } from '../problems/practice-item';
 import {
-  ANSWER,
   STATEMENT,
-  getFeedback,
   getTitle,
   type Contact,
   type Studio,
   type WorkFile,
 } from './solver';
-import { NewFileRow } from './file-tools';
+import { NewFileRow, type FileActions } from './file-tools';
 import type { FileButton } from './panes';
 import { HistoryList } from './conversations';
 import styles from './studio.module.css';
@@ -54,7 +52,6 @@ function FileIcon({
   );
 }
 type SidePanelProps = {
-  readonly hasSampleAnswer: boolean;
   readonly panel: Panel;
   readonly studio: Studio;
   readonly files: WorkFile[];
@@ -63,14 +60,14 @@ type SidePanelProps = {
   readonly openFile: (name: string) => void;
   readonly openContact: (person: string, index?: number) => void;
   readonly onSelect: (index: number) => void;
-  readonly onAdd: () => void;
+  readonly onAdd?: () => void;
+  readonly validatePath?: FileActions['validatePath'];
   readonly onCreate: (name: string) => void;
   readonly onTheme: () => void;
   readonly onReset: () => void;
   readonly fileButton: FileButton;
 };
 export function SidePanel({
-  hasSampleAnswer,
   panel,
   studio,
   files,
@@ -80,6 +77,7 @@ export function SidePanel({
   openContact,
   onSelect,
   onAdd,
+  validatePath,
   onCreate,
   fileButton,
   onTheme,
@@ -136,7 +134,6 @@ export function SidePanel({
         <FileIcon name={name} canEdit={studio.files.includes(file)} />
         <span>{name.split('/').at(-1)}</span>
         {!studio.files.includes(file) && <Lock size={11} />}
-        {hasSampleAnswer && name === ANSWER && <b>제출</b>}
       </button>
     );
   }
@@ -249,17 +246,19 @@ export function SidePanel({
     <>
       <div className={styles.panelTools}>
         <strong>탐색기</strong>
-        <button
-          className={styles.icon}
-          title="새 세션"
-          aria-label="새 세션"
-          onClick={() => {
-            setCollapsed(collapsed.filter((key) => key !== '세션'));
-            onAdd();
-          }}
-        >
-          <MessageSquarePlus size={17} />
-        </button>
+        {onAdd && (
+          <button
+            className={styles.icon}
+            title="새 세션"
+            aria-label="새 세션"
+            onClick={() => {
+              setCollapsed(collapsed.filter((key) => key !== '세션'));
+              onAdd();
+            }}
+          >
+            <MessageSquarePlus size={17} />
+          </button>
+        )}
         <button
           className={styles.icon}
           title="새 파일"
@@ -300,6 +299,7 @@ export function SidePanel({
         {adding && (
           <NewFileRow
             variant="orca"
+            validatePath={validatePath}
             files={files}
             onCancel={() => setAdding(false)}
             onCreate={onCreate}
@@ -344,7 +344,6 @@ export function DocumentPreview({ file }: { file: WorkFile }) {
 }
 
 type EditorProps = {
-  readonly hasSampleAnswer: boolean;
   readonly canEdit: boolean;
   fileButton?: FileButton;
   onFlip?: () => void;
@@ -354,9 +353,9 @@ type EditorProps = {
   onOpenEditor: () => void;
   onEdit: (text: string) => void;
   onAttach: (attachment: WorkFile) => void;
+  readonly onSave?: () => void;
 };
 export function Editor({
-  hasSampleAnswer,
   canEdit,
   fileButton,
   onFlip,
@@ -366,12 +365,11 @@ export function Editor({
   onOpenEditor,
   onEdit,
   onAttach,
+  onSave,
 }: EditorProps) {
   const [preview, setPreview] = useState(!canEdit);
-  const [isChecking, setIsChecking] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const linesRef = useRef<HTMLDivElement>(null);
-  const isAnswer = hasSampleAnswer && file.name === ANSWER;
   useEffect(() => {
     editorRef.current?.focus({ preventScroll: true });
   }, [preview]);
@@ -402,27 +400,26 @@ export function Editor({
           </span>
         )}
         {!canEdit && <Lock size={13} />}
-        {isAnswer && (
-          <button
-            title={'제출 전 모의 점검'}
-            aria-label={'제출 전 모의 점검'}
-            disabled={!file.text.trim()}
-            onClick={() => setIsChecking(!isChecking)}
-            aria-pressed={isChecking}
-          >
-            <Play size={14} />
-            <span>{'제출 전 모의 점검'}</span>
-          </button>
-        )}
         <button
           className={styles.icon}
-          title="선택 영역 또는 파일 첨부"
-          aria-label="선택 영역 또는 파일 첨부"
+          title={onSave ? '파일 경로 첨부' : '선택 영역 또는 파일 첨부'}
+          aria-label={onSave ? '파일 경로 첨부' : '선택 영역 또는 파일 첨부'}
           disabled={!file.text.trim()}
           onClick={attach}
         >
           <Paperclip size={16} />
         </button>
+        {onSave && (
+          <button
+            className={styles.icon}
+            title="저장"
+            aria-label="저장"
+            onClick={onSave}
+            disabled={!file.modified}
+          >
+            <Save size={15} />
+          </button>
+        )}
         {canEdit && (
           <div className={styles.modes}>
             <button
@@ -484,13 +481,9 @@ export function Editor({
             ref={editorRef}
             value={file.text}
             spellCheck={false}
-            aria-label={isAnswer ? '답안' : file.name + ' 편집기'}
-            maxLength={200000}
-            placeholder={
-              isAnswer
-                ? '답안을 작성하세요.'
-                : '풀이에 필요한 내용을 메모하세요.'
-            }
+            aria-label={file.name + ' 편집기'}
+            maxLength={onSave ? 2 * 1024 * 1024 : 200000}
+            placeholder="풀이에 필요한 내용을 메모하세요."
             onScroll={(event) => {
               if (linesRef.current) {
                 linesRef.current.scrollTop = event.currentTarget.scrollTop;
@@ -498,34 +491,18 @@ export function Editor({
             }}
             onChange={(event) => {
               onEdit(event.target.value);
-              setIsChecking(false);
             }}
             onKeyDown={(event) => {
               if (
-                isAnswer &&
+                onSave &&
                 (event.metaKey || event.ctrlKey) &&
-                event.key === 'Enter' &&
-                file.text.trim()
+                event.key.toLowerCase() === 's'
               ) {
                 event.preventDefault();
-                setIsChecking(true);
+                onSave();
               }
             }}
           />
-        </div>
-      )}
-      {isChecking && (
-        <div role="status" className={styles.checks}>
-          <button
-            aria-label="점검 닫기"
-            className={styles.icon}
-            onClick={() => setIsChecking(false)}
-          >
-            <X size={15} />
-          </button>
-          <b>제출 전 모의 점검</b>
-          <p>{getFeedback(file.text)}</p>
-          <small>파일의 분량과 검증 관련 키워드만 확인합니다.</small>
         </div>
       )}
       <div className={styles.status}>
@@ -534,13 +511,16 @@ export function Editor({
         ) : (
           <>
             <CheckCheck size={14} />
-            {hasError ? '임시 저장' : '자동 저장됨'}
+            {onSave
+              ? file.modified
+                ? '미저장'
+                : '저장됨'
+              : hasError
+                ? '임시 저장'
+                : '자동 저장됨'}
           </>
         )}
-        <span>
-          {isAnswer ? '제출 파일 · ' : ''}
-          {file.text.length.toLocaleString('ko-KR')}자
-        </span>
+        <span>{file.text.length.toLocaleString('ko-KR')}자</span>
       </div>
     </section>
   );

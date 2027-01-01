@@ -46,7 +46,15 @@ class ImageTest(unittest.TestCase):
         with ZipFile(source, "w") as archive:
             archive.writestr("web.tar", b"example")
         inspect.return_value = "a" * 40
-        self.assertEqual(image.load_archive(source, "a" * 40), "project-c-dev-web:" + "a" * 40)
+        self.assertEqual(image.load_archive(source, "a" * 40),
+                         ("project-c-dev-web:" + "a" * 40, "project-c-dev-api:" + "a" * 40))
+        # Builds from before the API was added carry only the website.
+        inspect.side_effect = ["a" * 40, ""]
+        self.assertEqual(image.load_archive(source, "a" * 40), ("project-c-dev-web:" + "a" * 40, None))
+        inspect.side_effect = ["a" * 40, "image id", "b" * 40]
+        with self.assertRaisesRegex(ValueError, "Unexpected image revision"):
+            image.load_archive(source, "a" * 40)
+        inspect.side_effect = None
         with self.assertRaisesRegex(ValueError, "Unexpected image revision"):
             image.load_archive(source, "b" * 40)
 
@@ -54,11 +62,12 @@ class ImageTest(unittest.TestCase):
     @patch("image.subprocess.run")
     def test_only_collects_unreferenced_dev_tags(self, run, listing):
         current, previous, old = (char * 40 for char in "abc")
+        # The API of this build is not running yet.
         listing.side_effect = [f"project-c-dev-web:{current}\nproject-c-dev-web:{previous}",
-                               f"{current}\n{previous}\n{old}\nlatest"]
-        image.collect_images()
-        run.assert_called_once_with(["docker", "image", "rm", f"project-c-dev-web:{old}"],
-                                    check=False, timeout=8)
+                               f"{current}\n{previous}\n{old}\nlatest", f"{current}\n{old}"]
+        image.collect_images(current)
+        self.assertEqual([call.args[0][-1] for call in run.call_args_list],
+                         [f"project-c-dev-web:{old}", f"project-c-dev-api:{old}"])
 
     def test_receipt_follows_service_and_http_checks(self):
         doc = json.loads(Path(__file__).with_name("ssm-document.json").read_text(encoding="utf8"))

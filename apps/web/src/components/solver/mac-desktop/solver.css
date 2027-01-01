@@ -37,6 +37,13 @@
   margin: var(--space-12) var(--page-margin) 0;
   scrollbar-width: thin;
 }
+/* 창 사이의 빈 곳은 바탕화면에 고정된 문제 카드까지 클릭이 닿게 한다. */
+.mac-area[data-scroll='false'] {
+  pointer-events: none;
+}
+.mac-area .yl-frame:not([inert]) {
+  pointer-events: auto;
+}
 .mac-area[data-scroll='true'] {
   overflow: auto;
   overscroll-behavior: contain;

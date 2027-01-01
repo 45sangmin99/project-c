@@ -183,6 +183,7 @@ DB를 다루는 자세한 규칙은 [Drizzle 사용 규칙](drizzle-convention.m
 
 4. `theme.css`에 없는 토큰은 `bg-(--st-bg)`처럼 변수 이름으로 쓴다. 여러 화면에서 쓰게 되면 `theme.css`에 추가한다.
 5. 클래스 이름은 전체를 적는다. `` `bg-${color}` ``처럼 이어 붙이면 Tailwind가 찾지 못한다.
+6. 웹 개발 서버 시작, 타입 검사, 빌드 시 `typed-css-modules`가 각 `*.module.css` 옆에 `*.module.css.d.ts`를 생성한다. 생성 파일은 수정하거나 커밋하지 않는다. 개발 중 클래스 이름을 바꾼 뒤 편집기의 타입을 갱신하려면 `npm run css:types -w @project-c/web`을 실행한다.
 
 ## 검사
 

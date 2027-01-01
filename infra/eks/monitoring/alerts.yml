@@ -1,0 +1,38 @@
+groups:
+  - name: sphinx
+    rules:
+      - record: sphinx:tsdb_daily_net_bytes
+        expr: prometheus_tsdb_storage_blocks_bytes - prometheus_tsdb_storage_blocks_bytes offset 1d
+      - alert: MonitoringStale
+        expr: up{job="playground"} == 0 or sphinx_probe_ready == 0 or time() - sphinx_last_scan_seconds > 240 or sphinx_kube_readable == 0 or sphinx_budget_readable == 0 or sphinx_node_metrics_complete == 0
+        for: 3m
+        annotations:
+          summary: '모니터링 수집 경로와 EKS·예산 조회 권한을 확인하세요.'
+      - alert: ServiceUnreachable
+        expr: (sphinx_expected == 1 unless on(job, instance) sphinx_cluster_present == 1) or sphinx_service_ready == 0 or sphinx_web_reachable == 0 or sphinx_api_reachable == 0
+        for: 2m
+        annotations:
+          summary: '{{ $labels.instance }} 서비스의 복제본 수와 ALB의 웹·API 응답을 확인하세요.'
+      - alert: DatabaseUnavailable
+        expr: sphinx_db_reachable == 0
+        for: 1m
+        annotations:
+          summary: 'API의 PostgreSQL 준비 확인에 실패했습니다. API 연결과 DB 권한도 확인하세요.'
+      - alert: MemoryPressure
+        expr: sphinx_host_memory_ratio > 0.9 or sphinx_peak_node_memory_ratio > 0.9
+        for: 3m
+        annotations:
+          summary: 'PlayGround 또는 워커에서 가용 메모리가 10% 미만입니다.'
+      - alert: PodCreationFailed
+        expr: sphinx_failed_jobs > 0 or sphinx_recent_pod_failures > 0
+        annotations:
+          summary: '응시 Pod 생성 또는 실행 실패가 관측됐습니다.'
+      - alert: BudgetExceeded
+        expr: sphinx_budget_cost_usd >= sphinx_budget_limit_usd
+        annotations:
+          summary: 'AWS Budgets의 설정 기간 누적 비용이 설정 금액에 도달했습니다.'
+      - alert: LowDiskSpace
+        expr: sphinx_root_free_bytes < 2147483648
+        for: 5m
+        annotations:
+          summary: 'PlayGround 루트 볼륨의 여유 용량이 2GiB 미만입니다.'

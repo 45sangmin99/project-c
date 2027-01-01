@@ -1,0 +1,43 @@
+# 운영 수치와 이미지 digest는 검증 후 배포 시점에 주입한다.
+environment: dev
+runtimeId: ""
+origin: ""
+bucket: ""
+sharedMaterialsBucket: ""
+cluster: ""
+region: ap-northeast-2
+followUp: false
+# 해당 환경의 라온 서비스 계정에서 학습·개선 이용 거부 설정을 확인한 경우에만 활성화한다.
+raonOptOutConfirmed: false
+proctoring: false
+replicas: {web: 1, api: 1, relay: 1, worker: 1}
+images: {web: "", api: "", relay: "", worker: ""}
+vpc: ""
+targetGroups: {}
+attempt:
+  provider: raon
+  gateway: {}
+  sidecar: {}
+  runner: {}
+# 정한 계정의 새 응시에만 다른 이미지와 AI를 쓴다. 비우면 모두 attempt를 쓴다.
+# {users: [계정 UUID], provider: pi, runner: {image, requests, limits}, pi: {api, models: [{id}], approval}}
+pilot: {}
+pool:
+  nodeRole: ""
+  instanceProfile: ""
+  securityGroup: ""
+  ami: ""
+  subnets: []
+  instanceTypes: []
+  capacityTypes: []
+  limits: {}
+  gvisorRelease: ""
+  gvisorSha512: ""
+  compatibilityVerified: false
+services:
+  web: {}
+  api: {}
+  worker: {}
+  relay: {}
+monitoring:
+  enabled: false

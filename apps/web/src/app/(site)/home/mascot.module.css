@@ -1,0 +1,100 @@
+.mascot {
+  display: block;
+  position: relative;
+  flex: none;
+  width: 118px;
+  height: 77px;
+  margin: 0 auto;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mascot img,
+.mascot svg {
+  position: absolute;
+  top: 21px;
+  left: 2%;
+  width: 100%;
+  height: auto;
+}
+
+.mascot[data-typing='true'] :is(img, svg) {
+  transform: translateY(-21px);
+}
+
+.mascot[data-typing='false'] :is(.leftPaw, .rightPaw) {
+  transform: translateY(-80px);
+}
+
+.headset {
+  /* 얼굴과 꼬리만 남기고 원본의 노트북과 앞발은 제외한다. */
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 100%,
+    73% 100%,
+    66% 72%,
+    65% 52%,
+    60% 50%,
+    55% 52.6%,
+    40% 52.6%,
+    36% 49.6%,
+    32% 50%,
+    29% 54%,
+    0 54%
+  );
+}
+
+.leftPaw,
+.rightPaw {
+  fill: black;
+  stroke: white;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot :is(img, svg) {
+    transition: transform 320ms ease;
+  }
+
+  .mascot[data-typing='true'] :is(.leftPaw, .rightPaw) {
+    transform-box: fill-box;
+    transform-origin: 50% 20%;
+    animation: keystroke 1.86s ease-in-out infinite;
+  }
+
+  .mascot[data-typing='true'] .rightPaw {
+    animation-delay: -1.72s;
+    animation-duration: 1.89s;
+  }
+}
+
+@keyframes keystroke {
+  0%,
+  16%,
+  45%,
+  76%,
+  100% {
+    transform: none;
+  }
+  6%,
+  36%,
+  67% {
+    transform: translate(12%, -34%) rotate(-5deg);
+  }
+  10%,
+  40%,
+  71% {
+    transform: translate(16%, 7%) scaleY(0.94);
+  }
+  22%,
+  56% {
+    transform: translate(-13%, -25%) rotate(4deg);
+  }
+  26%,
+  60% {
+    transform: translate(-15%, 5%) scaleY(0.95);
+  }
+}

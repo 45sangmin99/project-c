@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Detect PlayGround host failures outside the monitoring machine.
+Parameters:
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+  AlarmTopicArn:
+    Type: String
+    AllowedPattern: '^arn:aws:sns:ap-northeast-2:[0-9]{12}:[A-Za-z0-9_-]{1,256}$'
+Resources:
+  PlayGroundUnavailable:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: PlayGround EC2 failed an AWS status check or stopped reporting.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed
+      Dimensions:
+        - Name: InstanceId
+          Value: {Ref: InstanceId}
+      Period: 60
+      EvaluationPeriods: 5
+      DatapointsToAlarm: 3
+      Statistic: Maximum
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Threshold: 1
+      TreatMissingData: breaching
+      AlarmActions: [{Ref: AlarmTopicArn}]
+      OKActions: [{Ref: AlarmTopicArn}]

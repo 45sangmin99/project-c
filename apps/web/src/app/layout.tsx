@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import { ProctoringRuntime } from '@/components/proctoring/proctoring-runtime';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
 import './globals.css';
 
 const pretendard = localFont({
   src: './fonts/pretendard-variable.woff2',
   weight: '45 920',
-  display: 'swap',
+  display: 'block',
   variable: '--font-pretendard',
 });
 
@@ -17,7 +19,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="ko" className={pretendard.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        {isProctoringEnabled() && <ProctoringRuntime />}
+      </body>
     </html>
   );
 }

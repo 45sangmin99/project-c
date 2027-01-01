@@ -1,29 +1,27 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { findSampleMyProblem } from '@/app/sample-my-problems';
 import { ProblemEditor } from '@/components/author/problem-editor';
+import { findMyProblem } from '@/lib/server/authored-problems';
+import { requireLogin } from '@/lib/server/require-login';
 
-type EditProblemPageProps = PageProps<'/author/[problemId]'>;
-
-export async function generateMetadata({
-  params,
-}: EditProblemPageProps): Promise<Metadata> {
-  const { problemId } = await params;
-  const problem = findSampleMyProblem(problemId);
-  return problem ? { title: problem.content.title } : {};
-}
+export const metadata: Metadata = { title: '문제 출제' };
 
 export default async function EditProblemPage({
   params,
-}: EditProblemPageProps) {
+}: PageProps<'/author/[problemId]'>) {
   const { problemId } = await params;
-  const problem = findSampleMyProblem(problemId);
+  const user = await requireLogin(`/author/${problemId}`);
+  const problem = user && (await findMyProblem(problemId));
   if (!problem) {
     notFound();
   }
   return (
-    <main className="sphinx-page pt-9 pb-16 max-md:pt-6">
-      <ProblemEditor key={problem.id} problem={problem} />
+    <main className="personal-page pt-9 pb-16 max-md:pt-6">
+      <ProblemEditor
+        key={problem.id}
+        problem={problem}
+        catalog={process.env.PROBLEM_CATALOG_ENABLED === 'true'}
+      />
     </main>
   );
 }

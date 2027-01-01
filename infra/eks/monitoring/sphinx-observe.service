@@ -1,0 +1,28 @@
+[Unit]
+Description=Sphinx read-only metrics on PlayGround
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=true
+ExecStart=/usr/bin/python3 -IB /opt/sphinx-observe/probe.py
+EnvironmentFile=/etc/sphinx-observe/monitor.env
+Environment=AWS_MAX_ATTEMPTS=2 AWS_REGION=ap-northeast-2 AWS_PAGER= HOME=/run/sphinx-observe
+RuntimeDirectory=sphinx-observe
+RuntimeDirectoryMode=0700
+BindReadOnlyPaths=-/etc/sphinx-observe/hosts:/etc/hosts
+MemoryMax=192M
+UMask=0077
+Restart=on-failure
+RestartSec=20
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

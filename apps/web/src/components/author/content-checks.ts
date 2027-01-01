@@ -1,14 +1,13 @@
+import { findBroadTopicWord } from '@project-c/contracts';
 import type {
   CheckGroup,
   ProblemContent,
   VerifyCheck,
 } from './authored-problem';
+import { findMissingFields } from './missing-fields';
 
 // 채점기와 AI 고객을 실행하는 API가 없어, 적은 내용과 파일 목록만 본다.
 // API가 생기면 checkContent를 지우고 응답을 그대로 보여 준다.
-
-/** 어떤 질문에도 걸릴 수 있어 관련 주제로 쓰기에 넓은 말 */
-const BROAD_TOPICS = ['규칙', '조건', '내용', '정보', '기타', '전체', '모두'];
 
 /** 확인하기 전에는 결과 대신 무엇을 볼지 적는다. */
 const CHECK_PLANS: readonly Pick<VerifyCheck, 'id' | 'group' | 'result'>[] = [
@@ -82,12 +81,16 @@ export function checkContent(content: ProblemContent): readonly VerifyCheck[] {
   );
 }
 
+/** 저장한 문제를 열 때의 결과. 덜 적었으면 아직 확인하지 않은 것으로 본다. */
+export function findChecks(content: ProblemContent): readonly VerifyCheck[] {
+  return findMissingFields(content).length === 0
+    ? checkContent(content)
+    : NEW_CHECKS;
+}
+
 function findBroadTopic({ conditions }: ProblemContent): VerifyCheck | null {
   for (const [index, { id, topic }] of conditions.entries()) {
-    const word = topic
-      .split(',')
-      .map((part) => part.trim())
-      .find((part) => BROAD_TOPICS.includes(part));
+    const word = findBroadTopicWord(topic);
     if (word !== undefined) {
       return {
         id: 'broad',

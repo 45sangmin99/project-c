@@ -23,7 +23,9 @@ export function PrepSteps({ steps }: PrepStepsProps) {
         {steps.map((step, index) => (
           <li
             key={step.title}
-            className={styles[step.state]}
+            className={
+              step.state === 'waiting' ? undefined : styles[step.state]
+            }
             aria-current={step.state === 'current' ? 'step' : undefined}
           >
             <span className={styles.marker}>

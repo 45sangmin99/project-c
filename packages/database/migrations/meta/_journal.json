@@ -15,6 +15,167 @@
       "when": 1798369477444,
       "tag": "0001_amusing_warbound",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798437035483,
+      "tag": "0002_proctoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798444064347,
+      "tag": "0003_statuses",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798448881231,
+      "tag": "0004_head_yaws",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798451223609,
+      "tag": "0005_members_and_exams",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798452104190,
+      "tag": "0006_user_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798461392512,
+      "tag": "0007_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798465161996,
+      "tag": "0008_suspensions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798466677197,
+      "tag": "0009_workspaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798506937447,
+      "tag": "0010_company_assessments",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798517032917,
+      "tag": "0011_recruiting",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798518411774,
+      "tag": "0012_opening_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798519425425,
+      "tag": "0013_recruitment_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798519548932,
+      "tag": "0014_opening_title",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798519762666,
+      "tag": "0015_green_naoko",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798523541651,
+      "tag": "0016_consent_withdrawal",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798523666048,
+      "tag": "0017_unjudged_scenes",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798531413672,
+      "tag": "0018_applicant_screening",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798533811419,
+      "tag": "0019_thin_human_torch",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798545710960,
+      "tag": "0020_hiring_preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798560024516,
+      "tag": "0021_written_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798636173577,
+      "tag": "0022_practice_goals",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798647519278,
+      "tag": "0023_problem_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798651103867,
+      "tag": "0024_eks_workspaces",
+      "breakpoints": true
     }
   ]
 }

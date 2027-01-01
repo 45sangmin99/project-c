@@ -1,0 +1,508 @@
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  checkedPhotoKindSchema,
+  computerPhotoKindSchema,
+  faceMatchSchema,
+  foundObjectSchema,
+  type PhoneFacePhoto,
+  phonePhotoKindSchema,
+  type PhotoCheck,
+  type PhotoKind,
+  type ProctoringPhotos,
+  type ReservePhonePhoto,
+  type ReservePhoto,
+} from '@project-c/contracts';
+import {
+  type Database,
+  proctoringPhones,
+  proctoringPhotos,
+  proctoringSessions,
+} from '@project-c/database';
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { z } from 'zod';
+import { DATABASE } from '../../database/database.module.js';
+import type { Uploader } from '../proctoring.service.js';
+import { RecordingStorage } from '../recording-storage.js';
+import { hashAccessToken } from '../session-access.js';
+import {
+  areFilesClosed,
+  assertFilesOpen,
+  checkFilesOpen,
+  filesColumns,
+  toFilesResponse,
+} from '../session-files.js';
+import { isNotExpired, type Transaction } from '../session-state.js';
+import { getPhotoKey } from './photo-key.js';
+
+const KINDS_BY_DEVICE: Readonly<
+  Record<Uploader['device'], readonly PhotoKind[]>
+> = {
+  computer: computerPhotoKindSchema.options,
+  phone: phonePhotoKindSchema.options,
+};
+
+const foundObjectsSchema = z.array(foundObjectSchema);
+
+/** 시작하기 전에 찍은 사진. 같은 종류를 다시 찍으면 마지막 것만 남긴다. */
+@Injectable()
+export class PhotosService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly storage: RecordingStorage,
+  ) {}
+
+  /**
+   * 업로드할 주소를 준다. 이미 받은 사진이면 null을 돌려준다. results는 휴대폰이 사진을 확인한 결과다.
+   * 연습은 사진을 받지 않는다. 주소를 주지 않고, 어느 단계까지 마쳤는지만 적는다.
+   */
+  async reservePhoto(
+    sessionId: string,
+    photo: ReservePhoto,
+    results: Pick<ReservePhonePhoto, 'foundObjects' | 'faceMatch'> = {
+      foundObjects: null,
+      faceMatch: null,
+    },
+  ): Promise<string | null> {
+    await this.db.transaction(async (tx) => {
+      await lockUnstartedSession(tx, sessionId);
+      await tx
+        .insert(proctoringPhotos)
+        .values({
+          id: photo.id,
+          sessionId,
+          kind: photo.kind,
+          mimeType: photo.mimeType,
+          byteSize: photo.byteSize,
+          foundObjects: results.foundObjects,
+          faceMatch: results.faceMatch,
+        })
+        .onConflictDoNothing();
+    });
+    // 다른 감독이나 다른 종류의 사진과 ID가 같으면 그 파일을 덮어쓰지 못하게 한다.
+    const saved = await this.findPhoto(sessionId, photo.id, [photo.kind]);
+    if (saved.uploadedAt !== null || saved.mode === 'practice') {
+      return null;
+    }
+    return this.storage.createUploadUrl({
+      key: getPhotoKey(sessionId, photo.id),
+      mimeType: saved.mimeType,
+      byteSize: saved.byteSize,
+    });
+  }
+
+  /**
+   * 저장소에 파일이 온전히 있을 때만 받은 것으로 적는다. 연습은 파일 없이 마친 것으로 적는다.
+   * 확인하는 사이에 시작하거나 휴대폰을 바꿀 수 있다. 시작과 휴대폰 연결도 감독의 행을 고치므로,
+   * 그 행을 잠근 다음 상태와 권한을 다시 본다.
+   */
+  async confirmPhoto(
+    sessionId: string,
+    photoId: string,
+    { device, accessToken }: Uploader,
+  ): Promise<void> {
+    if (accessToken === undefined) {
+      throw new NotFoundException();
+    }
+    await assertFilesOpen(this.db, sessionId);
+    const kinds = KINDS_BY_DEVICE[device];
+    const photo = await this.findPhoto(sessionId, photoId, kinds);
+    if (photo.uploadedAt === null) {
+      if (photo.mode === 'exam') {
+        const byteSize = await this.storage.findByteSize(
+          getPhotoKey(sessionId, photoId),
+        );
+        if (byteSize !== photo.byteSize) {
+          throw new ConflictException('저장소에 사진이 없습니다.');
+        }
+      }
+      const confirmed = await this.db.transaction(async (tx) => {
+        await lockUnstartedSession(tx, sessionId);
+        const received = await tx
+          .update(proctoringPhotos)
+          .set({ uploadedAt: sql`now()` })
+          .from(proctoringSessions)
+          .where(
+            and(
+              eq(proctoringPhotos.id, photoId),
+              eq(proctoringPhotos.sessionId, sessionId),
+              inArray(proctoringPhotos.kind, kinds),
+              eq(proctoringSessions.id, proctoringPhotos.sessionId),
+              isUploadedBy(tx, device, hashAccessToken(accessToken)),
+            ),
+          )
+          .returning({ id: proctoringPhotos.id });
+        if (received.length > 0) {
+          // 앞의 사진을 지우지 못해도 그 사진의 확인으로 시작하지 못하게 한다.
+          await tx
+            .update(proctoringPhotos)
+            .set({ acceptedAt: null })
+            .where(
+              and(
+                eq(proctoringPhotos.sessionId, sessionId),
+                eq(proctoringPhotos.kind, photo.kind),
+                ne(proctoringPhotos.id, photoId),
+              ),
+            );
+        }
+        return received;
+      });
+      if (confirmed.length === 0) {
+        throw new ConflictException('더 받을 수 없는 사진입니다.');
+      }
+    }
+    await this.deleteReplacedPhotos(sessionId, photo.kind);
+  }
+
+  /** 책상을 모두 치웠다고 확인한 시각을 적는다. */
+  async confirmDeskCleared(
+    sessionId: string,
+    accessToken: string | undefined,
+  ): Promise<void> {
+    if (accessToken === undefined) {
+      throw new NotFoundException();
+    }
+    await this.db.transaction(async (tx) => {
+      await lockUnstartedSession(tx, sessionId);
+      const saved = await tx
+        .update(proctoringSessions)
+        .set({ deskClearedAt: sql`now()` })
+        .where(
+          and(
+            eq(proctoringSessions.id, sessionId),
+            isUploadedBy(tx, 'phone', hashAccessToken(accessToken)),
+          ),
+        )
+        .returning({ id: proctoringSessions.id });
+      if (saved.length === 0) {
+        throw new ConflictException('다른 휴대폰으로 바꿨습니다.');
+      }
+    });
+  }
+
+  /**
+   * 책상, 주변, 배치의 결과를 보고 넘어간다. 물건이 보여도 응시자가 그대로 제출할 수 있고, 남은 물건은 담당자에게
+   * 보여 준다. 휴대폰을 세우면 화면이 안 보이므로 배치는 컴퓨터에서도 넘어갈 수 있다.
+   * 사진을 다시 올리는 사이에 부를 수 있으므로 감독의 행을 잠근 다음 확인한다.
+   */
+  async acceptPhoto(
+    sessionId: string,
+    photoId: string,
+    { device, accessToken }: Uploader,
+  ): Promise<void> {
+    if (accessToken === undefined) {
+      throw new NotFoundException();
+    }
+    await this.db.transaction(async (tx) => {
+      await lockUnstartedSession(tx, sessionId);
+      const [owned] = await tx
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
+        .where(
+          and(
+            eq(proctoringSessions.id, sessionId),
+            isUploadedBy(tx, device, hashAccessToken(accessToken)),
+          ),
+        );
+      const latest = await findLatestPhotos(tx, sessionId);
+      const photo = latest.find(({ id }) => id === photoId);
+      const canAccept =
+        photo !== undefined &&
+        isChecked(photo) &&
+        (device === 'phone' || photo.kind === 'placement');
+      if (!owned || !canAccept) {
+        throw new NotFoundException();
+      }
+      await tx
+        .update(proctoringPhotos)
+        .set({ acceptedAt: sql`now()` })
+        .where(eq(proctoringPhotos.id, photoId));
+    });
+  }
+
+  /** 종류마다 마지막에 올린 사진. 지울 때가 지난 감독은 없는 것으로 본다. */
+  async findPhotos(sessionId: string): Promise<ProctoringPhotos> {
+    const [session] = await this.db
+      .select(reviewColumns)
+      .from(proctoringSessions)
+      .where(and(eq(proctoringSessions.id, sessionId), isNotExpired));
+    return this.readPhotos(session);
+  }
+
+  /** 감독 기록과 같은 응시를 고른다. 같은 초대로 여러 번 시작했으면 마지막 것이다. */
+  async findPhotosByInvite(inviteToken: string): Promise<ProctoringPhotos> {
+    const [session] = await this.db
+      .select(reviewColumns)
+      .from(proctoringSessions)
+      .where(
+        and(
+          eq(proctoringSessions.inviteToken, inviteToken),
+          isNotNull(proctoringSessions.startedAt),
+          isNotExpired,
+        ),
+      )
+      .orderBy(desc(proctoringSessions.startedAt))
+      .limit(1);
+    return this.readPhotos(session);
+  }
+
+  /** 휴대폰이 신분증과 비교할 얼굴 사진. 휴대폰에는 이 사진만 보여 준다. */
+  async findFacePhoto(sessionId: string): Promise<PhoneFacePhoto> {
+    await assertFilesOpen(this.db, sessionId);
+    const { photos } = await this.findPhotos(sessionId);
+    const face = photos.find(({ kind }) => kind === 'face');
+    if (!face) {
+      return { photo: null };
+    }
+    const url = await this.storage.createDownloadUrl(
+      getPhotoKey(sessionId, face.id),
+    );
+    return { photo: { id: face.id, url } };
+  }
+
+  async createImageUrl(sessionId: string, photoId: string): Promise<string> {
+    await assertFilesOpen(this.db, sessionId);
+    const { photos } = await this.findPhotos(sessionId);
+    if (!photos.some(({ id }) => id === photoId)) {
+      throw new NotFoundException();
+    }
+    return this.storage.createDownloadUrl(getPhotoKey(sessionId, photoId));
+  }
+
+  /**
+   * 마지막으로 받은 사진보다 먼저 찍은 것을 지운다. 신분증을 다시 찍는 이유는 덜 가려져서일 수 있다.
+   * 파일을 지우지 못하면 실패로 응답한다. 행이 남아 있어 다시 확인하면 그때 다시 지운다.
+   */
+  private async deleteReplacedPhotos(
+    sessionId: string,
+    kind: PhotoKind,
+  ): Promise<void> {
+    const photos = await this.db
+      .select({
+        id: proctoringPhotos.id,
+        uploadedAt: proctoringPhotos.uploadedAt,
+      })
+      .from(proctoringPhotos)
+      .where(
+        and(
+          eq(proctoringPhotos.sessionId, sessionId),
+          eq(proctoringPhotos.kind, kind),
+        ),
+      )
+      .orderBy(desc(proctoringPhotos.createdAt), desc(proctoringPhotos.id));
+    const latest = photos.findIndex(({ uploadedAt }) => uploadedAt !== null);
+    const replacedIds = photos.slice(latest + 1).map(({ id }) => id);
+    if (latest === -1 || replacedIds.length === 0) {
+      return;
+    }
+    await this.storage.deleteFiles(
+      replacedIds.map((id) => getPhotoKey(sessionId, id)),
+    );
+    await this.db
+      .delete(proctoringPhotos)
+      .where(
+        and(
+          eq(proctoringPhotos.sessionId, sessionId),
+          inArray(proctoringPhotos.id, replacedIds),
+        ),
+      );
+  }
+
+  private async readPhotos(
+    session:
+      | (Parameters<typeof toFilesResponse>[0] & {
+          readonly id: string;
+          readonly deskClearedAt: Date | null;
+        })
+      | undefined,
+  ): Promise<ProctoringPhotos> {
+    if (!session) {
+      throw new NotFoundException();
+    }
+    const photos = await findLatestPhotos(this.db, session.id);
+    return {
+      sessionId: session.id,
+      files: toFilesResponse(session),
+      deskClearedAt: session.deskClearedAt?.toISOString() ?? null,
+      photos: photos.map((photo) => ({
+        id: photo.id,
+        kind: photo.kind,
+        createdAt: photo.createdAt.toISOString(),
+        acceptedAt: photo.acceptedAt?.toISOString() ?? null,
+        check: isChecked(photo) ? toCheck(photo) : null,
+        faceMatch: faceMatchSchema.nullable().parse(photo.faceMatch),
+      })),
+    };
+  }
+
+  private async findPhoto(
+    sessionId: string,
+    photoId: string,
+    kinds: readonly PhotoKind[],
+  ) {
+    const [photo] = await this.db
+      .select({
+        kind: proctoringPhotos.kind,
+        mimeType: proctoringPhotos.mimeType,
+        byteSize: proctoringPhotos.byteSize,
+        uploadedAt: proctoringPhotos.uploadedAt,
+        mode: proctoringSessions.mode,
+      })
+      .from(proctoringPhotos)
+      .innerJoin(
+        proctoringSessions,
+        eq(proctoringSessions.id, proctoringPhotos.sessionId),
+      )
+      .where(
+        and(
+          eq(proctoringPhotos.id, photoId),
+          eq(proctoringPhotos.sessionId, sessionId),
+          inArray(proctoringPhotos.kind, kinds),
+        ),
+      );
+    if (!photo) {
+      throw new NotFoundException();
+    }
+    return photo;
+  }
+}
+
+const reviewColumns = {
+  id: proctoringSessions.id,
+  deskClearedAt: proctoringSessions.deskClearedAt,
+  ...filesColumns,
+};
+
+const photoColumns = {
+  id: proctoringPhotos.id,
+  kind: proctoringPhotos.kind,
+  createdAt: proctoringPhotos.createdAt,
+  acceptedAt: proctoringPhotos.acceptedAt,
+  foundObjects: proctoringPhotos.foundObjects,
+  faceMatch: proctoringPhotos.faceMatch,
+};
+
+/**
+ * 시작하기 전에 휴대폰을 바꾸면 이전 자리에서 찍은 배치 사진은 없는 것으로 본다. 화면은 다시 찍게 하고,
+ * 그 사진으로는 넘어갈 수 없다. 시작한 뒤에 바꾸면 시작할 때의 사진을 그대로 보여 준다.
+ */
+function isTakenByCurrentPhone(db: Database | Transaction): SQL | undefined {
+  return or(
+    ne(proctoringPhotos.kind, 'placement'),
+    exists(
+      db
+        .select({ id: proctoringSessions.id })
+        .from(proctoringSessions)
+        .where(
+          and(
+            eq(proctoringSessions.id, proctoringPhotos.sessionId),
+            isNotNull(proctoringSessions.startedAt),
+          ),
+        ),
+    ),
+    exists(
+      db
+        .select({ id: proctoringPhones.id })
+        .from(proctoringPhones)
+        .where(
+          and(
+            eq(proctoringPhones.sessionId, proctoringPhotos.sessionId),
+            isNull(proctoringPhones.replacedAt),
+            lte(proctoringPhones.createdAt, proctoringPhotos.uploadedAt),
+          ),
+        ),
+    ),
+  );
+}
+
+/** 종류마다 마지막에 올린 사진 */
+async function findLatestPhotos(db: Database | Transaction, sessionId: string) {
+  return await db
+    .selectDistinctOn([proctoringPhotos.kind], photoColumns)
+    .from(proctoringPhotos)
+    .where(
+      and(
+        eq(proctoringPhotos.sessionId, sessionId),
+        isNotNull(proctoringPhotos.uploadedAt),
+        isTakenByCurrentPhone(db),
+      ),
+    )
+    .orderBy(
+      proctoringPhotos.kind,
+      desc(proctoringPhotos.createdAt),
+      desc(proctoringPhotos.id),
+    );
+}
+
+function isChecked({ kind }: { readonly kind: PhotoKind }): boolean {
+  return checkedPhotoKindSchema.safeParse(kind).success;
+}
+
+function toCheck({
+  foundObjects,
+}: {
+  readonly foundObjects: unknown;
+}): PhotoCheck {
+  if (foundObjects === null) {
+    return { status: 'unavailable', objects: [] };
+  }
+  return {
+    status: 'done',
+    objects: foundObjectsSchema.parse(foundObjects),
+  };
+}
+
+/** 트랜잭션이 끝날 때까지 감독을 시작하거나, 지우거나, 휴대폰을 바꾸지 못하게 한다. */
+async function lockUnstartedSession(
+  tx: Transaction,
+  sessionId: string,
+): Promise<void> {
+  const [session] = await tx
+    .select({ startedAt: proctoringSessions.startedAt, areFilesClosed })
+    .from(proctoringSessions)
+    .where(and(eq(proctoringSessions.id, sessionId), isNotExpired))
+    .for('update');
+  checkFilesOpen(session);
+  if (session.startedAt !== null) {
+    throw new ConflictException('시작한 뒤에는 사진을 바꿀 수 없습니다.');
+  }
+}
+
+function isUploadedBy(
+  tx: Transaction,
+  device: Uploader['device'],
+  tokenHash: string,
+): SQL {
+  if (device === 'computer') {
+    return eq(proctoringSessions.accessTokenHash, tokenHash);
+  }
+  return exists(
+    tx
+      .select({ id: proctoringPhones.id })
+      .from(proctoringPhones)
+      .where(
+        and(
+          eq(proctoringPhones.sessionId, proctoringSessions.id),
+          eq(proctoringPhones.accessTokenHash, tokenHash),
+          isNull(proctoringPhones.replacedAt),
+        ),
+      ),
+  );
+}

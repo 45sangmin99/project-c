@@ -43,7 +43,9 @@ const TIME_FORMAT = new Intl.DateTimeFormat('ko-KR', {
   hour12: true,
 });
 
-function initializeRooms(problem: Problem): Record<number, Message[]> {
+type ChatProblem = Pick<Problem, 'id' | 'client' | 'request'>;
+
+function initializeRooms(problem: ChatProblem): Record<number, Message[]> {
   const now = Date.now();
   function earlier(minutes: number) {
     return TIME_FORMAT.format(now - minutes * 60_000);
@@ -97,7 +99,7 @@ function Group({
   );
 }
 
-export function KakaoTalk({ problem }: { readonly problem: Problem }) {
+export function KakaoTalk({ problem }: { readonly problem: ChatProblem }) {
   const [tab, setTab] = useState<Tab>('friends');
   const [people, setPeople] = useState<Person[]>([
     { name: '이지우', status: '오늘도 한 걸음씩', avatar: 'me' },

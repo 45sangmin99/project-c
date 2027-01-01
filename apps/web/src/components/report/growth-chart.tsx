@@ -1,353 +1,235 @@
-import { IconInfoCircle } from '@tabler/icons-react';
-import { withSubjectParticle, withTopicParticle } from '@/lib/particle';
+import {
+  IconArrowUpRight,
+  IconCalendar,
+  IconChevronDown,
+  IconInfoCircle,
+  IconTargetArrow,
+  IconTrophy,
+} from '@tabler/icons-react';
+import { useInView } from 'motion/react';
+import Link from 'next/link';
+import { useRef, useState } from 'react';
 import { Icon } from '../ui/icon';
 import type { PastAttempt } from './growth-history';
-import { SKILLS, type Skill, type SkillScores } from './skills';
+import { REFERENCE_SCORE, ResultRadar } from './result-radar';
+import { SKILLS, type SkillScores } from './skills';
+import styles from './growth-chart.module.css';
 
-const SCALE_STEP = 20;
-const MAX_SCALE_START = 40;
-const MAX_SCORE = 100;
-
-type MarkKind = 'latest' | 'previous' | 'outdated';
+const TICKS = [0, 20, 40, 60, 80, 100];
 
 interface GrowthChartProps {
-  readonly latest: PastAttempt;
-  /** 같은 채점 기준으로 채점한 바로 앞의 응시 */
-  readonly previous: PastAttempt | null;
-  /** 이전 기준으로 채점해 변화에 넣지 않는 응시 */
-  readonly outdated: PastAttempt | null;
+  /** 채점이 끝난 기록만 최신순으로 받는다. */
+  readonly attempts: readonly PastAttempt[];
 }
 
-/** 역량마다 점이 옮겨 간 거리로 변화를 보여 준다. 채점 기준이 다른 점수는 선으로 잇지 않는다. */
-export function GrowthChart({ latest, previous, outdated }: GrowthChartProps) {
-  const attempts = [outdated, previous, latest].filter(
-    (attempt) => attempt !== null,
-  );
-  const lowest = Math.min(
-    ...attempts.flatMap(({ scores }) => SKILLS.map((skill) => scores[skill])),
-  );
-  const scaleStart = Math.min(
-    MAX_SCALE_START,
-    Math.floor(lowest / SCALE_STEP) * SCALE_STEP,
-  );
-  const ticks: number[] = [];
-  for (let tick = scaleStart; tick <= MAX_SCORE; tick += SCALE_STEP) {
-    ticks.push(tick);
-  }
+// 리포트별 가중치와 구분하기 위해 여섯 역량의 단순 평균을 표시한다.
+function average(scores: SkillScores): number {
+  return SKILLS.reduce((sum, skill) => sum + scores[skill], 0) / SKILLS.length;
+}
 
-  function getPosition(score: number): string {
-    return `${((score - scaleStart) / (MAX_SCORE - scaleStart)) * 100}%`;
-  }
-
+function Change({ value }: { readonly value: number }) {
   return (
-    <section aria-labelledby="growth-title">
-      <h2 id="growth-title" className="title-page max-md:title-dialog">
-        {describeGrowth(latest.scores, previous?.scores ?? null)}
-      </h2>
-      <p className="text-reading mt-2 text-muted">
-        {summarizeSkills(latest.scores, previous?.scores ?? null)}
-      </p>
-      <ul className="text-cell mt-6 flex flex-wrap gap-x-7 gap-y-2 text-muted">
-        {outdated && (
-          <Legend kind="outdated" attempt={outdated} note="이전 채점 기준" />
-        )}
-        {previous && <Legend kind="previous" attempt={previous} />}
-        <Legend kind="latest" attempt={latest} />
-      </ul>
-      {/* 좁은 화면에서는 표의 머리글 대신 눈금만 위에 한 번 보여 준다. */}
-      <div aria-hidden="true" className="mt-5 hidden px-2.5 max-md:block">
-        <Scale ticks={ticks} getPosition={getPosition} />
-      </div>
-      <table className="mt-6 w-full table-fixed border-collapse border-b border-line max-md:mt-1 max-md:block">
-        <caption className="visually-hidden">역량별 점수의 변화</caption>
-        <thead className="max-md:hidden">
-          <tr className="label-head align-bottom text-(--head-ink) *:pb-2.5 *:text-end">
-            <th scope="col" className="w-[124px] text-start!">
-              역량
-            </th>
-            <th scope="col" className="pe-9">
-              <span className="visually-hidden">점수의 위치</span>
-              <Scale ticks={ticks} getPosition={getPosition} />
-            </th>
-            {outdated && (
-              <th scope="col" className="w-[92px]">
-                {outdated.date}
-                <br />
-                이전 기준
-              </th>
-            )}
-            {previous && (
-              <th scope="col" className="w-[84px]">
-                {previous.date}
-              </th>
-            )}
-            <th scope="col" className="w-[84px]">
-              {latest.date}
-            </th>
-            {previous && (
-              <th scope="col" className="w-[84px]">
-                변화
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody className="max-md:block">
-          {SKILLS.map((skill) => (
-            <tr
-              key={skill}
-              className="border-t border-line-row *:text-end *:tabular-nums max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto_auto] max-md:items-baseline max-md:gap-x-3 max-md:pt-3.5 max-md:pb-2"
-            >
-              <th scope="row" className="title-sub text-start! text-ink">
-                {skill}
-              </th>
-              <td className="pe-9 max-md:order-1 max-md:col-span-full max-md:px-2.5">
-                <Lane
-                  ticks={ticks}
-                  getPosition={getPosition}
-                  latest={latest.scores[skill]}
-                  previous={previous?.scores[skill] ?? null}
-                  outdated={outdated?.scores[skill] ?? null}
-                />
-              </td>
-              {outdated && (
-                <td className="text-cell text-muted max-md:order-2 max-md:text-start!">
-                  <MobileLabel>이전 기준</MobileLabel>
-                  {outdated.scores[skill]}
-                </td>
-              )}
-              {previous && (
-                <td className="max-md:text-cell max-md:order-3 max-md:col-span-2 max-md:col-end-[-1]">
-                  <MobileLabel>{previous.date}</MobileLabel>
-                  {previous.scores[skill]}
-                </td>
-              )}
-              <td className="number-stat text-ink">{latest.scores[skill]}</td>
-              {previous && (
-                <td className="font-bold">
-                  <Change
-                    value={latest.scores[skill] - previous.scores[skill]}
-                  />
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-caption mt-4 flex items-start gap-2">
-        <Icon icon={IconInfoCircle} size={16} className="mt-0.5" />
-        <span>
-          {outdated &&
-            `${outdated.date} 응시는 채점 기준 버전 ${outdated.rubricVersion}로 채점해 변화에 넣지 않았습니다. `}
-          응시마다 문제가 달라서 점수 차이에는 문제의 차이도 들어 있습니다.
-        </span>
-      </p>
-    </section>
-  );
-}
-
-function describeGrowth(
-  latest: SkillScores,
-  previous: SkillScores | null,
-): string {
-  if (!previous) {
-    return '다음 응시부터 변화를 볼 수 있습니다';
-  }
-  const risenCount = SKILLS.filter(
-    (skill) => latest[skill] > previous[skill],
-  ).length;
-  if (risenCount === SKILLS.length) {
-    return '여섯 역량이 모두 지난 응시보다 올랐습니다';
-  }
-  return risenCount === 0
-    ? '지난 응시보다 오른 역량이 없습니다'
-    : `역량 ${risenCount}개가 지난 응시보다 올랐습니다`;
-}
-
-/** 값이 가장 큰 역량을 찾는다. 같으면 차트 순서에서 앞에 있는 것을 고른다. */
-function findTopSkill(getValue: (skill: Skill) => number): Skill {
-  return SKILLS.reduce((top, skill) =>
-    getValue(skill) > getValue(top) ? skill : top,
-  );
-}
-
-function summarizeSkills(
-  latest: SkillScores,
-  previous: SkillScores | null,
-): string {
-  const lowest = findTopSkill((skill) => -latest[skill]);
-  const lowestText = `${withTopicParticle(lowest)} ${latest[lowest]}점으로 가장 낮습니다.`;
-  if (!previous) {
-    return lowestText;
-  }
-  const mostImproved = findTopSkill((skill) => latest[skill] - previous[skill]);
-  const gain = latest[mostImproved] - previous[mostImproved];
-  return gain > 0
-    ? `${withSubjectParticle(mostImproved)} ${gain}점으로 가장 많이 올랐습니다. ${lowestText}`
-    : lowestText;
-}
-
-interface MobileLabelProps {
-  readonly children: string;
-}
-
-/** 좁은 화면에서는 열 제목이 없어 점수 앞에 뜻을 적는다. */
-function MobileLabel({ children }: MobileLabelProps) {
-  return (
-    <span className="text-caption hidden pe-1 max-md:inline">{children}</span>
-  );
-}
-
-interface ScaleProps {
-  readonly ticks: readonly number[];
-  readonly getPosition: (score: number) => string;
-}
-
-function Scale({ ticks, getPosition }: ScaleProps) {
-  return (
-    <span aria-hidden="true" className="relative block h-5">
-      {ticks.map((tick) => (
-        <span
-          key={tick}
-          className="label-head absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-(--head-ink) tabular-nums"
-          style={{ left: getPosition(tick) }}
-        >
-          {tick}
-        </span>
-      ))}
+    <span className={styles.delta} data-direction={Math.sign(value)}>
+      {value > 0 ? '+' : ''}
+      {value}점
     </span>
   );
 }
 
-interface ChangeProps {
-  readonly value: number;
-}
-
-function Change({ value }: ChangeProps) {
-  if (value === 0) {
-    return '0점';
-  }
-  return value > 0 ? (
-    <span className="text-blue-hover">+{value}점</span>
-  ) : (
-    <span className="text-improve">−{Math.abs(value)}점</span>
+export function GrowthChart({ attempts }: GrowthChartProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // 모바일에서는 막대가 화면 아래에 있어 스크롤하기 전에 재생되지 않도록 한다.
+  const barsRef = useRef<HTMLUListElement>(null);
+  const hasSeenBars = useInView(barsRef, { once: true, amount: 0.2 });
+  // 선택했던 기록을 지우면 남은 기록 중 가장 최근 응시를 보여 준다.
+  const index = Math.max(
+    0,
+    attempts.findIndex(({ id }) => id === selectedId),
   );
-}
+  const current = attempts[index];
+  if (!current) return null;
+  const { scores } = current;
+  const previous = attempts
+    .slice(index + 1)
+    .find(({ rubricVersion }) => rubricVersion === current.rubricVersion);
+  const mean = average(scores);
+  const ordered = [...SKILLS].sort((a, b) => scores[b] - scores[a]);
+  const best = ordered[0];
+  const lowest = ordered[ordered.length - 1];
+  const gainCount = previous
+    ? SKILLS.filter((skill) => scores[skill] > previous.scores[skill]).length
+    : 0;
 
-interface LaneProps {
-  readonly ticks: readonly number[];
-  readonly getPosition: (score: number) => string;
-  readonly latest: number;
-  readonly previous: number | null;
-  readonly outdated: number | null;
-}
-
-function Lane({ ticks, getPosition, latest, previous, outdated }: LaneProps) {
   return (
-    <svg
-      aria-hidden="true"
-      width="100%"
-      height="54"
-      className="block h-[54px] overflow-visible max-md:h-[40px]"
-    >
-      {ticks.map((tick) => (
-        <line
-          key={tick}
-          x1={getPosition(tick)}
-          x2={getPosition(tick)}
-          y1="0"
-          y2="100%"
-          className="stroke-line"
-        />
-      ))}
-      {outdated !== null && (
-        <rect
-          x={getPosition(outdated)}
-          y="50%"
-          width="10"
-          height="10"
-          transform="translate(-5 -5)"
-          strokeWidth="2"
-          className="fill-surface stroke-dim"
-        />
-      )}
-      {previous !== null && (
-        <>
-          <line
-            x1={getPosition(previous)}
-            x2={getPosition(latest)}
-            y1="50%"
-            y2="50%"
-            strokeWidth="6"
-            className="stroke-blue"
-          />
-          <circle
-            cx={getPosition(previous)}
-            cy="50%"
-            r="6.5"
-            strokeWidth="2.5"
-            className="fill-surface stroke-blue"
-          />
-        </>
-      )}
-      <circle
-        cx={getPosition(latest)}
-        cy="50%"
-        r="9"
-        strokeWidth="2"
-        className="fill-blue stroke-surface"
-      />
-    </svg>
-  );
-}
+    <section className={styles.report} aria-labelledby="growth-title">
+      <div className={styles.header}>
+        <h2 id="growth-title" className="title-page max-md:title-dialog">
+          AI 역량 분석
+        </h2>
+        <label className={styles.picker}>
+          <Icon icon={IconCalendar} size={17} />
+          <select
+            aria-label="분석할 응시 선택"
+            value={current.id}
+            onChange={(event) => setSelectedId(event.target.value)}
+          >
+            {attempts.map((attempt) => (
+              <option key={attempt.id} value={attempt.id}>
+                {attempt.date} · {attempt.title}
+              </option>
+            ))}
+          </select>
+          <Icon icon={IconChevronDown} size={16} />
+        </label>
+        <Link className={styles.reportLink} href={`/reports/${current.id}`}>
+          리포트 보기 <Icon icon={IconArrowUpRight} size={17} />
+        </Link>
+      </div>
 
-interface LegendProps {
-  readonly kind: MarkKind;
-  readonly attempt: PastAttempt;
-  readonly note?: string;
-}
+      <div className={styles.columns}>
+        <div className={styles.balance}>
+          <h3>6개 역량 평균</h3>
+          <div className={styles.score}>
+            <strong>{mean.toFixed(1)}</strong>
+            <span> / 100</span>
+            {previous && (
+              <span className={styles.pill}>
+                <span className="visually-hidden">직전 응시 대비 </span>
+                <Change
+                  value={Number((mean - average(previous.scores)).toFixed(1))}
+                />
+              </span>
+            )}
+          </div>
+          <ResultRadar key={current.id} scores={scores} />
+        </div>
 
-function Legend({ kind, attempt, note }: LegendProps) {
-  return (
-    <li className="flex items-center gap-2">
-      <Mark kind={kind} />
-      <span>
-        {attempt.date}{' '}
-        <strong className="font-medium text-ink">{attempt.title}</strong>
-        {note && `, ${note}`}
-      </span>
-    </li>
-  );
-}
-
-interface MarkProps {
-  readonly kind: MarkKind;
-}
-
-function Mark({ kind }: MarkProps) {
-  return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
-      {kind === 'latest' && (
-        <circle cx="9" cy="9" r="8" className="fill-blue" />
-      )}
-      {kind === 'previous' && (
-        <circle
-          cx="9"
-          cy="9"
-          r="6"
-          strokeWidth="2.5"
-          className="fill-surface stroke-blue"
-        />
-      )}
-      {kind === 'outdated' && (
-        <rect
-          x="4"
-          y="4"
-          width="10"
-          height="10"
-          strokeWidth="2"
-          className="fill-surface stroke-dim"
-        />
-      )}
-    </svg>
+        <div className={styles.analysis} data-compare={Boolean(previous)}>
+          <div className={styles.legend}>
+            <h3 className="title-section">역량별 점수</h3>
+            <div>
+              {previous && (
+                <span title={previous.title}>
+                  <i className={styles.previousKey} />
+                  직전 {previous.date}
+                </span>
+              )}
+              <span>
+                <i className={styles.currentKey} />
+                이번 {current.date}
+              </span>
+            </div>
+          </div>
+          <div className={styles.axis} aria-hidden="true">
+            <span>역량</span>
+            <div className={styles.scale}>
+              {TICKS.map((score) => (
+                <span
+                  key={score}
+                  style={{ left: score + '%' }}
+                  data-reference={score === REFERENCE_SCORE}
+                >
+                  {score}
+                </span>
+              ))}
+            </div>
+            {previous && <span>직전</span>}
+            <span>{previous ? '이번' : '점수'}</span>
+            {previous && <span>변화</span>}
+          </div>
+          <ul
+            ref={barsRef}
+            data-visible={hasSeenBars}
+            aria-label="역량별 점수 비교"
+          >
+            {SKILLS.map((skill, index) => {
+              const score = scores[skill];
+              const before = previous?.scores[skill];
+              return (
+                <li key={skill} className={styles.row}>
+                  <strong>{skill}</strong>
+                  <div className={styles.track} aria-hidden="true">
+                    <div
+                      key={current.id}
+                      className={styles.bar}
+                      style={{
+                        width: score + '%',
+                        animationDelay: `${index * 55}ms`,
+                      }}
+                    />
+                    {TICKS.slice(1, -1).map((tick) => (
+                      <i
+                        key={tick}
+                        className={styles.tick}
+                        style={{ left: tick + '%' }}
+                        data-reference={tick === REFERENCE_SCORE}
+                      />
+                    ))}
+                    {before !== undefined && (
+                      <i
+                        className={styles.marker}
+                        style={{ left: before + '%' }}
+                      />
+                    )}
+                  </div>
+                  {before !== undefined && (
+                    <span className={styles.before}>
+                      <span>직전 </span>
+                      {before}
+                      <span className="visually-hidden">점</span>
+                    </span>
+                  )}
+                  <b>
+                    <span className="visually-hidden">이번 </span>
+                    {score}
+                    <span className="visually-hidden">점</span>
+                  </b>
+                  {before !== undefined && (
+                    <>
+                      <span className="visually-hidden">변화 </span>
+                      <Change value={score - before} />
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className={styles.summary} aria-live="polite">
+            {scores[best] === scores[lowest] ? (
+              <span>여섯 역량이 모두 {scores[best]}점이에요.</span>
+            ) : (
+              <>
+                <span>
+                  <Icon icon={IconTrophy} size={17} />
+                  강점{' '}
+                  <strong>
+                    {best} {scores[best]}점
+                  </strong>
+                </span>
+                <span>
+                  <Icon icon={IconTargetArrow} size={17} />
+                  보완할 역량{' '}
+                  <strong>
+                    {lowest} {scores[lowest]}점
+                  </strong>
+                </span>
+              </>
+            )}
+            {previous && (
+              <span className={styles.gains}>{gainCount}개 역량 상승</span>
+            )}
+          </div>
+        </div>
+      </div>
+      <p className={styles.note}>
+        <Icon icon={IconInfoCircle} size={16} />
+        <span>
+          {previous
+            ? `같은 채점 기준으로 평가한 직전 응시(“${previous.title}”)와 비교했어요. 문제에 따라 점수가 달라질 수 있어요.`
+            : '같은 채점 기준의 이전 응시가 없어 이번 점수만 표시했어요.'}{' '}
+          {REFERENCE_SCORE}점은 비교용 기준선이에요.
+        </span>
+      </p>
+    </section>
   );
 }

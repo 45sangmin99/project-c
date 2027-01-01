@@ -4,25 +4,46 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nest start --watch --env-file dev.env",
+    "dev": "nest start --watch --env-file dev.env --exec \"node --env-file-if-exists=.env.local\"",
     "build": "nest build",
     "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc -p load",
+    "test": "vitest run --exclude '**/*.db.spec.ts' --exclude '**/*.eval.spec.ts'",
+    "evaluate": "node --env-file-if-exists=.env.local ../../node_modules/vitest/vitest.mjs run eval.spec --silent=false --reporter=verbose",
+    "test:db": "vitest run db.spec",
+    "load": "node load/run.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-ecs": "^3.1197.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",
     "@nestjs/platform-express": "^12.7.6",
     "@nestjs/swagger": "^12.2.0",
     "@project-c/contracts": "*",
+    "@project-c/database": "*",
     "@scalar/nestjs-api-reference": "^1.2.51",
+    "cookie": "^2.0.2",
+    "csv-parse": "^7.0.3",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "jose": "^6.3.1",
+    "redis": "^5.12.5",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "ws": "^8.23.4",
+    "yauzl": "3.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.1.0",
     "@nestjs/schematics": "^12.0.0",
-    "@nestjs/testing": "^12.7.6"
+    "@nestjs/testing": "^12.7.6",
+    "@types/express": "^5.0.6",
+    "@types/ws": "^8.18.2",
+    "@types/yauzl": "3.4.0",
+    "fflate": "0.8.4"
   }
 }

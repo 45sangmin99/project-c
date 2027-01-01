@@ -1,21 +1,22 @@
 import type { Metadata } from 'next';
-import { sampleCompanyAccount } from '@/app/sample-account';
-import { sampleModelOptions } from '@/app/sample-exam-drafts';
-import { SAMPLE_TODAY } from '@/app/sample-exams';
-import { listProblems } from '@/lib/practice-catalog';
-import { ExamForm } from '@/components/company/exam-form';
+import { notFound } from 'next/navigation';
+import { findCompany } from '@/lib/server/exams';
+import { BuilderEntry } from '@/components/company/assessment/builder-entry';
+import { isProctoringEnabled } from '@/lib/proctoring-enabled';
+import { requireLogin } from '@/lib/server/require-login';
 
 export const metadata: Metadata = { title: '기업 시험 만들기' };
 
 export default async function NewExamPage() {
+  if (!(await requireLogin('/company/exams/new'))) notFound();
+  const { organizations } = await findCompany();
+  if (!organizations.length) {
+    notFound();
+  }
   return (
-    <main className="container pt-[30px] pb-16">
-      <ExamForm
-        problems={await listProblems()}
-        modelOptions={sampleModelOptions}
-        userName={sampleCompanyAccount.name}
-        today={SAMPLE_TODAY}
-      />
-    </main>
+    <BuilderEntry
+      canProctor={isProctoringEnabled()}
+      organizations={organizations}
+    />
   );
 }

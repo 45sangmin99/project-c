@@ -1,0 +1,2 @@
+ALTER TABLE "identity_users" ADD COLUMN "role" text DEFAULT 'user' NOT NULL;--> statement-breakpoint
+ALTER TABLE "identity_users" ADD CONSTRAINT "identity_users_role_check" CHECK ("identity_users"."role" in ('user', 'admin'));

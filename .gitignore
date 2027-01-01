@@ -12,5 +12,6 @@ Sphinx.html
 *.tsbuildinfo
 .next/
 next-env.d.ts
+*.module.css.d.ts
 .DS_Store
 docs/private/

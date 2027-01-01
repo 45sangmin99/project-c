@@ -4,13 +4,33 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./hiring-posts": {
+      "types": "./dist/hiring-posts.d.ts",
+      "default": "./dist/hiring-posts.js"
+    },
+    "./practice-review": {
+      "types": "./dist/practice-review.d.ts",
+      "default": "./dist/practice-review.js"
+    },
+    "./site-guide": {
+      "types": "./dist/site-guide.d.ts",
+      "default": "./dist/site-guide.js"
+    },
+    "./observation": {
+      "types": "./dist/collector/evidence.d.mts",
+      "default": "./dist/collector/evidence.mjs"
+    },
+    "./raon": {
+      "types": "./dist/raon.d.ts",
+      "default": "./dist/raon.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.collector.json",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -26,8 +26,8 @@ git diff --name-status HEAD...origin/dev
 | --- | --- |
 | `package.json`, `package-lock.json` | 루트 작업 명령과 각 워크스페이스의 의존성을 먼저 합친다. 잠금 파일이 충돌하면 Node.js 24 환경에서 `npm install --package-lock-only --ignore-scripts`로 갱신하고 양쪽 버전 변경이 유지됐는지 검토한다. |
 | `apps/web/src/app`, `apps/web/src/components` | 페이지 경로, 공통 레이아웃, 링크 목적지와 컴포넌트 인자를 함께 확인한다. 파일을 옮겼다면 import 경로와 대소문자도 맞춘다. |
-| [Next.js 설정](apps/web/next.config.ts), [Dockerfile](apps/web/Dockerfile) | `output: 'standalone'`, 모노레포 루트 설정, `server.js`, `.next/static`, `public` 복사를 유지한다. 컨테이너 내부 포트는 3000, EC2 공개 포트는 80이다. |
-| `.github/workflows/dev-site.yml`, `deploy/` | 일반 기능 작업에서 임의로 바꾸지 않는다. PR은 검사만 하고 `dev` 푸시에서만 배포한다. [시작 대기와 HTTP 검사](deploy/build-web.sh), [최신 커밋 확인과 실패 시 복구](deploy/release.py)를 유지한다. |
+| [Next.js 설정](apps/web/next.config.ts), [Dockerfile](apps/web/Dockerfile) | `output: 'standalone'`, 모노레포 루트 설정, `server.js`, `.next/static`, `public` 복사를 유지한다. 웹 컨테이너는 3000, dev 접속은 기존 HTTPS 443을 쓴다. |
+| `.github/workflows/dev-site.yml`, `deploy/` | 일반 기능 작업에서 임의로 바꾸지 않는다. PR은 검사만 하고 `dev` 푸시에서만 배포한다. [시작 대기와 HTTP 검사](deploy/build-web.sh), [최신 커밋 확인과 실패 시 복구](deploy/eks_release.py)를 유지한다. |
 
 - 해결한 파일만 `git add`로 지정한다. 충돌 파일 목록이 비었고 `git diff --cached --check`가 통과했는지 확인한다.
 - 삭제와 복구 중 어느 쪽이 맞는지 불분명하면 파일과 쟁점을 공유한다. 미커밋 작업 없이 시작한 병합을 취소하려면 `git merge --abort`를 쓴다.
@@ -44,8 +44,8 @@ npm run test:apps
 npm run build:apps
 ```
 
-- DB를 수정했으면 [저장소 규칙](AGENTS.md)에 따라 DB 테스트를 실행한다. 배포 변경은 [배포 테스트와 서버 반영 절차](deploy/README.md)도 확인한다. EC2에 설치된 서비스와 SSM 명령 문서는 푸시만으로 갱신되지 않는다.
-- 웹을 바꿨으면 빌드 후 `npm start`로 홈과 변경한 화면을 직접 열고 새로고침, 메뉴 이동, CSS 로딩을 확인한다. 자동 배포 대상은 `apps/web`뿐이다. 새 API나 DB가 필요하면 실제 연결 가능 여부를 따로 확인한다.
+- DB를 수정했으면 [저장소 규칙](AGENTS.md)에 따라 DB 테스트를 실행한다. 배포 변경은 [배포 테스트와 서버 반영 절차](deploy/README.md)도 확인한다. 인프라, 배포 권한, SSM 문서와 응시용 이미지는 앱 푸시로 바뀌지 않는다.
+- 웹을 바꿨으면 빌드 후 `npm start`로 홈과 변경한 화면을 직접 열고 새로고침, 메뉴 이동, CSS 로딩을 확인한다. 자동 배포 대상은 `apps/web`과 `apps/api`다. API 이미지로 API, 작업 처리기, 중계 서버를 실행한다. 스키마 변경은 별도 검토하고 직접 적용한다.
 - 충돌을 해결한 병합은 `git merge --continue`로 마친다. `git diff --check origin/dev...HEAD`와 PR의 변경 파일을 확인한다. 비밀키, `.env`, 빌드 산출물이 섞이지 않아야 한다.
 - 병합 직전에 `git fetch origin dev`로 최신 상태를 확인한다. 검사 후 `dev`나 PR에 새 커밋이 추가됐다면 최신 조합으로 다시 검사한다. PR의 최신 `verify`가 성공해야 병합한다.
 
@@ -55,6 +55,6 @@ npm run build:apps
 - [ ] 서버의 `/health.txt`가 `ok`이고 `/version.txt`가 배포한 `dev` 커밋의 40자리 SHA와 일치한다. 최신 SHA는 `git fetch origin dev` 후 `git rev-parse origin/dev`로 확인한다.
 - [ ] 홈과 변경한 화면을 직접 열어 주요 동작을 확인했다. 홈이 열려도 다른 페이지에서 404나 실행 오류가 발생할 수 있다.
 
-**실패하면** 먼저 실행 로그와 실제 서비스 버전을 확인한다. `verify`가 실패하면 배포를 시작하지 않는다. 새 컨테이너는 임시 포트에서 먼저 검사하며, 교체 직후 HTTP 검사가 실패하면 직전 컨테이너를 다시 실행한다. 실행 중인 컨테이너를 먼저 내리지 않는다.
+**실패하면** 먼저 실행 로그와 실제 서비스 버전을 확인한다. `verify`가 실패하면 배포를 시작하지 않는다. 네 앱을 하나씩 교체하고 준비 검사에 실패하면 이미 바뀐 앱부터 역순으로 기존 이미지로 복구한다. 실행 중인 컨테이너를 먼저 내리지 않는다.
 
 기능 오류가 배포 후 발견되면 [복구 절차](deploy/README.md)에 따라 수정 또는 되돌림 커밋을 `dev`에 반영한다. 과거 실행을 재시도해도 서버는 최신 `dev`와 다른 커밋을 거부한다.

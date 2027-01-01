@@ -1,0 +1,3 @@
+ALTER TABLE "proctoring_access_logs" DROP CONSTRAINT "proctoring_access_logs_action_check";--> statement-breakpoint
+ALTER TABLE "proctoring_statuses" ADD COLUMN "unjudged_scenes" jsonb;--> statement-breakpoint
+ALTER TABLE "proctoring_access_logs" ADD CONSTRAINT "proctoring_access_logs_action_check" CHECK ("proctoring_access_logs"."action" in ('record-viewed', 'photos-listed', 'video-played', 'stills-listed', 'still-viewed', 'photo-viewed', 'status-watched', 'verdict-set', 'review-completed'));

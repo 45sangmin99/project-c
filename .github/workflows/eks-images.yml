@@ -1,0 +1,114 @@
+name: Build private EKS images
+on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: "서비스와 응시 이미지를 따로 준비"
+        type: choice
+        options: [services, attempts]
+        required: true
+      production_attempts:
+        description: "main에서 운영용 응시 이미지 세 개만 게시 (실행 중인 서비스는 변경하지 않음)"
+        type: boolean
+        default: false
+      personal:
+        description: "검증된 CLI 설치 파일을 응시 이미지에 포함"
+        type: boolean
+        default: false
+      native_cli:
+        description: "제공사 사용 조건 확인 후 개인 CLI 이미지에 Codex와 Claude Code 추가"
+        type: boolean
+        default: false
+      pi:
+        description: "Pi 시범 이미지를 일반 응시 이미지와 따로 추가"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  build:
+    if: "!inputs.production_attempts && github.repository == '45sangmin99/project-c' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'"
+    runs-on: ubuntu-latest
+    environment: eks-dev-images
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Build and check services
+        if: inputs.group == 'services'
+        env:
+          API_ORIGIN: http://api:4000
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run typecheck
+          npm run test:apps
+          npm run build:apps
+          docker build --build-arg REVISION="$GITHUB_SHA" -t sphinx-web:release apps/web
+          docker build --build-arg REVISION="$GITHUB_SHA" -t sphinx-api:release -f apps/api/Dockerfile .
+      - name: Check workspace components
+        if: inputs.group == 'attempts'
+        run: |
+          cd infra/desktop-agent
+          npm ci --no-fund --no-audit
+          npm test
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.EKS_IMAGE_ROLE }}
+      - name: Publish immutable digests without rolling services
+        env:
+          GROUP: ${{ inputs.group }}
+          PERSONAL: ${{ inputs.personal }}
+          NATIVE_CLI: ${{ inputs.native_cli }}
+          PI: ${{ inputs.pi }}
+          REPOSITORY: ${{ vars.EKS_ECR_REPOSITORY }}
+          CLI_OBJECT: ${{ vars.EKS_APPROVED_CLI_OBJECT }}
+          CLI_SHA: ${{ vars.EKS_APPROVED_CLI_SHA256 }}
+        run: bash infra/eks/ops/images.sh
+
+  production:
+    if: >-
+      inputs.production_attempts && inputs.group == 'attempts'
+      && !inputs.personal && !inputs.native_cli && !inputs.pi
+      && github.repository == '45sangmin99/project-c' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify main and workspace components
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROD_ROLE: ${{ vars.PROJECT_C_PROD_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          [[ "$PROD_ROLE" =~ ^arn:aws:iam::[0-9]{12}:role/SphinxProdEksRelease$ ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          cd infra/desktop-agent
+          npm ci --no-fund --no-audit
+          npm test
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: ${{ vars.PROJECT_C_PROD_ROLE_ARN }}
+          role-session-name: prod-attempts-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Publish immutable workspace digests for separate compatibility review
+        env:
+          GROUP: attempts
+          PERSONAL: 'false'
+          NATIVE_CLI: 'false'
+          PI: 'false'
+          REPOSITORY: sphinx/prod-eks
+        run: bash infra/eks/ops/images.sh

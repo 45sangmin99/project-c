@@ -1,0 +1,6 @@
+# Keep alert state visible locally when no destination has been configured.
+route:
+  receiver: local
+  group_by: [alertname]
+receivers:
+  - name: local

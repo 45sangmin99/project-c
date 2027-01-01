@@ -8,6 +8,7 @@ import {
   type Skill,
   type SkillScores,
 } from '@/components/report/skills';
+import { toSampleKey } from './sample-ids';
 
 // 화면을 잡기 위한 예시 값이다. 지원자 결과 API가 생기면 이 파일을 지운다.
 // 세부 항목과 배점은 아직 정해지지 않았다.
@@ -1561,7 +1562,8 @@ export function findSampleResult(
   exam: CompanyExam,
   applicant: ExamApplicant,
 ): ApplicantResult | undefined {
-  const result = sampleResults[`${exam.id}-${applicant.id}`];
+  const result =
+    sampleResults[`${toSampleKey(exam.id)}-${toSampleKey(applicant.id)}`];
   if (
     !result ||
     applicant.finishedOn === null ||
@@ -1592,5 +1594,8 @@ export function findSamplePairSummary(
   examId: string,
   applicantIds: readonly string[],
 ): string | null {
-  return samplePairSummaries[[examId, ...applicantIds].join('-')] ?? null;
+  return (
+    samplePairSummaries[[examId, ...applicantIds].map(toSampleKey).join('-')] ??
+    null
+  );
 }

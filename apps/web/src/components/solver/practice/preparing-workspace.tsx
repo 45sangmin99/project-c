@@ -1,0 +1,126 @@
+'use client';
+
+import { WORKSPACE_LOGIN_MS, type WorkspaceStatus } from '@project-c/contracts';
+import { IconCheck } from '@tabler/icons-react';
+import { useEffect, useState } from 'react';
+import { joinClassNames } from '../../../lib/class-names';
+import { Icon } from '../../ui/icon';
+import { WORKSPACE_STEPS as STEPS } from './workspace-steps';
+
+const USUAL_SECONDS = 25;
+const SLOW_SECONDS = 45;
+
+interface PreparingWorkspaceProps {
+  readonly attempt: Pick<
+    WorkspaceStatus,
+    'preparing' | 'deadlineAt' | 'pausedAt'
+  >;
+  /** 서버 시각에서 이 컴퓨터의 시각을 뺀 값 */
+  readonly offset: number;
+}
+
+/** 가상 환경이 켜지기를 기다리는 동안 실제 단계와, 열리면 시작 안내을 보여 준다. */
+export function PreparingWorkspace({
+  attempt,
+  offset,
+}: PreparingWorkspaceProps) {
+  const [openedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(openedAt);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const { preparing, deadlineAt, pausedAt } = attempt;
+  const since = preparing ? Date.parse(preparing.since) - offset : openedAt;
+  return (
+    <PreparingSteps
+      stage={preparing?.stage ?? 'placing'}
+      seconds={Math.max(0, Math.floor((now - since) / 1000))}
+      isResuming={deadlineAt !== null}
+      isTimeRunning={deadlineAt !== null && pausedAt === null}
+    />
+  );
+}
+
+interface PreparingStepsProps {
+  readonly stage: (typeof STEPS)[number]['stage'];
+  /** 준비하기 시작한 뒤로 지난 시간 */
+  readonly seconds: number;
+  /** 풀던 응시를 다시 여는지 */
+  readonly isResuming: boolean;
+  readonly isTimeRunning: boolean;
+}
+
+export function PreparingSteps({
+  stage,
+  seconds,
+  isResuming,
+  isTimeRunning,
+}: PreparingStepsProps) {
+  const currentIndex = STEPS.findIndex((step) => step.stage === stage);
+  const isSlow = seconds >= SLOW_SECONDS;
+  return (
+    <>
+      <p>
+        {isSlow
+          ? '평소보다 오래 걸리고 있어요.'
+          : `보통 ${USUAL_SECONDS}초쯤 걸려요.`}{' '}
+        {isTimeRunning
+          ? '풀이 시간은 계속 흐르고 있어요.'
+          : '풀이 시간은 흐르지 않아요.'}
+        {isSlow &&
+          !isResuming &&
+          ' 3분이 지나도 열리지 않으면 이 응시를 취소하니 다시 시작해 주세요.'}
+      </p>
+      <ol className="text-cell grid gap-2.5">
+        {STEPS.map((step, index) => {
+          const isDone = index < currentIndex;
+          const isCurrent = index === currentIndex;
+          return (
+            <li
+              key={step.stage}
+              aria-current={isCurrent ? 'step' : undefined}
+              className={joinClassNames(
+                'flex items-center gap-3',
+                isCurrent && 'font-semibold text-ink',
+                !isDone && !isCurrent && 'text-muted',
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={joinClassNames(
+                  'grid size-5 shrink-0 place-items-center rounded-full',
+                  isDone && 'bg-(--done-bg) text-pass-ink',
+                  isCurrent &&
+                    'border-2 border-divider border-t-blue motion-safe:animate-spin',
+                  !isDone && !isCurrent && 'border border-divider',
+                )}
+              >
+                {isDone && <Icon icon={IconCheck} size={13} />}
+              </span>
+              {isDone ? step.done : isCurrent ? step.doing : step.todo}
+              {isCurrent && (
+                <span
+                  aria-hidden="true"
+                  className="ms-auto font-normal text-muted tabular-nums"
+                >
+                  시작한 지 {seconds}초
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {/* 매초 바뀌는 숫자는 빼고 단계가 바뀔 때만 화면 읽기 프로그램에 알린다. */}
+      <p role="status" className="sr-only">
+        {STEPS[currentIndex].doing}
+      </p>
+      <section className="border-t border-divider pt-4">
+        <h2 className="title-sub">
+          열리면 {WORKSPACE_LOGIN_MS / 60_000}분 안에{' '}
+          {isResuming ? '풀이를 재개해 주세요' : '도구를 선택해 주세요'}
+        </h2>
+      </section>
+    </>
+  );
+}

@@ -48,6 +48,8 @@
   --ongoing: #ee9c18;
   --red: #ed5360;
   --red-hover: #d93d4d;
+  /* 흰 바탕에 쓰는 작은 글자. 대비 4.8:1 */
+  --red-ink: #d2364a;
   --alert-dot: #ff545c;
   --like: #e14966;
   --like-border: #fcc1cd;
@@ -121,7 +123,8 @@
   --shadow-composer: 0 2px 7px #243e5a08;
   --shadow-composer-focus: 0 0 0 3px #167dfe10;
   --shadow-ready: 0 0 0 3px #e0f8ee;
-  --shadow-window: 0 28px 64px -18px #17213a24, 0 8px 18px -6px #17213a0f, 0 2px 4px #17213a06;
+  --shadow-window:
+    0 28px 64px -18px #17213a24, 0 8px 18px -6px #17213a0f, 0 2px 4px #17213a06;
 
   /* 간격 */
   --space-2: 2px;
@@ -188,6 +191,7 @@
   --hairline: 1px;
   --row: 60px;
   --row-head: 44px;
+  --progress-height: 6px;
 
   /* 쌓는 순서 */
   --z-menu: 5;

@@ -37,8 +37,8 @@
 }
 
 .primary {
-  border-color: var(--blue);
-  background: var(--blue);
+  border-color: var(--primary-fill, var(--blue));
+  background: var(--primary-fill, var(--blue));
   color: var(--on-fill);
   font-weight: 640;
 }

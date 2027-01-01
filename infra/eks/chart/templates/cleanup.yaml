@@ -1,0 +1,45 @@
+{{- if eq .Values.environment "dev" }}
+# The external scheduler can remove only the exact, labelled test namespaces.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: checks.sphinx.run}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: test-cleanup
+      expression: "'sphinx:checks' in request.userInfo.groups"
+  validations:
+    - expression: >-
+        oldObject != null &&
+        oldObject.metadata.name.matches('^sphinx-check-[0-9]{1,20}-[0-9]{1,4}$') &&
+        oldObject.metadata.name == 'sphinx-check-' + oldObject.metadata.labels['sphinx.run/check'] &&
+        oldObject.metadata.labels['sphinx.run/runtime'] == '{{ .Values.runtimeId }}'
+      message: Only namespaces for isolated development checks are eligible.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: checks.sphinx.run}
+spec:
+  policyName: checks.sphinx.run
+  validationActions: [Deny]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: sphinx-checks}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get","list","delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: sphinx-checks}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: sphinx-checks}
+subjects: [{kind: Group, name: "sphinx:checks", apiGroup: rbac.authorization.k8s.io}]
+{{- end }}

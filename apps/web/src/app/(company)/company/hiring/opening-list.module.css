@@ -1,0 +1,241 @@
+.bar,
+.tabs,
+.controls,
+.search,
+.active,
+.inactive,
+.more summary {
+  display: flex;
+  align-items: center;
+}
+.bar {
+  margin-top: 24px;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.tabs {
+  gap: 24px;
+  align-self: stretch;
+}
+.tabs button {
+  height: 100%;
+  min-height: 56px;
+  font-size: 15px;
+  border-bottom: 2px solid transparent;
+  color: var(--body);
+  font-weight: 620;
+}
+.tabs span {
+  color: var(--accent-ink);
+  margin-left: 4px;
+  font-size: 13px;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--blue-hover);
+  border-color: var(--accent);
+}
+.controls {
+  gap: 8px;
+  padding-bottom: 10px;
+  min-width: 0;
+}
+.controls select,
+.search {
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  font-size: 14px;
+  color: var(--body);
+}
+.controls select {
+  padding: 0 10px;
+}
+.search {
+  background: var(--surface);
+  gap: 8px;
+  min-width: 0;
+  padding: 0 11px;
+  color: var(--muted);
+}
+.search input[type='search'] {
+  width: 195px;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ink);
+  outline: none;
+}
+.search:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+table.openings {
+  border-collapse: collapse;
+  table-layout: fixed;
+  white-space: normal;
+}
+.openings th:not(:first-child) {
+  width: 16%;
+}
+.openings th:last-child {
+  width: 64px;
+}
+.openings tr {
+  position: relative;
+}
+.openings tbody td {
+  padding-block: 17px;
+  color: var(--body);
+  font-size: 14px;
+}
+.openings td .name {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: left;
+  padding: 0;
+  color: var(--ink);
+  word-break: keep-all;
+}
+.name:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.active,
+.inactive {
+  gap: 7px;
+  font-weight: 560;
+}
+.active:before,
+.inactive:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.inactive:before {
+  background: var(--muted);
+}
+.intake {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 570;
+  padding: 3px 8px;
+  border-radius: 5px;
+  color: var(--body);
+  background: var(--soft);
+}
+.intake[data-status='접수 중'] {
+  color: var(--pass-ink);
+  background: var(--pass-bg);
+}
+.intake[data-status='접수 예정'] {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.more {
+  position: relative;
+}
+.more summary {
+  justify-content: center;
+  list-style: none;
+  border-radius: 6px;
+  width: 32px;
+  height: 32px;
+}
+.more summary::-webkit-details-marker {
+  display: none;
+}
+.more[open] summary,
+.more summary:hover,
+.more div button:hover {
+  background: var(--soft);
+}
+.more div {
+  position: absolute;
+  right: 0;
+  top: 36px;
+  z-index: 4;
+  width: 138px;
+  padding: 5px;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  border-radius: 9px;
+}
+.more div button {
+  display: block;
+  text-align: left;
+  border-radius: 5px;
+  padding: 9px 12px;
+  width: 100%;
+}
+.reset {
+  margin-left: 8px;
+  color: var(--blue-hover);
+}
+@media (max-width: 760px) {
+  .bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 8px;
+  }
+  .tabs button {
+    min-height: 46px;
+  }
+  .tabs {
+    border-bottom: 1px solid var(--line);
+  }
+  .controls {
+    width: 100%;
+  }
+  .controls input[type='search'] {
+    width: 0;
+  }
+  .controls .search {
+    flex: 1;
+  }
+  .openings thead {
+    position: absolute;
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+  }
+  table.openings,
+  .openings tbody {
+    display: block;
+  }
+  .openings tbody tr {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .openings tbody td {
+    border: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  .openings td:first-child {
+    width: 100%;
+    padding-right: 42px;
+  }
+  .openings td:nth-child(4) {
+    margin-left: auto;
+    color: var(--muted);
+  }
+  .openings td:last-child {
+    position: absolute;
+    right: 0;
+    top: 12px;
+  }
+}

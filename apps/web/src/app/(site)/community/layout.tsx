@@ -6,7 +6,7 @@ import { CommunityFrame } from '@/components/community/community-frame';
 
 export const metadata: Metadata = { title: '커뮤니티' };
 
-/** 글을 바꿔도 목록의 필터와 스크롤이 남도록 목록을 레이아웃에 둔다. */
+/** 글과 목록을 오가도 필터와 작성한 글이 남도록 게시판을 레이아웃에 둔다. */
 export default function CommunityLayout({
   children,
 }: LayoutProps<'/community'>) {
@@ -14,7 +14,7 @@ export default function CommunityLayout({
     .filter(({ state }) => state === 'completed')
     .map(({ id }) => id);
   return (
-    <main className="sphinx-page container pt-12 pb-16 max-md:pt-8">
+    <main className="personal-page container pt-10 pb-18 max-md:pt-8">
       <CommunityFrame
         posts={samplePosts.map(
           ({ paragraphs: _paragraphs, replies: _replies, ...summary }) =>

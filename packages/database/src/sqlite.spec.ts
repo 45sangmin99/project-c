@@ -15,6 +15,7 @@ import {
   findIdentityUser,
   issueIdentitySession,
   listPracticeStates,
+  listSubmissionTimes,
   loadAttempt,
   openSqliteDatabase,
   revokeIdentitySession,
@@ -29,6 +30,17 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
+/** 정지되지 않은 회원의 세션 */
+async function signIn(
+  ...args: Parameters<typeof issueIdentitySession>
+): Promise<string> {
+  const token = await issueIdentitySession(...args);
+  if (token === null) {
+    throw new Error('정지된 회원입니다.');
+  }
+  return token;
+}
+
 test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 같은 제출만 완료한다', async () => {
   const profile = { provider: 'google' as const, subject: '123', name: '연습' };
   const expiresAt = new Date(Date.now() + 60000);
@@ -36,12 +48,12 @@ test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 �
   try {
     db.check();
     expect(statSync(file).mode & 0o777).toBe(0o600);
-    const token = await issueIdentitySession(db, { profile, expiresAt });
+    const token = await signIn(db, { profile, expiresAt });
     const user = await findIdentityUser(db, token);
     if (!user) {
       throw new Error('계정 확인 실패');
     }
-    const other = await issueIdentitySession(db, {
+    const other = await signIn(db, {
       profile: { ...profile, provider: 'github' },
       expiresAt,
     });
@@ -67,6 +79,8 @@ test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 �
     db = openSqliteDatabase(file);
     expect(await findIdentityUser(db, token)).toEqual(user);
     expect(await listPracticeStates(db, user.id)).toEqual({ '1001': 'paused' });
+    expect(await listSubmissionTimes(db, user.id)).toEqual({ '1001': 42 });
+    expect(await listSubmissionTimes(db, second.id)).toEqual({});
     expect(
       await loadAttempt(db, { ...submission, userId: second.id }),
     ).toBeNull();
@@ -93,7 +107,7 @@ test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 �
       ...value,
       answers: update.answers,
     });
-    const replacement = await issueIdentitySession(db, {
+    const replacement = await signIn(db, {
       profile: { ...profile, name: '변경' },
       previousToken: token,
       expiresAt,
@@ -105,7 +119,7 @@ test('SQLite에 로그인한 사용자와 풀이를 보존하고 재시작 후 �
     });
     await revokeIdentitySession(db, replacement);
     expect(await findIdentityUser(db, replacement)).toBeNull();
-    const expired = await issueIdentitySession(db, {
+    const expired = await signIn(db, {
       profile,
       expiresAt: new Date(0),
     });

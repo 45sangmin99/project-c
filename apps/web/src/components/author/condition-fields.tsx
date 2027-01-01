@@ -1,5 +1,6 @@
 'use client';
 
+import { MAX_CONDITIONS, PROBLEM_TEXT_LIMITS } from '@project-c/contracts';
 import { IconCircleX, IconPlus, IconRefresh, IconX } from '@tabler/icons-react';
 import { useState } from 'react';
 import { joinClassNames } from '@/lib/class-names';
@@ -9,6 +10,7 @@ import { TextArea, TextInput } from '../ui/fields';
 import { Icon } from '../ui/icon';
 import { ActionRow } from '../ui/layout';
 import type { CheckFailure, ConditionDraft } from './authored-problem';
+import { FieldNote } from './field-note';
 import { focusField } from './focus-field';
 import { FIELD_IDS, getAnswerId, getTopicId } from './missing-fields';
 import { getMissingTextId, MissingText } from './missing-text';
@@ -21,6 +23,8 @@ interface ConditionFieldsProps {
   readonly onChange: (conditions: readonly ConditionDraft[]) => void;
   /** 비어 있다고 표시할 입력의 id */
   readonly missingIds?: ReadonlySet<string>;
+  /** 관련 주제 입력의 id마다 운영자가 고쳐 달라고 적은 것 */
+  readonly asks?: ReadonlyMap<string, string>;
   /** 마지막 확인에서 통과하지 못한 조건 */
   readonly failure?: CheckFailure | null;
   /** 통과하지 못한 뒤에 내용을 고쳤는지 */
@@ -33,6 +37,7 @@ export function ConditionFields({
   conditions,
   onChange,
   missingIds = new Set(),
+  asks = new Map(),
   failure = null,
   isFailureStale = false,
   onRetry,
@@ -76,7 +81,8 @@ export function ConditionFields({
     <>
       <h3 className="title-part">숨긴 조건 {conditions.length}개</h3>
       <p className="text-cell mt-[3px] leading-[1.65]">
-        관련 주제를 물었을 때만 고객이 알려 줍니다.
+        응시자가 관련 주제를 물으면 AI 고객이 답해요. 숨긴 조건은 리포트에도
+        나와요.
       </p>
       {conditions.length > 0 && (
         <div
@@ -96,6 +102,7 @@ export function ConditionFields({
             onChange={changeCondition}
             onDelete={() => requestDelete(condition)}
             missingIds={missingIds}
+            ask={asks.get(getTopicId(condition.id))}
             failure={failure?.conditionId === condition.id ? failure : null}
             isFailureStale={isFailureStale}
             onRetry={onRetry}
@@ -104,14 +111,25 @@ export function ConditionFields({
         ))}
       </ol>
       {conditions.length === 0 && (
-        <p className="mt-3.5 mb-4">아직 숨긴 조건이 없습니다.</p>
+        <div className="text-cell my-4 rounded-control bg-soft p-4">
+          <p className="font-semibold text-ink">예시 · 중복 주문 기준</p>
+          <p className="mt-1 text-body">
+            “주문 번호가 같으면 한 건으로 계산해 주세요.”
+          </p>
+        </div>
       )}
       {!isReadOnly && (
-        <div className="border-t border-divider pt-4">
+        <div
+          className={
+            conditions.length > 0 ? 'border-t border-divider pt-4' : undefined
+          }
+        >
           <Button
+            variant="subtle"
             id={FIELD_IDS.addCondition}
             size="small"
             onClick={addCondition}
+            disabled={conditions.length >= MAX_CONDITIONS}
           >
             <Icon icon={IconPlus} size={16} />
             조건 추가
@@ -152,6 +170,7 @@ interface ConditionRowProps {
   readonly onChange: (condition: ConditionDraft) => void;
   readonly onDelete: () => void;
   readonly missingIds: ReadonlySet<string>;
+  readonly ask: string | undefined;
   readonly failure: CheckFailure | null;
   readonly isFailureStale: boolean;
   readonly onRetry: (() => void) | undefined;
@@ -164,6 +183,7 @@ function ConditionRow({
   onChange,
   onDelete,
   missingIds,
+  ask,
   failure,
   isFailureStale,
   onRetry,
@@ -195,6 +215,7 @@ function ConditionRow({
             onChange={(event) =>
               onChange({ ...condition, topic: event.target.value })
             }
+            maxLength={PROBLEM_TEXT_LIMITS.topic}
             readOnly={isReadOnly}
             autoComplete="off"
             className="aria-invalid:border-red! aria-invalid:shadow-[inset_0_0_0_1px_var(--red)]!"
@@ -216,6 +237,7 @@ function ConditionRow({
             onChange={(event) =>
               onChange({ ...condition, answer: event.target.value })
             }
+            maxLength={PROBLEM_TEXT_LIMITS.answer}
             readOnly={isReadOnly}
             rows={2}
             className="aria-invalid:border-red!"
@@ -236,6 +258,7 @@ function ConditionRow({
           </IconButton>
         )}
       </div>
+      {ask !== undefined && <FieldNote>{ask}</FieldNote>}
       {failure && (
         <FailureNote
           id={failureId}

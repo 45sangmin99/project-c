@@ -13,11 +13,10 @@ import {
   createChat,
   createStudio,
   getContacts,
-  getContactReply,
+  type Studio,
   getFileError,
   getSource,
   getThread,
-  sendPrompt,
   studioSchema,
   updateChat,
   updateThread,
@@ -38,13 +37,9 @@ test('풀이 화면에 선택한 문제의 자료와 담당자를 표시한다',
     const contacts = getContacts(problem);
     expect(new Set(contacts.map((contact) => contact.person)).size).toBe(3);
     expect(contacts[0].person).toBe(problem.client);
-    expect(getContactReply(contacts[0], '자료를 확인해 주세요.')).toBe(
-      problem.request,
-    );
-    expect(getContactReply(contacts[1], '요구 사항은 무엇인가요?')).toBe(TASK);
-    expect(getContactReply(contacts[2], '배점은 어떻게 되나요?')).toContain(
-      '점',
-    );
+    expect(contacts[0].detail).toBe(problem.request);
+    expect(contacts[1].detail).toBe(TASK);
+    expect(contacts[2].detail).toContain('점');
   }
 });
 
@@ -72,11 +67,7 @@ test('담당자별 원문과 작성 중인 질문을 보존하고 인용은 선�
     active: 1,
     chats: [...original.chats, createChat()],
   };
-  const sent = sendPrompt(
-    problem,
-    updateChat(switched, { draft: '다른 대화' }),
-    3,
-  );
+  const sent = recordReply(updateChat(switched, { draft: '다른 대화' }), 3);
   const loaded = studioSchema.parse(JSON.parse(JSON.stringify(sent)));
   expect(loaded.chats[0]).toEqual(original.chats[0]);
   expect(loaded.chats[1].turns[0]).toMatchObject({
@@ -86,12 +77,12 @@ test('담당자별 원문과 작성 중인 질문을 보존하고 인용은 선�
   });
   expect(getThread(loaded, owner.person).draft).toBe('이어서 묻기');
   expect(getSource(loaded, loaded.chats[0].source)).toBe('제출 형식');
-  const submitted = sendPrompt(problem, { ...loaded, active: 0 }, 4);
+  const submitted = recordReply({ ...loaded, active: 0 }, 4);
   expect(submitted.chats[0].turns[0]).toMatchObject({
     file: 'notes.md',
     source,
   });
-  expect(submitted.chats[0].turns[0].reply).toContain('모의 점검');
+  expect(submitted.chats[0].turns[0].reply).toBe('서버 답변');
   expect(submitted.chats[0].attachment).toBeNull();
   expect(submitted.chats[0].source).toBeNull();
   expect(loaded.chats[0].draft).toBe('첫 탭');
@@ -104,11 +95,7 @@ test('제출 기록은 전송한 대화와 원문을 보관하고 미전송 초�
     turns: [{ time: 1, question: '작업', reply: '원문' }],
   });
   const source = { person: '기획 담당자', index: 0 };
-  const sent = sendPrompt(
-    PROBLEMS[0],
-    updateChat(studio, { draft: '확인', source }),
-    2,
-  );
+  const sent = recordReply(updateChat(studio, { draft: '확인', source }), 2);
   const record = archiveStudio(
     updateChat(sent, {
       draft: '미전송 프롬프트',
@@ -157,3 +144,20 @@ test('같은 풀이의 파일만 바꾸고 세션별 초안과 자료는 유지�
   );
   expect(archiveStudio(next).files).toContainEqual(file);
 });
+
+function recordReply(studio: Studio, time: number) {
+  const chat = studio.chats[studio.active];
+  return updateChat(studio, {
+    ...createChat(),
+    turns: [
+      ...chat.turns,
+      {
+        question: chat.draft,
+        reply: '서버 답변',
+        time,
+        file: chat.attachment?.name ?? null,
+        source: chat.source,
+      },
+    ],
+  });
+}

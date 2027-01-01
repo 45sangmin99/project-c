@@ -24,7 +24,9 @@ export interface DockProps<T extends AppId> {
   readonly tiled: boolean;
   readonly onOpen: (app: T) => void;
   readonly onReview?: () => void;
+  readonly reviewDisabled?: boolean;
   readonly apps: readonly T[];
+  readonly locked?: (app: T) => boolean;
   readonly titles: Record<T, string>;
   readonly hints?: Record<T, string>;
   readonly shortLabels?: Partial<Record<T, string>>;
@@ -46,7 +48,9 @@ export function Dock<T extends AppId>({
   tiled,
   onOpen,
   onReview,
+  reviewDisabled,
   apps,
+  locked,
   titles,
   hints,
   artwork,
@@ -103,7 +107,14 @@ export function Dock<T extends AppId>({
               label={titles[app]}
               shortLabel={shortLabels?.[app]}
               unread={app === unread}
-              hint={state === 'closed' ? hints?.[app] : ACTIONS[state]}
+              disabled={locked?.(app)}
+              hint={
+                locked?.(app)
+                  ? '문제 시작 후 사용 가능'
+                  : state === 'closed'
+                    ? hints?.[app]
+                    : ACTIONS[state]
+              }
               onClick={() =>
                 state === 'active' ? onMinimize(app) : onOpen(app)
               }
@@ -113,7 +124,13 @@ export function Dock<T extends AppId>({
           );
         })}
         {onReview && (
-          <DockItem {...motionProps} label="제출하기" dialog onClick={onReview}>
+          <DockItem
+            {...motionProps}
+            label="제출하기"
+            dialog
+            disabled={reviewDisabled}
+            onClick={onReview}
+          >
             <Image
               src="/yeoul/submit.svg"
               width={56}

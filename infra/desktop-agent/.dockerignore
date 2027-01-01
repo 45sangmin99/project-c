@@ -6,3 +6,9 @@
 !protocol.mjs
 !ticket.mjs
 !runner.mjs
+!workspace/
+!workspace/*.mjs
+!workspace/bashrc
+!pi/
+!pi/package.json
+!pi/package-lock.json

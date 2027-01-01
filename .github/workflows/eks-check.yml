@@ -1,0 +1,89 @@
+name: Check EKS migration offline
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/eks-*.yml'
+      - 'infra/eks/**'
+      - 'infra/desktop-agent/**'
+      - 'apps/api/src/workspaces/**'
+      - 'apps/api/src/proctoring/**'
+      - 'packages/database/src/schema/workspaces.ts'
+permissions:
+  contents: read
+concurrency:
+  group: sphinx-eks-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      CHECKPOINT_DISABLE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.13.5'
+          terraform_wrapper: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: 'v3.19.0'
+      - name: Simulate Terraform without connecting a backend
+        run: |
+          for area in foundation runtime dev-delivery production; do
+            terraform -chdir=infra/eks/$area init -backend=false -lockfile=readonly -input=false
+            terraform -chdir=infra/eks/$area fmt -recursive -check
+            terraform -chdir=infra/eks/$area validate
+            terraform -chdir=infra/eks/$area test
+          done
+      - name: Check the Job, chart and external recovery gates
+        run: |
+          npm ci -w @project-c/api --omit=dev --ignore-scripts --no-audit --no-fund
+          python -m pip install -r infra/eks/tests/requirements.txt
+          helm lint infra/eks/chart -n dev -f infra/eks/tests/fixture.json
+          helm lint infra/eks/chart -n prod -f infra/eks/tests/fixture.json -f infra/eks/chart/values-prod.yaml --set runtimeId=sphinx-prod-ci
+          python -m unittest discover -s infra/eks/tests -p 'test_*.py'
+          for file in infra/eks/ops/*.sh infra/eks/tests/*.sh infra/eks/tests/system/*.sh; do bash -n "$file"; done
+          for file in infra/eks/ops/*.mjs infra/eks/tests/*.mjs infra/eks/tests/system/*.mjs; do node --check "$file"; done
+      - name: Validate monitoring rules without delivering notifications
+        working-directory: infra/eks/monitoring
+        run: |
+          docker compose config -q
+          docker run --rm --network none --read-only --cap-drop ALL -v "$PWD:/cfg:ro" --entrypoint /bin/promtool prom/prometheus:v3.13.7 check config /cfg/prometheus.yml
+          docker run --rm --network none --read-only --cap-drop ALL -v "$PWD:/cfg:ro" --entrypoint /bin/amtool prom/alertmanager:v0.35.1 check-config /cfg/alertmanager.yml
+      - name: Verify changed workspace startup paths without AWS
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- apps/api/src/catalog/ apps/api/src/workspaces/ apps/api/src/proctoring/; then
+            npm ci --no-fund --no-audit
+            db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:17-alpine)
+            trap 'docker rm -fv "$db" >/dev/null' EXIT
+            until docker exec "$db" pg_isready -q -h 127.0.0.1; do sleep 1; done
+            export DATABASE_URL="postgres://postgres:test@$(docker port "$db" 5432/tcp)/test"
+            npm run db:migrate
+            if ! git diff --quiet HEAD^1 HEAD -- apps/api/src/proctoring/ apps/api/src/workspaces/workspace-storage.ts; then
+              # The API fixtures use a throwaway local S3 endpoint. Never load AWS credentials here.
+              export COMPOSE_PROJECT_NAME="sphinx-storage-$GITHUB_RUN_ID"
+              trap 'docker compose down -v; docker rm -fv "$db" >/dev/null' EXIT
+              docker compose up -d storage
+              curl -sS --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:9190/ >/dev/null
+              (cd apps/api && ../../node_modules/.bin/vitest run db.spec --maxWorkers=2)
+            else
+              (cd apps/api && ../../node_modules/.bin/vitest run src/catalog/catalog.db.spec.ts src/workspaces/kubernetes.db.spec.ts)
+            fi
+          fi
+          if ! git diff --quiet HEAD^1 HEAD -- infra/desktop-agent/Dockerfile.workspace; then
+            bash infra/eks/tests/runner-image.sh
+          fi

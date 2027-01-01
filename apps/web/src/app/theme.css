@@ -32,6 +32,7 @@
   --color-green: var(--green);
   --color-red: var(--red);
   --color-red-hover: var(--red-hover);
+  --color-red-ink: var(--red-ink);
   --color-pass-ink: var(--pass-ink);
   --color-pass-bg: var(--pass-bg);
   --color-pass-border: var(--pass-border);
@@ -77,6 +78,7 @@
   /* p-1은 4px, p-3.5는 14px이다. */
   --spacing: 4px;
   --spacing-gap: var(--gap);
+  --spacing-side: var(--side);
   --spacing-control: var(--control);
   --spacing-control-sm: var(--control-sm);
   --spacing-control-lg: var(--control-lg);
@@ -87,6 +89,7 @@
   --spacing-icon-xl: var(--icon-xl);
   --spacing-icon-button: var(--icon-button);
   --spacing-avatar-profile: var(--avatar-profile);
+  --spacing-row: var(--row);
 
   /* CSS Modules에서 쓰는 max-width 700px, 1040px과 같은 자리에서 나뉜다. */
   --breakpoint-*: initial;
@@ -95,3 +98,6 @@
 
   --default-transition-duration: 0.14s;
 }
+
+/* 가로로 눕힌 휴대폰. 높이가 낮아 카메라 화면과 버튼을 좌우로 나눈다. */
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 500px));

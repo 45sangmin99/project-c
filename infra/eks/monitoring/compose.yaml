@@ -1,0 +1,61 @@
+# On the existing Linux EC2 only. Loopback endpoints, no public listeners.
+name: sphinx-observe
+x-service: &service
+  network_mode: host
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging: {driver: local, options: {max-size: 5m, max-file: "2"}}
+services:
+  prometheus:
+    <<: *service
+    mem_limit: 352m
+    environment: {GOMEMLIMIT: 255MiB}
+    image: prom/prometheus:v3.13.7
+    command:
+      - --web.listen-address=127.0.0.1:9090
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./targets:/etc/prometheus/targets:ro
+      - series:/prometheus
+  alerts:
+    <<: *service
+    mem_limit: 96m
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --web.listen-address=127.0.0.1:9093
+      - --cluster.listen-address=
+      - --config.file=/etc/alertmanager/config.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./alertmanager-local.yml:/etc/alertmanager/config.yml:ro
+      - notifications:/alertmanager
+  grafana:
+    <<: *service
+    mem_limit: 576m
+    image: grafana/grafana:13.4.1
+    environment:
+      GOMEMLIMIT: 430MiB
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
+      GF_SERVER_HTTP_PORT: "3030"
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/dashboard
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/etc/sphinx/dashboards:ro
+    secrets: [dashboard]
+volumes:
+  series:
+  notifications:
+  grafana:
+secrets:
+  dashboard: {file: /etc/sphinx-observe/dashboard}

@@ -1,3 +1,8 @@
+import { exampleRounds } from '@/lib/server/replays/example-rounds';
+import { requireLogin } from '@/lib/server/require-login';
+import { assignedCases } from '@/lib/server/replays/assigned';
+import { mean } from '@/lib/server/replays/catalog';
+import { ExampleReport } from '@/components/solver/practice/example-report';
 import { PracticeResult } from '@/components/problems/practice-result';
 import {
   IconBulb,
@@ -8,6 +13,7 @@ import {
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getProblem } from '@/lib/practice-catalog';
+import { usesWorkspace } from '@/lib/server/practice-environment';
 import { getSampleQuestions } from '@/app/sample-problems';
 import { sampleReports } from '@/app/sample-reports';
 import type { SampleProblem } from '@/components/problems/problem';
@@ -87,14 +93,53 @@ function preview(problem: SampleProblem) {
 
 export default async function ResultPage({
   params,
+  searchParams,
 }: PageProps<'/problems/[problemId]/result'>) {
   const { problemId } = await params;
-  const problem = await getProblem(problemId);
+  const problem = await getProblem(problemId, false, {
+    forAttempt: true,
+  });
   if (!problem) {
     notFound();
   }
+  const caseId = (await searchParams).case;
+  if (caseId !== undefined) {
+    if (typeof caseId !== 'string') notFound();
+    const user = await requireLogin(
+      '/problems/' + problemId + '/result?case=' + encodeURIComponent(caseId),
+    );
+    if (!user) notFound();
+    const item = assignedCases(user.id).find(
+      (row) => row.id === caseId && row.problemId === problemId,
+    );
+    if (!item) notFound();
+    return (
+      <ExampleReport
+        selectedRound={Number((await searchParams).round)}
+        entries={exampleRounds(item)}
+        problemId={problemId}
+        title={problem.title}
+        caseId={item.id}
+        score={mean(item)}
+        maximum={item.grade.maximum}
+      />
+    );
+  }
   if (problem.practice) {
-    return <PracticeResult id={problem.id} practice={problem.practice} />;
+    const workspace = await usesWorkspace(
+      problem.id,
+      problem.practice.publication,
+    );
+    const browserRecord = (await searchParams).source === 'browser';
+    return (
+      <PracticeResult
+        key={problem.id}
+        id={problem.id}
+        practice={problem.practice}
+        workspace={workspace}
+        browserRecord={browserRecord}
+      />
+    );
   }
   const { scores, strength, improvement, usedMinutes, found, total, records } =
     preview(problem);

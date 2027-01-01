@@ -1,0 +1,472 @@
+import { allowRaon, checkTransfer } from './workspace-evidence.js';
+import { functionalResult } from './functional-result.js';
+import { attemptMaterial } from '../catalog/practice-materials.js';
+import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
+import { workspaces as w, writtenReviews } from '@project-c/database';
+import { and, eq, gt } from 'drizzle-orm';
+import {
+  designSubmission,
+  designForm,
+  checkDesignSubmission,
+  replayNotes,
+  type AttemptReplay,
+  storedGrade,
+  storedReview,
+  writtenFile,
+  type WrittenInput,
+  type WrittenQuestion,
+  type WrittenResult,
+} from '@project-c/contracts';
+import {
+  bestRanks,
+  showReview,
+  reviewContext,
+  evaluate,
+  discuss,
+} from './written-review.js';
+import { chatText, usable } from './raon-feedback.js';
+import { NoSuchKey } from '@aws-sdk/client-s3';
+import { Injectable } from '@nestjs/common';
+import {
+  asksForExample,
+  workspaceFeedback,
+  type CoachingAnswer,
+  type CoachingQuestion,
+  type WorkspaceAnalysis,
+} from '@project-c/contracts';
+import {
+  answerQuestion,
+  extremes,
+  feedbackInput,
+  generateFeedback,
+  gradeRecord,
+  safeQuestion,
+  type GradeRecord,
+} from './raon-feedback.js';
+import { WorkspaceEvents } from './workspace-events.js';
+import {
+  type Attempt,
+  fail,
+  hash,
+  required,
+  disconnectWindow,
+} from './workspace-policy.js';
+import { submitted, WorkspaceStorage } from './workspace-storage.js';
+import { WorkspaceStore } from './workspace-store.js';
+
+@Injectable()
+export class WorkspaceAnalysisService {
+  private readonly running = new Map<string, Promise<WorkspaceAnalysis>>();
+  private readonly chatting = new Set<string>();
+  private readonly calls: number[] = [];
+
+  constructor(
+    private readonly store: WorkspaceStore,
+    private readonly storage: WorkspaceStorage,
+    private readonly events: WorkspaceEvents,
+  ) {}
+
+  bestRanks(userId: string) {
+    return bestRanks(this.store.db, userId);
+  }
+
+  private async writtenAttempt(userId: string, id: string) {
+    const a = await this.store.owned(userId, id);
+    if (a.state !== 'SUBMITTED' || !a.submissionRef || !a.submissionId)
+      fail('PENDING', '제출을 마친 뒤 평가할 수 있어요.');
+    const [saved] = await this.store.db
+      .select()
+      .from(writtenReviews)
+      .where(eq(writtenReviews.attemptId, id));
+    if (!saved && a.reviewSeenAt) {
+      const [seen] = await this.store.db
+        .update(w)
+        .set({ reviewSeenAt: new Date() })
+        .where(
+          and(
+            eq(w.id, a.id),
+            eq(w.state, 'SUBMITTED'),
+            gt(w.reviewSeenAt, new Date(Date.now() - disconnectWindow)),
+          ),
+        )
+        .returning({ id: w.id });
+      if (!seen) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
+    }
+    return { a, saved };
+  }
+  private async withCoach<T>(id: string, run: (key: string) => Promise<T>) {
+    const key = allowRaon() ? process.env.RAON_API_KEY?.trim() : undefined;
+    if (!key) fail('DISABLED', '지금은 평가에 연결할 수 없어요.', 503);
+    if (this.chatting.has(id))
+      fail('BUSY', '진행 중인 평가를 기다려 주세요.', 429);
+    this.chatting.add(id);
+    try {
+      this.reserve();
+      return await run(key);
+    } finally {
+      this.chatting.delete(id);
+    }
+  }
+  async written(
+    userId: string,
+    id: string,
+    input?: WrittenInput,
+  ): Promise<WrittenResult> {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    const db = this.store.db;
+    const material = await attemptMaterial(db, a);
+    if (saved) {
+      const result = await showReview(db, a, storedGrade.parse(saved.report));
+      const { designHash } = storedReview.parse(saved.report);
+      if (result.state === 'complete' && material && designHash) {
+        const raw = await this.storage.get(
+          submitted(a) + 'design-' + designHash + '.json',
+          a,
+        );
+        if (hash(raw) !== designHash)
+          fail('INPUT', '제출 기록을 확인할 수 없어요.', 503);
+        result.design = designSubmission.parse(JSON.parse(raw.toString()));
+      }
+      return result;
+    }
+    if (!input) return { state: 'written', materialNumber: material?.number };
+    const design = 'design' in input ? input.design : undefined;
+    if (material && design) {
+      const error = checkDesignSubmission(material, design);
+      if (error) fail('INPUT', error, 400);
+    } else if (material || design)
+      fail('INPUT', '응시한 문제의 제출 형식을 확인해 주세요.', 400);
+    const answer =
+      'answer' in input
+        ? input.answer
+        : input.design.answers
+            .map((answer, i) => i + 1 + '. ' + answer)
+            .join('\n\n');
+    const selected = 'file' in input ? input.file : undefined;
+    if (!usable(answer))
+      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
+    return this.withCoach(id, async (key) => {
+      const { files } = await this.storage.manifest(
+        required(a.submissionRef),
+        a,
+      );
+      const candidates = files.filter(
+        (f) =>
+          f.size > 0 &&
+          f.size <= 2097152 &&
+          writtenFile.test(f.path) &&
+          usable(f.path),
+      );
+      // 답안에서 언급한 구현 파일을 우선하고, 문서나 테스트보다 실제 소스 파일을 먼저 본다.
+      const priority = (path: string) => {
+        const name = path.split('/').at(-1) ?? path;
+        if (material && path === 'PROBLEM.md') return -1;
+        if (selected === path || answer.includes(name)) return 3;
+        if (/\.(md|txt)$|(^|[./_-])(test|tests|spec)([./_-]|$)/i.test(path))
+          return 0;
+        return /service|controller|handler|main|app|index/i.test(name) ? 2 : 1;
+      };
+      const file =
+        candidates.sort(
+          (x, y) => priority(y.path) - priority(x.path) || y.size - x.size,
+        )[0]?.path ?? (material ? 'PROBLEM.md' : undefined);
+      if (!file)
+        fail('INPUT', '제출본에 평가할 수 있는 소스 파일이 없어요.', 400);
+      const raw = material
+        ? undefined
+        : await this.readObject(submitted(a) + 'assessment.json', a);
+      const official = raw === undefined ? undefined : gradeRecord.parse(raw);
+
+      const context = await reviewContext(db, this.storage, this.events, a, {
+        answer,
+        file,
+      });
+      checkTransfer(context, [file]);
+      const report = await evaluate(key, context, official).catch(() =>
+        fail(
+          'FEEDBACK_UNAVAILABLE',
+          '평가를 끝내지 못했어요. 다시 시도해 주세요.',
+          503,
+        ),
+      );
+      const bytes = design && Buffer.from(JSON.stringify(design));
+      const designHash = bytes && hash(bytes);
+      if (bytes)
+        await this.storage.put(
+          submitted(a) + 'design-' + designHash + '.json',
+          bytes,
+        );
+      await db.transaction(async (tx) => {
+        const [confirmed] = await tx
+          .update(w)
+          .set({ reviewSeenAt: null })
+          .where(and(eq(w.id, id), eq(w.state, 'SUBMITTED')))
+          .returning({ id: w.id });
+        if (!confirmed) fail('INCOMPLETE', '응시가 미완료로 종료되었습니다.');
+        await tx
+          .insert(writtenReviews)
+          .values({
+            attemptId: id,
+            answer,
+            file,
+            report: designHash ? { ...report, designHash } : report,
+          })
+          .onConflictDoNothing();
+      });
+      return this.written(userId, id);
+    });
+  }
+  async activity(userId: string, id: string, after: number) {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    if (!saved) fail('PENDING', '평가를 마친 뒤 기록을 열 수 있어요.');
+    return this.events.activity(a, after);
+  }
+  async replay(
+    userId: string,
+    id: string,
+    generate = false,
+  ): Promise<AttemptReplay> {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    if (!saved) fail('PENDING', '평가를 마친 뒤 리뷰를 열 수 있어요.');
+    const grade = storedGrade.parse(saved.report);
+    const material = await attemptMaterial(this.store.db, a);
+    const history = await this.events.conversation(a);
+    const { turns, partial } = pairTurns(history.lines);
+    const input =
+      a.provider === 'antigravity' ||
+      a.provider === 'codex' ||
+      a.provider === 'claude' ||
+      a.provider === 'pi'
+        ? []
+        : coachingTurns(turns);
+    const cacheKey =
+      submitted(a) +
+      'replay-v4-' +
+      hash(JSON.stringify([grade, input])) +
+      '.json';
+    const cached = input.length ? await this.readObject(cacheKey) : undefined;
+    let notes = cached ? replayNotes.parse(cached).notes : [];
+    if (generate && !cached && input.length) {
+      notes = await this.withCoach(id, async (key) => {
+        checkTransfer(input);
+        const result = await annotate(key, input, grade);
+        await this.storage.put(
+          cacheKey,
+          Buffer.from(JSON.stringify({ notes: result })),
+        );
+        return result;
+      });
+    }
+    return {
+      turns,
+      partial: !!a.logsIncomplete || partial || history.partial,
+      notes,
+      grade,
+      problemId: a.problemId,
+      file: saved.file,
+      answer: saved.answer,
+      question: material
+        ? designForm(material).questions.join('\n')
+        : undefined,
+      provider: a.provider,
+      model: a.model,
+    };
+  }
+  async writtenChat(userId: string, id: string, raw: WrittenQuestion) {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    if (!saved) fail('PENDING', '서술형 평가를 마친 뒤 질문해 주세요.');
+    const question = chatText(raw.question);
+    if (!question) fail('INPUT', '민감한 내용을 제외하고 질문해 주세요.', 400);
+    const priorQuestion = raw.previous && chatText(raw.previous.question);
+    const priorReply = raw.previous && chatText(raw.previous.reply);
+    const input: WrittenQuestion = {
+      explore: raw.explore,
+      question,
+      ...(priorQuestion && priorReply
+        ? { previous: { question: priorQuestion, reply: priorReply } }
+        : {}),
+    };
+    return this.withCoach(id, async (key) => {
+      const context = await reviewContext(
+        this.store.db,
+        this.storage,
+        this.events,
+        a,
+        { answer: saved.answer, file: saved.file },
+      );
+      checkTransfer([input, context]);
+      return discuss(
+        key,
+        context,
+        storedGrade.parse(saved.report),
+        input,
+        this.store.db,
+        a,
+      ).catch(() =>
+        fail(
+          'FEEDBACK_UNAVAILABLE',
+          '답변을 받지 못했어요. 다시 시도해 주세요.',
+          503,
+        ),
+      );
+    });
+  }
+
+  private async submission(userId: string, id: string) {
+    const attempt = await this.store.owned(userId, id);
+    if (
+      attempt.state !== 'SUBMITTED' ||
+      !attempt.submissionRef ||
+      !attempt.submissionId
+    )
+      fail('PENDING', '제출이 확정된 뒤 분석을 볼 수 있습니다.');
+    const root = submitted(attempt);
+    const raw = await this.readObject(root + 'assessment.json', attempt);
+    return {
+      attempt,
+      root,
+      grade: raw === undefined ? null : gradeRecord.parse(raw),
+    };
+  }
+
+  private reserve() {
+    const now = Date.now();
+    while (this.calls.length && this.calls[0] <= now - 60000)
+      this.calls.shift();
+    if (this.calls.length >= 20 || this.running.size + this.chatting.size > 4)
+      fail('BUSY', '분석 요청이 많습니다. 잠시 후 다시 시도해 주세요.', 429);
+    this.calls.push(now);
+  }
+
+  async ask(
+    userId: string,
+    id: string,
+    raw: CoachingQuestion,
+  ): Promise<CoachingAnswer> {
+    const { attempt, grade } = await this.submission(userId, id);
+    if (!grade) fail('PENDING', '채점이 끝나면 질문할 수 있어요.');
+    const input = {
+      ...raw,
+      question: chatText(raw.question) ?? '',
+      previous: raw.previous
+        ? (chatText(raw.previous) ?? undefined)
+        : undefined,
+    };
+    if (!safeQuestion(input))
+      fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 질문해 주세요.', 400);
+    const key = allowRaon() ? process.env.RAON_API_KEY?.trim() : undefined;
+    if (!key || /\s/.test(key))
+      fail('DISABLED', '지금은 RAON을 사용할 수 없어요.', 503);
+    if (this.chatting.has(id)) fail('BUSY', '앞선 답변을 기다려 주세요.', 429);
+    this.chatting.add(id);
+    try {
+      this.reserve();
+      const history =
+        asksForExample(input.question) ||
+        grade.evidence[input.skill] ||
+        ['이해도', '결과물'].includes(input.skill)
+          ? []
+          : await this.events.history(attempt);
+      return await answerQuestion(
+        key,
+        grade,
+        history,
+        input,
+        attempt.problemId,
+      ).catch(() =>
+        fail(
+          'FEEDBACK_UNAVAILABLE',
+          '답변을 받지 못했어요. 다시 시도해 주세요.',
+          503,
+        ),
+      );
+    } finally {
+      this.chatting.delete(id);
+    }
+  }
+
+  async read(
+    userId: string,
+    id: string,
+    generate: boolean,
+  ): Promise<WorkspaceAnalysis> {
+    // 응시와 제출 ID는 DB에서 가져온다. 사용자가 만든 파일은 objects/ 아래에만 저장된다.
+    const { attempt, root, grade } = await this.submission(userId, id);
+    if (!grade) {
+      if (attempt.problemId === 'musinsa') {
+        const receipt = await this.readObject(
+          root + 'grading/functional-v1.json',
+          attempt,
+        );
+        if (receipt !== undefined) {
+          return functionalResult(receipt, attempt);
+        }
+      }
+      return { state: 'pending' };
+    }
+    const { scores } = grade;
+    const targets = extremes(scores);
+    if (scores[targets.strength] === scores[targets.improvement])
+      return { state: 'balanced', scores };
+
+    // 재채점으로 점수나 평가 근거가 바뀌면 기존 설명을 섞지 않는다.
+    const cacheKey =
+      root + 'feedback-v2-' + hash(JSON.stringify(grade)) + '.json';
+    const pending = this.running.get(cacheKey);
+    if (generate && pending) return pending;
+    const work = this.resolve(attempt, grade, cacheKey, generate);
+    if (!generate) return work;
+    this.running.set(cacheKey, work);
+    try {
+      return await work;
+    } finally {
+      this.running.delete(cacheKey);
+    }
+  }
+
+  private async readObject(key: string, source?: Attempt): Promise<unknown> {
+    try {
+      return JSON.parse((await this.storage.get(key, source)).toString('utf8'));
+    } catch (error) {
+      if (error instanceof NoSuchKey) return undefined;
+      throw error;
+    }
+  }
+
+  private async resolve(
+    attempt: Attempt,
+    grade: GradeRecord,
+    cacheKey: string,
+    generate: boolean,
+  ): Promise<WorkspaceAnalysis> {
+    const { scores } = grade;
+    const view = { scores };
+    const cached = await this.readObject(cacheKey);
+    if (cached !== undefined)
+      return {
+        state: 'complete',
+        scores,
+        feedback: workspaceFeedback.parse(cached),
+      };
+    const key = allowRaon() ? process.env.RAON_API_KEY?.trim() : undefined;
+    if (!key || /\s/.test(key)) return { state: 'disabled', ...view };
+    // 단순 화면 조회나 새로고침만으로는 외부에 프롬프트를 보내지 않는다.
+    if (!generate) return { state: 'available', ...view };
+
+    this.reserve();
+    const input = feedbackInput(grade, await this.events.history(attempt));
+    if (!input) return { state: 'insufficient', ...view };
+    try {
+      const feedback = await generateFeedback(key, input);
+      await this.storage.put(cacheKey, Buffer.from(JSON.stringify(feedback)));
+      return { state: 'complete', ...view, feedback };
+    } catch {
+      // 모델의 오류 본문이나 프롬프트를 브라우저와 로그에 노출하지 않는다.
+      fail(
+        'FEEDBACK_UNAVAILABLE',
+        '피드백을 만들지 못했습니다. 다시 시도해 주세요.',
+        503,
+      );
+    }
+  }
+}

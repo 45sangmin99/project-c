@@ -108,3 +108,37 @@ export async function completeAttempt(
     .returning({ key: attemptSnapshots.key });
   return updated.length === 1;
 }
+
+// 현재 저장된 제출 시각만 조회한다. 답안과 초안 본문은 가져오지 않는다.
+export async function listSubmissionTimes(
+  db: Database | SqliteDatabase,
+  userId: string,
+) {
+  const rows =
+    'sqlite' in db
+      ? db.submissionTimes(userId)
+      : await db
+          .select({
+            key: attemptSnapshots.key,
+            stamp: sql<unknown>`${attemptSnapshots.value}->'submittedAt'`,
+          })
+          .from(attemptSnapshots)
+          .where(
+            and(
+              eq(attemptSnapshots.userId, userId),
+              sql`${attemptSnapshots.state} in ('completed','submitted')`,
+            ),
+          );
+  const prefix = 'project-c:submission:';
+  const times = new Map<string, number>();
+  for (const { key, stamp } of rows) {
+    if (
+      typeof key === 'string' &&
+      key.startsWith(prefix) &&
+      typeof stamp === 'number' &&
+      Number.isFinite(new Date(stamp).getTime())
+    )
+      times.set(key.slice(prefix.length), stamp);
+  }
+  return Object.fromEntries(times);
+}

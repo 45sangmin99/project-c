@@ -1,0 +1,52 @@
+{{ include "sphinx.validate" . }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ include "sphinx.attempts" . }}
+  labels:
+    sphinx.run/type: attempts
+    sphinx.run/runtime: {{ .Values.runtimeId | quote }}
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workspace
+  namespace: {{ include "sphinx.attempts" . }}
+automountServiceAccountToken: false
+{{- range $role := list "web" "api" "worker" "relay" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $role }}
+  namespace: {{ $.Release.Namespace }}
+automountServiceAccountToken: {{ eq $role "worker" }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: manage-attempts
+  namespace: {{ include "sphinx.attempts" . }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workspace-worker
+  namespace: {{ include "sphinx.attempts" . }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: manage-attempts}
+subjects:
+  - kind: ServiceAccount
+    name: worker
+    namespace: {{ .Release.Namespace }}

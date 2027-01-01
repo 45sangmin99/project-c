@@ -48,15 +48,15 @@ const GROUPS: readonly { readonly group: CheckGroup; readonly name: string }[] =
 interface VerifyChecksProps {
   readonly checks: readonly VerifyCheck[];
   /** 공개를 신청할 수 없는 이유. 신청할 수 있으면 null이다. */
-  readonly blockedReason: string | null;
-  readonly onRun: () => void;
-  readonly onRequestPublish: () => void;
+  readonly blockedReason?: string | null;
+  readonly onRun?: () => void;
+  readonly onRequestPublish?: () => void;
   readonly isReadOnly?: boolean;
 }
 
 export function VerifyChecks({
   checks,
-  blockedReason,
+  blockedReason = null,
   onRun,
   onRequestPublish,
   isReadOnly = false,
@@ -96,7 +96,7 @@ export function VerifyChecks({
             className="text-cell me-auto leading-[1.65] max-md:w-full"
           >
             {blockedReason ??
-              '신청하면 운영자가 살펴보고, 승인하면 문제가 공개됩니다.'}
+              '운영자가 심사합니다. 승인한 원고는 자료 검증을 거쳐 공개됩니다.'}
           </p>
           <Button size="large" onClick={onRun}>
             {isFirstRun ? '확인하기' : '모두 다시 확인'}

@@ -1,0 +1,607 @@
+.home {
+  font-family: var(--font-pretendard), sans-serif;
+  --accent: #e67e22;
+  --ink: #34412f;
+  --body: #40513b;
+  --muted: #595e4c;
+  --line: #e5dfd2;
+  --focus: #628141;
+  --blue: #40513b;
+  --selection: #fbd6ae;
+  --selection-ink: var(--ink);
+  flex: 1 0 0px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 480px;
+  color: var(--body);
+  caret-color: var(--blue);
+  scrollbar-color: #bdb69d transparent;
+}
+
+.results {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.home > footer {
+  padding-inline: 20px;
+}
+
+.homeError {
+  margin: auto;
+  text-align: center;
+}
+
+/* 푸터 바로 앞의 기준점만 붙이고, 고양이와 대화창은 본문 위에 띄운다. */
+.dock {
+  position: sticky;
+  z-index: var(--z-header);
+  bottom: env(safe-area-inset-bottom, 0px);
+  flex: none;
+  align-self: flex-end;
+  height: 0;
+  width: min(444px, 100%);
+  pointer-events: none;
+  --edge: 16px;
+  --button-center: calc(2 * var(--edge) + 32px);
+  --perch: 70px;
+}
+
+.floating {
+  position: absolute;
+  inset: auto 0 0;
+  height: min(660px, 100dvh - 100px);
+}
+
+.trigger {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(2 * var(--edge) - 6px);
+  right: calc(var(--button-center) - 44px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 88px;
+  height: 106px;
+  padding-bottom: 15px;
+  border-radius: 32px;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.dock[data-open='true'] .trigger {
+  display: none;
+}
+
+.agent {
+  position: absolute;
+  inset: var(--perch) var(--edge) var(--edge);
+  display: flex;
+  flex-direction: column;
+  padding: 10px var(--edge) var(--edge);
+  isolation: isolate;
+}
+
+.agent::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: #faf6ec;
+  box-shadow:
+    0 14px 40px #28382124,
+    0 3px 10px #2838210a;
+  transform-origin: bottom right;
+  transform: scale(0.8, 0.24);
+  opacity: 0;
+}
+
+.toolbar,
+.feed,
+.composer > * {
+  opacity: 0;
+}
+
+.dock[data-open='true'] .agent {
+  pointer-events: auto;
+}
+
+.dock[data-open='true'] .agent::before {
+  transform: none;
+  opacity: 1;
+}
+
+.dock[data-open='true'] :is(.toolbar, .feed, .composer > *) {
+  opacity: 1;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar h2 {
+  margin: 0 auto 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 12px;
+  color: var(--muted);
+}
+
+.toolbar .fresh {
+  gap: 5px;
+  padding-inline: 8px;
+  font-size: 0.875rem;
+}
+
+.toolbar button:hover {
+  background: #efe8d8;
+  color: var(--ink);
+}
+
+.toolbar [aria-pressed='true'] {
+  background: var(--body);
+  color: white;
+}
+
+.feed {
+  flex: 1;
+  min-height: 0;
+  margin-block: 8px 14px;
+  padding-inline-end: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.catTrack {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow-x: clip;
+  z-index: 1;
+  user-select: none;
+}
+.jump {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 106px;
+  height: 106px;
+  overflow: visible;
+  transform-origin: 0 0;
+  filter: drop-shadow(0 2px 3px #1d372721);
+}
+.keyboard {
+  opacity: 0;
+}
+.jump[data-typing='true'] .keyboard {
+  opacity: 1;
+}
+.leftPaw,
+.rightPaw {
+  fill: #151517;
+  stroke: white;
+  stroke-width: 1.25;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .keyboard {
+    transition: opacity 140ms;
+  }
+  .jump[data-typing='true'] :is(.leftPaw, .rightPaw) {
+    transform-box: fill-box;
+    transform-origin: 50% 20%;
+    animation: keystroke 1.86s ease-in-out infinite;
+  }
+  .jump[data-typing='true'] .rightPaw {
+    animation-delay: -1.72s;
+    animation-duration: 1.89s;
+  }
+  .dock[data-open='false'] .jump [data-tail] {
+    transform-origin: 11px 97px;
+    animation: tailWave 3.8s ease-in-out infinite;
+  }
+  .dock[data-open='false'] .breath {
+    transform-origin: 45px 106px;
+    animation: breathe 3.6s ease-in-out infinite;
+  }
+  .eyes {
+    transform-origin: 44px 46px;
+    animation: blink 5.4s linear infinite;
+  }
+  .loafHead,
+  .pupils {
+    transition: transform 200ms ease-out;
+    transform-origin: 44px 58px;
+  }
+  .trigger:is(:hover, :focus-visible) + .catTrack .loafHead {
+    transform: translateY(-10px) rotate(6deg);
+  }
+  .trigger:is(:hover, :focus-visible) + .catTrack .pupils {
+    transform: translate(2px, -4px);
+  }
+}
+@keyframes tailWave {
+  0%,
+  65%,
+  100% {
+    transform: rotate(0);
+  }
+  78% {
+    transform: rotate(12deg);
+  }
+  90% {
+    transform: rotate(-5deg);
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.015, 0.958);
+  }
+}
+@keyframes blink {
+  0%,
+  75%,
+  78%,
+  100% {
+    transform: scaleY(1);
+  }
+  76.5% {
+    transform: scaleY(0.06);
+  }
+}
+@keyframes keystroke {
+  0%,
+  16%,
+  45%,
+  76%,
+  100% {
+    transform: none;
+  }
+  6%,
+  36%,
+  67% {
+    transform: translate(12%, -34%) rotate(-5deg);
+  }
+  10%,
+  40%,
+  71% {
+    transform: translate(16%, 7%) scaleY(0.94);
+  }
+  22%,
+  56% {
+    transform: translate(-13%, -25%) rotate(4deg);
+  }
+  26%,
+  60% {
+    transform: translate(-15%, 5%) scaleY(0.95);
+  }
+}
+
+.messages,
+.pending,
+.failure {
+  margin-top: 18px;
+}
+
+.messages:empty {
+  display: none;
+}
+
+.messages {
+  font-size: 1rem;
+  line-height: 1.68;
+  white-space: pre-wrap;
+}
+
+.agent[data-chat='true'] .messages {
+  margin-top: 0;
+}
+
+.reply,
+.pending,
+.question {
+  padding: 11px 16px;
+  width: fit-content;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+
+.reply,
+.pending {
+  background: white;
+  border: 1px solid #e8e3d5;
+  /* 사용자 말풍선을 좌우로 뒤집은 모양 */
+  border-radius: 18px 18px 18px 5px;
+  color: var(--ink);
+}
+
+.reply {
+  margin: 12px 0 3px;
+  word-break: keep-all;
+}
+
+.question {
+  margin: 20px 0 12px auto;
+  background: var(--body);
+  border-radius: 18px 18px 5px 18px;
+  color: white;
+  font-weight: 540;
+}
+
+.answer {
+  margin-bottom: 8px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+
+.choices :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 7px 15px;
+  border: 1px solid #dcd3bf;
+  border-radius: 24px;
+  background: white;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.choices :is(a, button):hover {
+  border-color: var(--body);
+}
+
+.choices [data-primary] {
+  border-color: var(--body);
+  background: var(--body);
+  color: white;
+}
+
+.choices [data-primary]:hover {
+  background: #293427;
+}
+
+.note {
+  margin: 0 0 10px auto;
+  width: fit-content;
+  max-width: 90%;
+  color: var(--muted);
+  font-size: var(--type-post);
+}
+
+.failure a {
+  color: var(--blue);
+  text-decoration: underline;
+}
+
+.pending,
+.failure {
+  color: var(--muted);
+  font-size: var(--type-post);
+}
+
+.failure button,
+.homeError button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--blue);
+  font-weight: 675;
+  padding: 10px 2px;
+}
+
+.homeError button {
+  margin-inline: auto;
+}
+
+.failure button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.composer {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 11px 12px 11px 20px;
+}
+
+/* 같은 흰 원을 입력창 너비까지 펼쳐 고양이가 떠난 자리를 이어 준다. */
+.composer::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: 13px;
+  z-index: -1;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #e2e5dc;
+  border-radius: 19px;
+  background: white;
+  box-shadow: 0 4px 12px #29372221;
+}
+
+.dock[data-open='true'] .composer::before {
+  right: 0;
+  width: 100%;
+  height: 100%;
+  border-color: #dcd3bf;
+  box-shadow: none;
+}
+
+.dock[data-open='true'] .composer:focus-within::before {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px #62814120;
+}
+
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: min(128px, 17dvh);
+  field-sizing: content;
+  resize: none;
+  padding: 0;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-post);
+  letter-spacing: inherit;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.composer button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--space-44);
+  height: var(--space-44);
+  border-radius: 50%;
+  background: var(--blue);
+  color: white;
+}
+
+.composer button:enabled:hover {
+  background: #293427;
+}
+
+.panelBody {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  background-color: #f6f7f2;
+  background-image: radial-gradient(#737e6024 0.8px, transparent 0.95px);
+  background-size: 18px 18px;
+  box-shadow: inset 1px 0 #40513b12;
+}
+@media (max-width: 1040px) {
+  .home {
+    flex-basis: auto;
+    min-height: auto;
+  }
+
+  .results {
+    flex-basis: auto;
+  }
+
+  .panelBody {
+    flex: none;
+    min-height: max(560px, 74dvh);
+  }
+}
+
+@media (max-width: 600px) {
+  .dock {
+    --edge: 12px;
+    /* 끝까지 내리면 마지막 링크도 고양이 위에 놓인다. */
+    margin-top: 78px;
+  }
+
+  .floating {
+    height: min(640px, 100dvh - 188px);
+  }
+
+  .composer {
+    padding: 7px 8px 7px 16px;
+  }
+}
+
+@media (max-height: 500px) {
+  .dock {
+    --edge: 12px;
+    --perch: 48px;
+  }
+
+  .floating {
+    height: calc(100dvh - 116px);
+  }
+
+  .agent {
+    padding-top: 4px;
+  }
+
+  .toolbar {
+    padding-bottom: 3px;
+  }
+
+  .feed {
+    margin-block: 3px 6px;
+  }
+
+  .feed .messages,
+  .feed .reply {
+    margin-top: 2px;
+    font-size: 0.9375rem;
+  }
+
+  .composer {
+    padding: 4px 6px 4px 14px;
+  }
+
+  .composer button {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.home :is(input, textarea, button, select) {
+  font-family: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent::before {
+    transition:
+      transform 260ms ease-in,
+      opacity 200ms ease-in;
+  }
+
+  .dock[data-open='true'] .agent::before {
+    transition:
+      transform 350ms 70ms cubic-bezier(0.18, 0.8, 0.25, 1),
+      opacity 170ms 70ms ease;
+  }
+
+  .composer::before {
+    transition: all 360ms cubic-bezier(0.22, 0.8, 0.22, 1);
+  }
+
+  .toolbar,
+  .feed,
+  .composer > * {
+    transition: opacity 100ms;
+  }
+
+  .dock[data-open='true'] :is(.toolbar, .feed, .composer > *) {
+    transition: opacity 180ms 230ms;
+  }
+}

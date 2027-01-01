@@ -1,0 +1,34 @@
+.radar {
+  display: block;
+  width: 100%;
+  max-width: 335px;
+  margin: auto;
+  overflow: visible;
+}
+.legend,
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.legend {
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.legend span:before {
+  content: '';
+  width: 18px;
+  border-top: 2px solid #087963;
+}
+.legend span + span:before {
+  border-top: 2px dotted #627491;
+}
+
+@media (max-width: 600px) {
+  .radar {
+    max-width: 300px;
+  }
+}

@@ -8,6 +8,7 @@ import { useRef } from 'react';
 import { Button, IconButton } from '../ui/button';
 import { Icon } from '../ui/icon';
 import type { StarterFile } from './authored-problem';
+import { FieldNote } from './field-note';
 import { MissingText } from './missing-text';
 
 interface FileAdder {
@@ -25,6 +26,8 @@ interface ProblemFilesProps<Item extends StarterFile> {
   readonly files: readonly Item[];
   readonly onRemove: (file: Item) => void;
   readonly adders: readonly FileAdder[];
+  /** 운영자가 고쳐 달라고 적은 것 */
+  readonly ask?: string;
   readonly isReadOnly: boolean;
 }
 
@@ -34,12 +37,14 @@ export function ProblemFiles<Item extends StarterFile>({
   files,
   onRemove,
   adders,
+  ask,
   isReadOnly,
 }: ProblemFilesProps<Item>) {
   return (
     <>
       <h3 className="title-part">{title}</h3>
       <p className="text-cell mt-[3px] leading-[1.65]">{description}</p>
+      {ask !== undefined && <FieldNote>{ask}</FieldNote>}
       {files.length === 0 ? (
         <p className="my-3">아직 넣은 파일이 없습니다.</p>
       ) : (
@@ -59,10 +64,13 @@ export function ProblemFiles<Item extends StarterFile>({
                 className="text-muted"
               />
               <span>
-                <strong className="block font-mono text-[0.875rem] font-semibold tracking-normal text-ink">
+                <strong className="block font-mono text-[0.875rem] font-semibold tracking-normal wrap-anywhere text-ink">
                   {file.path}
                 </strong>
-                <span className="text-caption">{file.description}</span>
+                <span className="text-caption">
+                  {file.description}
+                  {file.uploadId && ' · 검증 완료'}
+                </span>
               </span>
               {!isReadOnly && (
                 <IconButton

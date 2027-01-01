@@ -1,0 +1,18 @@
+{
+  "ingress": {
+    "host": "practice.example.com",
+    "certificate_arn": "arn:aws:acm:ap-northeast-2:000000000000:certificate/00000000-0000-0000-0000-000000000000",
+    "trusted_cidrs": ["192.0.2.100/32"]
+  },
+  "dns_zone_id": null,
+  "attempt_ami": "ami-00000000000000000",
+  "attempt_images": {
+    "gateway": "sha256:replace-after-testing",
+    "runner": "sha256:replace-after-testing",
+    "sidecar": "sha256:replace-after-testing"
+  },
+  "compatibilityVerified": false,
+  "raonOptOutConfirmed": false,
+  "proctoring": false,
+  "monitor": null
+}

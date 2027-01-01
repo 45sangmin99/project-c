@@ -9,7 +9,7 @@ Type=oneshot
 Environment=TMPDIR=/var/tmp
 EnvironmentFile=/run/project-c/%i.env
 ExecStart=/usr/bin/python3 -EsB /usr/local/lib/project-c/web/release.py %i
-TimeoutStartSec=195
+TimeoutStartSec=225
 TimeoutStopSec=15
 UMask=0077
 NoNewPrivileges=yes
