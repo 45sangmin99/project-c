@@ -155,6 +155,31 @@ def operator(ctx, sql):
     return psql("sphinx_prod_ops", password, prefix + sql)
 
 
+def verify_access(ctx):
+    if ctx["trial"]:
+        require(operator(ctx, "SELECT current_database();") == DB, "operator access missing")
+        return
+    # Recheck the shared boundaries before deploying, even if the initial migration passed.
+    result = operator(ctx, """
+SELECT ssl AND EXISTS (
+  SELECT FROM pg_database WHERE datname=current_database() AND datconnlimit=32
+    AND pg_get_userbyid(datdba)='sphinx_prod_migrate'
+) AND (
+  SELECT count(*)=7 AND bool_and(NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)
+    AND NOT has_database_privilege(oid,'sphinx','CONNECT')
+    AND has_database_privilege(oid,current_database(),'CONNECT')
+    AND (rolname IN ('sphinx_prod_migrate','sphinx_prod_publish') OR rolcanlogin))
+  FROM pg_roles WHERE rolname IN ('sphinx_prod_web','sphinx_prod_api','sphinx_prod_worker','sphinx_prod_relay',
+                                 'sphinx_prod_ops','sphinx_prod_migrate','sphinx_prod_publish')
+) AND NOT EXISTS (
+  SELECT FROM pg_roles r JOIN pg_database dev ON dev.datname='sphinx'
+  WHERE r.rolname ~ '^sphinx_' AND r.rolname !~ '^sphinx_prod_' AND r.oid<>dev.datdba
+    AND (has_database_privilege(r.oid,current_database(),'CONNECT') OR pg_has_role(r.oid,'sphinx_prod_migrate','MEMBER'))
+) FROM pg_stat_ssl WHERE pid=pg_backend_pid();
+""")
+    require(result == "t", "review shared RDS isolation and production connections")
+
+
 def admission(ctx, reopen=False):
     run = ctx["release"]["runtimeId"]
     require(re.fullmatch("sphinx-prod-(trial|live)-[0-9a-f]{10}", run), "invalid production runtime")

@@ -22,6 +22,7 @@ resource "aws_security_group" "service" {
   vpc_id      = var.network.vpc_id
 }
 resource "aws_vpc_security_group_ingress_rule" "database" {
+  depends_on                   = [aws_vpc_peering_connection.database]
   security_group_id            = var.network.db_security_group
   referenced_security_group_id = aws_security_group.service.id
   ip_protocol                  = "tcp"

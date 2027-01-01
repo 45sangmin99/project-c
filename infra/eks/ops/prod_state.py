@@ -12,13 +12,14 @@ import tempfile
 import time
 
 from control import Hold, REGION, ROOT, require
+from prod_shared import SHARED_ID, DATA_CIDRS, WORKERS
 from runtime import TF_TYPES
 
 CLUSTER = "sphinx-prod"
 LIVE = "sphinx-prod"
 TEST = re.compile(r"sphinx-prod-trial-[a-f0-9]{10}")
 ACCOUNT = re.compile(r"[0-9]{12}")
-RUNTIME = TF_TYPES | {"aws_instance", "aws_ssm_document", "aws_route53_record"}
+RUNTIME = TF_TYPES | {"aws_instance", "aws_ssm_document", "aws_route53_record", "aws_vpc_peering_connection"}
 BASE = {
     "aws_vpc", "aws_subnet", "aws_route_table", "aws_route_table_association",
     "aws_vpc_endpoint", "aws_route", "aws_internet_gateway", "aws_security_group",
@@ -31,6 +32,47 @@ KEYS = {"runtime": "sphinx/runtime/prod/terraform.tfstate",
         "production": "sphinx/production/base/terraform.tfstate"}
 
 
+def validate_database_routes(items, values):
+    """Routes carry no ownership tags. Bind them to the exact pair and the managed peer."""
+    shared = values["shared_db"]
+    network = values["network"]
+    require(shared["worker_cidrs"] == WORKERS and set(shared["subnets"]) == DATA_CIDRS
+            and shared["security_group"] == network["db_security_group"]
+            and shared["vpc_id"] != network["vpc_id"], "unreviewed shared database network")
+    peers = [item for item in items if item["type"] == "aws_vpc_peering_connection"]
+    require(len(peers) <= 1, "unexpected peer")
+    peer_id = None
+    if peers:
+        peer = peers[0]
+        attrs = peer["change"].get("after") or peer["change"]["before"]
+        require(peer["address"] == "aws_vpc_peering_connection.database[0]" and
+                attrs["vpc_id"] == network["vpc_id"] and attrs["peer_vpc_id"] == shared["vpc_id"],
+                "unexpected peer endpoints")
+        peer_id = attrs.get("id")
+    routes = {}
+    for zone, cidr in WORKERS.items():
+        table = network["zones"][zone]["worker_routes"]
+        require(table not in shared["subnets"].values(), "overlapping routing tables")
+        for data, data_table in shared["subnets"].items():
+            key = f'["{zone}:{data}"]'
+            routes["aws_route.worker_to_db" + key] = (table, data)
+            routes["aws_route.db_to_worker" + key] = (data_table, cidr)
+    for item in items:
+        if item["type"] != "aws_route":
+            continue
+        address = item["address"]
+        change = item["change"]
+        attrs = change.get("after") or change["before"]
+        target = (attrs["route_table_id"], attrs["destination_cidr_block"])
+        if address.startswith("aws_route.internet["):
+            require(target in {(z["worker_routes"], "0.0.0.0/0") for z in network["zones"].values()}
+                    and not attrs.get("vpc_peering_connection_id"), "unexpected default route")
+            continue
+        require(peers and routes.get(address) == target and
+                (peer_id or change["actions"] == ["create"]) and
+                attrs.get("vpc_peering_connection_id") == peer_id, "unowned shared database route")
+
+
 def validate_plan(report, area, account, name, run, destroy):
     require(area in KEYS and (name == LIVE or TEST.fullmatch(name)), "unknown state")
     require(not destroy or area == "runtime" or TEST.fullmatch(name), "production data is permanent")
@@ -39,16 +81,28 @@ def validate_plan(report, area, account, name, run, destroy):
     values = {k: v["value"] for k, v in report["variables"].items()}
     require(ACCOUNT.fullmatch(account) and values["account_id"] == account, "foreign account")
     runtime = area == "runtime"
+    require((values.get("shared_db") is not None) == (name == LIVE), "wrong database mode")
     if runtime:
         require(values["environment"] == "prod" and values["runtime_id"] == run
                 and (run == name if name != LIVE else re.fullmatch("sphinx-prod-live-[a-f0-9]{10}", run))
                 and values["private_trial"] == (name != LIVE), "runtime mismatch")
+        if name == LIVE:
+            validate_database_routes(report.get("resource_changes", []), values)
     else:
         require(values["trial_id"] == (name[-10:] if name != LIVE else ""), "wrong base")
+        if name == LIVE:
+            require(values["shared_db"]["identifier"] == SHARED_ID, "unexpected RDS instance")
     changes = []
     for item in report.get("resource_changes", []):
         kind = item["type"]
         change = item["change"]
+        if name == LIVE and not runtime:
+            require(kind not in {"aws_db_instance", "aws_db_subnet_group", "aws_security_group"},
+                    "production cannot manage shared database resources")
+        if name != LIVE:
+            require(kind != "aws_vpc_peering_connection" and
+                    not item["address"].startswith(("aws_route.worker_to_db", "aws_route.db_to_worker")),
+                    "private trial cannot peer with the shared database")
         require(kind in (RUNTIME if runtime else BASE) and not item.get("module_address")
                 and item.get("mode", "managed") == "managed", "unexpected resource: " + item["address"])
         actions = change["actions"]

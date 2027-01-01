@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "ops"))
 
 from control import Hold
 import prod
-from prod_config import release_images, TEST_HOST
+from prod_config import release_images, TEST_HOST, shared_network
 from prod_remote import delivery_policy
 import prod_host
 import prod_database
@@ -138,20 +138,21 @@ class Guardrails(unittest.TestCase):
 
     def test_active_attempt_reopens_admission_and_prevents_teardown(self):
         state = MagicMock(trial=False)
-        state.read.side_effect = lambda key: {"runtime_id": RUN, "network": {}} if key == prod.CONFIG else {
-            "phase": "ready", "runtime": RUN}
-        state.outputs.side_effect = lambda area: {"base": {"network": {}}} if area == "production" else {"release": {}}
+        base = {"network": {}, "worker_cidrs": {}, "shared_db": {"vpc_id": "vpc-data", "security_group": "sg-db", "subnets": {}}}
+        state.read.side_effect = lambda key: {"runtime_id": RUN, "network": {}, "shared_db": shared_network(base)
+            } if key == prod.CONFIG else {"phase": "ready", "runtime": RUN}
+        state.outputs.side_effect = lambda area: {"base": base} if area == "production" else {"release": {}}
         with patch.object(prod, "inventory"), patch.object(prod, "delivery", return_value={"runtime": RUN}), \
                 patch.object(prod, "remote", side_effect=[Hold("active"), None]) as host, \
-                patch.object(prod, "remove_runtime") as remove, patch.object(prod, "power_db") as power:
+                patch.object(prod, "remove_runtime") as remove:
             with self.assertRaisesRegex(Hold, "active"):
                 prod.stop(state)
             self.assertEqual([c.args[1] for c in host.call_args_list], ["drain", "reopen"])
             state.session.client.return_value.delete_parameter.assert_not_called()
             remove.assert_not_called()
-            power.assert_not_called()
+            state.session.client.return_value.stop_db_instance.assert_not_called()
 
-    def test_missing_ssm_plugin_or_occupied_port_prevents_paid_setup(self):
+    def test_missing_ssm_plugin_or_occupied_port_prevents_tunnel(self):
         with patch.object(prod.shutil, "which", return_value=None), patch.object(prod.socket, "socket") as sock:
             with self.assertRaisesRegex(Hold, "Session Manager"):
                 prod.check_db_tunnel()
@@ -213,15 +214,14 @@ class Guardrails(unittest.TestCase):
                 prod_host.shutdown(ctx)
             self.assertEqual(gate.call_count, 2)
 
-    def test_stop_retains_data_and_respects_keep_db(self):
+    def test_stop_never_issues_rds_commands(self):
         state = MagicMock(trial=False)
         state.read.return_value = None
         state.items.return_value = []
-        with patch.object(prod, "delivery", return_value=None), patch.object(prod, "power_db") as power:
-            prod.stop(state, keep_db=True)
-            power.assert_not_called()
+        with patch.object(prod, "delivery", return_value=None):
             prod.stop(state)
-            power.assert_called_once_with(state, False)
+            prod.stop(state)
+        state.session.client.assert_not_called()
         state.apply.assert_not_called()
 
     def test_production_monitor_is_opt_in(self):

@@ -3,6 +3,7 @@ import time
 from botocore.exceptions import ClientError
 
 from control import require, Hold
+from prod_shared import database_paths_clear
 from prod_state import CLUSTER, TEST, KEYS, wait_for
 
 
@@ -120,6 +121,9 @@ def remove_runtime(state, config):
                 protect(state, config, True)
             raise
     require(not state.items("runtime"), "runtime state not empty")
+    if not state.trial:
+        wait_for(lambda: database_paths_clear(state, config["network"], config["shared_db"]),
+                 "check database routes and VPC peering", 180, 10)
     wait_for(lambda: not leftovers(state, config["runtime_id"], config["network"]["vpc_id"]),
              "inspect remaining tagged resources", 600, 15)
     retire_worker_templates(state, config)

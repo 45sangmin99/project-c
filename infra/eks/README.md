@@ -2,7 +2,7 @@
 
 공용 dev는 서울 EKS 한 개에서 웹, API, 작업 처리기와 중계 서버를 유지한다. 앱 배포는 [dev 푸시 절차](dev-delivery/README.md)를 따른다. 응시 노드만 사용량에 맞춰 0대까지 줄인다. 로컬에서 `WORKSPACE_RUNTIME`을 생략하면 기존 ECS와 단일 Nest 프로세스를 쓴다. PR 검사에는 AWS 자격 증명이 없다.
 
-운영 전용 DB 설치와 전원 관리는 [운영 서버 관리](production/README.md)를 따른다. 공개 운영은 main 브랜치와 별도 RDS·S3를 사용한다. 아래 DB 두 개를 함께 초기화하는 절차는 기존 전환 환경에만 해당한다.
+공개 운영은 main 브랜치와 전용 S3 버킷을 쓴다. 기존 `sphinx-judge-dev` RDS 안에서 개발 `sphinx`와 운영 `sphinx_prod`의 DB·역할을 분리한다. 초기화와 서버 기동·중지는 [운영 서버 관리](production/README.md)를 따른다. 아래 두 DB를 함께 만드는 절차는 과거 전환 환경 전용이다. 공유 RDS에는 실행하지 않는다.
 
 ## 로컬 검사
 

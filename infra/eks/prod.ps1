@@ -39,7 +39,7 @@ try {
     $env:PYTHONDONTWRITEBYTECODE = '1'
     $env:CHECKPOINT_DISABLE = '1'
     $items = @('-B', "$PSScriptRoot/ops/prod.py", $Action, '--profile', $Profile, '--account', $Account)
-    if ($Action -in @('start','setup-db')) { $items += @('--settings', $Settings) }
+    if ($Action -eq 'start') { $items += @('--settings', $Settings) }
     if ($Revision) { $items += @('--revision', $Revision) }
     if ($TrialId) { $items += @('--trial-id', $TrialId) }
     if ($KeepDbRunning) { $items += '--keep-db-running' }

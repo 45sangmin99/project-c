@@ -38,6 +38,32 @@ variable "cidr" {
     error_message = "Use a dedicated 10.x.0.0/16 VPC."
   }
 }
+# Only reviewed network metadata. The shared database and its master secret
+# stay outside production state, including when the runtime is removed.
+variable "shared_db" {
+  type = object({
+    identifier     = string
+    resource_id    = string
+    host           = string
+    vpc_id         = string
+    security_group = string
+    subnets        = map(string)
+  })
+  default = null
+  validation {
+    condition = var.trial_id != "" ? var.shared_db == null : try(
+      var.shared_db.identifier == "sphinx-judge-dev" && var.cidr == "10.92.0.0/16" &&
+      can(regex("^db-[A-Z0-9]{26}$", var.shared_db.resource_id)) &&
+      can(regex("^sphinx-judge-dev\\.[a-z0-9]+\\.ap-northeast-2\\.rds\\.amazonaws\\.com$", var.shared_db.host)) &&
+      can(regex("^vpc-[a-f0-9]{17}$", var.shared_db.vpc_id)) &&
+      can(regex("^sg-[a-f0-9]{17}$", var.shared_db.security_group)) &&
+      keys(var.shared_db.subnets) == tolist(["10.88.0.0/20", "10.88.16.0/20"]) &&
+      length(distinct(values(var.shared_db.subnets))) == 2 &&
+      alltrue([for route in values(var.shared_db.subnets) : can(regex("^rtb-[a-f0-9]{17}$", route))]), false
+    )
+    error_message = "Live requires the checked shared RDS metadata. Trials must use their own instance."
+  }
+}
 variable "postgres_version" {
   type    = string
   default = "17.12"
@@ -100,32 +126,34 @@ resource "aws_vpc_endpoint" "s3" {
   route_table_ids   = [for zone in local.zones : aws_route_table.tier["worker-${zone}"].id]
 }
 resource "aws_security_group" "db" {
+  count  = local.trial ? 1 : 0
   name   = "${local.name}-postgres"
   vpc_id = aws_vpc.prod.id
 }
 resource "aws_db_subnet_group" "db" {
+  count      = local.trial ? 1 : 0
   name       = local.name
   subnet_ids = [for zone in local.zones : aws_subnet.tier["data-${zone}"].id]
 }
 resource "aws_db_instance" "prod" {
+  count                       = local.trial ? 1 : 0
   identifier                  = local.name
   engine                      = "postgres"
   engine_version              = var.postgres_version
-  instance_class              = local.trial ? "db.t4g.micro" : "db.t4g.medium"
+  instance_class              = "db.t4g.micro"
   username                    = "sphinx_owner"
   manage_master_user_password = true
   storage_type                = "gp3"
   allocated_storage           = 20
   storage_encrypted           = true
-  multi_az                    = !local.trial
-  deletion_protection         = !local.trial
+  multi_az                    = false
+  deletion_protection         = false
   publicly_accessible         = false
   copy_tags_to_snapshot       = true
-  backup_retention_period     = local.trial ? 0 : 14
-  skip_final_snapshot         = local.trial
-  final_snapshot_identifier   = local.trial ? null : "sphinx-prod-final"
-  db_subnet_group_name        = aws_db_subnet_group.db.name
-  vpc_security_group_ids      = [aws_security_group.db.id]
+  backup_retention_period     = 0
+  skip_final_snapshot         = true
+  db_subnet_group_name        = aws_db_subnet_group.db[0].name
+  vpc_security_group_ids      = [aws_security_group.db[0].id]
   lifecycle { ignore_changes = [allocated_storage, engine_version] }
 }
 resource "aws_s3_bucket" "artifacts" {
@@ -168,9 +196,12 @@ output "base" {
     name             = local.name
     state            = local.state
     bucket           = aws_s3_bucket.artifacts.id
-    rds              = aws_db_instance.prod.identifier
-    db_host          = aws_db_instance.prod.address
-    master_arn       = aws_db_instance.prod.master_user_secret[0].secret_arn
+    rds              = local.trial ? aws_db_instance.prod[0].identifier : try(var.shared_db.identifier, null)
+    db_host          = local.trial ? aws_db_instance.prod[0].address : try(var.shared_db.host, null)
+    master_arn       = local.trial ? aws_db_instance.prod[0].master_user_secret[0].secret_arn : null
+    shared_db        = var.shared_db
+    worker_cidrs     = { for z in local.zones : z => aws_subnet.tier["worker-${z}"].cidr_block }
+    db_cidrs         = local.trial ? [for z in local.zones : aws_subnet.tier["data-${z}"].cidr_block] : try(keys(var.shared_db.subnets), [])
     roles            = { for k, v in aws_iam_role.platform : k => v.arn }
     operator_cidr    = "${local.operator_ip}/32"
     operator_profile = aws_iam_instance_profile.operator.name
@@ -179,7 +210,7 @@ output "base" {
     network = {
       vpc_id            = aws_vpc.prod.id
       s3_endpoint       = aws_vpc_endpoint.s3.id
-      db_security_group = aws_security_group.db.id
+      db_security_group = local.trial ? aws_security_group.db[0].id : try(var.shared_db.security_group, null)
       zones = { for z in local.zones : z => {
         public        = aws_subnet.tier["public-${z}"].id
         worker        = aws_subnet.tier["worker-${z}"].id

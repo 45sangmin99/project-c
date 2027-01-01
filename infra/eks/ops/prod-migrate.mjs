@@ -8,10 +8,10 @@ import { grantAssessmentAccess } from '../../../packages/database/dist/assessmen
 
 const { PGHOST, PGSSLMODE, PGSSLROOTCERT, PGPASSWORD } = process.env;
 if (
-  !/^sphinx-prod\.[a-z0-9]+\.ap-northeast-2\.rds\.amazonaws\.com$/.test(PGHOST ?? '') ||
+  !/^sphinx-judge-dev\.[a-z0-9]+\.ap-northeast-2\.rds\.amazonaws\.com$/.test(PGHOST ?? '') ||
   PGSSLMODE !== 'verify-full' || !PGSSLROOTCERT || !PGPASSWORD
 ) {
-  throw new Error('Use the production RDS hostname, CA bundle and migration password.');
+  throw new Error('Use the shared Sphinx RDS hostname, CA bundle and migration password.');
 }
 const db = drizzle({
   connection: {
@@ -32,7 +32,7 @@ const db = drizzle({
 delete process.env.PGPASSWORD;
 try {
   const identity = await db.$client.query(
-    "SELECT current_database()='sphinx_prod' AND current_user='sphinx_prod_migrate' AND ssl AS allowed FROM pg_stat_ssl WHERE pid=pg_backend_pid()",
+    "SELECT current_database()='sphinx_prod' AND current_user='sphinx_prod_migrate' AND ssl AND NOT has_database_privilege(current_user,'sphinx','CONNECT') AS allowed FROM pg_stat_ssl WHERE pid=pg_backend_pid()",
   );
   if (!identity.rows[0]?.allowed) throw new Error('Unexpected target.');
   await migrate(db, {

@@ -84,7 +84,7 @@ resource "aws_iam_role_policy" "operator" {
     Statement = [
       { Effect = "Allow", Action = "eks:DescribeCluster", Resource = local.cluster },
       { Effect = "Allow", Action = "s3:GetObject", Resource = ["arn:aws:s3:::${local.state}/bootstrap/*", "${local.data}/workspaces/*"] },
-      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = local.trial ? aws_db_instance.prod.master_user_secret[0].secret_arn : "arn:aws:secretsmanager:${local.region}:${var.account_id}:secret:/sphinx/prod/eks/*" }
+      { Effect = "Allow", Action = "secretsmanager:GetSecretValue", Resource = local.trial ? aws_db_instance.prod[0].master_user_secret[0].secret_arn : "arn:aws:secretsmanager:${local.region}:${var.account_id}:secret:/sphinx/prod/eks/*" }
     ]
   })
 }
