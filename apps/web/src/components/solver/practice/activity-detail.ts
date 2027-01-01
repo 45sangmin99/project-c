@@ -55,6 +55,8 @@ export function titleOf({ type, content }: ActivityEvent): string | null {
     return content.purpose === 'compaction'
       ? '긴 대화를 줄이려고 모델 호출'
       : null;
+  if (type === 'session.create' && content.fork === true)
+    return '대화를 나눠 새 세션 시작';
   if (type !== 'tool.call') return null;
   if (typeof content.command === 'string') return '명령 실행 요청';
   if (Array.isArray(content.changes)) return '파일 수정 요청';
@@ -109,6 +111,16 @@ export function detailsOf({ type, content }: ActivityEvent): string[] {
       reason === 'error' && '실패',
       reason === 'aborted' && '도중에 멈춤',
       reason === 'length' && '길이 제한에 걸림',
+    );
+  }
+  if (type.startsWith('git.')) {
+    const { branch, files, conflicts } = content;
+    details.push(
+      typeof branch === 'string' && branch,
+      typeof files === 'number' && `파일 ${files}개`,
+      typeof conflicts === 'number' &&
+        conflicts > 0 &&
+        `충돌 ${conflicts}곳을 풂`,
     );
   }
   details.push(
