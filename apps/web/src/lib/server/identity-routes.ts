@@ -1,5 +1,9 @@
 import 'server-only';
-import type { IdentityProfile } from '@project-c/database';
+import {
+  hasTestAdmin,
+  TEST_ADMIN_PROFILE,
+  type IdentityProfile,
+} from '@project-c/database';
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   canPost,
@@ -17,11 +21,19 @@ import {
 } from './identity-oauth';
 import {
   currentUser,
+  getDatabase,
   endSession,
   SESSION_SECONDS,
   startSession,
 } from './identity';
 import { checkAdmin } from './require-admin';
+import {
+  canShowTestLogin,
+  guestCookieName,
+  guestDestination,
+  isDevSite,
+  isGuest,
+} from './dev-access';
 
 const HEADERS = {
   'Cache-Control': 'private, no-store',
@@ -99,8 +111,9 @@ async function enter(
   config: IdentityConfig,
   profile: IdentityProfile,
   returnTo: string,
+  seconds = SESSION_SECONDS,
 ): Promise<NextResponse> {
-  const session = await startSession(config, profile);
+  const session = await startSession(config, profile, seconds);
   const path =
     session === null
       ? '/login?error=suspended'
@@ -108,13 +121,84 @@ async function enter(
   const response = redirect(new URL(path, config.origin));
   response.cookies.set(config.sessionCookie, session ?? '', {
     ...config.cookieOptions,
-    maxAge: session === null ? 0 : SESSION_SECONDS,
+    maxAge: session === null ? 0 : seconds,
   });
   // 앞서 로그인한 다른 계정의 토큰이 남아 있으면 만료될 때까지 그 계정으로 보인다.
-  for (const name of [config.accessCookie, config.flowCookie]) {
+  for (const name of [
+    config.accessCookie,
+    config.flowCookie,
+    guestCookieName(config),
+  ]) {
     response.cookies.set(name, '', { ...config.cookieOptions, maxAge: 0 });
   }
   return response;
+}
+
+/** dev에서만 이미 준비된 한 계정에 로그인한다. 클라이언트가 계정이나 권한을 고르지 않는다. */
+export async function loginAsTestAdmin(
+  request: NextRequest,
+): Promise<NextResponse> {
+  const config = getIdentityConfig();
+  if (!config || !canShowTestLogin(config)) return empty(404);
+  if (!canPost(request.headers, config.origin)) return empty(403);
+  const failure = () => redirect(new URL('/login?error=test', config.origin));
+  try {
+    if (!(await hasTestAdmin(getDatabase(config)))) return failure();
+    const path = getReturnPath(
+      config.origin,
+      request.nextUrl.searchParams.get('returnTo'),
+    );
+    return await enter(
+      config,
+      TEST_ADMIN_PROFILE,
+      path === '/' ? '/operator' : path,
+      60 * 60,
+    );
+  } catch {
+    console.error('테스트 관리자 계정 설정을 확인하지 못했습니다.');
+    return failure();
+  }
+}
+
+/** 읽기 전용 표지만 남긴다. 기존 사용자의 액세스 토큰과 갱신 세션은 승계하지 않는다. */
+export async function loginAsGuest(
+  request: NextRequest,
+): Promise<NextResponse> {
+  const config = getIdentityConfig();
+  if (!config || !isDevSite(config)) {
+    return empty(404);
+  }
+  if (!canPost(request.headers, config.origin)) {
+    return empty(403);
+  }
+  const path = getReturnPath(
+    config.origin,
+    request.nextUrl.searchParams.get('returnTo'),
+  );
+  try {
+    await endSession(config);
+  } catch {
+    return redirect(new URL('/login?error=session', config.origin));
+  }
+  const response = redirect(
+    new URL(guestDestination(path, config.origin), config.origin),
+  );
+  clearMembershipCookies(response, config);
+  response.cookies.set(guestCookieName(config), '1', config.cookieOptions);
+  return response;
+}
+
+function clearMembershipCookies(
+  response: NextResponse,
+  config: IdentityConfig,
+): void {
+  for (const name of [
+    config.sessionCookie,
+    config.accessCookie,
+    config.flowCookie,
+  ]) {
+    response.cookies.set(name, '', { ...config.cookieOptions, maxAge: 0 });
+  }
 }
 
 /** 소셜 로그인 키 없이 개발할 때 쓰는 계정. 실제 GitHub 번호는 숫자라서 겹치지 않는다. */
@@ -191,13 +275,11 @@ export async function logout(request: NextRequest): Promise<NextResponse> {
     return empty(503);
   }
   const response = empty(204);
-  for (const name of [
-    config.sessionCookie,
-    config.accessCookie,
-    config.flowCookie,
-  ]) {
-    response.cookies.set(name, '', { ...config.cookieOptions, maxAge: 0 });
-  }
+  clearMembershipCookies(response, config);
+  response.cookies.set(guestCookieName(config), '', {
+    ...config.cookieOptions,
+    maxAge: 0,
+  });
   return response;
 }
 
@@ -217,6 +299,7 @@ export async function status(): Promise<NextResponse> {
   return NextResponse.json(
     {
       isEnabled: config !== null,
+      ...(!user && config && (await isGuest()) ? { isGuest: true } : {}),
       providers: config?.clients.map((client) => client.provider) ?? [],
       user: user ? { id: user.id, name: user.name } : null,
       isAdmin: user !== null && (await canOpenOperator(user.id)),

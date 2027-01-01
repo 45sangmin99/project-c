@@ -41,6 +41,7 @@ interface ProfileMenuProps {
   readonly name: string;
   /** 이름 아래에 적는 한 줄. 예: 마친 응시 3회 */
   readonly note: string;
+  readonly isGuest?: boolean;
   readonly showConnections?: boolean;
   /** 관리자 페이지로 가는 링크를 넣을지 */
   readonly showOperator?: boolean;
@@ -51,16 +52,19 @@ export function ProfileMenu({
   area = 'personal',
   name,
   note,
+  isGuest = false,
   showConnections = false,
   showOperator = false,
   onSignOut,
 }: ProfileMenuProps) {
   const pathname = usePathname();
-  const profileLinks = [
-    ...(showOperator ? [OPERATOR_LINK] : []),
-    ...(showConnections ? [CONNECTIONS_LINK] : []),
-    ...AREA_VIEWS[area].profileLinks,
-  ];
+  const profileLinks: readonly ProfileLink[] = isGuest
+    ? []
+    : [
+        ...(showOperator ? [OPERATOR_LINK] : []),
+        ...(showConnections ? [CONNECTIONS_LINK] : []),
+        ...AREA_VIEWS[area].profileLinks,
+      ];
   const current = profileLinks.find(
     ({ sections }) => sections && isSectionActive(pathname, sections),
   );
@@ -108,7 +112,7 @@ export function ProfileMenu({
       ))}
       <button type="button" className={popoverStyles.item} onClick={onSignOut}>
         <Icon icon={IconLogout} />
-        로그아웃
+        {isGuest ? '게스트 종료' : '로그아웃'}
       </button>
     </Popover>
   );

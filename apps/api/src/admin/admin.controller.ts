@@ -31,14 +31,14 @@ import {
 import { z } from 'zod';
 import type { CurrentUser } from '../identity/access-token.js';
 import { User, UserGuard } from '../identity/user.guard.js';
-import { AdminGuard } from './admin.guard.js';
+import { OperatorGuard } from './operator-access.js';
 import { AdminService } from './admin.service.js';
 
 const idSchema = z.uuid();
 
 @ApiTags('운영')
 @Controller('admin')
-@UseGuards(UserGuard, AdminGuard)
+@UseGuards(UserGuard, OperatorGuard)
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 

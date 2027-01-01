@@ -1,4 +1,5 @@
 import { IconBookmark, IconBookmarkFilled } from '@tabler/icons-react';
+import { useGuestView } from '../account/guest-view';
 import { Icon } from '../ui/icon';
 import type { PostSummary } from './post';
 
@@ -15,6 +16,7 @@ interface SavePostProps {
 }
 
 export function SavePost({ post, isSaved, onSave }: SavePostProps) {
+  if (useGuestView()) return null;
   return (
     <button
       type="button"

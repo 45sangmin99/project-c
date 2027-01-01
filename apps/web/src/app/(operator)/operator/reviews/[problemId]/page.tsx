@@ -14,7 +14,7 @@ export default async function ReviewPage({
   params,
 }: PageProps<'/operator/reviews/[problemId]'>) {
   const { problemId } = await params;
-  await requireAdmin(`/operator/reviews/${problemId}`);
+  const { isTest } = await requireAdmin(`/operator/reviews/${problemId}`);
   const problem = await findProblemToReview(problemId);
   if (!problem) {
     notFound();
@@ -33,7 +33,7 @@ export default async function ReviewPage({
       <ProblemReview
         key={requestedAt}
         problem={problem}
-        catalog={process.env.PROBLEM_CATALOG_ENABLED === 'true'}
+        catalog={!isTest && process.env.PROBLEM_CATALOG_ENABLED === 'true'}
       />
     </main>
   );

@@ -21,6 +21,25 @@ function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/** 공용 데이터에서는 일반 회원이고 예시 데이터에서만 관리자다. */
+export const TEST_ADMIN_ID = '00000000-0000-4000-8000-00000000da01';
+export const TEST_ADMIN_PROFILE = {
+  provider: 'github',
+  subject: 'dev:test-admin',
+  name: '테스트 관리자',
+} as const;
+
+/** 전용 뷰가 실제 회원의 권한과 테스트 관리자 권한, 기업 소속을 함께 확인한다. */
+export async function hasTestAdmin(
+  db: Database | SqliteDatabase,
+): Promise<boolean> {
+  if ('sqlite' in db) return false;
+  const result = await db.execute(sql`
+    select 1 from sphinx_demo_admin.enabled where id = ${TEST_ADMIN_ID}
+  `);
+  return result.rows.length === 1;
+}
+
 /** 정지된 회원이면 세션을 만들지 않고 null을 돌려준다. */
 export async function issueIdentitySession(
   db: Database | SqliteDatabase,
@@ -136,7 +155,7 @@ export async function isAdmin(
   db: Database | SqliteDatabase,
   userId: string,
 ): Promise<boolean> {
-  if ('sqlite' in db) {
+  if ('sqlite' in db || userId === TEST_ADMIN_ID) {
     return false;
   }
   const [admin] = await db

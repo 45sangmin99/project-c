@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { UserAlert } from './account/alerts-menu';
+import { MemberOnly } from './account/guest-view';
 import { HeaderAccount, type Account } from './account/header-account';
 import { BrandLink } from './brand-link';
 import type { SiteArea } from './site-area';
@@ -25,12 +26,14 @@ export function SiteHeader({
         <SiteNav area={area} />
         <div className={styles.actions}>
           {area === 'personal' && (
-            <Link
-              href="/company/hiring"
-              className={`label-button ${styles.companyLink}`}
-            >
-              기업 서비스
-            </Link>
+            <MemberOnly>
+              <Link
+                href="/company/hiring"
+                className={`label-button ${styles.companyLink}`}
+              >
+                기업 서비스
+              </Link>
+            </MemberOnly>
           )}
           <HeaderAccount area={area} account={account} alerts={alerts} />
         </div>

@@ -15,12 +15,13 @@ import {
 } from '@project-c/contracts';
 import {
   adminLogs,
+  TEST_ADMIN_ID,
   type Database,
   examInvites,
   identityUsers,
 } from '@project-c/database';
 import { asc, eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { DATABASE } from '../database/database.module.js';
@@ -30,6 +31,8 @@ import {
   createMember,
   type Member,
   testKeys,
+  signToken,
+  toAccessCookie,
 } from '../identity/members.fixture.js';
 
 // 로컬 PostgreSQL이 필요하다. npm run db:up과 npm run db:migrate를 먼저 실행한다.
@@ -548,3 +551,82 @@ test('덜 적은 문제는 저장할 수 있지만 신청할 수 없다', async 
   expect(await request({ ...CONTENT, timeLimitMinutes: 61 })).toBe(400);
   expect(await findOwn(id, member)).toMatchObject({ state: 'draft' });
 });
+
+test('개발 설정이 없는 서버에서는 테스트 계정에도 관리자 권한을 주지 않는다', async () => {
+  const tester = {
+    id: TEST_ADMIN_ID,
+    cookie: toAccessCookie(await signToken({ sub: TEST_ADMIN_ID })),
+  };
+  vi.stubEnv('WORKSPACE_WEB_ORIGIN', 'https://example.invalid');
+  try {
+    expect(await getStatus('GET', '/admin/overview', tester)).toBe(404);
+    expect(await getStatus('GET', '/admin/generation', tester)).toBe(404);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+// packages/database/scripts/dev-test-admin.sql을 적용한 로컬 테스트 DB에서만 실행한다.
+test.runIf(process.env.TEST_ADMIN_FIXTURE === 'true')(
+  '외부 테스트 관리자와 일반 관리자가 동시에 요청해도 서로 다른 표만 읽고 바꾼다',
+  async () => {
+    const tester = {
+      id: TEST_ADMIN_ID,
+      cookie: toAccessCookie(await signToken({ sub: TEST_ADMIN_ID })),
+    };
+    const exampleId = '00000000-0000-4000-8000-00000000da13';
+    vi.stubEnv('WORKSPACE_WEB_ORIGIN', 'https://sphinxjudge.duckdns.org');
+    try {
+      const [demo, normal] = await Promise.all([
+        read('/admin/members', tester),
+        read('/admin/members', admin),
+      ]);
+      const examples = adminMembersSchema.parse(demo).members;
+      expect(examples).toHaveLength(4);
+      expect(examples.find((x) => x.id === TEST_ADMIN_ID)?.isAdmin).toBe(true);
+      expect(
+        adminMembersSchema
+          .parse(normal)
+          .members.find((x) => x.id === exampleId),
+      ).toBeUndefined();
+      expect(
+        await getStatus('GET', '/admin/members/' + member.id, tester),
+      ).toBe(404);
+      expect(
+        await getStatus(
+          'PUT',
+          '/admin/members/' + member.id + '/suspension',
+          tester,
+          { reason: '검증' },
+        ),
+      ).toBe(404);
+      expect(await getStatus('GET', '/admin/generation', tester)).toBe(404);
+      expect(
+        adminOverviewSchema.parse(await read('/admin/overview', tester))
+          .memberCount,
+      ).toBe(4);
+      expect(
+        adminOrganizationsSchema.parse(
+          await read('/admin/organizations', tester),
+        ).organizations,
+      ).toHaveLength(1);
+      expect(
+        adminProblemsSchema.parse(await read('/admin/problems', tester))
+          .waiting,
+      ).toHaveLength(1);
+      const suspension = '/admin/members/' + exampleId + '/suspension';
+      expect(
+        await getStatus('PUT', suspension, tester, {
+          reason: '예시 계정 정지',
+        }),
+      ).toBe(204);
+      expect(await getStatus('DELETE', suspension, tester)).toBe(204);
+      expect(await findLogs(exampleId)).toHaveLength(0);
+      expect(await getStatus('GET', '/admin/members/' + exampleId, admin)).toBe(
+        404,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  },
+);

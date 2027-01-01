@@ -17,6 +17,7 @@ import { PracticeLink } from '@/components/solver/practice/practice-links';
 import Link from 'next/link';
 import type { PracticeReview } from '@project-c/contracts/practice-review';
 import type { CatalogEntry } from '@/lib/practice-catalog';
+import { useGuestView } from '../account/guest-view';
 import { practiceStates } from '../solver/practice-record';
 import { useEffect, useState } from 'react';
 import { bestPracticeRanks } from '@project-c/contracts';
@@ -84,10 +85,12 @@ export function ProblemTable({
   counts,
 }: ProblemTableProps) {
   const groupHref = group === 'sphinx' ? '/problems?group=sphinx' : '/problems';
+  const guest = useGuestView();
   const { view, setView } = useProblemView();
   const [ranks, setRanks] = useState<BestRanks>({});
   const [states, setStates] = useState<Record<string, AttemptState>>({});
   useEffect(() => {
+    if (guest) return;
     let pending: AbortController | undefined;
     function refresh() {
       pending?.abort();
@@ -120,7 +123,7 @@ export function ProblemTable({
       pending?.abort();
       window.removeEventListener('pageshow', refresh);
     };
-  }, [problems]);
+  }, [guest, problems]);
   const [audience, setAudience] = useState<PracticeReview['audience'] | null>(
     null,
   );
