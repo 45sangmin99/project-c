@@ -344,6 +344,17 @@ export class WorkspaceController {
   ) {
     return this.analysis.replay(u.id, id);
   }
+  @Post(':id/analysis/replay/turn')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  replayTurn(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: z.strictObject({ turn: z.int().positive() }) })
+    body: { turn: number },
+  ) {
+    return this.analysis.replayTurn(u.id, id, body.turn);
+  }
   @Post(':id/analysis/replay')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')

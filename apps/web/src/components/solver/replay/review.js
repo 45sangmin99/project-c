@@ -7,6 +7,7 @@
     verdicts,
     maximum = 120,
     attemptId,
+    officeReview,
     isTrial,
     exit,
     icon,
@@ -382,6 +383,42 @@
       }
     };
   });
+  let coachTimer;
+  function coachStep(step) {
+    clearTimeout(coachTimer);
+    if (
+      !officeReview ||
+      !attemptId ||
+      isTrial ||
+      !step.coachTurn ||
+      step.pending
+    )
+      return;
+    coachTimer = setTimeout(async () => {
+      step.pending = true;
+      try {
+        const response = await fetch(attemptApi + '/analysis/replay/turn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ turn: step.coachTurn }),
+          cache: 'no-store',
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!response.ok) return;
+        const note = await response.json();
+        if (!note?.review) return;
+        step.title = note.title;
+        step.review = note.review;
+        step.retry = note.retry;
+        step.coachTurn = null;
+        if (steps[at] === step) explain(step);
+      } catch {
+        // 연결이 끊겨도 현재 장면의 확인 방법은 유지한다.
+      } finally {
+        step.pending = false;
+      }
+    }, 350);
+  }
   function activate(i) {
     if (messages[i].hasAttribute('aria-current')) return;
     messages[at].removeAttribute('aria-current');
@@ -392,6 +429,7 @@
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
     explain(steps[at]);
+    coachStep(steps[at]);
     if (embedded && timeline && window.parent !== window)
       window.parent.postMessage({ activeTurn: at + 1 }, location.origin);
   }
@@ -528,7 +566,7 @@
     const key = 'review:' + attemptId;
     if (sessionStorage.getItem(key) !== 'open') return;
     sessionStorage.removeItem(key);
-    if (steps.length < 2) return;
+    if (officeReview || steps.length < 2) return;
     $('#work').setAttribute('aria-busy', 'true');
     const response = await fetch(attemptApi + '/analysis/replay', {
       method: 'POST',

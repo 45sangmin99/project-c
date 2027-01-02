@@ -1,5 +1,8 @@
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
+  adviceContext,
+  coachTurn,
+  turnAdvice,
   documentNotes,
   documentPrompts,
   prepareDocuments,
@@ -404,6 +407,29 @@ export class WorkspaceAnalysisService {
     const { a, saved } = await this.writtenAttempt(owner, id);
     if (!saved) fail('PENDING', '평가를 마친 뒤 기록을 열 수 있어요.');
     return this.events.activity(a, after);
+  }
+  // 복기 코칭은 제출 당시 평가를 읽기만 한다. 같은 대화의 설명은 별도 보관한다.
+  async replayTurn(userId: string, id: string, turn: number) {
+    const { a, saved } = await this.writtenAttempt(userId, id);
+    const office = saved && storedReview.parse(saved.report).office;
+    if (!officeEnabled() || !office || office.submissionId !== a.submissionId)
+      fail('INPUT', '복기할 제출 내역을 확인해 주세요.', 400);
+    const { turns } = pairTurns((await this.events.conversation(a)).lines);
+    const context = adviceContext(turns, turn);
+    if (!context) return null;
+    const key =
+      submitted(a) +
+      'office-coach-v1-' +
+      hash(JSON.stringify([turn, context])) +
+      '.json';
+    const existing = await this.readObject(key);
+    if (existing) return turnAdvice.parse(existing);
+    return this.withCoach(id + ':turn:' + turn, async () => {
+      const advice = await coachTurn(context);
+      await this.storage.put(key, Buffer.from(JSON.stringify(advice)));
+      this.trace(a, 'turn_feedback', turn);
+      return advice;
+    });
   }
   async replay(
     owner: Owner,

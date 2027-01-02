@@ -1,6 +1,8 @@
 import { expect, test, vi, afterEach } from 'vitest';
 import { storedGrade, storedReview, replayNotes } from '@project-c/contracts';
 import {
+  adviceContext,
+  coachTurn,
   scoreDocuments,
   documentNotes,
   documentPrompts,
@@ -161,4 +163,29 @@ test('검토 한도를 넘긴 기록도 원래 발화 번호를 유지한다', a
   );
   expect(plan.initial[0].evidence[0].turn).toBe(2);
   expect(plan.reason).toContain('6만 자');
+});
+
+test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경을 허용하지 않는다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const turns = [
+    { prompt: '앞선 요청', reply: '버전을 키에 포함할까요?' },
+    { prompt: '네', reply: '버전별로 저장합니다.' },
+    { prompt: '이후 요청', reply: '' },
+  ];
+  const input = adviceContext(turns, 2)!;
+  expect(input).toEqual({
+    previous: turns[0].reply,
+    prompt: '네',
+    reply: turns[1].reply,
+  });
+  expect(() => adviceContext(turns, 4)).toThrow();
+  const note = {
+    title: '버전별 저장 선택',
+    review: '문서 수정 후 같은 질문을 다시 보내 보세요.',
+    retry: '',
+  };
+  expect(await coachTurn(input, async () => note)).toEqual(note);
+  await expect(
+    coachTurn(input, async () => ({ ...note, score: 99 })),
+  ).rejects.toThrow();
 });

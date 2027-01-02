@@ -14,6 +14,7 @@ import {
   type WorkspaceStatus,
   type WrittenResult,
 } from '@project-c/contracts';
+import { loadWritten } from './load-written';
 import { ActivityLog } from './activity-log';
 import { FunctionalCheck } from './functional-check';
 import { ResultCoach } from './result-coach';
@@ -50,7 +51,7 @@ export function SubmissionAnalysis({
     const controller = new AbortController();
     setError('');
     setBusy(true);
-    api(path, writtenResult, undefined, undefined, controller.signal)
+    loadWritten(path, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setResult(data);
       })
@@ -99,7 +100,11 @@ export function SubmissionAnalysis({
     return (
       <section role="status" className="p-6">
         {busy ? (
-          '평가 기록을 확인하고 있어요.'
+          problemId === 'officeagent-documents' && !trial ? (
+            '풀이를 읽고 질문을 준비하고 있어요.'
+          ) : (
+            '평가 기록을 확인하고 있어요.'
+          )
         ) : (
           <>
             {error}{' '}
@@ -244,36 +249,6 @@ export function SubmissionAnalysis({
       </>
     );
   }
-  if (result.officeEnabled && !result.officeToken)
-    return (
-      <section className="grid gap-4 p-6">
-        <h2>서술형 평가</h2>
-        <p>
-          OpenAI Terra가 저장된 내 대화를 검토합니다. 대화에서 확인하지 못한
-          내용은 한 번의 서술형 답변으로 보완할 수 있어요. 답안을 제출하면
-          Python 소스와 답변도 함께 검토합니다.
-        </p>
-        {error && <p role="alert">{error}</p>}
-        <Button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setError('');
-            try {
-              setResult(
-                await api(path, writtenResult, { officePrepare: true }),
-              );
-            } catch (err) {
-              setError(describe(err));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? '질문 준비 중…' : '풀이를 바탕으로 질문 받기'}
-        </Button>
-      </section>
-    );
   return (
     <>
       {followUp && (
@@ -391,7 +366,9 @@ export function WrittenForm({
           void submit();
         }}
       >
-        <h2>{form ? '과제 제출' : '서술형 평가'}</h2>
+        <h2>
+          {office ? '내 풀이 설명하기' : form ? '과제 제출' : '서술형 평가'}
+        </h2>
         {(officeQuestion
           ? [officeQuestion]
           : (form?.questions ?? [writtenPrompt])
@@ -407,7 +384,7 @@ export function WrittenForm({
             <textarea
               className="w-full rounded-control border border-line p-4"
               value={answers[index]}
-              rows={form ? 3 : 6}
+              rows={office || !form ? 6 : 3}
               maxLength={4000}
               disabled={busy}
               required={!form || index < form.required}
@@ -435,13 +412,13 @@ export function WrittenForm({
         )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm text-muted">
-            {office
-              ? '제출하면 Python 소스, 내가 보낸 대화와 답안을 OpenAI Terra에 보내 검토합니다. 민감한 정보는 제외해 주세요.'
-              : form?.link
+          {!office && (
+            <span className="text-sm text-muted">
+              {form?.link
                 ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
                 : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
-          </span>
+            </span>
+          )}
           <Button disabled={busy || !complete} type="submit">
             {busy
               ? '평가 중…'

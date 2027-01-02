@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { personalReplay } from './personal';
+import { personalReplay, turnHint } from './personal';
 import type { AttemptReplay } from '@project-c/contracts';
 
 const replay: AttemptReplay = {
@@ -57,4 +57,10 @@ test('AI 기록이 없는 제출에는 서술형 답안만 남긴다', () => {
   const data = personalReplay('two', { ...replay, turns: [], notes: [] }, null);
   expect(data.steps).toHaveLength(1);
   expect(data.steps[0].prompt).toBe(replay.answer);
+});
+
+test('설명이 도착하기 전에도 요청에 맞는 확인 방법을 제시한다', () => {
+  expect(turnHint('테스트 실행', '통과').review).toContain('기대값');
+  expect(turnHint('캐시를 붙여 줘', '적용').review).toContain('다른 문서');
+  expect(turnHint('실행', '').review).toContain('저장된 답변이 없어');
 });
