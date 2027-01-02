@@ -1,5 +1,5 @@
 import { pairTurns } from './attempt-replay.js';
-import { adviceContext } from './document-review.js';
+import { reviewHistory } from './conversation-review.js';
 import { expect, test, vi } from 'vitest';
 import { WorkspaceEvents } from './workspace-events.js';
 import type { Attempt } from './workspace-policy.js';
@@ -139,7 +139,9 @@ test('복기는 시간순으로 한 번씩만 보여주고 포크·복귀·되�
     'b',
   ]);
   expect(turns.map((t) => t.previousTurn)).toEqual([0, 1, 0, 2, 1, 2, 3, 3]);
-  expect(adviceContext(turns, 4)?.previous).toBe('본선 답');
-  expect(adviceContext(turns, 5)?.previous).toBe('처음 답');
-  expect(adviceContext(turns, 8)?.previous).toBe('별도 답');
+  const rows = reviewHistory(turns);
+  expect(rows[3].previousTurn).toBe(2);
+  expect(rows[4].previousTurn).toBe(1);
+  expect(rows[7].previousTurn).toBe(3);
+  expect(rows[6].replyAfter).toBe(8);
 });

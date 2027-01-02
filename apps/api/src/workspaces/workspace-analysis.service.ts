@@ -1,8 +1,10 @@
-import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
   judgeTurns,
-  turnVerdicts,
-  type TurnVerdicts,
+  conversationReview,
+  type ConversationReview,
+} from './conversation-review.js';
+import { officePlan, type OfficePlan } from '@project-c/contracts';
+import {
   documentNotes,
   documentPrompts,
   prepareDocuments,
@@ -422,7 +424,7 @@ export class WorkspaceAnalysisService {
   // 복기 코칭은 제출 당시 평가를 읽기만 한다. 같은 대화의 설명은 별도 보관한다.
   private readonly verdictJobs = new Map<
     string,
-    { notes: TurnVerdicts; done: boolean }
+    ConversationReview & { done: boolean }
   >();
   async replayTurns(userId: string, id: string) {
     const { a, saved } = await this.writtenAttempt(userId, id);
@@ -433,27 +435,29 @@ export class WorkspaceAnalysisService {
     const running = this.verdictJobs.get(root);
     if (running) return running;
     const { turns } = pairTurns((await this.events.conversation(a)).lines);
-    const key =
-      root + 'office-turns-v3-' + hash(JSON.stringify(turns)) + '.json';
-    const notes = turnVerdicts.parse((await this.readObject(key)) ?? []);
+    const key = root + 'office-sol-v4-' + hash(JSON.stringify(turns)) + '.json';
+    const cached = await this.readObject(key);
     const concurrent = this.verdictJobs.get(root);
     if (concurrent) return concurrent;
-    if (notes.length === turns.length) return { notes, done: true };
-    const state = { notes, done: false };
+    if (cached) return { ...conversationReview.parse(cached), done: true };
+    const state: ConversationReview & { done: boolean } = {
+      summary: '',
+      notes: [],
+      done: !turns.length,
+    };
+    if (state.done) return state;
     this.verdictJobs.set(root, state);
-    void this.withCoach(id + ':turns', () =>
-      judgeTurns(turns, notes, (items) =>
-        this.storage.put(key, Buffer.from(JSON.stringify(items))),
-      ),
-    )
-      .then(() =>
-        this.trace(
-          a,
-          notes.length === turns.length ? 'turns_complete' : 'turns_partial',
-          notes.length,
-        ),
-      )
-      .catch(() => this.trace(a, 'turns_failed', notes.length))
+    void this.withCoach(id + ':turns', async () => {
+      const result = await judgeTurns(turns);
+      await this.storage.put(key, Buffer.from(JSON.stringify(result)));
+      Object.assign(state, result);
+      this.trace(
+        a,
+        result.notes.length === turns.length ? 'sol_complete' : 'sol_partial',
+        result.notes.length,
+      );
+    })
+      .catch(() => this.trace(a, 'sol_failed'))
       .finally(() => {
         state.done = true;
         setTimeout(() => this.verdictJobs.delete(root), 30000).unref();

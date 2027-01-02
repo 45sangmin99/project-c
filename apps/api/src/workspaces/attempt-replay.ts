@@ -31,6 +31,7 @@ export function pairTurns(lines: WorkspaceChatLine[]) {
         continue;
       }
       turn.reply = text;
+      if (sessionId) turn.replyAfter = turns.length;
       pending.delete(key);
     }
   }

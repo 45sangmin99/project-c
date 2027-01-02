@@ -121,3 +121,37 @@ test('ADE 복기는 대화 세션과 판정, 파일을 유지하고 실행 가�
   expect(html).not.toContain('https://example.org/probe');
   expect(html).not.toContain('<textarea');
 });
+
+test('서술형 복기는 부족한 이해 근거와 다음 행동을 각각 한 번 보여준다', () => {
+  const tip = '대안의 한계를 비교해 보세요.';
+  const office = {
+    plan: { initial: [], reason: '질문 근거' },
+    checks: [
+      {
+        id: 'U2',
+        title: '선택의 근거와 한계',
+        pass: false,
+        points: 12,
+        tip,
+        evidence: [{ criterion: '비교 기준', source: '' }],
+      },
+    ],
+  } as unknown as AttemptReplay['office'];
+  const data = {
+    ...personalReplay('one', { ...replay, office }, null),
+    problem: {
+      id: 'officeagent-documents',
+      title: '문제',
+      request: '요구사항',
+      sections: [],
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(AdeReplay, { data, initial: 3 }),
+  );
+  expect(html).toContain('비교 기준');
+  expect(html.split(tip)).toHaveLength(2);
+  expect(html).not.toContain('>끝<');
+  expect(html).not.toContain('기술 조언');
+  expect(html).not.toContain('다음 행동');
+});

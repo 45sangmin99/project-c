@@ -1,9 +1,7 @@
+import { judgeTurns, verifyAdvice } from './conversation-review.js';
 import { expect, test, vi, afterEach } from 'vitest';
 import { storedGrade, storedReview, replayNotes } from '@project-c/contracts';
 import {
-  adviceContext,
-  coachTurn,
-  judgeTurns,
   scoreDocuments,
   documentNotes,
   documentPrompts,
@@ -166,62 +164,80 @@ test('검토 한도를 넘긴 기록도 원래 발화 번호를 유지한다', a
   expect(plan.reason).toContain('6만 자');
 });
 
-test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경을 허용하지 않는다', async () => {
-  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
-  const turns = [
-    { prompt: '앞선 요청', reply: '버전을 키에 포함할까요?' },
-    { prompt: '네', reply: '버전별로 저장합니다.' },
-    { prompt: '이후 요청', reply: '' },
-  ];
-  const input = adviceContext(turns, 2)!;
-  expect(input).toEqual({
-    previous: turns[0].reply,
-    prompt: '네',
-    reply: turns[1].reply,
-  });
-  expect(() => adviceContext(turns, 4)).toThrow();
-  const note = {
-    effect: 'continued',
-    decision: '',
-    check: '',
-    outcome: '',
-    title: '버전별 저장 선택',
-    review: '문서 수정 후 같은 질문을 다시 보내 보세요.',
-    retry: '',
-  };
-  expect(await coachTurn(input, async () => note)).toEqual({
-    ...note,
-    mark: '✓',
-  });
-  await expect(
-    coachTurn(input, async () => ({ ...note, score: 99 })),
-  ).rejects.toThrow();
-});
-
-test('23개 대화 전부를 독립적으로 판단하고 실패한 장면만 재개한다', async () => {
+test('전체 세션과 긴 요청·답변을 한 번에 검토하고 순서와 완전성을 검증한다', async () => {
   vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   const turns = Array.from({ length: 23 }, (_, i) => ({
+    sessionId: i % 2 ? 'A' : 'B',
     prompt: '요청 ' + i,
     reply: '답변 ' + i,
   }));
-  const notes: Parameters<typeof judgeTurns>[1] = [];
-  const note = {
-    effect: 'narrowed',
-    title: '범위 지정',
-    review: '확인할 대상을 좁혔어요.',
-    retry: '',
-  };
-  const ask = vi.fn(async (prompt: string) => {
-    if (prompt.includes('"prompt":"요청 2"')) throw Error();
-    return note;
+  turns[1].prompt = '긴 요청 '.repeat(1000) + '마지막 조건';
+  turns[2].reply = '긴 답변 '.repeat(1500) + '마지막 결론';
+  const notes = turns
+    .map((_, i) => ({
+      turn: i + 1,
+      effect: 'continued',
+      title: '검토',
+      review: '다른 파일을 확인했어요.',
+      retry: '',
+    }))
+    .reverse();
+  const ask = vi.fn(async (data: string) => {
+    expect(data).toContain('마지막 조건');
+    expect(data).toContain('마지막 결론');
+    expect(data).toContain('답변 22');
+    expect(data).not.toContain('sessionId');
+    return { summary: '전체 복기', notes };
   });
-  await judgeTurns(turns, notes, async () => {}, ask);
-  expect(notes).toHaveLength(22);
-  expect(ask).toHaveBeenCalledTimes(24);
-  ask.mockClear().mockResolvedValue(note);
-  await judgeTurns(turns, notes, async () => {}, ask);
+  const result = await judgeTurns(turns, ask);
   expect(ask).toHaveBeenCalledTimes(1);
-  expect(notes.map((n) => n.turn)).toEqual(turns.map((_, i) => i + 1));
+  expect(result.notes.map((n) => n.turn)).toEqual(turns.map((_, i) => i + 1));
+  expect(result.summary).toBe('전체 복기');
+  for (const invalid of [
+    notes.slice(1),
+    [...notes, notes[0]],
+    [...notes, { ...notes[0], turn: 30 }],
+    [{ ...notes[0], score: 99 }, ...notes.slice(1)],
+  ])
+    await expect(
+      judgeTurns(turns, async () => ({ summary: '전체', notes: invalid })),
+    ).rejects.toThrow();
+});
+test('복기만 Sol로 전송하며 채점 키와 점수를 사용하지 않는다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  vi.stubEnv('AI_GATEWAY_URL', 'https://gateway.example.test/v1');
+  vi.stubEnv('AI_GATEWAY_KEY', 'test-key');
+  const response = {
+    summary: '전체',
+    notes: [
+      {
+        turn: 1,
+        effect: 'continued',
+        title: '확인',
+        review: '첫 파일을 확인했어요.',
+        retry: '',
+      },
+    ],
+  };
+  const send = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({
+      choices: [{ message: { content: JSON.stringify(response) } }],
+    }),
+  );
+  vi.stubGlobal('fetch', send);
+  try {
+    const result = await judgeTurns([
+      { prompt: '읽어봐', reply: '읽었습니다.' },
+    ]);
+    expect(result.notes[0].mark).toBe('✓');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(send.mock.calls[0][1].body))).toMatchObject({
+      model: 'gpt-6.2-sol',
+      store: false,
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 test('극단 판정은 사용자 판단과 실제 답변의 인용을 검증한다', async () => {
   vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
@@ -239,21 +255,16 @@ test('극단 판정은 사용자 판단과 실제 답변의 인용을 검증한�
     review: '결함을 찾았어요',
     retry: '다시 비교해 주세요',
   };
-  expect((await coachTurn(input, async () => note)).mark).toBe('!!');
-  expect(
-    (await coachTurn(input, async () => ({ ...note, check: note.decision })))
-      .mark,
-  ).toBe('!');
+  expect(verifyAdvice(input, note).mark).toBe('!!');
+  expect(verifyAdvice(input, { ...note, check: note.decision }).mark).toBe('!');
   const bad = {
     ...note,
     effect: 'broken',
     decision: '버전 조건 삭제',
     check: '',
   };
-  expect(
-    (await coachTurn({ ...input, prompt: bad.decision }, async () => bad)).mark,
-  ).toBe('??');
-  expect((await coachTurn(input, async () => bad)).mark).toBe('?!');
+  expect(verifyAdvice({ ...input, prompt: bad.decision }, bad).mark).toBe('??');
+  expect(verifyAdvice(input, bad).mark).toBe('?!');
 });
 
 test('짧은 승인도 직전 판단의 구체적인 위험에 따라 달라진다', async () => {
@@ -269,8 +280,6 @@ test('짧은 승인도 직전 판단의 구체적인 위험에 따라 달라진�
     review: '다른 문서까지 사라질 수 있어요.',
     retry: '변경된 문서만 지워 주세요.',
   };
-  expect((await coachTurn(input, async () => note)).mark).toBe('?!');
-  await expect(
-    coachTurn(input, async () => ({ ...note, mark: '✓' })),
-  ).rejects.toThrow();
+  expect(verifyAdvice(input, note).mark).toBe('?!');
+  expect(() => verifyAdvice(input, { ...note, mark: '✓' })).toThrow();
 });

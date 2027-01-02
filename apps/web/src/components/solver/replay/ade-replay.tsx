@@ -42,12 +42,15 @@ import { verdicts } from './verdicts';
 type Data = Awaited<ReturnType<typeof loadPersonalReview>>;
 const results = z.object({
   done: z.boolean(),
+  summary: z.string().optional(),
   notes: z.array(replayNotes.shape.notes.element.strip()),
 });
 function useNotes({ attemptId, officeReview, steps }: Data) {
-  const [state, set] = useState<{ done: boolean; notes: ReplayNotes['notes'] }>(
-    { done: false, notes: [] },
-  );
+  const [state, set] = useState<{
+    done: boolean;
+    summary?: string;
+    notes: ReplayNotes['notes'];
+  }>({ done: false, notes: [] });
   useEffect(() => {
     if (steps.length < 2) return;
     const controller = new AbortController();
@@ -161,7 +164,7 @@ export function AdeReplay({
 }) {
   const { settings, theme } = useSettings();
   const { problem, steps } = data;
-  const { notes, done } = useNotes(data);
+  const { notes, done, summary } = useNotes(data);
   const [at, select] = useState(
     Number.isInteger(initial) && steps[initial - 1] ? initial - 1 : 0,
   );
@@ -272,6 +275,12 @@ export function AdeReplay({
       </div>
       {sessions ? (
         <div className={scroll + ' !p-3'}>
+          {summary && (
+            <section className="mb-4 border-b border-(--ade-line) px-3 pt-2 pb-5">
+              <h2 className="mb-2 font-semibold">풀이 요약</h2>
+              <p className="whitespace-pre-line leading-relaxed">{summary}</p>
+            </section>
+          )}
           {[0, ...ids].map((id) => {
             const group = turns.filter((t) => !id || t.session === id);
             return (
@@ -345,20 +354,17 @@ export function AdeReplay({
           className={scroll + ' space-y-4 leading-relaxed'}
           aria-live="polite"
         >
-          <div className="flex items-center gap-2 font-semibold">
-            <span
-              className="rounded-md px-2 py-0.5 text-white"
-              style={{ background: verdict?.color ?? '#59697d' }}
-            >
-              {current.mark}
-            </span>
-            {verdict?.label ??
-              (current.mark === '…'
-                ? '판정 중'
-                : current.session
-                  ? ''
-                  : '서술형')}
-          </div>
+          {current.session > 0 && (
+            <div className="flex items-center gap-2 font-semibold">
+              <span
+                className="rounded-md px-2 py-0.5 text-[#fff]"
+                style={{ background: verdict?.color ?? '#59697d' }}
+              >
+                {current.mark}
+              </span>
+              {verdict?.label ?? (current.mark === '…' ? '판정 중' : '')}
+            </div>
+          )}
           <h2 className="text-(length:--ade-title) leading-snug font-semibold">
             {current.title}
           </h2>
@@ -381,11 +387,17 @@ export function AdeReplay({
             )}
           {'trace' in current && (
             <>
-              <h3 className="font-semibold">기술</h3>
-              <p>{data.technical}</p>
+              {!current.trace && (
+                <>
+                  <h3 className="font-semibold">기술</h3>
+                  <p>{data.technical}</p>
+                </>
+              )}
               {current.trace && (
                 <details>
-                  <summary>출제와 채점 기록</summary>
+                  <summary className="cursor-pointer text-(--ade-muted)">
+                    평가 근거 보기
+                  </summary>
                   {current.trace.map((line, i) => (
                     <p key={i} className="mt-3 whitespace-pre-line">
                       {line}
@@ -477,20 +489,22 @@ export function AdeReplay({
                 <p className="mb-4 whitespace-pre-wrap">{s.question}</p>
               )}
               <div className="flex items-start justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    jump(i);
-                    setFiles(false);
-                    fold({ ...folded, right: false });
-                    show('right');
-                  }}
-                  aria-label={i + 1 + '번째 ' + (v?.label ?? '복기 보기')}
-                  className="mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
-                  style={{ background: v?.color ?? '#59697d' }}
-                >
-                  {s.mark}
-                </button>
+                {s.session > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      jump(i);
+                      setFiles(false);
+                      fold({ ...folded, right: false });
+                      show('right');
+                    }}
+                    aria-label={i + 1 + '번째 ' + (v?.label ?? '복기 보기')}
+                    className="mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-(length:--ade-s) font-bold text-[#fff]"
+                    style={{ background: v?.color ?? '#59697d' }}
+                  >
+                    {s.mark}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => jump(i)}
@@ -535,7 +549,7 @@ export function AdeReplay({
           '--ade-code': settings.code,
         } as CSSProperties
       }
-      className="flex h-dvh flex-col overflow-hidden bg-(--ade-bg) text-(length:--ade-l) leading-[1.6] font-[400] tracking-normal text-(--ade-ink)"
+      className="flex h-dvh flex-col overflow-hidden bg-(--ade-bg) text-(length:--ade-l) leading-[1.6] font-[400] tracking-normal text-(--ade-ink) [&_h1]:text-(--ade-ink) [&_h2]:text-(--ade-ink) [&_h3]:text-(--ade-ink)"
     >
       <header className="flex min-h-12 shrink-0 items-center gap-3 border-b border-(--ade-line) bg-(--ade-side) px-4">
         <a

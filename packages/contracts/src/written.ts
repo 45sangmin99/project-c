@@ -215,6 +215,7 @@ export const attemptReplay = z.object({
       prompt: z.string(),
       reply: z.string(),
       sessionId: z.string().optional(),
+      replyAfter: z.int().positive().optional(),
       previousTurn: z.number().int().nonnegative().optional(),
     }),
   ),

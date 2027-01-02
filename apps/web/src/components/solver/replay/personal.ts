@@ -77,11 +77,11 @@ export function personalReplay(
       retry: note?.retry || null,
     };
   });
-  const checks =
-    r.office?.checks
-      .filter((c) => !c.pass)
-      .sort((a, b) => b.points - a.points) ?? [];
-  const missed = checks.find((c) => c.id.startsWith('T'));
+  const missing = r.office?.checks
+    .filter((c) => c.id.startsWith('U') && !c.pass)
+    .sort((a, b) => b.points - a.points)[0];
+  const gaps =
+    missing?.evidence.filter((e) => !e.source).map((e) => e.criterion) ?? [];
   const last = {
     trace: r.office && [
       r.office.plan.reason,
@@ -108,19 +108,19 @@ export function personalReplay(
                 (e.source || '근거 미확인'),
             )
             .join('\n') +
-          (c.pass ? '' : '\n' + c.tip)
+          (c.pass || c === missing ? '' : '\n' + c.tip)
         );
       }),
     ],
     prompt: r.answer,
     question: r.question ?? writtenPrompt,
     evidence,
-    mark: '끝',
-    title: '서술형 답안',
-    review: r.office
-      ? [feedback.인지, missed?.tip].filter(Boolean).join(' ')
+    mark: '',
+    title: missing?.title ?? '서술형 피드백',
+    review: gaps.length
+      ? '답안에서 ' + gaps.join(', ') + '에 대한 설명을 확인하기 어려웠어요.'
       : feedback.인지,
-    retry: next,
+    retry: r.office ? (gaps.length ? missing?.tip : null) : next,
   };
   return {
     attemptId: id,
