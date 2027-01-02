@@ -41,6 +41,7 @@ import {
   generationAttachments,
   summary,
   TRIAL_ADMIN_ID,
+  trialManageable,
   trialStage,
 } from './generation.controller.js';
 
@@ -213,11 +214,12 @@ export class GenerationTrialController {
         if (!status.capacity) throw new ServiceUnavailableException();
         await enqueue(tx, body, user.id, Number(status.revision));
       } else {
-        const owned = await tx.execute(sql`select j.id from rastra_jobs j
-          where j.id=${id} and ${ownDraft(scope)} for update`);
-        if (owned.rows.length !== 1) throw new ConflictException();
+        // 공유 목록에서 받은 ID도 출처와 현재 공개판을 다시 확인한 뒤 잠근다.
+        const target = await tx.execute(sql`select j.id from rastra_jobs j
+          where j.id=${id} and ${trialManageable} for update of j`);
+        if (target.rows.length !== 1) throw new ConflictException();
         if (body.action === 'delete') {
-          await removeGenerated(tx, body);
+          await removeGenerated(tx, body, 'trial');
         } else {
           const [status] = (
             await tx.execute(
@@ -225,7 +227,7 @@ export class GenerationTrialController {
             )
           ).rows;
           if (!status || status.stopped) throw new ConflictException();
-          await queuePublication(tx, body);
+          await queuePublication(tx, body, 'trial');
         }
       }
       const payload = {

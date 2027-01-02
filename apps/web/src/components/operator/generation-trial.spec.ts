@@ -43,7 +43,7 @@ const record = {
   error: null,
   published: null,
   created: '2027-01-02',
-  manageable: false,
+  manageable: true,
   canInspect: false,
 };
 const page = {

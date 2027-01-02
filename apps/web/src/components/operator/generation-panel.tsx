@@ -704,7 +704,7 @@ export function GenerationPanel({
         {(h.preview || trial) && (
           <p className={styles.scope}>
             {trial
-              ? '테스트 관리자 · 실제 서버의 문제 목록입니다. 업로드와 삭제도 서버에 반영돼요. RAON 출제는 테스트 계정 전체에서 동시에 1건, 하루 5건까지 가능해요. 예시는 상세 창에만 표시돼요.'
+              ? '테스트 관리자 · 기존 RAON 평가 문제의 업로드와 삭제도 서버에 반영돼요. 상세 내용은 이 탭에서 만든 문제만 볼 수 있어요. 출제는 계정 전체에서 동시에 1건, 하루 5건까지 가능해요. 예시는 저장되지 않아요.'
               : '이 PC에만 초안을 보관해요. 중복 검사는 로컬 목록을 기준으로 하며 실제 서버에는 공개되지 않아요.'}
           </p>
         )}
@@ -1016,7 +1016,9 @@ export function GenerationPanel({
                   상세 보기
                 </Button>
               ) : (
-                <span className={styles.meta}>목록만 보기</span>
+                <span className={styles.meta}>
+                  {j.manageable ? '상세 비공개' : '목록만 보기'}
+                </span>
               )}
               {j.manageable !== false && (
                 <Button

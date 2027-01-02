@@ -47,6 +47,7 @@ function fixture(
     calls?: number;
     online?: boolean;
     capacity?: boolean;
+    missing?: boolean;
   } = {},
 ) {
   const dialect = new PgDialect();
@@ -83,12 +84,26 @@ function fixture(
             },
           ],
         };
+      if (sql.includes('select j.id from rastra_jobs j')) {
+        expect(sql).toContain('for update of j');
+        expect(sql).toContain("j.draft->>'mode'='raon'");
+        expect(sql).toContain("j.draft->>'author'='raon-1-mini'");
+        expect(sql).toContain('cardinality(j.versions)=0');
+        expect(sql).toContain("sp.source='Sphinx 자체 실습'");
+        expect(sql).toContain("v.details->>'origin'='rastra'");
+        expect(sql).toContain('sp.current_version_id=sv.id');
+        expect(sql).toContain("v.rights='serve'");
+        return { rows: options.missing ? [] : [{ id: params[0] }] };
+      }
       if (sql.includes("c.payload->>'trial'")) {
         expect(sql).toContain("j.state<>'SUPERSEDED'");
         expect(sql).toContain('c.target=j.id and c.actor=j.actor');
         expect(params).toContain(TRIAL_ADMIN_ID);
         const own = params.includes(scope);
-        if (sql.includes('with available as'))
+        if (sql.includes('with available as')) {
+          expect(sql).toContain('is true as manageable');
+          expect(sql).toContain("sp.source='Sphinx 자체 실습'");
+          expect(sql).toContain("j.draft->>'mode'='raon'");
           return {
             rows: [
               {
@@ -100,12 +115,11 @@ function fixture(
                   page: 1,
                   pageSize: 15,
                 },
-                jobs: [{ ...sample, manageable: own, canInspect: own }],
+                jobs: [{ ...sample, manageable: true, canInspect: own }],
               },
             ],
           };
-        if (sql.includes('select j.id from rastra_jobs j'))
-          return { rows: own ? [{ id: create.key }] : [] };
+        }
         expect(sql).toContain(
           "jsonb_set(j.report,'{duplicate,matches}','[]'::jsonb)",
         );
@@ -200,7 +214,7 @@ test('브라우저 키는 해시만 보관하고 생성 재요청·목록·상�
     jobs: [{ previewSource: 'raon' }],
   });
   expect((await api.dashboard(actor, other, query)).jobs).toMatchObject([
-    { title: '물류 과제', manageable: false, canInspect: false },
+    { title: '물류 과제', manageable: true, canInspect: false },
   ]);
   await expect(api.detail(actor, slot, create.key)).resolves.toMatchObject({
     previewSource: 'raon',
@@ -208,18 +222,46 @@ test('브라우저 키는 해시만 보관하고 생성 재요청·목록·상�
   await expect(api.detail(actor, other, create.key)).rejects.toMatchObject({
     status: 404,
   });
-  await expect(api.command(actor, other, remove)).rejects.toMatchObject({
-    status: 409,
-  });
-  const pub = { action: 'publish', id: create.key, key: randomUUID() } as const;
-  await expect(api.command(actor, other, pub)).rejects.toMatchObject({
-    status: 409,
-  });
-  await api.command(actor, slot, pub);
-  await api.command(actor, slot, remove);
-  await api.command(actor, slot, remove);
   expect(JSON.stringify(queries)).not.toContain(slot);
   expect(JSON.stringify(queries)).not.toContain(other);
+});
+
+test('기존 생성기 초안은 다른 탭에서도 검수 통과 후 공개하거나 삭제할 수 있다', async () => {
+  const { api, queries } = fixture();
+  const other = randomUUID();
+  const pub = {
+    action: 'publish',
+    id: randomUUID(),
+    key: randomUUID(),
+  } as const;
+  await api.command(actor, other, pub);
+  await api.command(actor, other, remove);
+  await api.command(actor, other, remove);
+  const changes = queries.filter((q) => q.sql.includes('update rastra_jobs j'));
+  expect(changes).toHaveLength(2);
+  for (const change of changes) {
+    expect(change.sql).toContain('cardinality(j.versions)=0');
+    expect(change.sql).toContain("j.draft->>'mode'='raon'");
+    expect(change.sql).toContain("sp.source='Sphinx 자체 실습'");
+    expect(change.sql).toContain(
+      "sv.details->>'rastraKind'=j.draft->>'assessment'",
+    );
+  }
+  expect(changes[0].sql).toContain("j.state='PASSED'");
+  expect(changes[0].params).toContain(pub.id);
+  expect(changes[1].sql).toContain("set state='SUPERSEDED'");
+  expect(changes[1].params).toContain(remove.id);
+});
+
+test('생성기 목록에서 사라진 대상이나 일반 회원의 삭제 요청은 반영하지 않는다', async () => {
+  const { api, queries } = fixture({ missing: true });
+  await expect(
+    api.command({ id: randomUUID() }, slot, remove),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(api.command(actor, slot, remove)).rejects.toMatchObject({
+    status: 409,
+  });
+  expect(queries.some((q) => q.sql.includes('update rastra_jobs'))).toBe(false);
 });
 
 test.each([

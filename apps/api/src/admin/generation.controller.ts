@@ -56,6 +56,28 @@ export const trialStage = sql`case
   when j.state='REVIEW' then 'check'
   end`;
 
+// 목록·잠금·실제 UPDATE 모두 같은 출처 조건을 쓴다. 회원 원본·자동 배치·기획 초안은 제외한다.
+export const trialManageable = sql`(
+  j.batch is null and cardinality(j.versions)=0
+  and j.input->>'mode' in ('raon','repair')
+  and j.draft->>'mode'='raon' and j.draft->>'author'='raon-1-mini'
+  and j.draft->>'assessment' in ('knowledge','application','professional')
+  and jsonb_typeof(j.draft->'candidate')='object'
+  and (
+    (j.publication is null and j.state in ('PASSED','HOLD','FAILED'))
+    or exists (
+      select 1 from public.problem_versions sv join public.problems sp on sp.id=sv.problem_id
+      where sv.id=j.publication and sv.problem_id='rastra-'||j.id::text
+        and sv.details->>'origin'='rastra' and sv.rights='serve'
+        and sv.details->>'rastraKind'=j.draft->>'assessment'
+        and sp.source='Sphinx 자체 실습' and (
+          (j.state='PUBLISHED' and sv.state='PUBLISHED' and sp.current_version_id=sv.id)
+          or (j.state='PREPARING' and sv.state='FAILED' and sp.current_version_id is null)
+        )
+    )
+  )
+) is true`;
+
 export function catalogQuery(query: GenerationCatalogQuery, trial?: SQL) {
   // 두 관리자 화면은 같은 목록을 읽는다. 시험 계정에는 미완성 원본 프롬프트를 노출하지 않는다.
   const fields = trial
@@ -65,7 +87,7 @@ export function catalogQuery(query: GenerationCatalogQuery, trial?: SQL) {
         case when v.state='FAILED' then 'UPLOAD_FAILED' else j.state end as state,
         j.revision,j.error,case when v.state='PUBLISHED' then v.problem_id end as published,
         j.created_at::text as created,${trialStage} as "previewStage",
-        ${trial} as "canInspect", ${trial} as manageable`
+        ${trial} as "canInspect", ${trialManageable} as manageable`
     : summary;
   const available = sql`select ${fields}, j.created_at as sort_time ${from}
     left join public.problems p on p.id=v.problem_id and p.current_version_id=v.id
@@ -225,7 +247,7 @@ export class GenerationController {
       ).rows;
       if (!config) throw unavailable();
       if (body.action === 'delete') {
-        await removeGenerated(tx, body);
+        await removeGenerated(tx, body, 'admin');
       } else if (body.action === 'settings') {
         if (body.revision !== config.revision) throw invalid();
         if (
@@ -265,7 +287,7 @@ export class GenerationController {
           }
           await enqueue(tx, body, user.id, Number(config.revision));
         } else {
-          await queuePublication(tx, body);
+          await queuePublication(tx, body, 'admin');
         }
       }
       const audit =
@@ -285,19 +307,23 @@ export class GenerationController {
 export async function queuePublication(
   tx: Transaction,
   body: Extract<GenerationAction, { action: 'publish' | 'retry' }>,
+  access: 'admin' | 'trial',
 ) {
+  const permitted = access === 'admin' ? sql`true` : trialManageable;
   if (body.action === 'publish') {
     // 완료된 검수 결과에만 공개를 예약한다. 목록 반영은 기존 자료 검증 작업자가 처리한다.
     const saved =
       await tx.execute(sql`update rastra_jobs j set state='READY',manual=true,updated_at=now()
-      where j.id=${body.id} and j.state='PASSED' and j.package is not null and j.publication is null
+      where j.id=${body.id} and ${permitted} and j.state='PASSED' and j.package is not null and j.publication is null
       and j.report->'duplicate'->>'status'='CLEAR' and j.snapshot=(select stamp from rastra_snapshot)
       and not exists (select 1 from rastra_jobs x where x.fingerprint=j.fingerprint and x.id<>j.id and x.state in ('READY','PREPARING','PUBLISHED')) returning id`);
     if (!saved.rows.length) throw invalid();
   } else {
     const saved =
       await tx.execute(sql`update public.problem_versions v set state='PREPARING',failure=null,lease=null,lease_until=null
-      from rastra_jobs j where j.id=${body.id} and j.publication=v.id and j.state='PREPARING' and v.state='FAILED' and j.snapshot=(select stamp from rastra_snapshot) returning v.id`);
+      from rastra_jobs j where j.id=${body.id} and ${permitted} and j.publication=v.id and j.state='PREPARING' and v.state='FAILED'
+      and v.problem_id='rastra-'||j.id::text and v.details->>'origin'='rastra'
+      and j.snapshot=(select stamp from rastra_snapshot) returning v.id`);
     if (!saved.rows.length) throw invalid();
   }
 }
@@ -306,7 +332,9 @@ export async function queuePublication(
 export async function removeGenerated(
   tx: Transaction,
   { id, state }: Extract<GenerationAction, { action: 'delete' }>,
+  access: 'admin' | 'trial',
 ) {
+  const permitted = access === 'admin' ? sql`true` : trialManageable;
   if (state === 'PUBLISHED') {
     const [previous] = (
       await tx.execute(sql`select stamp from rastra_snapshot`)
@@ -315,7 +343,7 @@ export async function removeGenerated(
     const unlisted =
       await tx.execute(sql`update public.problems p set listed=false
       from rastra_jobs j join public.problem_versions v on v.id=j.publication
-      where j.id=${id} and j.state='PUBLISHED' and v.state='PUBLISHED'
+      where j.id=${id} and ${permitted} and j.state='PUBLISHED' and v.state='PUBLISHED'
         and v.problem_id='rastra-'||j.id::text and v.details->>'origin'='rastra'
         and p.id=v.problem_id and p.current_version_id=v.id and p.listed
       returning p.id`);
@@ -337,7 +365,7 @@ export async function removeGenerated(
         : sql`j.state=${state} and j.state in ('HOLD','FAILED','PASSED') and j.publication is null`;
   const removed =
     await tx.execute(sql`update rastra_jobs j set state='SUPERSEDED'
-    where j.id=${id} and j.lease is null and ${matches} returning j.id`);
+    where j.id=${id} and ${permitted} and j.lease is null and ${matches} returning j.id`);
   if (removed.rows.length !== 1) throw invalid();
 }
 
