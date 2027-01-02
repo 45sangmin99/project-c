@@ -20,6 +20,7 @@ import { api, attemptPath, describe, formatBytes } from './api';
 import { TrialRecord } from './trial-record';
 import { WriteReview } from '../../problems/version-reviews';
 import { SubmissionAnalysis } from './submission-analysis';
+import { AssessmentGradeGate } from '../assessment/assessment-result';
 import styles from './submission.module.css';
 import type { FileData, FileList, PracticeLink } from './use-practice-link';
 import { ProjectFiles } from '../project-files';
@@ -169,6 +170,18 @@ export function Submission({
   readonly browserRecordHref?: string;
   readonly children?: ReactNode;
 }) {
+  function showResult(legacy: ReactNode) {
+    return (
+      children ?? (
+        <AssessmentGradeGate
+          attempt={attempt}
+          files={<SubmittedFiles attempt={attempt} />}
+        >
+          {legacy}
+        </AssessmentGradeGate>
+      )
+    );
+  }
   return (
     <ResultLayout
       heading={
@@ -204,7 +217,7 @@ export function Submission({
         </>
       }
     >
-      {children ?? (
+      {showResult(
         <SubmissionAnalysis
           trial={attempt.trial}
           onAnalysisAccepted={onAnalysisAccepted}
@@ -215,7 +228,7 @@ export function Submission({
           attemptId={attempt.attemptId}
         >
           <SubmittedFiles attempt={attempt} />
-        </SubmissionAnalysis>
+        </SubmissionAnalysis>,
       )}
       {!attempt.trial && attempt.problemVersionId && (
         <WriteReview attempt={attempt} />

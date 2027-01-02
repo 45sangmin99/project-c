@@ -2,6 +2,7 @@ export * from './access-token.js';
 export * from './admin.js';
 export * from './assessment.js';
 export * from './assessment-evaluation.js';
+export * from './assessment-grade.js';
 export * from './assessment-scoring.js';
 export * from './company-assessments.js';
 export * from './authoring.js';

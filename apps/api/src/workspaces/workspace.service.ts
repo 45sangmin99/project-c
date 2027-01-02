@@ -280,7 +280,11 @@ export class WorkspaceService {
           sql<number>`row_number() over (partition by ${w.problemId} order by ${w.createdAt}, ${w.id})`.mapWith(
             Number,
           ),
-        reviewed: sql<boolean>`${writtenReviews.attemptId} is not null`,
+        reviewed: sql<boolean>`${writtenReviews.attemptId} is not null or
+          (coalesce(${w.provider} = 'assessment',false) and exists (
+            select 1 from workspace_requests wr where wr.attempt_id=${w.id} and wr.user_id=${w.userId}
+              and wr.key like 'sphinx-grade/v1/%' and wr.result->>'state'='complete'
+          ))`,
       })
       .from(w)
       .leftJoin(writtenReviews, eq(writtenReviews.attemptId, w.id))
@@ -736,7 +740,7 @@ export class WorkspaceService {
       .select({ id: writtenReviews.attemptId })
       .from(writtenReviews)
       .where(eq(writtenReviews.attemptId, id));
-    if (!review)
+    if (!review && !isBrowserAssessment(a))
       fail(
         'FORBIDDEN',
         '서술형 평가를 마친 뒤 제출한 파일을 열 수 있어요.',

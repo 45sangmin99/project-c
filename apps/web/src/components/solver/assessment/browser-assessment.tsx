@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { Button, ButtonLink } from '../../ui/button';
 import { api, describe, formatTime, PracticeFailure } from '../practice/api';
 import { WorkspaceConsentForm } from '../practice/workspace-consent-form';
+import { AssessmentFrame, AssessmentLoading } from './assessment-loading';
 import type { AnswerFile } from './assessment-sheet';
 import { AssessmentSolver } from './assessment-solver';
 import { useBrowserEvidence } from './browser-evidence';
@@ -22,6 +23,7 @@ import { browserAnswerStore } from './browser-answers';
 
 interface BrowserAssessmentProps {
   readonly problemId: string;
+  readonly assessment: AssessmentSheet['assessment'];
   readonly versionId: string;
   readonly title: string;
   readonly minutes: number;
@@ -45,6 +47,7 @@ function attemptHref(status: WorkspaceStatus) {
 
 export function BrowserAssessment({
   problemId,
+  assessment,
   versionId,
   title,
   minutes,
@@ -54,7 +57,7 @@ export function BrowserAssessment({
   const id = useRef(initialId);
   const [consent, setConsent] = useState(false);
   const [attempt, setAttempt] = useState<WorkspaceStatus>();
-  const [paper, setPaper] = useState<Paper>();
+  const [paper, setPaper] = useState<Paper | 'submitted'>();
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -97,6 +100,7 @@ export function BrowserAssessment({
       if (status.attemptId !== attemptId) throw new Error('Attempt mismatch');
       if (status.problemId === problemId && status.state === 'SUBMITTED') {
         sessionStorage.removeItem(slot);
+        setAttempt(status);
         router.replace(attemptHref(status));
         return;
       }
@@ -207,7 +211,8 @@ export function BrowserAssessment({
     !other &&
     attempt.state === 'RUNNING' &&
     attempt.deadlineAt &&
-    paper
+    paper &&
+    paper !== 'submitted'
   ) {
     return (
       <BrowserPaper
@@ -219,13 +224,15 @@ export function BrowserAssessment({
         notice={notice}
         onExit={() => router.replace(detail)}
         onSubmitted={() => {
-          setPaper(undefined);
+          // 제출 직후 상태를 다시 읽는 동안 입장 화면으로 되돌아가지 않는다.
+          setPaper('submitted');
           setRetry((n) => n + 1);
         }}
       />
     );
   }
   const submitting =
+    paper === 'submitted' ||
     attempt?.state === 'SUBMITTING' ||
     attempt?.state === 'SUBMITTED' ||
     (attempt?.state === 'RUNNING' &&
@@ -234,51 +241,53 @@ export function BrowserAssessment({
   const ended =
     attempt &&
     ['INCOMPLETE', 'ABANDONED', 'INVALIDATED'].includes(attempt.state);
+  const exam = { title, minutes, assessment };
+  if (!consent && !other && !ended && !notice) {
+    return (
+      <AssessmentLoading
+        {...exam}
+        phase={submitting ? 'submitting' : 'opening'}
+      />
+    );
+  }
   return (
-    <main className="personal-page mx-auto flex min-h-dvh w-full max-w-2xl flex-col justify-center gap-4 px-6 py-10">
-      <h1 className="title-section">
-        {title} · {minutes}분
-      </h1>
-      {consent ? (
-        <WorkspaceConsentForm
-          browserAssessment
-          submitLabel="동의하고 시험 시작"
-          cancelHref={detail}
-          onAgreed={() => {
-            setConsent(false);
-            setRetry((n) => n + 1);
-          }}
-        />
-      ) : other ? (
-        <>
-          <p>기존 응시가 있어요. 먼저 해당 문제에서 풀이를 마쳐 주세요.</p>
-          <ButtonLink
-            prefetch={false}
-            href={attemptHref(other)}
-            variant="primary"
-          >
-            기존 응시 열기
-          </ButtonLink>
-        </>
-      ) : (
-        <>
-          <p role="status">
-            {notice ||
-              (ended
-                ? '종료된 응시입니다.'
-                : submitting
-                  ? '제출 결과를 확인하고 있어요.'
-                  : '시험지를 불러오고 있어요.')}
-          </p>
-          {notice && (
-            <Button onClick={() => setRetry((n) => n + 1)}>다시 시도</Button>
-          )}
-          {(ended || notice) && (
-            <ButtonLink href={detail}>문제로 돌아가기</ButtonLink>
-          )}
-        </>
-      )}
-    </main>
+    <AssessmentFrame {...exam}>
+      <section className="flex w-full max-w-2xl flex-col gap-4 rounded-panel border border-line bg-surface p-6 md:p-8">
+        <h1 className="title-section">{title}</h1>
+        {consent ? (
+          <WorkspaceConsentForm
+            browserAssessment
+            submitLabel="동의하고 시험 시작"
+            cancelHref={detail}
+            onAgreed={() => {
+              setConsent(false);
+              setRetry((n) => n + 1);
+            }}
+          />
+        ) : other ? (
+          <>
+            <p>기존 응시가 있어요. 먼저 해당 문제에서 풀이를 마쳐 주세요.</p>
+            <ButtonLink
+              prefetch={false}
+              href={attemptHref(other)}
+              variant="primary"
+            >
+              기존 응시 열기
+            </ButtonLink>
+          </>
+        ) : (
+          <>
+            <p role="status">{notice || '종료된 응시입니다.'}</p>
+            {notice && (
+              <Button onClick={() => setRetry((n) => n + 1)}>다시 시도</Button>
+            )}
+            {(ended || notice) && (
+              <ButtonLink href={detail}>문제로 돌아가기</ButtonLink>
+            )}
+          </>
+        )}
+      </section>
+    </AssessmentFrame>
   );
 }
 
@@ -304,7 +313,7 @@ function BrowserPaper({
   const [store] = useState(() => browserAnswerStore(attemptId, answers));
   const [now, setNow] = useState(Date.now);
   const [saving, setSaving] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<'submit' | 'exit'>();
   const [failure, setFailure] = useState('');
   const [conflict, setConflict] = useState(false);
   const draft = useRef<AnswerFile[] | null>(null);
@@ -318,7 +327,7 @@ function BrowserPaper({
   async function save(next = draft.current, action?: 'submit' | 'exit') {
     clearTimeout(timer.current);
     if (closing || expired || conflict) return;
-    if (action) setClosing(true);
+    if (action) setClosing(action);
     try {
       // 답안은 관측 서버가 지연돼도 저장한다. 제출 직전에는 미전송 조작을 한 번 더 확인한다.
       if (evidenceEnabled) {
@@ -340,7 +349,7 @@ function BrowserPaper({
         setFailure(describe(error));
         setSaving(false);
       }
-      setClosing(false);
+      setClosing(undefined);
     }
   }
 
@@ -357,13 +366,13 @@ function BrowserPaper({
     };
   }, []);
 
-  return (
+  const solver = (
     <AssessmentSolver
       problem={sheet}
       attemptId={attemptId}
       clock={formatTime(deadline - now)}
       saving={saving}
-      blocked={expired || closing || conflict}
+      blocked={expired || !!closing || conflict}
       initialFiles={answers.files}
       onAction={evidence.report}
       notice={
@@ -384,7 +393,7 @@ function BrowserPaper({
             {failure}{' '}
             <button
               className="underline"
-              disabled={closing}
+              disabled={!!closing}
               onClick={() => void save()}
             >
               다시 저장
@@ -425,5 +434,20 @@ function BrowserPaper({
       }}
       onExit={() => void save(draft.current, 'exit')}
     />
+  );
+  // 저장에 실패해도 답안, 현재 문항, 대화가 그대로 남도록 풀이 화면은 유지한다.
+  const submitting = closing === 'submit';
+  return (
+    <>
+      <div hidden={submitting}>{solver}</div>
+      {submitting && (
+        <AssessmentLoading
+          phase="submitting"
+          title={sheet.title}
+          assessment={sheet.assessment}
+          minutes={sheet.minutes}
+        />
+      )}
+    </>
   );
 }

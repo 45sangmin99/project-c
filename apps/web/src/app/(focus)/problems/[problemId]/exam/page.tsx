@@ -36,6 +36,7 @@ export default async function ExamPage({
       key={problem.id}
       problemId={problem.id}
       title={problem.title}
+      assessment={publication.assessmentType}
       minutes={publication.timeLimitMinutes}
       versionId={publication.versionId}
       initialId={initialId.data}

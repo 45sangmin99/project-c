@@ -24,6 +24,8 @@ import {
   browserChatInput,
   type BrowserAnswers,
   type BrowserChatInput,
+  assessmentGradeRequest,
+  type AssessmentGradeRequest,
   writtenInput,
   writtenQuestion,
   type WrittenInput,
@@ -50,6 +52,7 @@ import { WorkspaceService } from './workspace.service.js';
 import { WorkspaceAnalysisService } from './workspace-analysis.service.js';
 import { WorkspaceStore } from './workspace-store.js';
 import { readWorkspaceAssessment } from './workspace-assessment.js';
+import { gradeSubmission } from './assessment-grade.js';
 import { readBrowserAnswers, saveBrowserAnswers } from './browser-answers.js';
 import { askBrowserAgent } from './browser-chat.js';
 import { WorkspaceStorage } from './workspace-storage.js';
@@ -178,6 +181,24 @@ export class WorkspaceController {
     @Param('id', { schema: idSchema }) id: string,
   ) {
     return readWorkspaceAssessment(this.store, u.id, id);
+  }
+
+  @Post(':id/assessment-grade')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  gradeAssessment(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: assessmentGradeRequest }) body: AssessmentGradeRequest,
+  ) {
+    return gradeSubmission(
+      this.store,
+      this.storage,
+      this.events,
+      u.id,
+      id,
+      body,
+    );
   }
 
   @Get(':id/answers')

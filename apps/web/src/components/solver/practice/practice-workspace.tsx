@@ -10,6 +10,7 @@ import {
 import {
   workspaceCreated,
   workspaceStatus,
+  type AssessmentSheet,
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import { Button, ButtonLink } from '../../ui/button';
@@ -35,9 +36,11 @@ import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
 import { PreparingWorkspace } from './preparing-workspace';
 import { Submission } from './file-panes';
+import { AssessmentLoading } from '../assessment/assessment-loading';
 
 export interface PracticeProps extends ProblemBrief {
   readonly problemId: string;
+  readonly assessmentType?: AssessmentSheet['assessment'];
   readonly sectionVersionId?: string;
   readonly initialId?: string;
   readonly prepared?: boolean;
@@ -329,6 +332,17 @@ export function PracticeWorkspace(props: PracticeProps) {
         />
       </Page>
     );
+  if (!attempt && !notice && initialId && props.assessmentType) {
+    return (
+      <ProctoringGate>
+        <AssessmentLoading
+          phase="checking"
+          title={props.title}
+          assessment={props.assessmentType}
+        />
+      </ProctoringGate>
+    );
+  }
   if (!attempt)
     return (
       <Page
