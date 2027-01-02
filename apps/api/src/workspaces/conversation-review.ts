@@ -14,6 +14,7 @@ const effects = {
   exposed: '!!',
   narrowed: '!',
   corrected: '!',
+  promising: '!?',
   approved: '✓',
   progressed: '✓',
   unclear: '—',

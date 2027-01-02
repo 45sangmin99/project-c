@@ -53,7 +53,7 @@ export const replayCase = z.strictObject({
           replies: z.array(range).min(1),
           evidence: file,
           line,
-          mark: z.enum(['!!', '!', '✓', '?!', '??']),
+          mark: z.enum(['!!', '!', '!?', '✓', '?!', '??']),
           title: z.string().min(1),
           review: z.string().min(1),
           retry: z.string().nullable(),

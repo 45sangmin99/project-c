@@ -1,5 +1,5 @@
 // 랜딩에서만 쓰는 연출용 증감치다. 실제 평가 점수는 바꾸지 않는다.
-const delta = { '!!': 25, '!': 2, '✓': 1, '?!': -1, '??': -20 };
+const delta = { '!!': 25, '!': 2, '!?': 0, '✓': 1, '?!': -1, '??': -20 };
 
 export function landingScores(
   steps: readonly { mark: keyof typeof delta }[],

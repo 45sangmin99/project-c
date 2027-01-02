@@ -302,9 +302,11 @@
       ? '<div class="better"><h3>' +
         (s.question
           ? '다음 답안에서는'
-          : s.gain
-            ? '여기서 한 번 더 물었다면'
-            : '이렇게 요청해 보세요') +
+          : s.mark === '!?'
+            ? '확인해 볼 실험'
+            : s.gain
+              ? '여기서 한 번 더 물었다면'
+              : '이렇게 요청해 보세요') +
         '</h3><p>' +
         esc(s.retry) +
         '</p>' +
@@ -451,7 +453,9 @@
     };
   });
   async function loadVerdicts() {
-    if (!officeReview || !attemptId || isTrial || steps.length < 2) return;
+    if (!officeReview || !attemptId || isTrial) return;
+    const last = steps.at(-1);
+    if (last?.question) last.pendingVerdict = true;
     let failures = 0;
     const deadline = Date.now() + 195000;
     while (Date.now() < deadline && steps.some((step) => step.pendingVerdict)) {
@@ -464,7 +468,9 @@
           signal: AbortSignal.timeout(30000),
         });
         if (!response.ok) throw Error();
-        const { notes, done } = await response.json();
+        const { notes, done, essay } = await response.json();
+        if (essay && last?.question)
+          notes.push({ ...essay, turn: steps.length });
         for (const { turn, mark, title, review, retry } of notes) {
           const step = steps[turn - 1];
           if (

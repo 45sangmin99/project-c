@@ -36,11 +36,15 @@ import { MarkdownText } from '../ade/markdown';
 import { CodeText } from '../ade/code-text';
 import { FileIcon } from '../ade/file-icon';
 import { api, attemptPath } from '../practice/api';
-import { verdicts, verdictLabel } from './verdicts';
+import { verdicts, verdictLabel, essayLabel } from './verdicts';
 
 type Data = Awaited<ReturnType<typeof loadPersonalReview>>;
 const results = z.object({
   done: z.boolean(),
+  essay: replayNotes.shape.notes.element
+    .omit({ turn: true, promptHighlight: true })
+    .strip()
+    .optional(),
   summary: z.string().optional(),
   notes: z.array(
     replayNotes.shape.notes.element
@@ -55,10 +59,11 @@ function useNotes({ attemptId, officeReview, steps }: Data) {
   const [state, set] = useState<{
     done: boolean;
     summary?: string;
+    essay?: z.infer<typeof results>['essay'];
     notes: z.infer<typeof results>['notes'];
   }>({ done: false, notes: [] });
   useEffect(() => {
-    if (steps.length < 2) return;
+    if (!officeReview && steps.length < 2) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const path = attemptPath(attemptId) + '/analysis/replay';
@@ -180,7 +185,7 @@ export function AdeReplay({
 }) {
   const { settings, theme } = useSettings();
   const { problem, steps } = data;
-  const { notes, done, summary } = useNotes(data);
+  const { notes, done, summary, essay } = useNotes(data);
   const [at, select] = useState(
     Number.isInteger(initial) && steps[initial - 1] ? initial - 1 : 0,
   );
@@ -194,8 +199,8 @@ export function AdeReplay({
     const byTurn = new Map(notes.map((n) => [n.turn, n]));
     const seen = new Set<number>();
     return steps.map((s, i) => {
-      const note = byTurn.get(i + 1);
       const session = 'session' in s ? (s.session ?? 1) : 0;
+      const note = session ? byTurn.get(i + 1) : essay;
       const returning = seen.has(session);
       seen.add(session);
       return {
@@ -203,11 +208,11 @@ export function AdeReplay({
         session,
         returning,
         ...note,
-        effect: note?.effect,
+        effect: session ? byTurn.get(i + 1)?.effect : undefined,
         mark: note?.mark ?? (done && s.mark === '…' ? '보류' : s.mark),
       };
     });
-  }, [steps, notes, done]);
+  }, [steps, notes, done, essay]);
   const ids = [...new Set(turns.map((s) => s.session).filter(Boolean))];
   const visible = useMemo(
     () =>
@@ -371,7 +376,7 @@ export function AdeReplay({
           className={scroll + ' space-y-4 leading-relaxed'}
           aria-live="polite"
         >
-          {current.session > 0 && (
+          {(current.session > 0 || current.mark !== '') && (
             <div className="flex items-center gap-2 font-semibold">
               <span
                 className="rounded-md px-2 py-0.5 text-[#fff]"
@@ -379,23 +384,27 @@ export function AdeReplay({
               >
                 {current.mark}
               </span>
-              {verdictLabel(current.mark, current.effect) ??
+              {(current.session
+                ? verdictLabel(current.mark, current.effect)
+                : essayLabel(current.mark)) ??
                 (current.mark === '…'
-                  ? '전체 대화를 함께 검토하고 있어요'
+                  ? current.session
+                    ? '전체 대화를 함께 검토하고 있어요'
+                    : '제출 코드와 답안을 대조하고 있어요'
                   : '')}
             </div>
           )}
           {current.mark === '보류' && (
             <p role="status">
-              대화 복기를 불러오지 못했어요. 아래 내용은 참고용입니다.
+              복기를 불러오지 못했어요. 아래 내용은 참고용입니다.
             </p>
           )}
-          {current.mark === '…' && (
+          {current.session > 0 && current.mark === '…' && (
             <p className="text-(--ade-muted)">
               대화별 판단은 검토가 끝나면 함께 표시됩니다.
             </p>
           )}
-          {current.mark !== '…' && (
+          {(current.mark !== '…' || !current.session) && (
             <>
               <h2 className="text-(length:--ade-title) leading-snug font-semibold">
                 {current.title}
@@ -404,9 +413,11 @@ export function AdeReplay({
               {current.retry && (
                 <div className="rounded-xl bg-(--ade-raise) p-4">
                   <h3 className="mb-2 font-semibold">
-                    {current.session
-                      ? '이렇게 요청해 보세요'
-                      : '다음 답안에서는'}
+                    {current.mark === '!?'
+                      ? '확인해 볼 실험'
+                      : current.session
+                        ? '이렇게 요청해 보세요'
+                        : '다음 답안에서는'}
                   </h3>
                   {current.retry}
                 </div>
@@ -525,7 +536,7 @@ export function AdeReplay({
                 <p className="mb-4 whitespace-pre-wrap">{s.question}</p>
               )}
               <div className="flex items-start justify-end gap-2">
-                {s.session > 0 && (
+                {(s.session > 0 || s.mark !== '') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -538,7 +549,9 @@ export function AdeReplay({
                       i +
                       1 +
                       '번째 ' +
-                      (verdictLabel(s.mark, s.effect) ?? '복기 보기')
+                      ((s.session
+                        ? verdictLabel(s.mark, s.effect)
+                        : essayLabel(s.mark)) ?? '복기 보기')
                     }
                     className="mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-(length:--ade-s) font-bold text-[#fff]"
                     style={{ background: v?.color ?? '#59697d' }}

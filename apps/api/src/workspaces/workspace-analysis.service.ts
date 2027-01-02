@@ -1,4 +1,5 @@
 import { ChangeCollector } from './review-changes.js';
+import { essayNote, essayPrompt, judgeEssay } from './essay-review.js';
 import {
   judgeTurns,
   conversationReview,
@@ -8,6 +9,7 @@ import { reviewPrompt } from './conversation-review-prompt.js';
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
   documentNotes,
+  documentCode,
   documentPrompts,
   prepareDocuments,
   officeEnabled,
@@ -426,12 +428,20 @@ export class WorkspaceAnalysisService {
   // 복기 코칭은 제출 당시 평가를 읽기만 한다. 같은 대화의 설명은 별도 보관한다.
   private readonly verdictJobs = new Map<
     string,
-    ConversationReview & { done: boolean }
+    ConversationReview & {
+      done: boolean;
+      essay?: Awaited<ReturnType<typeof judgeEssay>>;
+    }
   >();
   async replayTurns(userId: string, id: string) {
     const { a, saved } = await this.writtenAttempt(userId, id);
     const office = saved && storedReview.parse(saved.report).office;
-    if (!officeEnabled() || !office || office.submissionId !== a.submissionId)
+    if (
+      !saved ||
+      !officeEnabled() ||
+      !office ||
+      office.submissionId !== a.submissionId
+    )
       fail('INPUT', '복기할 제출 내역을 확인해 주세요.', 400);
     const root = submitted(a);
     const running = this.verdictJobs.get(root);
@@ -453,32 +463,64 @@ export class WorkspaceAnalysisService {
       'office-sol-v6-' +
       hash(JSON.stringify([reviewPrompt, turns, changes])) +
       '.json';
-    const cached = await this.readObject(key);
+    const answer = saved.answer;
+    const essayKey =
+      root +
+      'essay-' +
+      hash(JSON.stringify([essayPrompt, office, answer])) +
+      '.json';
+    const [cached, written] = await Promise.all([
+      this.readObject(key),
+      this.readObject(essayKey),
+    ]);
     const concurrent = this.verdictJobs.get(root);
     if (concurrent) return concurrent;
-    if (cached) return { ...conversationReview.parse(cached), done: true };
-    const state: ConversationReview & { done: boolean } = {
-      summary: '',
-      notes: [],
-      done: !turns.length,
+    const state: ConversationReview & {
+      done: boolean;
+      essay?: Awaited<ReturnType<typeof judgeEssay>>;
+    } = {
+      ...(cached
+        ? conversationReview.parse(cached)
+        : { summary: '', notes: [] }),
+      ...(written ? { essay: essayNote.parse(written) } : {}),
+      done: Boolean(written && (cached || !turns.length)),
     };
     if (state.done) return state;
     this.verdictJobs.set(root, state);
-    void this.withCoach(id + ':turns', async () => {
-      const result = await judgeTurns(turns, undefined, changes);
-      await this.storage.put(key, Buffer.from(JSON.stringify(result)));
-      Object.assign(state, result);
-      this.trace(
-        a,
-        result.notes.length === turns.length ? 'sol_complete' : 'sol_partial',
-        result.notes.length,
+    const jobs = [];
+    if (!cached && turns.length)
+      jobs.push(
+        this.withCoach(id + ':turns', async () => {
+          const result = await judgeTurns(turns, undefined, changes);
+          await this.storage.put(key, Buffer.from(JSON.stringify(result)));
+          Object.assign(state, result);
+          this.trace(
+            a,
+            result.notes.length === turns.length
+              ? 'sol_complete'
+              : 'sol_partial',
+            result.notes.length,
+          );
+        }).catch(() => this.trace(a, 'sol_failed')),
       );
-    })
-      .catch(() => this.trace(a, 'sol_failed'))
-      .finally(() => {
-        state.done = true;
-        setTimeout(() => this.verdictJobs.delete(root), 30000).unref();
-      });
+    if (!written)
+      jobs.push(
+        this.withCoach(id + ':essay', async () => {
+          const { files } = await this.storage.manifest(
+            required(a.submissionRef),
+            a,
+          );
+          const code = await documentCode(a, files, this.storage);
+          const result = await judgeEssay(office, answer, code);
+          await this.storage.put(essayKey, Buffer.from(JSON.stringify(result)));
+          state.essay = result;
+          this.trace(a, 'essay_complete');
+        }).catch(() => this.trace(a, 'essay_failed')),
+      );
+    void Promise.allSettled(jobs).then(() => {
+      state.done = true;
+      setTimeout(() => this.verdictJobs.delete(root), 30000).unref();
+    });
     return state;
   }
   async replay(
