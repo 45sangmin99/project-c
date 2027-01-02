@@ -325,6 +325,9 @@
       '</h2><p>' +
       esc(s.review) +
       '</p>' +
+      (s.gradeEvidence && s.gradeEvidence !== s.review
+        ? '<h3>과제 평가에 반영된 근거</h3><p>' + esc(s.gradeEvidence) + '</p>'
+        : '') +
       better +
       (technical && s.question
         ? '<h3>기술</h3><p>' + esc(technical) + '</p>'
@@ -353,7 +356,8 @@
     const msg = messages[i];
     const step = steps[i];
     const verdict = verdicts.find((v) => v.mark === step.mark);
-    msg.dataset.verdict = verdict?.mark ?? String(i + 1);
+    msg.dataset.verdict =
+      verdict?.mark ?? (officeReview ? step.mark : String(i + 1));
     msg.style.setProperty('--verdict', verdict?.color ?? '#59697d');
     msg.classList.toggle('caution', step.mark === '?!' || step.mark === '??');
     if (timeline && (step.mark === '!!' || step.mark === '??'))
@@ -383,41 +387,48 @@
       }
     };
   });
-  let coachTimer;
-  function coachStep(step) {
-    clearTimeout(coachTimer);
-    if (
-      !officeReview ||
-      !attemptId ||
-      isTrial ||
-      !step.coachTurn ||
-      step.pending
-    )
-      return;
-    coachTimer = setTimeout(async () => {
-      step.pending = true;
+  async function loadVerdicts() {
+    if (!officeReview || !attemptId || isTrial || steps.length < 2) return;
+    let failures = 0;
+    while (steps.some((step) => step.pendingVerdict)) {
       try {
-        const response = await fetch(attemptApi + '/analysis/replay/turn', {
+        const response = await fetch(attemptApi + '/analysis/replay/turns', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ turn: step.coachTurn }),
+          body: '{}',
           cache: 'no-store',
           signal: AbortSignal.timeout(30000),
         });
-        if (!response.ok) return;
-        const note = await response.json();
-        if (!note?.review) return;
-        step.title = note.title;
-        step.review = note.review;
-        step.retry = note.retry;
-        step.coachTurn = null;
-        if (steps[at] === step) explain(step);
+        if (!response.ok) throw Error();
+        const { notes, done } = await response.json();
+        for (const { turn, mark, title, review, retry } of notes) {
+          const step = steps[turn - 1];
+          if (!step?.pendingVerdict || !verdicts.some((v) => v.mark === mark))
+            continue;
+          Object.assign(step, {
+            mark,
+            title,
+            review,
+            retry,
+            pendingVerdict: false,
+          });
+          annotate(turn - 1);
+          if (steps[at] === step) explain(step);
+        }
+        if (done) break;
+        failures = 0;
       } catch {
-        // 연결이 끊겨도 현재 장면의 확인 방법은 유지한다.
-      } finally {
-        step.pending = false;
+        if (++failures >= 3) break;
       }
-    }, 350);
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+    }
+    steps.forEach((step, i) => {
+      if (!step.pendingVerdict) return;
+      step.mark = '보류';
+      step.title = '이 요청의 판정을 완료하지 못했어요';
+      annotate(i);
+      if (i === at) explain(step);
+    });
   }
   function activate(i) {
     if (messages[i].hasAttribute('aria-current')) return;
@@ -429,7 +440,7 @@
     else if (!attemptId || steps[at].question)
       renderLeft('files', steps[at].evidence.path);
     explain(steps[at]);
-    coachStep(steps[at]);
+
     if (embedded && timeline && window.parent !== window)
       window.parent.postMessage({ activeTurn: at + 1 }, location.origin);
   }
@@ -649,4 +660,5 @@
       ? start - 1
       : 0,
   );
+  void loadVerdicts();
 })();

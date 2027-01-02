@@ -7,6 +7,7 @@ import {
   coachingAction,
   type WrittenQuestion,
 } from '@project-c/contracts';
+import { z } from 'zod';
 import { verdicts } from '../replay/verdicts';
 import { Mascot } from '@/app/(site)/home/mascot';
 import { axes } from '../../report/triangle-scores';
@@ -37,7 +38,27 @@ function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
-    // 이미 생성한 리뷰만 읽는다. 새 분석은 리뷰를 시작할 때 요청한다.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const signal = controller.signal;
+    const update = async () => {
+      const result = await api(
+        attemptPath(id) + '/analysis/replay/turns',
+        z.object({
+          done: z.boolean(),
+          notes: z.array(z.object({ mark: z.string() })),
+        }),
+        {},
+        undefined,
+        signal,
+      );
+      if (signal.aborted) return;
+      setSaved(result.notes.map((n) => n.mark));
+      if (!result.done)
+        timer = setTimeout(() => {
+          void update().catch(() => {});
+        }, 2500);
+    };
+    setSaved([]);
     api(
       attemptPath(id, isTrial) + '/analysis/replay',
       attemptReplay,
@@ -45,9 +66,16 @@ function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
       undefined,
       controller.signal,
     )
-      .then(({ notes }) => setSaved(notes.map(({ mark }) => mark)))
-      .catch(() => setSaved([]));
-    return () => controller.abort();
+      .then(({ notes, office }) => {
+        if (signal.aborted) return;
+        if (office && !isTrial) return update();
+        setSaved(notes.map(({ mark }) => mark));
+      })
+      .catch(() => {});
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [id, isTrial]);
   const marks = entry.marks ?? saved;
   if (!marks.length) return null;

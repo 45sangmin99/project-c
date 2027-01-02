@@ -64,3 +64,16 @@ test('설명이 도착하기 전에도 요청에 맞는 확인 방법을 제시�
   expect(turnHint('캐시를 붙여 줘', '적용').review).toContain('다른 문서');
   expect(turnHint('실행', '').review).toContain('저장된 답변이 없어');
 });
+
+test('문서 과제는 채점에 인용된 요청까지 모두 별도 판정을 기다린다', () => {
+  const office = {
+    plan: { initial: [], reason: '질문 근거' },
+    checks: [],
+  } as unknown as AttemptReplay['office'];
+  const { steps } = personalReplay('one', { ...replay, office }, null);
+  expect(steps.slice(0, 2)).toMatchObject([
+    { pendingVerdict: true, mark: '…' },
+    { pendingVerdict: true, mark: '…', gradeEvidence: replay.notes[0].review },
+  ]);
+  expect(steps[2]).not.toHaveProperty('pendingVerdict');
+});

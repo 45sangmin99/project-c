@@ -1,8 +1,8 @@
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
-  adviceContext,
-  coachTurn,
-  turnAdvice,
+  judgeTurns,
+  turnVerdicts,
+  type TurnVerdicts,
   documentNotes,
   documentPrompts,
   prepareDocuments,
@@ -404,6 +404,10 @@ export class WorkspaceAnalysisService {
           'saved',
           reviewed.office.checks.filter((c) => c.pass).length,
         );
+      if (reviewed && typeof owner === 'string')
+        void this.replayTurns(owner, id).catch(() =>
+          this.trace(a, 'turns_failed'),
+        );
       return this.written(owner, id);
     }).catch((e: unknown) => {
       if (documents) this.trace(a, 'failed');
@@ -416,27 +420,45 @@ export class WorkspaceAnalysisService {
     return this.events.activity(a, after);
   }
   // 복기 코칭은 제출 당시 평가를 읽기만 한다. 같은 대화의 설명은 별도 보관한다.
-  async replayTurn(userId: string, id: string, turn: number) {
+  private readonly verdictJobs = new Map<
+    string,
+    { notes: TurnVerdicts; done: boolean }
+  >();
+  async replayTurns(userId: string, id: string) {
     const { a, saved } = await this.writtenAttempt(userId, id);
     const office = saved && storedReview.parse(saved.report).office;
     if (!officeEnabled() || !office || office.submissionId !== a.submissionId)
       fail('INPUT', '복기할 제출 내역을 확인해 주세요.', 400);
+    const root = submitted(a);
+    const running = this.verdictJobs.get(root);
+    if (running) return running;
     const { turns } = pairTurns((await this.events.conversation(a)).lines);
-    const context = adviceContext(turns, turn);
-    if (!context) return null;
     const key =
-      submitted(a) +
-      'office-coach-v1-' +
-      hash(JSON.stringify([turn, context])) +
-      '.json';
-    const existing = await this.readObject(key);
-    if (existing) return turnAdvice.parse(existing);
-    return this.withCoach(id + ':turn:' + turn, async () => {
-      const advice = await coachTurn(context);
-      await this.storage.put(key, Buffer.from(JSON.stringify(advice)));
-      this.trace(a, 'turn_feedback', turn);
-      return advice;
-    });
+      root + 'office-turns-v2-' + hash(JSON.stringify(turns)) + '.json';
+    const notes = turnVerdicts.parse((await this.readObject(key)) ?? []);
+    const concurrent = this.verdictJobs.get(root);
+    if (concurrent) return concurrent;
+    if (notes.length === turns.length) return { notes, done: true };
+    const state = { notes, done: false };
+    this.verdictJobs.set(root, state);
+    void this.withCoach(id + ':turns', () =>
+      judgeTurns(turns, notes, (items) =>
+        this.storage.put(key, Buffer.from(JSON.stringify(items))),
+      ),
+    )
+      .then(() =>
+        this.trace(
+          a,
+          notes.length === turns.length ? 'turns_complete' : 'turns_partial',
+          notes.length,
+        ),
+      )
+      .catch(() => this.trace(a, 'turns_failed', notes.length))
+      .finally(() => {
+        state.done = true;
+        setTimeout(() => this.verdictJobs.delete(root), 30000).unref();
+      });
+    return state;
   }
   async replay(
     owner: Owner,

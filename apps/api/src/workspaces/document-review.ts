@@ -171,11 +171,20 @@ async function requestJson(
 async function query(prompt: string, signal: AbortSignal) {
   return refs.parse(await requestJson(prompt, signal));
 }
-export const turnAdvice = z.strictObject({
+const quote = z.string().trim().max(160).default('');
+const turnAdvice = z.strictObject({
+  mark: z.enum(['!!', '!', '✓', '?!', '??']),
+  decision: quote,
+  check: quote,
+  outcome: quote,
   title: z.string().trim().min(1).max(60),
   review: z.string().trim().min(1).max(320),
   retry: z.string().trim().max(220),
 });
+export const turnVerdicts = z.array(
+  turnAdvice.extend({ turn: z.int().positive() }),
+);
+export type TurnVerdicts = z.infer<typeof turnVerdicts>;
 export function adviceContext(turns: AttemptReplay['turns'], turn: number) {
   const row = turns[turn - 1];
   if (!row) fail('INPUT', '대화 번호를 확인해 주세요.', 400);
@@ -199,14 +208,66 @@ export async function coachTurn(
     '선택이나 확인 방법 하나를 구체적으로 짚고, 답변에 어떤 차이가 생겼는지 또는 아직 무엇을 확인해야 하는지 한국어 두 문장으로 설명한다. AI가 했다고 말한 일은 실행 사실로 단정하지 않는다.',
     '짧은 동의는 직전 제안과 연결한다. 잘한 요청에는 반복할 방법을, 모호한 요청에는 결과를 가를 관찰값을 제안한다. 답변이 비어 있으면 결과를 추측하지 않는다.',
     '점수, 채점 여부, 지표명, 모델명, 인사말을 쓰지 않는다. 자료에 없는 파일이나 결과를 만들지 않는다.',
-    'JSON {"title":"이 장면의 구체적 행동 30자 이내","review":"설명 200자 이내","retry":"다음에 직접 보낼 요청 한 문장. 불필요하면 빈 문자열"}만 반환한다.',
+    '이번 사용자 판단 하나를 반드시 평가한다. 길이, 말투, 채점 인용 여부는 무관하다. AI의 독단적 오류를 사용자 탓으로 돌리지 않는다.',
+    '✓ 맥락에 맞는 일반적인 진행이나 확인, 단순 동의. ! 구체적인 조건이나 비교 기준으로 해결 범위를 실질적으로 좁혔다.',
+    '!! 사용자가 숨은 위험과 이를 구별할 검증 방법을 직접 제시해 실제 오류가 드러나거나 기존 결론이 뒤집힌 경우에만 준다. 단순 실행이나 성공은 제외한다.',
+    '?! 피할 수 있는 모호함이나 누락이 구체적인 위험을 남겼다. ?? 사용자가 핵심 조건을 명시적으로 깨도록 지시했고 그 때문에 핵심 기능이 실패한 결과까지 답변에 확인될 때만 준다.',
+    '!!와 ??는 decision에 prompt의 위험 또는 잘못된 지시, outcome에 reply의 실제 결과를 그대로 인용한다. !!는 check에 prompt의 검증 방법도 따로 인용한다. 인용은 각 4~160자. 나머지 인용란은 빈 문자열. 부정 판정은 retry 필수.',
+    'JSON {"mark":"!! 또는 ! 또는 ✓ 또는 ?! 또는 ??","decision":"","check":"","outcome":"","title":"이 장면의 구체적 행동 30자 이내","review":"설명 200자 이내","retry":"다음에 직접 보낼 요청 한 문장. 불필요하면 빈 문자열"}만 반환한다.',
     JSON.stringify(input),
   ].join('\n');
   const advice = turnAdvice.parse(
     await ask(prompt, AbortSignal.timeout(22000)),
   );
   checkTransfer(advice);
+  const { decision, check, outcome } = advice;
+  const grounded =
+    decision.length >= 4 &&
+    input.prompt.includes(decision) &&
+    outcome.length >= 4 &&
+    input.reply.includes(outcome);
+  if (
+    advice.mark === '!!' &&
+    (!grounded ||
+      check.length < 4 ||
+      !input.prompt.includes(check) ||
+      decision.includes(check) ||
+      check.includes(decision))
+  )
+    advice.mark = '!';
+  if (advice.mark === '??' && !grounded) advice.mark = '?!';
+  if (advice.mark.includes('?') && !advice.retry) throw Error('missing retry');
   return advice;
+}
+
+// 대화별로 별도 요청한다. 일부 판정이 실패해도 다른 장면은 저장하고 다음 복기에서 누락분만 재개한다.
+export async function judgeTurns(
+  turns: AttemptReplay['turns'],
+  notes: TurnVerdicts,
+  save: (items: TurnVerdicts) => Promise<void>,
+  ask = requestJson,
+) {
+  const seen = new Set(notes.map((n) => n.turn));
+  const pending = turns.map((_, i) => i + 1).filter((turn) => !seen.has(turn));
+  for (let i = 0; i < pending.length; i += 2) {
+    const results = await Promise.allSettled(
+      pending.slice(i, i + 2).map(async (turn) => {
+        const input = adviceContext(turns, turn);
+        if (!input) return null;
+        const advice = await coachTurn(input, ask).catch(() =>
+          coachTurn(input, ask),
+        );
+        return { turn, ...advice };
+      }),
+    );
+    const added = results.flatMap((r) =>
+      r.status === 'fulfilled' && r.value ? [r.value] : [],
+    );
+    if (!added.length) continue;
+    const next = [...notes, ...added].sort((a, b) => a.turn - b.turn);
+    await save(next);
+    notes.splice(0, notes.length, ...next);
+  }
 }
 function promptFor(rule: Rule, rows: Row[], code: Row[]) {
   const [id, , title, a, b] = rule;

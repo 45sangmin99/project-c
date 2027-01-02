@@ -62,13 +62,14 @@ export function personalReplay(
       replies: reply ? [reply] : undefined,
       evidence,
       promptHighlight: note?.promptHighlight,
-      mark: note?.mark ?? String(index + 1),
+      mark: r.office ? '…' : (note?.mark ?? String(index + 1)),
       ...(note
         ? { title: note.title, review: note.review }
         : r.office
           ? turnHint(prompt, reply)
           : { title: '풀이 전체 피드백', review: feedback.의도 }),
-      coachTurn: r.office && !note ? index + 1 : undefined,
+      pendingVerdict: !!r.office,
+      gradeEvidence: r.office && note ? note.review : undefined,
       retry: note?.retry || null,
     };
   });
