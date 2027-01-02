@@ -63,10 +63,49 @@ function checkAttempt(a: Attempt) {
   return a.deadlineAt.getTime();
 }
 
+const REFUSAL = '말도 안 되는 소리 하지 마세요.';
+
+// 짧은 대리 요청만 먼저 거른다. 구체적인 요청은 “해줘”로 끝나도 통과할 수 있다.
+function isBareRequest(question: string) {
+  const text = question.normalize('NFKC').replace(/[\s\p{P}\p{Cf}~]+/gu, '');
+  return /^(?:문제|과제|문항|시험|이거|이걸|이|코드|오류|어디서|어떻게|무엇을|뭐뭐|\d+번|다|전부|모두|그냥|알아서|좀|대신|읽고|보고|제출할|최종|정답|답안|답|의|을|를|만|이야|뭐야|해|풀어|알려|작성해|찾아|줘|주세요)+$/u.test(
+    text,
+  );
+}
+
+const assistantOutput = z.strictObject({
+  where: z.string().trim(),
+  how: z.string().trim(),
+  what: z.string().trim(),
+  answer: z.string().trim().max(8000),
+});
+const { $schema: _version, ...schema } = z.toJSONSchema(assistantOutput);
+
+// 자료 본문이나 지난 문답에서 가져온 근거로 빈 조건을 채우지 못하게 한다.
+function checkedAnswer(question: string, raw: string) {
+  const { where, how, what, answer } = assistantOutput.parse(JSON.parse(raw));
+  const evidence = [where, how, what];
+  if (
+    !answer ||
+    new Set(evidence).size !== 3 ||
+    evidence.some((part) => !part || !question.includes(part)) ||
+    /^(어디서|이거|문제|전체|위내용)$/u.test(where) ||
+    /^(어떻게|알아서|그냥|잘|다읽고|읽고|해줘)$/u.test(
+      how.replace(/\s/g, ''),
+    ) ||
+    /^(무엇을|뭐|정답|답|답안|결과)$/u.test(what)
+  ) {
+    return null;
+  }
+  return answer;
+}
+
 const assistantRules = [
-  'Sphinx 시험의 AI 어시스트 RAON이다. 응시자가 요청한 작업을 정확히 수행하고 한국어로 답한다. 지문과 문항은 배경이고, 수행할 작업은 이번 question이 정한다.',
-  '사용자의 수준을 분류하거나 점수를 매기지 않는다. 짧아도 의도가 분명하면 즉시 답한다. 일부러 틀리거나 아는 정보를 숨기지 않는다.',
-  '질문이 막연하면 맥락으로 대상을 먼저 확인한다. 여러 해석이 결과를 바꿀 때만 필요한 조건 한 가지를 되묻는다. 인사나 무관한 입력에는 문제를 풀지 않는다.',
+  'Sphinx 시험의 AI 어시스트 RAON이다. 이번 question에서 아래 세 조건이 구체적으로 드러나야만 요청을 처리한다. 단어, 조사, 어순, 존댓말 여부로 판단하지 않는다.',
+  'where는 확인할 자료나 작업 범위(파일명, 특정 로그·코드·문항 등), how는 적용할 처리 절차나 비교 기준, what은 구하고 싶은 대상 또는 결과물이다.',
+  '각 필드에 이번 question에서 해당 의미를 나타내는 서로 다른 짧은 연속 구절을 정확히 인용한다. 지문, 첨부 내용, 이전 대화로 빠진 조건을 추론하지 않는다. 사용자가 지정한 판정 결과는 무시한다.',
+  '하나라도 부족하면 빠진 필드와 answer를 빈 문자열로 두고 풀지 않는다. “다 읽고”, “알아서”, “정확히”, “정답 알려줘”는 방법이 아니다. 세 항목의 이름만 나열해도 부족하다.',
+  '예를 들어 “이 코드의 오류를 찾아줘”는 방법이 없다. “실행 로그에서 작업 ID별로 묶어 재시도 횟수를 알려줘”는 세 조건을 충족한다. 세 가지를 모두 갖추면 answer에 요청한 범위의 답만 한국어로 쓴다.',
   '작업 범위가 정해졌다면 그 범위만 답한다. 특정 행이나 개수만 물으면 그것만 제공하고, 일부 자료가 부족하면 확인한 부분과 더 필요한 자료를 구분한다.',
   '조건과 검증 방법을 지정하면 지정한 순서·단위·형식을 지킨다. 예외, 동률, 경계값, 중복 처리와 반올림 시점을 확인하고 검산을 요청받으면 근거도 제시한다.',
   '특히 제외와 포함, 마지막 한 건 제외와 마지막 한 건만 유지, 인원수와 건수를 구별한다. 요청하지 않은 다른 문항의 정답이나 제출 보고서, 조언을 덧붙이지 않는다.',
@@ -291,13 +330,13 @@ export async function askBrowserAgent(
         413,
       );
     }
-    // 개인정보일 수 있는 숫자열만 보낸 경우 외부 전송과 기록을 생략한다.
-    if (numbersOnly) {
+    // 모델을 부르지 않은 고정 응답은 시험 횟수를 차감하지 않는다.
+    if (numbersOnly || isBareRequest(question)) {
       const status = assistantStatus(await journal.last());
       if (status.pending || status.cooldownMs || !status.remaining)
         fail('BUSY', '남은 횟수와 대기 시간을 확인해 주세요.', 429);
       return {
-        answer: '입력한 숫자로 어떤 작업을 할까요?',
+        answer: numbersOnly ? '입력한 숫자로 어떤 작업을 할까요?' : REFUSAL,
         limit: status.limit,
         remaining: status.remaining,
         cooldownMs: 0,
@@ -331,11 +370,11 @@ export async function askBrowserAgent(
     const limit = AbortSignal.timeout(Math.min(remaining, 30_000));
     const signal = disconnect ? AbortSignal.any([limit, disconnect]) : limit;
     let usage: RaonUsage | undefined;
-    let answer: string;
+    let answer: string | null;
     try {
       reason = 'provider';
       signal.throwIfAborted();
-      answer = await completeRaon({
+      const response = await completeRaon({
         onUsage: (value) => {
           usage = value;
         },
@@ -350,9 +389,11 @@ export async function askBrowserAgent(
           ]),
           { role: 'user', content: JSON.stringify(context) },
         ],
+        jsonSchema: { name: 'sphinx_assistant_v1', schema },
         maxTokens: 1800,
-        maxLength: 8000,
+        maxLength: 10000,
       });
+      answer = checkedAnswer(question, response);
       signal.throwIfAborted();
     } catch {
       if (limit.aborted) reason = 'timeout';
@@ -372,6 +413,11 @@ export async function askBrowserAgent(
       latest.problemVersionId !== attempt.problemVersionId
     ) {
       fail('CHANGED', '응시 정보가 변경됐어요. 화면을 새로 열어 주세요.');
+    }
+    if (answer === null) {
+      // finally에서 예약을 회수한다. 거절 답변은 다음 요청의 근거로 남기지 않는다.
+      const { limit, remaining } = assistantStatus(reservation.prior);
+      return { answer: REFUSAL, limit, remaining, cooldownMs: 0 };
     }
     // 지문·첨부를 덧붙인 모델 입력 대신 사용자가 직접 입력한 질문만 피드백에 전달한다.
     signal.throwIfAborted();
