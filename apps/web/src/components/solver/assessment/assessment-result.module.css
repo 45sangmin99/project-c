@@ -79,9 +79,7 @@
 .meta,
 .ok,
 .wait,
-.breakdown header,
 .breakdown h3,
-.breakdown header span,
 .notice,
 .message button,
 .label,
@@ -150,12 +148,8 @@
 .breakdown {
   padding: 0 clamp(18px, 3vw, 34px) 6px;
 }
-.breakdown header {
-  justify-content: space-between;
-  gap: 12px;
-  padding: 23px 0 20px;
-}
 .breakdown h3 {
+  padding: 23px 0 20px;
   gap: 9px;
   font-size: 19px;
   font-weight: 720;
@@ -163,11 +157,6 @@
 }
 .breakdown h3 svg {
   color: var(--leaf);
-}
-.breakdown header span {
-  color: var(--quiet);
-  font-size: 13px;
-  gap: 6px;
 }
 .row {
   border-top: 1px solid #edece5;
@@ -365,14 +354,9 @@
     margin: 0;
     justify-content: center;
   }
-  .breakdown header {
-    padding: 17px 0;
-  }
   .breakdown h3 {
+    padding: 17px 0;
     font-size: 17px;
-  }
-  .breakdown header span {
-    font-size: 12px;
   }
   .evidence {
     font-size: 14px;

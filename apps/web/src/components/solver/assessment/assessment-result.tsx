@@ -7,7 +7,6 @@ import {
   type WorkspaceStatus,
 } from '@project-c/contracts';
 import {
-  ArrowRight,
   Check,
   ChevronDown,
   CircleDashed,
@@ -145,17 +144,12 @@ export function AssessmentResult({
       {choices.length > 0 && <ChoiceReview items={choices} />}
       {!knowledge && (
         <section className={s.breakdown} aria-label="항목별 결과">
-          <header>
-            <h3>
-              <ListChecks size={21} aria-hidden />
-              {result.assessment === 'application'
-                ? '서술형 채점 결과'
-                : '항목별 결과'}
-            </h3>
-            <span>
-              채점 근거 보기 <ArrowRight size={14} aria-hidden />
-            </span>
-          </header>
+          <h3>
+            <ListChecks size={21} aria-hidden />
+            {result.assessment === 'application'
+              ? '서술형 채점 결과'
+              : '항목별 결과'}
+          </h3>
           {rows.map((row) => {
             const ready = row.score !== null;
             const ratio = ready ? (row.score ?? 0) / row.points : 0;
