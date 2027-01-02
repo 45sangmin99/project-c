@@ -48,7 +48,7 @@ test('무신사 전용 시작은 일반 모델 설정과 버전 제한을 바꾸
     workspaceCreate.parse({ problemId: 'musinsa', musinsaCodex: true })
       .musinsaCodex,
   ).toBe(true);
-  expect(spec.pi?.models.map((m) => m.id)).toEqual([MUSINSA_CODEX]);
+  expect(spec.pi?.models.map((m) => m.id)).toEqual(['gpt-6.2-sol']);
   expect(config.settings()).toMatchObject({
     podSpec: { pi: { models: [{ id: 'raon-1-mini' }, { id: MUSINSA_CODEX }] } },
   });
@@ -100,7 +100,7 @@ test('서버가 지정한 LiteLLM 엔드포인트만 사용하며 준비 중 도
   const [url, init] = send.mock.calls[0];
   expect(url).toBe('https://gateway.test/v1/chat/completions');
   expect(JSON.parse(String(init.body))).toMatchObject({
-    model: MUSINSA_CODEX,
+    model: 'gpt-6.2-sol',
     store: false,
   });
   expect(JSON.parse(String(init.body))).not.toHaveProperty('tools');

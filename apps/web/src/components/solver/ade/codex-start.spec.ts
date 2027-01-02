@@ -41,6 +41,7 @@ test('준비 중에는 공개 설명과 입력을 제공하고 실행 준비 전
         notice: '',
       }),
     );
+  expect(screen(false)).toContain('gpt-6.2-sol');
   expect(screen(false)).toContain('공개 요구사항');
   expect(screen(false)).toContain('Codex에게 질문하기');
   expect(screen(false)).not.toContain('코딩 시작');

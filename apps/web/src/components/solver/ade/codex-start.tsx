@@ -138,7 +138,12 @@ export function CodexStart({
           ))}
         </article>
         <section className="mx-auto flex min-h-0 w-full max-w-3xl flex-col gap-4 p-5 text-sm">
-          <h2 className="font-semibold">Codex</h2>
+          <h2 className="font-semibold">
+            Codex{' '}
+            <span className="ml-2 font-normal text-(--ade-muted)">
+              {MUSINSA_CODEX}
+            </span>
+          </h2>
           <div
             ref={messages}
             role="log"
