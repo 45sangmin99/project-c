@@ -192,7 +192,7 @@ export const replayNotes = z
         z
           .object({
             turn: z.int().positive(),
-            mark: z.enum(['!!', '!', '✓', '?!', '??']),
+            mark: z.enum(['!!', '!', '!?', '✓', '?!', '??']),
             promptHighlight: replayRange.optional(),
             title: z.string().trim().min(1).max(70),
             review: z.string().trim().min(1).max(320),

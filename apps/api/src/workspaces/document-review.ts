@@ -137,7 +137,7 @@ export function officeEnabled(): boolean {
     !!process.env.SPHINX_DOCUMENT_GRADE_KEY?.trim()
   );
 }
-async function requestJson(
+export async function requestJson(
   prompt: string,
   signal: AbortSignal,
 ): Promise<unknown> {
@@ -384,50 +384,12 @@ export async function reviewDocuments(
   answer: string,
   plan: OfficePlan,
 ): ReturnType<typeof scoreDocuments> {
-  const sources = files.filter(
-    (f) =>
-      f.path.endsWith('.py') &&
-      f.size > 0 &&
-      !/(^|\/)(\.venv|venv|site-packages|\.sphinx|node_modules)\//.test(
-        f.path,
-      ) &&
-      !protectedPath(f.path),
-  );
-  if (!sources.length)
-    fail('INPUT', '제출 사본에서 평가할 Python 코드를 찾지 못했어요.', 400);
-  if (sources.length > 120 || sources.reduce((s, f) => s + f.size, 0) > 180000)
-    fail(
-      'INPUT',
-      '제출한 Python 코드가 자동 검토 범위를 넘었어요. 점수를 확정하지 않았습니다.',
-      400,
-    );
-  const code: Row[] = [];
-  for (let i = 0; i < sources.length; i += 8) {
-    const chunk = await Promise.all(
-      sources.slice(i, i + 8).map((f) => storage.open(a, f.path)),
-    );
-    for (const f of chunk) {
-      const clean = redactText(f.text);
-      if (!clean?.trim())
-        fail('INPUT', '민감한 정보를 제외한 코드가 필요합니다.', 400);
-      clean.split('\n').forEach((text, j) => {
-        if (text.trim())
-          code.push({
-            text: f.path + ':' + text,
-            source: f.path + ':' + (j + 1),
-            turn: 0,
-          });
-      });
-    }
-  }
+  const code = await documentCode(a, files, storage);
   const { prompts } = documentPrompts(
     await events.conversation(a),
     a.logsIncomplete,
   );
-  checkTransfer(
-    [prompts, answer, code.map((r) => r.text)],
-    sources.map((f) => f.path),
-  );
+  checkTransfer([prompts, answer]);
   return scoreDocuments(
     prompts,
     answer,
@@ -489,4 +451,52 @@ export function documentNotes(
     });
   }
   return notes;
+}
+
+export async function documentCode(
+  a: Attempt,
+  files: WorkspaceManifest['files'],
+  storage: WorkspaceStorage,
+) {
+  const sources = files.filter(
+    (f) =>
+      f.path.endsWith('.py') &&
+      f.size > 0 &&
+      !/(^|\/)(\.venv|venv|site-packages|\.sphinx|node_modules)\//.test(
+        f.path,
+      ) &&
+      !protectedPath(f.path),
+  );
+  if (!sources.length)
+    fail('INPUT', '제출 사본에서 평가할 Python 코드를 찾지 못했어요.', 400);
+  if (sources.length > 120 || sources.reduce((s, f) => s + f.size, 0) > 180000)
+    fail(
+      'INPUT',
+      '제출한 Python 코드가 자동 검토 범위를 넘었어요. 점수를 확정하지 않았습니다.',
+      400,
+    );
+  const code: Row[] = [];
+  for (let i = 0; i < sources.length; i += 8) {
+    const chunk = await Promise.all(
+      sources.slice(i, i + 8).map((f) => storage.open(a, f.path)),
+    );
+    for (const f of chunk) {
+      const clean = redactText(f.text);
+      if (!clean?.trim())
+        fail('INPUT', '민감한 정보를 제외한 코드가 필요합니다.', 400);
+      clean.split('\n').forEach((text, j) => {
+        if (text.trim())
+          code.push({
+            text: f.path + ':' + text,
+            source: f.path + ':' + (j + 1),
+            turn: 0,
+          });
+      });
+    }
+  }
+  checkTransfer(
+    code.map((r) => r.text),
+    sources.map((f) => f.path),
+  );
+  return code;
 }

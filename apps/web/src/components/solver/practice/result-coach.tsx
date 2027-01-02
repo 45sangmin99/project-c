@@ -8,7 +8,7 @@ import {
   type WrittenQuestion,
 } from '@project-c/contracts';
 import { z } from 'zod';
-import { verdicts } from '../replay/verdicts';
+import { verdicts, essayLabel } from '../replay/verdicts';
 import { Mascot } from '@/app/(site)/home/mascot';
 import { axes } from '../../report/triangle-scores';
 import { CoachingMarkdown } from './coaching-markdown';
@@ -33,6 +33,7 @@ function openReview(entry: Entry) {
 }
 
 function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
+  const [essay, setEssay] = useState<string>();
   const [saved, setSaved] = useState<string[]>([]);
   const id = entry.attemptId;
   useEffect(() => {
@@ -45,6 +46,7 @@ function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
         attemptPath(id) + '/analysis/replay/turns',
         z.object({
           done: z.boolean(),
+          essay: z.object({ mark: z.string() }).optional(),
           notes: z.array(z.object({ mark: z.string() })),
         }),
         {},
@@ -52,13 +54,15 @@ function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
         signal,
       );
       if (signal.aborted) return;
-      setSaved(result.notes.map((n) => n.mark));
+      setSaved(result.notes.map((n) => n.mark).filter((m) => m !== '—'));
+      setEssay(result.essay?.mark);
       if (!result.done)
         timer = setTimeout(() => {
           void update().catch(() => {});
         }, 2500);
     };
     setSaved([]);
+    setEssay(undefined);
     api(
       attemptPath(id, isTrial) + '/analysis/replay',
       attemptReplay,
@@ -78,23 +82,36 @@ function VerdictCounts({ entry, isTrial }: { entry: Entry; isTrial: boolean }) {
     };
   }, [id, isTrial]);
   const marks = entry.marks ?? saved;
-  if (!marks.length) return null;
+  const written = verdicts.find((v) => v.mark === essay);
+  if (!marks.length && !written) return null;
   return (
     <dl className={styles.counts} aria-label="판정별 횟수">
-      {verdicts.map(({ mark, label, color }) => {
-        const count = marks.filter((value) => value === mark).length;
-        return (
-          <div key={mark}>
-            <dt>
-              <span style={{ backgroundColor: color }} aria-hidden="true">
-                {mark}
-              </span>
-              {label}
-            </dt>
-            <dd>{count}회</dd>
-          </div>
-        );
-      })}
+      {marks.length > 0 &&
+        verdicts.map(({ mark, label, color }) => {
+          const count = marks.filter((value) => value === mark).length;
+          return (
+            <div key={mark}>
+              <dt>
+                <span style={{ backgroundColor: color }} aria-hidden="true">
+                  {mark}
+                </span>
+                {label}
+              </dt>
+              <dd>{count}회</dd>
+            </div>
+          );
+        })}
+      {written && (
+        <div>
+          <dt>
+            <span style={{ backgroundColor: written.color }}>
+              {written.mark}
+            </span>
+            서술형
+          </dt>
+          <dd>{essayLabel(written.mark)}</dd>
+        </div>
+      )}
     </dl>
   );
 }

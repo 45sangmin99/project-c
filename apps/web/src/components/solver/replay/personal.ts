@@ -115,7 +115,7 @@ export function personalReplay(
     prompt: r.answer,
     question: r.question ?? writtenPrompt,
     evidence,
-    mark: '',
+    mark: r.office && !isTrial ? '…' : '',
     title: missing?.title ?? '서술형 피드백',
     review: gaps.length
       ? '답안에서 ' + gaps.join(', ') + '에 대한 설명을 확인하기 어려웠어요.'
