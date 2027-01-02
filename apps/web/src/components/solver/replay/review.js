@@ -453,7 +453,8 @@
   async function loadVerdicts() {
     if (!officeReview || !attemptId || isTrial || steps.length < 2) return;
     let failures = 0;
-    while (steps.some((step) => step.pendingVerdict)) {
+    const deadline = Date.now() + 195000;
+    while (Date.now() < deadline && steps.some((step) => step.pendingVerdict)) {
       try {
         const response = await fetch(attemptApi + '/analysis/replay/turns', {
           method: 'POST',
@@ -466,7 +467,10 @@
         const { notes, done } = await response.json();
         for (const { turn, mark, title, review, retry } of notes) {
           const step = steps[turn - 1];
-          if (!step?.pendingVerdict || !verdicts.some((v) => v.mark === mark))
+          if (
+            !step?.pendingVerdict ||
+            (mark !== '—' && !verdicts.some((v) => v.mark === mark))
+          )
             continue;
           Object.assign(step, {
             mark,

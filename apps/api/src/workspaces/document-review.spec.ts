@@ -176,7 +176,7 @@ test('전체 세션과 긴 요청·답변을 한 번에 검토하고 순서와 �
   const notes = turns
     .map((_, i) => ({
       turn: i + 1,
-      effect: 'continued',
+      effect: 'progressed',
       title: '검토',
       review: '다른 파일을 확인했어요.',
       retry: '',
@@ -212,7 +212,7 @@ test('복기만 Sol로 전송하며 채점 키와 점수를 사용하지 않는�
     notes: [
       {
         turn: 1,
-        effect: 'continued',
+        effect: 'progressed',
         title: '확인',
         review: '첫 파일을 확인했어요.',
         retry: '',
@@ -294,4 +294,37 @@ test('짧은 승인도 직전 판단의 구체적인 위험에 따라 달라진�
   };
   expect(verifyAdvice(input, note).mark).toBe('?!');
   expect(() => verifyAdvice(input, { ...note, mark: '✓' })).toThrow();
+});
+
+test('같은 승인 문구도 선택의 효과에 따라 구분하고 미확인은 진행에 합산하지 않는다', () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const input = { prompt: 'ㅇㅋ', reply: '진행합니다' };
+  const note = {
+    title: '선택',
+    review: '앞서 제안한 선택을 확인합니다.',
+    retry: '',
+  };
+  for (const [effect, mark] of Object.entries({
+    approved: '✓',
+    progressed: '✓',
+    unclear: '—',
+    skipped: '?!',
+    repeated: '?!',
+    corrected: '!',
+    narrowed: '!',
+    risk: '?!',
+  })) {
+    if (mark === '?!')
+      expect(() => verifyAdvice(input, { ...note, effect })).toThrow(
+        'missing retry',
+      );
+    expect(
+      verifyAdvice(input, {
+        ...note,
+        effect,
+        retry: '실패한 조건만 비교해 줘.',
+      }).mark,
+    ).toBe(mark);
+  }
+  expect(() => verifyAdvice(input, { ...note, effect: 'continued' })).toThrow();
 });

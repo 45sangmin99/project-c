@@ -149,6 +149,12 @@ test('서술형 복기는 부족한 이해 근거와 다음 행동을 각각 한
   const html = renderToStaticMarkup(
     createElement(AdeReplay, { data, initial: 3 }),
   );
+  const pending = renderToStaticMarkup(
+    createElement(AdeReplay, { data, initial: 1 }),
+  );
+  expect(pending).toContain('전체 대화를 함께 검토하고 있어요');
+  expect(pending).not.toContain('적절한 판단');
+  expect(pending).not.toContain('요청과 결과 비교하기');
   expect(html).toContain('비교 기준');
   expect(html.split(tip)).toHaveLength(2);
   expect(html).not.toContain('>끝<');

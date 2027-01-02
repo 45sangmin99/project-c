@@ -12,13 +12,18 @@ const quote = z.string().trim().max(160).default('');
 const effects = {
   exposed: '!!',
   narrowed: '!',
-  continued: '✓',
+  corrected: '!',
+  approved: '✓',
+  progressed: '✓',
+  unclear: '—',
+  repeated: '?!',
+  skipped: '?!',
   risk: '?!',
   broken: '??',
 } as const;
 const turnAdvice = z.strictObject({
-  effect: z.enum(['exposed', 'narrowed', 'continued', 'risk', 'broken']),
-  mark: z.enum(['!!', '!', '✓', '?!', '??']),
+  effect: z.enum(Object.keys(effects) as (keyof typeof effects)[]),
+  mark: z.enum(Object.values(effects)),
   decision: quote,
   check: quote,
   outcome: quote,

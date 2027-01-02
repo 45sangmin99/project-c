@@ -14,7 +14,6 @@ import {
   replayNotes,
   workspaceFile,
   workspaceFileList,
-  type ReplayNotes,
 } from '@project-c/contracts';
 import { z } from 'zod';
 import {
@@ -37,19 +36,26 @@ import { MarkdownText } from '../ade/markdown';
 import { CodeText } from '../ade/code-text';
 import { FileIcon } from '../ade/file-icon';
 import { api, attemptPath } from '../practice/api';
-import { verdicts } from './verdicts';
+import { verdicts, verdictLabel } from './verdicts';
 
 type Data = Awaited<ReturnType<typeof loadPersonalReview>>;
 const results = z.object({
   done: z.boolean(),
   summary: z.string().optional(),
-  notes: z.array(replayNotes.shape.notes.element.strip()),
+  notes: z.array(
+    replayNotes.shape.notes.element
+      .extend({
+        mark: replayNotes.shape.notes.element.shape.mark.or(z.literal('—')),
+        effect: z.string().optional(),
+      })
+      .strip(),
+  ),
 });
 function useNotes({ attemptId, officeReview, steps }: Data) {
   const [state, set] = useState<{
     done: boolean;
     summary?: string;
-    notes: ReplayNotes['notes'];
+    notes: z.infer<typeof results>['notes'];
   }>({ done: false, notes: [] });
   useEffect(() => {
     if (steps.length < 2) return;
@@ -69,23 +75,33 @@ function useNotes({ attemptId, officeReview, steps }: Data) {
             };
         if (signal.aborted) return;
         set(result);
-        if (result.done) return;
+        if (result.done) {
+          clearTimeout(deadline);
+          return;
+        }
         failures = 0;
       } catch {
         if (signal.aborted) return;
         if (++failures >= 3) {
+          clearTimeout(deadline);
           set((old) => ({ ...old, done: true }));
           return;
         }
       }
       timer = setTimeout(() => void read(), 2500);
     }
+    const deadline = setTimeout(() => {
+      set((old) => ({ ...old, done: true }));
+      controller.abort();
+      clearTimeout(timer);
+    }, 195000);
     const key = 'review:' + attemptId;
     if (officeReview || sessionStorage.getItem(key) === 'open') {
-      sessionStorage.removeItem(key);
+      if (!officeReview) sessionStorage.removeItem(key);
       void read();
     }
     return () => {
+      clearTimeout(deadline);
       controller.abort();
       clearTimeout(timer);
     };
@@ -187,6 +203,7 @@ export function AdeReplay({
         session,
         returning,
         ...note,
+        effect: note?.effect,
         mark: note?.mark ?? (done && s.mark === '…' ? '보류' : s.mark),
       };
     });
@@ -362,20 +379,39 @@ export function AdeReplay({
               >
                 {current.mark}
               </span>
-              {verdict?.label ?? (current.mark === '…' ? '판정 중' : '')}
+              {verdictLabel(current.mark, current.effect) ??
+                (current.mark === '…'
+                  ? '전체 대화를 함께 검토하고 있어요'
+                  : '')}
             </div>
           )}
-          <h2 className="text-(length:--ade-title) leading-snug font-semibold">
-            {current.title}
-          </h2>
-          <p className="whitespace-pre-wrap">{current.review}</p>
-          {current.retry && (
-            <div className="rounded-xl bg-(--ade-raise) p-4">
-              <h3 className="mb-2 font-semibold">
-                {current.session ? '이렇게 요청해 보세요' : '다음 답안에서는'}
-              </h3>
-              {current.retry}
-            </div>
+          {current.mark === '보류' && (
+            <p role="status">
+              대화 복기를 불러오지 못했어요. 아래 내용은 참고용입니다.
+            </p>
+          )}
+          {current.mark === '…' && (
+            <p className="text-(--ade-muted)">
+              대화별 판단은 검토가 끝나면 함께 표시됩니다.
+            </p>
+          )}
+          {current.mark !== '…' && (
+            <>
+              <h2 className="text-(length:--ade-title) leading-snug font-semibold">
+                {current.title}
+              </h2>
+              <p className="whitespace-pre-wrap">{current.review}</p>
+              {current.retry && (
+                <div className="rounded-xl bg-(--ade-raise) p-4">
+                  <h3 className="mb-2 font-semibold">
+                    {current.session
+                      ? '이렇게 요청해 보세요'
+                      : '다음 답안에서는'}
+                  </h3>
+                  {current.retry}
+                </div>
+              )}
+            </>
           )}
           {'gradeEvidence' in current &&
             current.gradeEvidence &&
@@ -498,7 +534,12 @@ export function AdeReplay({
                       fold({ ...folded, right: false });
                       show('right');
                     }}
-                    aria-label={i + 1 + '번째 ' + (v?.label ?? '복기 보기')}
+                    aria-label={
+                      i +
+                      1 +
+                      '번째 ' +
+                      (verdictLabel(s.mark, s.effect) ?? '복기 보기')
+                    }
                     className="mt-1.5 grid size-7 shrink-0 place-items-center rounded-full text-(length:--ade-s) font-bold text-[#fff]"
                     style={{ background: v?.color ?? '#59697d' }}
                   >
