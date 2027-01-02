@@ -1,0 +1,148 @@
+.page {
+  --header-height: 54px;
+  min-height: 100dvh;
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  color: var(--body);
+}
+
+.page header > svg {
+  flex-shrink: 0;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.center {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 32px 20px max(32px, 10dvh);
+}
+
+.loading {
+  text-align: center;
+  color: var(--ink);
+}
+
+.art {
+  display: block;
+  width: clamp(188px, 29dvh, 252px);
+  max-width: 100%;
+  margin: 0 auto 24px;
+}
+
+.loading h1 {
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  line-height: 1.35;
+  font-weight: 740;
+  letter-spacing: -0.045em;
+}
+
+.loading p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.track {
+  display: block;
+  margin: 28px auto 0;
+  width: min(220px, 75%);
+  height: 5px;
+  background: var(--track);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.track::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: translateX(75%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track::before {
+    animation: slide 1.35s ease-in-out infinite alternate;
+  }
+
+  .pencil {
+    animation: write 1.45s ease-in-out infinite;
+  }
+
+  .flight {
+    animation: fly 2.2s ease-in-out infinite alternate;
+  }
+
+  .glints {
+    animation: twinkle 1.45s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(150%);
+  }
+}
+
+@keyframes write {
+  0%,
+  100% {
+    transform: translate(-4px, 0);
+  }
+  20% {
+    transform: translate(2px, -5px);
+  }
+  38% {
+    transform: translate(0, 0);
+  }
+  56% {
+    transform: translate(7px, -4px);
+  }
+  70% {
+    transform: translate(5px, 0);
+  }
+  85% {
+    transform: translate(0, -6px);
+  }
+}
+
+@keyframes fly {
+  from {
+    transform: translate(-5px, 4px);
+  }
+  to {
+    transform: translate(6px, -6px);
+  }
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 740px) {
+  .title {
+    display: none;
+  }
+  .loading p {
+    font-size: 0.9375rem;
+  }
+}

@@ -173,6 +173,13 @@ export class WorkspaceAnalysisService {
   ): Promise<WrittenResult> {
     const { a, saved } = await this.writtenAttempt(owner, id);
     const db = this.store.db;
+    if (
+      !saved &&
+      a.provider === 'assessment' &&
+      a.problemId.startsWith('rastra-')
+    ) {
+      fail('ASSESSMENT_ONLY', '이 시험은 제출한 답안으로 채점해요.');
+    }
     const material = await attemptMaterial(db, a);
     if (saved) {
       const result = await showReview(db, a, storedGrade.parse(saved.report));

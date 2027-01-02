@@ -134,6 +134,7 @@ export class WorkspaceSubmission {
       reviewSeenAt:
         !a.guestId &&
         a.runtime === 'kubernetes' &&
+        !isBrowserAssessment(current) &&
         process.env.WORKSPACE_REQUIRE_FOLLOWUP === 'true'
           ? new Date()
           : null,

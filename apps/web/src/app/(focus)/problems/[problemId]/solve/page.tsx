@@ -132,6 +132,7 @@ export default async function SolvePage({
       problemId={problem.id}
       title={problem.title}
       client={problem.client}
+      assessmentType={practice?.publication?.assessmentType}
       request={practice?.publication ? '' : problem.request}
       sectionVersionId={practice?.publication?.versionId}
       sections={
