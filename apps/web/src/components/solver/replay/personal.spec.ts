@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AdeReplay } from './ade-replay';
 import { test, expect } from 'vitest';
 import { personalReplay, turnHint } from './personal';
 import type { AttemptReplay } from '@project-c/contracts';
@@ -91,4 +94,30 @@ test('세션으로 돌아오면 기존 번호를 유지하고 서술형은 분�
     1,
     null,
   ]);
+});
+
+test('ADE 복기는 대화 세션과 판정, 파일을 유지하고 실행 가능한 입력이나 외부 이미지를 넣지 않는다', () => {
+  const turns = ['main', 'fork', 'main'].map((sessionId) => ({
+    sessionId,
+    prompt: '요청',
+    reply: '`code` ![이미지](https://example.org/probe)',
+  }));
+  const data = {
+    ...personalReplay('one', { ...replay, turns }, 'print(1)'),
+    problem: {
+      id: 'musinsa',
+      title: '문제',
+      request: '요구사항',
+      sections: [],
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(AdeReplay, { data, initial: 2 }),
+  );
+  expect(html).toContain('data-ade');
+  expect(html).toContain('세션 1 · 복귀');
+  expect(html).toContain('아쉬운 판단');
+  expect(html).toContain('제출 파일');
+  expect(html).not.toContain('https://example.org/probe');
+  expect(html).not.toContain('<textarea');
 });

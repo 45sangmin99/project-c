@@ -27,13 +27,27 @@ const nextConfig: NextConfig = {
   // 브라우저가 화면과 같은 주소로 API를 부를 수 있도록 /api를 API 서버로 보낸다.
   async rewrites() {
     const api = process.env.API_ORIGIN ?? 'http://127.0.0.1:4000';
-    return [
-      { source: '/api/:path*', destination: `${api}/api/:path*` },
-      {
-        source: '/ws/v1/attempts/:id',
-        destination: `${api}/ws/v1/attempts/:id`,
-      },
-    ];
+    return {
+      beforeFiles: [
+        {
+          source: '/problems/:problemId/review',
+          has: [{ type: 'query', key: 'attempt' }],
+          missing: [
+            { type: 'query', key: 'trial' },
+            { type: 'query', key: 'case' },
+          ],
+          destination: '/problems/:problemId/review/ade',
+        },
+      ],
+      afterFiles: [
+        { source: '/api/:path*', destination: `${api}/api/:path*` },
+        {
+          source: '/ws/v1/attempts/:id',
+          destination: `${api}/ws/v1/attempts/:id`,
+        },
+      ],
+      fallback: [],
+    };
   },
 };
 

@@ -28,6 +28,9 @@ function InlineCode({ children }: { readonly children?: ReactNode }) {
       </button>
     );
   }
+  return <StaticCode>{children}</StaticCode>;
+}
+function StaticCode({ children }: { readonly children?: ReactNode }) {
   return (
     <code className="rounded-[5px] bg-(--ade-raise) px-1.25 py-px font-mono text-[0.92em] tracking-normal">
       {children}
@@ -90,10 +93,20 @@ const options: MarkdownToJSX.Options = {
 const prose =
   '[&_h1]:mt-4 [&_h1]:mb-1.5 [&_h1]:text-(length:--ade-title) [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-(length:--ade-xl) [&_h2]:font-bold [&_h3]:mt-3.5 [&_h3]:mb-1 [&_h3]:font-semibold [&_h1,&_h2,&_h3]:text-(--ade-ink) [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2 [&_li]:my-1 [&_ul]:list-disc [&_ol]:list-decimal [&_ul,&_ol]:pl-5 [&_strong]:font-semibold [&_hr]:my-4 [&_hr]:border-(--ade-line) [&_blockquote]:border-l-2 [&_blockquote]:border-(--ade-line-strong) [&_blockquote]:pl-3 [&_blockquote]:text-(--ade-muted) [&_table]:my-2.5 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_th,&_td]:border [&_th,&_td]:border-(--ade-line) [&_th,&_td]:px-2.5 [&_th,&_td]:py-1 [&_th]:bg-(--ade-raise) [&_th]:text-left [&_th]:font-medium [&>:first-child]:mt-0 [&>:last-child]:mb-0 [&>div>:first-child]:mt-0 [&>div>:last-child]:mb-0';
 
-export function MarkdownText({ text }: { readonly text: string }) {
+const readOptions = {
+  ...options,
+  overrides: { ...options.overrides, code: StaticCode },
+};
+export function MarkdownText({
+  text,
+  readOnly = false,
+}: {
+  readonly text: string;
+  readonly readOnly?: boolean;
+}) {
   return (
     <div className={prose}>
-      <Markdown options={options}>{text}</Markdown>
+      <Markdown options={readOnly ? readOptions : options}>{text}</Markdown>
     </div>
   );
 }
