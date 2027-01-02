@@ -9,7 +9,7 @@ export default async function GenerationPage() {
     <main className="container pt-11 pb-18">
       <h1 className="title-page">문제 생성</h1>
       <p className="text-reading mt-2">
-        새 문제를 만들고, 검수를 통과한 초안을 문제 목록에 올려 보세요.
+        주제로 문제를 만들고 임시 저장함에서 검수 결과를 확인하세요.
       </p>
       <GenerationPanel preview={isTest} />
     </main>

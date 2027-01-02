@@ -1,6 +1,6 @@
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants.js';
-import { generationAction } from '@project-c/contracts';
+import { generationAction, generationCatalogQuery } from '@project-c/contracts';
 import type { Database } from '@project-c/database';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
@@ -23,6 +23,133 @@ const removal = {
   id: randomUUID(),
   state: 'PUBLISHED',
 } as const;
+
+async function dashboard(input: unknown, rows: unknown[]) {
+  const dialect = new PgDialect();
+  const queries: Array<{ sql: string; params: unknown[] }> = [];
+  const db = {
+    async execute(query: SQL) {
+      const compiled = dialect.sqlToQuery(query);
+      if (compiled.sql.includes('from rastra_settings')) {
+        return {
+          rows: [
+            {
+              online: true,
+              stopped: false,
+              fault: null,
+              indexed: 0,
+              revision: 1,
+              automatic: false,
+              publishing: false,
+              validated: [],
+              calls: 0,
+              limit: 30,
+            },
+          ],
+        };
+      }
+      if (compiled.sql.includes('from rastra_sources')) return { rows: [] };
+      queries.push(compiled);
+      return { rows };
+    },
+  } as unknown as Database;
+  const data = await new GenerationController(db).dashboard(
+    generationCatalogQuery.parse(input),
+  );
+  expect(queries).toHaveLength(1);
+  return { data, ...queries[0] };
+}
+
+test('목록 구분을 생략한 기존 요청에는 최근 작업 200건 형식을 유지한다', async () => {
+  const { data, sql } = await dashboard({}, []);
+  expect(sql).toContain('order by j.created_at desc,j.id limit 200');
+  expect(data).not.toHaveProperty('catalog');
+  expect(data.jobs).toEqual([]);
+});
+
+test('목록 구분·쪽수·유형·검색어를 검증하고 기본값을 적용한다', () => {
+  expect(generationCatalogQuery.parse({ view: 'all' })).toEqual({
+    view: 'all',
+    page: 1,
+    q: '',
+    assessment: 'all',
+  });
+  for (const input of [
+    { view: 'archived' },
+    { assessment: 'invalid' },
+    { page: '0' },
+    { page: '1.5' },
+    { page: '1000001' },
+    { q: '가'.repeat(121) },
+    { q: ['a', 'b'] },
+  ]) {
+    expect(generationCatalogQuery.safeParse(input).success).toBe(false);
+  }
+});
+
+test('공개 목록은 현재 노출된 출제기 공개판만 조회하고 검색 전 건수와 마지막 쪽을 함께 돌려준다', async () => {
+  const q = "법인 100%_'";
+  const catalog = {
+    all: 324,
+    draft: 200,
+    public: 124,
+    total: 16,
+    page: 2,
+    pageSize: 15,
+  };
+  const job = {
+    id: removal.id,
+    title: q,
+    published: 'rastra-' + removal.id,
+    assessment: 'application',
+    created: '2027-01-01',
+    revision: 1,
+    error: null,
+    state: 'PUBLISHED',
+  };
+  const { data, sql, params } = await dashboard(
+    { view: 'public', page: '99', q: ' ' + q + ' ', assessment: 'application' },
+    [{ catalog, jobs: [job] }],
+  );
+  expect(data.catalog).toEqual(catalog);
+  expect(data.jobs).toEqual([job]);
+  expect(sql).toContain("j.state<>'SUPERSEDED'");
+  expect(sql).toContain('p.current_version_id=v.id');
+  expect(sql).toContain("v.problem_id='rastra-'||j.id::text");
+  expect(sql).toContain("v.details->>'origin'='rastra' and p.listed");
+  expect(sql).toContain("from available where (state='PUBLISHED'");
+  expect(sql).toContain('strpos(lower(title),lower(');
+  expect(sql).not.toContain(q);
+  expect(params).toEqual(expect.arrayContaining(['application', q, 99, 15]));
+  expect(sql).toContain('from filtered order by sort_time desc,id');
+  expect(sql).toContain('greatest(1,ceil(total::numeric');
+  expect(sql).not.toContain('limit 200');
+});
+
+test.each([
+  ['draft', 'other', "where (state<>'PUBLISHED' and assessment is null)"],
+  ['all', 'all', 'select * from available '],
+])(
+  '빈 %s 목록도 첫 쪽과 전체 건수를 유지한다',
+  async (view, assessment, condition) => {
+    const catalog = {
+      all: 0,
+      draft: 0,
+      public: 0,
+      total: 0,
+      page: 1,
+      pageSize: 15,
+    };
+    const { data, sql } = await dashboard({ view, assessment }, [
+      { catalog, jobs: [] },
+    ]);
+    expect(data.catalog).toEqual(catalog);
+    expect(data.jobs).toEqual([]);
+    expect(sql).toContain(condition);
+    expect(sql).toContain("when v.state='FAILED' then 'UPLOAD_FAILED'");
+    expect(sql).toContain('(select count(*)::int from filtered) as total');
+  },
+);
 
 function controller(
   options: {

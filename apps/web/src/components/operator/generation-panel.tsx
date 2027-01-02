@@ -8,6 +8,7 @@ import {
 } from 'react';
 import {
   type AssessmentType,
+  generationCatalogQuery,
   generationDashboard,
   generationDeleteState,
   generationDetail,
@@ -22,10 +23,19 @@ import {
   Files,
   Check,
   Download,
+  Search,
+  ChevronLeft,
+  ChevronRight,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { createGenerationPreview } from './generation-preview';
+import { initialCatalog, type CatalogFilter } from './generation-catalog';
+import {
+  loadTrial,
+  trialExample,
+  trialRequest,
+  trialScope,
+} from './generation-trial';
 import { sendJson } from '@/lib/send-json';
 import { Button } from '@/components/ui/button';
 import styles from './generation-panel.module.css';
@@ -81,6 +91,11 @@ const stages: Record<string, string> = {
   SUPERSEDED: '이전 버전',
 };
 const failures: Record<string, string> = {
+  NETWORK: 'RAON에 연결되지 않아 작업이 중단됐어요.',
+  NO_KEY: '출제 서버에 RAON 키가 없어요.',
+  PROVIDER: 'RAON이 요청을 처리하지 못했어요.',
+  TOOL: 'RAON의 출제 도구 선택을 확인하지 못했어요.',
+  SENSITIVE: '개인정보나 인증 정보가 포함된 요청은 처리할 수 없어요.',
   LIMIT: '모델 사용 한도 초과',
   BUDGET: '오늘의 출제 한도 초과',
   AUTH: 'RAON 인증 확인 필요',
@@ -96,6 +111,31 @@ const failures: Record<string, string> = {
   STOPPED: '출제 중지',
   PACKAGE: '공개 파일 형식을 확인해 주세요.',
 };
+type Job = GenerationDashboard['jobs'][number];
+function canUpload(job: Job) {
+  return job.state === 'PASSED' && job.manageable !== false;
+}
+type PanelAction =
+  | GenerationAction
+  | (Omit<Extract<GenerationAction, { action: 'create' }>, 'action'> & {
+      action: 'example';
+    });
+const progressStages = {
+  select: 'MCP 도구 선택 중',
+  generate: 'RAON 출제 중',
+  check: '자료 검산·중복 확인 중',
+  review: 'RAON 검수 중',
+};
+function jobLabel(job: Job, preview: boolean) {
+  if (job.previewStage && isPending(job.state))
+    return progressStages[job.previewStage];
+  if (preview && job.state === 'PUBLISHED') return '미리보기 업로드';
+  if (preview && job.previewSource !== 'raon') {
+    if (job.state === 'PASSED') return '예시 초안';
+    return '예시 · ' + (stages[job.state] ?? job.state);
+  }
+  return job.state === 'PUBLISHED' ? '공개 중' : stages[job.state] || job.state;
+}
 function describe(code: string | null) {
   return code ? (failures[code] ?? '작업을 완료하지 못했습니다. ' + code) : '';
 }
@@ -132,7 +172,8 @@ export function GenerationPanel({
 }: {
   readonly preview?: boolean;
 }) {
-  const [sample] = useState(() => (preview ? createGenerationPreview() : null));
+  // 공용 테스트 관리자와 로컬 미리보기(health.preview)의 데이터 경로는 다르다.
+  const trial = preview;
   const [assessment, setAssessment] = useState<AssessmentType>('knowledge');
   const [legacy, setLegacy] = useState(false);
   const [audit, setAudit] = useState(true);
@@ -143,15 +184,15 @@ export function GenerationPanel({
   const [data, setData] = useState<GenerationDashboard>();
   const [detail, setDetail] = useState<GenerationDetail>();
   const [chosen, setChosen] = useState<string[]>([]);
-  const [tab, setTab] = useState('draft');
-  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<CatalogFilter>(initialCatalog);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const [references, setReferences] = useState<string[]>([]);
-  const [retry, setRetry] = useState<GenerationAction>();
+  const [retry, setRetry] = useState<PanelAction>();
   const inFlight = useRef(false);
   const lastRead = useRef(0);
   const activeDetail = useRef('');
@@ -160,16 +201,23 @@ export function GenerationPanel({
   const refresh = useCallback(async () => {
     const n = ++lastRead.current;
     try {
-      const next = generationDashboard.parse(
-        sample ? sample.load() : await load(),
-      );
+      const params = new URLSearchParams({
+        ...filter,
+        q: filter.q.trim(),
+        page: String(filter.page),
+      });
+      const next = trial
+        ? await loadTrial(params)
+        : generationDashboard.parse(await load('?' + params.toString()));
+      if (!next.catalog)
+        throw Error(
+          '문제 목록을 불러오지 못했어요. 잠시 후 다시 연결해 주세요.',
+        );
       if (n !== lastRead.current) return;
       setData(next);
       setFailure('');
       setChosen((prev) =>
-        prev.filter((id) =>
-          next.jobs.some((j) => j.id === id && j.state === 'PASSED'),
-        ),
+        prev.filter((id) => next.jobs.some((j) => j.id === id && canUpload(j))),
       );
     } catch (e) {
       if (n === lastRead.current)
@@ -178,16 +226,24 @@ export function GenerationPanel({
             ? e.message
             : '출제 서버 응답을 확인해 주세요.',
         );
+    } finally {
+      if (n === lastRead.current) setLoading(false);
     }
-  }, [sample]);
+  }, [trial, filter]);
   const open = useCallback(
     async (id: string) => {
       const request = ++lastDetailRead.current;
       activeDetail.current = id;
       try {
-        const d = generationDetail.parse(
-          sample ? sample.load(id) : await load('/' + id),
-        );
+        let result: unknown;
+        if (!trial) result = await load('/' + id);
+        else {
+          const response = await trialRequest(trialScope(), '/' + id);
+          if (!response.ok) throw Error();
+          result = await response.json();
+        }
+        const d = generationDetail.parse(result);
+        if (d.canInspect === false) throw Error();
         if (activeDetail.current === id && lastDetailRead.current === request) {
           setDetail(d);
         }
@@ -197,35 +253,59 @@ export function GenerationPanel({
         }
       }
     },
-    [sample],
+    [trial],
   );
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    const task = setTimeout(() => void refresh(), filter.q ? 230 : 0);
+    return () => clearTimeout(task);
+  }, [refresh, filter.q]);
+  const monitoring =
+    !!pendingId ||
+    data?.jobs.some(
+      (job) => isPending(job.state) && job.previewSource === 'raon',
+    );
   useEffect(() => {
-    if (sample) return;
-    const timer = setInterval(() => {
-      if (document.hidden) return;
-      void refresh();
-      // 작업 중인 버전만 다시 읽어 직접 편집 중인 내용은 유지한다.
-      if (pendingId && activeDetail.current === pendingId) {
-        void open(pendingId);
-      }
-    }, 7000);
+    if (trial && !data?.health.trialRaon) return;
+    const timer = setInterval(
+      () => {
+        if (document.hidden) return;
+        void refresh();
+        // 작업 중인 버전만 다시 읽어 직접 편집 중인 내용은 유지한다.
+        if (pendingId && activeDetail.current === pendingId) {
+          void open(pendingId);
+        }
+      },
+      monitoring ? 2000 : 7000,
+    );
     return () => clearInterval(timer);
-  }, [refresh, open, pendingId, sample]);
-  async function send(action: GenerationAction) {
-    if (sample) {
-      sample.send(action);
-      return;
-    }
-    const res = await sendJson('POST', path, action);
+  }, [refresh, open, pendingId, trial, data?.health.trialRaon, monitoring]);
+  async function send(request: PanelAction) {
+    const example = request.action === 'example';
+    const action: GenerationAction =
+      request.action === 'example' ? { ...request, action: 'create' } : request;
+    const localRaon =
+      !example && action.action === 'create' && data?.health.preview && !trial;
+    if (example && !data?.health.preview)
+      throw Error('예시 생성은 미리보기에서만 가능해요.');
+    if (trial && !data?.health.trialRaon)
+      throw Error('테스트 출제를 사용할 수 없어요.');
+    if (localRaon && !data?.health.localRaon)
+      throw Error('로컬 RAON 연결 설정을 확인하세요.');
+    const res = trial
+      ? await trialRequest(trialScope(), '', action).catch(() => null)
+      : await sendJson('POST', localRaon ? path + '/raon' : path, action);
     if (!res) {
-      setRetry(action);
+      setRetry(request);
       throw Error(
         '응답을 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.',
       );
     }
+    if (res.status === 429)
+      throw Error('오늘의 테스트 출제 한도를 모두 사용했어요.');
+    if (res.status === 409 && action.action === 'create')
+      throw Error(
+        '진행 중인 출제가 있거나 요청 내용이 달라졌어요. 잠시 후 목록을 확인해 주세요.',
+      );
     if (action.action === 'delete' && !res.ok && res.status !== 401) {
       throw Error(
         res.status === 409
@@ -256,7 +336,7 @@ export function GenerationPanel({
       return result.data.id;
     }
   }
-  async function submit(actions: GenerationAction[], done: string) {
+  async function submit(actions: PanelAction[], done: string) {
     if (inFlight.current) return;
     // 삭제 응답이 끊기면 같은 키로 처리 결과를 확인할 때까지 요청을 보관한다.
     if (retry?.action === 'delete' && actions[0]?.key !== retry.key) return;
@@ -265,6 +345,7 @@ export function GenerationPanel({
     setMessage('');
     setRetry(undefined);
     let count = 0;
+    let refreshCurrent = true;
     let repairId: string | undefined;
     try {
       for (const a of actions) {
@@ -284,19 +365,28 @@ export function GenerationPanel({
         );
         return;
       }
+      if (created?.action === 'settings') return;
       const followRepair = !detail || activeDetail.current === detail.id;
       activeDetail.current = '';
       setDetail(undefined);
-      // 미리보기에서는 파일 검증을 기다리지 않고 완료 목록을 바로 보여준다.
-      setTab(
-        data?.health.preview && created?.action === 'publish'
-          ? 'public'
-          : 'draft',
-      );
-      setQuery('');
+      // 이전 탭의 늦은 응답이 새 초안을 가리지 않도록 새 필터에서 한 번만 조회한다.
+      refreshCurrent = false;
+      lastRead.current++;
+      setLoading(true);
+      setChosen([]);
+      setFilter({
+        ...initialCatalog,
+        view:
+          data?.health.preview && created?.action === 'publish'
+            ? 'public'
+            : 'draft',
+      });
       if (repairId && followRepair) {
         await open(repairId);
-      } else if (data?.health.preview && created?.action === 'create') {
+      } else if (
+        (data?.health.preview || trial) &&
+        (created?.action === 'create' || created?.action === 'example')
+      ) {
         await open(created.key);
       }
     } catch (e) {
@@ -311,7 +401,7 @@ export function GenerationPanel({
     } finally {
       setConfirm(false);
       setDeleteTarget(undefined);
-      await refresh();
+      if (refreshCurrent) await refresh();
       inFlight.current = false;
       setBusy(false);
     }
@@ -319,18 +409,44 @@ export function GenerationPanel({
   function generate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const prompt =
-      String(f.get('prompt')).trim() ||
-      (data?.health.preview ? topicExample : '');
+    const example =
+      e.nativeEvent instanceof SubmitEvent &&
+      e.nativeEvent.submitter?.getAttribute('name') === 'example';
+    if (
+      (data?.health.preview || trial) &&
+      !example &&
+      !(
+        e.nativeEvent instanceof SubmitEvent &&
+        e.nativeEvent.submitter?.getAttribute('name') === 'raon'
+      )
+    )
+      return;
+    const prompt = example
+      ? topicExample
+      : String(f.get('prompt') ?? '').trim();
     if (prompt.length < 2) {
       setMessage('주제를 두 글자 이상 입력하세요.');
       return;
     }
     const level = f.get('level');
+    if (trial && example) {
+      const item = trialExample({
+        action: 'create',
+        key: crypto.randomUUID(),
+        prompt,
+        level: level === '초급' || level === '고급' ? level : '중급',
+        kind: withFiles ? 'audit' : 'auto',
+        assessment,
+        ids: [],
+      });
+      activeDetail.current = item.id;
+      setDetail(item);
+      return;
+    }
     void submit(
       [
         {
-          action: 'create',
+          action: example ? 'example' : 'create',
           key: crypto.randomUUID(),
           prompt,
           level: level === '초급' || level === '고급' ? level : '중급',
@@ -339,28 +455,42 @@ export function GenerationPanel({
           ids: references,
         },
       ],
-      data?.health.preview
-        ? '임시 저장함에 예시를 추가했어요.'
-        : '출제를 요청했어요. 창을 닫아도 작업은 계속됩니다.',
+      example
+        ? '임시 저장함에 예시를 추가했어요. RAON은 호출하지 않았어요.'
+        : '출제를 요청했어요. 임시 저장함에서 진행 상황을 확인하세요.',
     );
   }
-  if (!data)
+  if (!data?.catalog)
     return (
       <div className={styles.notice} role="status">
         {failure || '출제 상태를 확인하고 있어요.'}{' '}
         {failure && <Button onClick={() => void refresh()}>다시 연결</Button>}
       </div>
     );
-  const { health: h, jobs, sources } = data;
+  const { health: h, jobs, sources, catalog } = data;
+  const { view: tab } = filter;
+  const filtered = !!filter.q.trim() || filter.assessment !== 'all';
+  const lastPage = Math.ceil(catalog.total / catalog.pageSize);
   const online = h.online && !h.stopped && !busy && !failure;
   const canAssess = h.preview || h.assessmentReady;
-  const drafts = jobs.filter(
-    (j) => !['PUBLISHED', 'SUPERSEDED'].includes(j.state),
-  );
-  const published = jobs.filter((j) => j.state === 'PUBLISHED');
-  const list = (tab === 'draft' ? drafts : published)
-    .filter((j) => j.title.toLowerCase().includes(query.trim().toLowerCase()))
-    .map((job) => ({ ...job, deleteState: deleteState(job.state, h.preview) }));
+  const canUseRaon = !h.preview || h.localRaon || h.trialRaon;
+  const list = (loading || failure ? [] : jobs).map((job) => ({
+    ...job,
+    deleteState:
+      job.manageable === false ? undefined : deleteState(job.state, h.preview),
+  }));
+  function filterBy(change: Partial<CatalogFilter>) {
+    // 이전 응답과 새 검색 조건이 섞여 잘못된 문제를 조작하지 않게 한다.
+    lastRead.current++;
+    setChosen([]);
+    setConfirm(false);
+    setLoading(true);
+    setFilter((current) => ({ ...current, page: 1, ...change }));
+    if (change.page)
+      document
+        .getElementById('problem-catalog')
+        ?.scrollIntoView({ block: 'start' });
+  }
   const canDelete =
     deleteTarget &&
     list.some(
@@ -369,7 +499,7 @@ export function GenerationPanel({
         job.deleteState === deleteTarget.state &&
         job.title === deleteTarget.title,
     );
-  const ready = list.filter((j) => j.state === 'PASSED');
+  const ready = list.filter(canUpload);
   const all = ready.length > 0 && ready.every((j) => chosen.includes(j.id));
   const change = (ids: string[]) => {
     setChosen(ids);
@@ -397,13 +527,26 @@ export function GenerationPanel({
     <div className={styles.panel}>
       <form className={styles.composer} onSubmit={generate}>
         <div className={styles.row}>
-          <h2 className="title-section">새 문제 만들기</h2>
+          <strong>출제 설정</strong>
           <span
             className={styles.meta}
             data-ready={h.online && !h.stopped && (legacy || !!canAssess)}
           >
-            {h.preview ? (
-              '평가 유형을 선택하세요'
+            {trial ? (
+              <>
+                {h.stopped
+                  ? '출제 중지'
+                  : h.online
+                    ? 'RAON 연결 준비됨'
+                    : '워커 대기 중'}{' '}
+                · 오늘 {h.calls} / {h.limit}건
+              </>
+            ) : h.preview ? (
+              h.localRaon ? (
+                '로컬 출제 · RAON 키 설정됨'
+              ) : (
+                '예시 전용 · RAON 미연결'
+              )
             ) : (
               <>
                 {h.stopped
@@ -482,9 +625,9 @@ export function GenerationPanel({
         )}
         <div className={styles.row}>
           <label className={styles.topic} htmlFor="generation-topic">
-            {h.preview ? '예시 주제' : '출제 주제'}
+            출제 주제
           </label>
-          {!h.preview && (
+          {!h.preview && !trial && (
             <button
               type="button"
               className={styles.switchMode}
@@ -497,13 +640,11 @@ export function GenerationPanel({
         <textarea
           id="generation-topic"
           name="prompt"
-          readOnly={h.preview}
-          value={h.preview ? topicExample : undefined}
-          required={!h.preview}
+          required
           minLength={2}
           maxLength={7000}
-          rows={h.preview ? 2 : 3}
-          aria-label={h.preview ? '예시 주제' : '출제 주제'}
+          rows={3}
+          aria-label="출제 주제"
           placeholder={
             legacy
               ? '예) 주문 기록에서 누락된 환불을 찾는 문제'
@@ -526,19 +667,48 @@ export function GenerationPanel({
             <option value="고급">고급 · 120분</option>
           </select>
           <span className={styles.meta}>
-            {h.preview
-              ? '예시 문제는 이 미리보기 안에서만 업로드하고 삭제할 수 있어요.'
-              : '주제는 RAON에 전송됩니다. 개인정보와 비밀키는 제외하세요.'}
+            {trial
+              ? '입력한 주제가 RAON에 전송돼요. 개인정보와 비밀키는 제외하세요.'
+              : h.preview
+                ? canUseRaon
+                  ? '예시 생성은 정해진 주제를 사용해요. 직접 입력한 주제로 출제하면 RAON에 최대 3회 요청해요.'
+                  : '예시는 고정된 주제로 만들며 RAON 검수를 거치지 않아요.'
+                : '주제는 RAON에 전송됩니다. 개인정보와 비밀키는 제외하세요.'}
           </span>
+          {(h.preview || trial) && (
+            <Button
+              type="submit"
+              name="example"
+              formNoValidate
+              disabled={busy || !!retry || !!failure}
+            >
+              예시 생성
+            </Button>
+          )}
           <Button
             type="submit"
+            name="raon"
             variant="primary"
-            disabled={!online || !!retry || (!legacy && !canAssess)}
+            disabled={
+              !canUseRaon ||
+              !online ||
+              (h.trialRaon && !!h.fault) ||
+              !!retry ||
+              (!legacy && !canAssess) ||
+              (h.trialRaon && h.calls >= h.limit)
+            }
           >
-            {busy ? '처리 중…' : h.preview ? '예시 생성' : '문제 생성'}
+            {busy ? '처리 중…' : 'RAON으로 생성·검수'}
           </Button>
         </div>
-        {!h.preview && (
+        {(h.preview || trial) && (
+          <p className={styles.scope}>
+            {trial
+              ? '테스트 관리자 · 기존 RAON 평가 문제의 업로드와 삭제도 서버에 반영돼요. 상세 내용은 이 탭에서 만든 문제만 볼 수 있어요. 출제는 계정 전체에서 동시에 1건, 하루 5건까지 가능해요. 예시는 저장되지 않아요.'
+              : '이 PC에만 초안을 보관해요. 중복 검사는 로컬 목록을 기준으로 하며 실제 서버에는 공개되지 않아요.'}
+          </p>
+        )}
+        {!h.preview && !trial && (
           <details>
             <summary>
               참고 원본 및 자동화 ·{' '}
@@ -610,6 +780,11 @@ export function GenerationPanel({
       {(message || failure || h.fault) && (
         <div className={styles.notice} role="status">
           {failure || message || describe(h.fault)}{' '}
+          {failure && (
+            <Button disabled={busy || loading} onClick={() => void refresh()}>
+              다시 연결
+            </Button>
+          )}
           {retry && (
             <Button
               onClick={() => void submit([retry], '접수 여부를 확인했어요.')}
@@ -621,46 +796,95 @@ export function GenerationPanel({
           )}
         </div>
       )}
-      <section className={styles.archive} aria-label="생성한 문제">
-        <div className={styles.row}>
-          <div className={styles.tabs}>
-            {[
-              ['draft', '임시 저장함', drafts.length],
-              ['public', '업로드 완료', published.length],
-            ].map(([id, title, count]) => (
+      <section
+        id="problem-catalog"
+        className={styles.archive}
+        aria-label="생성한 문제"
+        aria-busy={loading}
+      >
+        <div className={styles.catalogTools}>
+          <div className={styles.tabs} role="group" aria-label="문제 상태">
+            {(
+              [
+                ['draft', '임시 저장함'],
+                ['public', '업로드 완료'],
+                ['all', '문제 목록'],
+              ] as const
+            ).map(([id, title]) => (
               <button
                 key={id}
                 type="button"
+                disabled={busy}
                 aria-pressed={tab === id}
                 onClick={() => {
-                  setTab(String(id));
-                  change([]);
-                  setQuery('');
+                  if (tab !== id) filterBy({ view: id });
                 }}
               >
-                {title} {count}
+                {title} <span>{catalog[id].toLocaleString('ko-KR')}</span>
               </button>
             ))}
           </div>
-          <input
-            type="search"
-            placeholder="제목 검색"
-            aria-label="문제 검색"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              change([]);
-            }}
-          />
+          <div className={styles.filters}>
+            <select
+              aria-label="평가 유형 필터"
+              value={filter.assessment}
+              disabled={busy}
+              onChange={(e) =>
+                filterBy({
+                  assessment: generationCatalogQuery.shape.assessment.parse(
+                    e.target.value,
+                  ),
+                })
+              }
+            >
+              <option value="all">전체 유형</option>
+              {TYPES.map((id) => (
+                <option key={id} value={id}>
+                  {ASSESSMENTS[id].name}
+                </option>
+              ))}
+              <option value="other">기타 과제</option>
+            </select>
+            <label className={styles.search}>
+              <Search size={16} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="문제 제목 검색"
+                aria-label="문제 검색"
+                maxLength={120}
+                value={filter.q}
+                disabled={busy}
+                onChange={(e) => filterBy({ q: e.target.value })}
+              />
+            </label>
+          </div>
+        </div>
+        <div className={styles.selectionBar}>
+          <span className={styles.meta} role="status">
+            {failure
+              ? '목록을 확인할 수 없어요.'
+              : loading
+                ? '문제를 찾고 있어요.'
+                : (filtered ? '검색 결과 ' : '') +
+                  catalog.total.toLocaleString('ko-KR') +
+                  '개 · 최신순'}
+          </span>
           {tab === 'draft' && (
             <Button
               variant="primary"
+              size="small"
               disabled={
-                busy || !chosen.length || h.stopped || !!failure || !!retry
+                busy ||
+                loading ||
+                !chosen.length ||
+                h.stopped ||
+                !!failure ||
+                !!retry
               }
               onClick={() => setConfirm(true)}
             >
-              문제 업로드{chosen.length ? ' · ' + chosen.length : ''}
+              {h.preview ? '업로드 미리보기' : '문제 업로드'}
+              {chosen.length ? ' · ' + chosen.length : ''}
             </Button>
           )}
         </div>
@@ -668,7 +892,7 @@ export function GenerationPanel({
           <div className={styles.notice}>
             <strong>
               {h.preview
-                ? `예시 ${chosen.length}개를 ‘업로드 완료’로 옮길까요?`
+                ? `미리보기 문제 ${chosen.length}개를 ‘업로드 완료’로 옮길까요?`
                 : `${chosen.length}개를 공개 목록에 올릴까요?`}
             </strong>
             {h.preview && <p>실제 문제 목록에는 공개되지 않아요.</p>}
@@ -698,7 +922,7 @@ export function GenerationPanel({
                   )
                 }
               >
-                공개하기
+                {h.preview ? '미리보기로 옮기기' : '공개하기'}
               </Button>
             </div>
           </div>
@@ -710,15 +934,26 @@ export function GenerationPanel({
               checked={all}
               onChange={() => change(all ? [] : ready.map((j) => j.id))}
             />
-            검수 통과 {ready.length}개 전체 선택
+            이 페이지의 {h.preview ? '미리보기 문제' : '검수 통과 문제'}{' '}
+            {ready.length}개 전체 선택
           </label>
         )}
-        {!list.length && (
-          <div className={styles.notice}>
-            {query ? '검색 결과가 없습니다.' : '아직 문제가 없습니다.'}
+        {!loading && !failure && !list.length && (
+          <div className={styles.empty}>
+            <strong>
+              {filtered ? '조건에 맞는 문제가 없어요.' : '아직 문제가 없어요.'}
+            </strong>
+            {filtered && (
+              <Button
+                size="small"
+                onClick={() => filterBy({ assessment: 'all', q: '' })}
+              >
+                필터 초기화
+              </Button>
+            )}
           </div>
         )}
-        {list.some((job) => !job.deleteState) && (
+        {list.some((job) => job.manageable !== false && !job.deleteState) && (
           <p className={styles.meta} id="generation-delete-help">
             생성·검수·업로드가 진행 중인 문제는 작업이 끝난 뒤 삭제할 수 있어요.
           </p>
@@ -730,7 +965,7 @@ export function GenerationPanel({
                 type="checkbox"
                 aria-label={j.title + ' 선택'}
                 checked={chosen.includes(j.id)}
-                disabled={j.state !== 'PASSED' || busy}
+                disabled={!canUpload(j) || busy}
                 onChange={(e) =>
                   change(
                     e.target.checked
@@ -743,23 +978,27 @@ export function GenerationPanel({
             <button
               type="button"
               className={styles.title}
+              disabled={j.canInspect === false}
               onClick={() => void open(j.id)}
             >
               {j.title}
               <small>
-                {j.assessment && ASSESSMENTS[j.assessment].name + ' · '}v
-                {j.revision} · {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
-                {describe(j.error)}
+                {h.preview &&
+                  (j.previewSource === 'raon' ? 'RAON · ' : '예시 · ')}
+                {j.assessment ? ASSESSMENTS[j.assessment].name : '기타 과제'} ·
+                {j.canInspect !== false && <>v{j.revision} · </>}
+                {new Date(j.created).toLocaleDateString('ko-KR')}{' '}
+                {j.canInspect !== false && describe(j.error)}
               </small>
             </button>
             <span
               className={styles.badge}
               data-ok={['PASSED', 'PUBLISHED'].includes(j.state)}
             >
-              {stages[j.state] || j.state}
+              {jobLabel(j, !!h.preview)}
             </span>
             <div className={styles.itemActions}>
-              {j.state === 'UPLOAD_FAILED' ? (
+              {j.state === 'UPLOAD_FAILED' && j.manageable !== false ? (
                 <Button
                   size="small"
                   disabled={busy || h.stopped || !!retry}
@@ -772,37 +1011,81 @@ export function GenerationPanel({
                 >
                   업로드 재시도
                 </Button>
-              ) : (
+              ) : j.canInspect !== false ? (
                 <Button size="small" onClick={() => void open(j.id)}>
                   상세 보기
                 </Button>
+              ) : (
+                <span className={styles.meta}>
+                  {j.manageable ? '상세 비공개' : '목록만 보기'}
+                </span>
               )}
-              <Button
-                size="small"
-                className={styles.deleteButton}
-                aria-label={j.title + ' 삭제'}
-                aria-haspopup="dialog"
-                aria-describedby={
-                  j.deleteState ? undefined : 'generation-delete-help'
-                }
-                disabled={!j.deleteState || busy || !!retry || !!failure}
-                onClick={() => {
-                  if (!j.deleteState) return;
-                  activeDetail.current = '';
-                  setConfirm(false);
-                  setDeleteTarget({
-                    id: j.id,
-                    title: j.title,
-                    state: j.deleteState,
-                  });
-                }}
-              >
-                <Trash2 size={14} aria-hidden="true" />
-                삭제
-              </Button>
+              {j.manageable !== false && (
+                <Button
+                  size="small"
+                  className={styles.deleteButton}
+                  aria-label={j.title + ' 삭제'}
+                  aria-haspopup="dialog"
+                  aria-describedby={
+                    j.deleteState ? undefined : 'generation-delete-help'
+                  }
+                  disabled={!j.deleteState || busy || !!retry || !!failure}
+                  onClick={() => {
+                    if (!j.deleteState) return;
+                    activeDetail.current = '';
+                    setConfirm(false);
+                    setDeleteTarget({
+                      id: j.id,
+                      title: j.title,
+                      state: j.deleteState,
+                    });
+                  }}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  삭제
+                </Button>
+              )}
             </div>
           </div>
         ))}
+        {!loading && !failure && lastPage > 1 && (
+          <nav className={styles.pages} aria-label="문제 목록 페이지">
+            <button
+              type="button"
+              aria-label="이전 페이지"
+              disabled={busy || catalog.page === 1}
+              onClick={() => filterBy({ page: catalog.page - 1 })}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            {Array.from(
+              { length: Math.min(5, lastPage) },
+              (_, i) =>
+                Math.max(1, Math.min(catalog.page - 2, lastPage - 4)) + i,
+            ).map((num) => (
+              <button
+                key={num}
+                type="button"
+                disabled={busy}
+                aria-label={num + '페이지'}
+                aria-current={num === catalog.page ? 'page' : undefined}
+                onClick={() => {
+                  if (num !== catalog.page) filterBy({ page: num });
+                }}
+              >
+                {num}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label="다음 페이지"
+              disabled={busy || catalog.page === lastPage}
+              onClick={() => filterBy({ page: catalog.page + 1 })}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </nav>
+        )}
       </section>
       {deleteTarget && (
         <DeleteDialog
@@ -823,9 +1106,9 @@ export function GenerationPanel({
                 },
               ],
               h.preview
-                ? '미리보기에서 예시를 삭제했어요.'
+                ? '테스트 목록에서 문제를 삭제했어요.'
                 : deleteTarget.state === 'PUBLISHED'
-                  ? '공개 문제 목록과 업로드 완료 목록에서 내렸어요.'
+                  ? '공개 문제 목록에서 내렸어요. 기존 응시와 기록은 유지돼요.'
                   : '임시 저장함에서 삭제했어요.',
             );
           }}
@@ -836,7 +1119,8 @@ export function GenerationPanel({
           key={detail.id}
           item={detail}
           enabled={online && !retry && (!detail.assessment || !!canAssess)}
-          preview={!!h.preview}
+          preview={!!h.preview || detail.previewSource === 'example'}
+          trial={trial}
           repairReady={
             !!(detail.recoverReview ? h.reviewRecoveryReady : h.repairReady) &&
             h.online &&
@@ -900,19 +1184,23 @@ function DeleteDialog({
       onClose={close}
     >
       <h2 className="title-dialog" id="generation-delete-heading">
-        {published
-          ? '공개한 문제를 삭제할까요?'
-          : '임시 저장함에서 삭제할까요?'}
+        {published && preview
+          ? '업로드한 미리보기를 삭제할까요?'
+          : published
+            ? '공개한 문제를 삭제할까요?'
+            : '임시 저장함에서 삭제할까요?'}
       </h2>
       <div id="generation-delete-description">
         <strong>{target.title}</strong>
         <p>
-          {published
-            ? '공개 문제 목록과 업로드 완료 탭에서 내려가며 새 응시를 받지 않아요. 기존 응시와 제출 기록은 유지돼요.'
-            : '이 초안은 임시 저장함에서 사라지고 더 이상 업로드할 수 없어요.'}
+          {published && preview
+            ? '미리보기의 업로드 완료와 문제 목록에서 사라져요.'
+            : published
+              ? '공개 문제 목록과 업로드 완료 탭에서 내려가며 새 응시를 받지 않아요. 기존 응시와 제출 기록은 유지돼요.'
+              : '이 초안은 임시 저장함에서 사라지고 더 이상 업로드할 수 없어요.'}
         </p>
         {preview && (
-          <p>미리보기 예시만 삭제하며 실제 문제에는 영향이 없어요.</p>
+          <p>테스트 목록에서만 삭제하며 실제 공개 문제에는 영향이 없어요.</p>
         )}
       </div>
       {!canDelete && !busy && (
@@ -947,7 +1235,8 @@ const repairOutcomes = {
   INTERRUPTED: '수정 중단',
 };
 
-function draftStage(item: GenerationDetail) {
+function draftStage(item: GenerationDetail, preview: boolean) {
+  if (preview || item.previewStage) return jobLabel(item, preview);
   if (isPending(item.state)) {
     const queued = item.state === 'QUEUED';
     if (item.recoverReview && !item.report && !item.repairs?.length) {
@@ -1000,7 +1289,9 @@ function DraftReview({
           <p>
             {report.duplicate.status === 'CLEAR'
               ? '중복 의심 없음'
-              : '중복 여부 확인 필요'}
+              : report.duplicate.status === 'UNCHECKED'
+                ? '비교할 문제가 없어 검수를 보류했어요.'
+                : '중복 여부 확인 필요'}
             {report.review?.explanation && ' · ' + report.review.explanation}
           </p>
           {report.duplicate.matches.map((match) => (
@@ -1095,6 +1386,7 @@ function DraftDialog({
   item,
   enabled,
   preview,
+  trial,
   repairReady,
   close,
   revise,
@@ -1102,6 +1394,7 @@ function DraftDialog({
   item: GenerationDetail;
   enabled: boolean;
   preview: boolean;
+  trial: boolean;
   repairReady: boolean;
   close: () => void;
   revise: (action: GenerationAction) => void;
@@ -1117,7 +1410,7 @@ function DraftDialog({
     a = d?.instructor;
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!c || !a) return;
+    if (!c || !a || trial) return;
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? '').trim();
     const lines = (name: string) => [0, 1, 2].map((i) => value(name + i));
@@ -1174,12 +1467,23 @@ function DraftDialog({
     >
       <div className={styles.row}>
         <h2 className="title-section" aria-live="polite">
-          {draftStage(item)} · v{item.revision}
+          {draftStage(item, preview)} · v{item.revision}
         </h2>
         <Button size="small" onClick={close}>
           닫기
         </Button>
       </div>
+      {preview && (
+        <p className={styles.scope}>
+          {item.previewSource === 'raon'
+            ? item.report?.review
+              ? 'RAON 검수 응답을 받았어요.'
+              : isPending(item.state)
+                ? '도구 선택 → 문제 생성 → 자료 검산·중복 검사 → RAON 검수'
+                : 'RAON 검수가 완료되지 않았어요.'
+            : '예시 문제예요. 실제 RAON 생성·검수는 진행하지 않았어요.'}
+        </p>
+      )}
       <p>{item.prompt}</p>
       {item.error && <p role="alert">{describe(item.error)}</p>}
       <DraftReview
@@ -1188,7 +1492,7 @@ function DraftDialog({
         enabled={enabled}
         repairReady={repairReady}
         repair={
-          edit
+          edit || trial
             ? undefined
             : () =>
                 revise({
@@ -1294,7 +1598,7 @@ function DraftDialog({
               <p>{d.trace.map((t) => t.name).join(' · ')}</p>
             </details>
           )}
-          {!preview && ['PASSED', 'HOLD'].includes(item.state) && (
+          {!preview && !trial && ['PASSED', 'HOLD'].includes(item.state) && (
             <div className={styles.row}>
               {edit ? (
                 <>

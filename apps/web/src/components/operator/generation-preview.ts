@@ -6,6 +6,14 @@ import type {
 
 type Create = Extract<GenerationAction, { action: 'create' }>;
 
+export function previewStorage() {
+  try {
+    return typeof window === 'undefined' ? undefined : window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** 기존 생성 화면의 미리보기 모드. 탭을 떠나면 초기화하고 실제 생성기에는 요청하지 않는다. */
 export function createGenerationPreview() {
   const jobs = new Map<string, GenerationDetail>();
@@ -88,6 +96,7 @@ function example({
             ];
   return {
     id: key,
+    previewSource: 'example',
     title,
     assessment,
     state: 'PASSED',
@@ -103,7 +112,7 @@ function example({
       candidate: {
         title,
         background: prompt,
-        minutes: 60,
+        minutes: { 초급: 60, 중급: 90, 고급: 120 }[level],
         level,
         questions,
         rules: ['판단 근거와 검증 방법을 함께 제시하세요.'],
@@ -128,10 +137,6 @@ function example({
       },
       trace: [],
     },
-    report: {
-      issues: [],
-      duplicate: { status: 'PASS', matches: [] },
-      review: { explanation: '테스트용 검수 결과입니다.', issues: [] },
-    },
+    report: null,
   };
 }

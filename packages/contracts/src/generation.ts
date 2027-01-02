@@ -74,6 +74,10 @@ export const generationAction = z.discriminatedUnion('action', [
 ]);
 export type GenerationAction = z.infer<typeof generationAction>;
 export const generationHeading = z.object({
+  manageable: z.boolean().optional(),
+  canInspect: z.boolean().optional(),
+  previewSource: z.enum(['raon', 'example']).optional(),
+  previewStage: z.enum(['select', 'generate', 'check', 'review']).optional(),
   assessment: assessmentType.nullish(),
   id: z.uuid(),
   title: z.string(),
@@ -83,9 +87,31 @@ export const generationHeading = z.object({
   published: z.string().nullable(),
   created: z.string(),
 });
+export const generationCatalogQuery = z.object({
+  view: z.enum(['all', 'draft', 'public']).optional(),
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  q: z.string().trim().max(120).default(''),
+  assessment: z
+    .enum(['all', 'knowledge', 'application', 'professional', 'other'])
+    .default('all'),
+});
+export type GenerationCatalogQuery = z.infer<typeof generationCatalogQuery>;
+export const generationPageSize = 15;
 export const generationDashboard = z.object({
+  catalog: z
+    .object({
+      all: z.int().nonnegative(),
+      draft: z.int().nonnegative(),
+      public: z.int().nonnegative(),
+      total: z.int().nonnegative(),
+      page: z.int().positive(),
+      pageSize: z.int().positive(),
+    })
+    .optional(),
   health: z.object({
     preview: z.boolean().optional(),
+    localRaon: z.boolean().optional(),
+    trialRaon: z.boolean().optional(),
     assessmentReady: z.boolean().optional(),
     repairReady: z.boolean().optional(),
     reviewRecoveryReady: z.boolean().optional(),

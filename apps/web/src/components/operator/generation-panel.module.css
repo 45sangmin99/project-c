@@ -33,7 +33,102 @@
   margin-block: 16px 24px;
 }
 .archive {
+  scroll-margin-top: 94px;
   padding-bottom: 8px;
+}
+.catalogTools,
+.selectionBar,
+.filters,
+.pages,
+.empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.catalogTools,
+.selectionBar {
+  justify-content: space-between;
+}
+.catalogTools {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 17px;
+}
+.filters {
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+}
+.filters select,
+.filters .search input[type='search'] {
+  height: 40px;
+  font-size: 0.875rem;
+  padding-block: 7px;
+}
+.search {
+  position: relative;
+  color: var(--muted);
+  min-width: 0;
+}
+.search svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.filters .search input[type='search'] {
+  width: 100%;
+  padding-left: 35px;
+}
+.scope {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+.selectionBar {
+  margin-block: 14px 4px;
+}
+.empty {
+  flex-direction: column;
+  padding: 60px 12px;
+  gap: 15px;
+}
+.pages {
+  justify-content: center;
+  padding: 18px 0 12px;
+  border-top: 1px solid var(--line);
+  gap: 5px;
+}
+.pages button {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  min-width: 34px;
+  color: var(--body);
+  border-radius: 9px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pages button[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+.pages button:not(:disabled):hover {
+  background: var(--soft);
+}
+.pages button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tabs button span {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.tabs button[aria-pressed='true'] span {
+  color: var(--green);
 }
 .archive > .row {
   margin-bottom: 18px;
@@ -488,6 +583,28 @@
   background: color-mix(in srgb, var(--ink) 5%, var(--surface));
 }
 @media (max-width: 680px) {
+  .filters {
+    width: 100%;
+  }
+  .search {
+    flex: 1;
+  }
+  .filters select {
+    max-width: 42%;
+  }
+  .catalogTools {
+    padding-bottom: 12px;
+  }
+  .catalogTools .tabs {
+    gap: 2px;
+  }
+  .catalogTools .tabs button {
+    padding: 8px 7px;
+    font-size: 0.82rem;
+  }
+  .catalogTools .tabs button span {
+    margin-left: 0;
+  }
   .review {
     padding: 12px;
   }
