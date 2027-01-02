@@ -3,6 +3,7 @@ import {
   conversationReview,
   type ConversationReview,
 } from './conversation-review.js';
+import { reviewPrompt } from './conversation-review-prompt.js';
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
   documentNotes,
@@ -435,7 +436,11 @@ export class WorkspaceAnalysisService {
     const running = this.verdictJobs.get(root);
     if (running) return running;
     const { turns } = pairTurns((await this.events.conversation(a)).lines);
-    const key = root + 'office-sol-v4-' + hash(JSON.stringify(turns)) + '.json';
+    const key =
+      root +
+      'office-sol-v5-' +
+      hash(JSON.stringify([reviewPrompt, turns])) +
+      '.json';
     const cached = await this.readObject(key);
     const concurrent = this.verdictJobs.get(root);
     if (concurrent) return concurrent;

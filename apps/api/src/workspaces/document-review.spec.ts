@@ -231,7 +231,19 @@ test('복기만 Sol로 전송하며 채점 키와 점수를 사용하지 않는�
     ]);
     expect(result.notes[0].mark).toBe('✓');
     expect(send).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(send.mock.calls[0][1].body))).toMatchObject({
+    const request = JSON.parse(String(send.mock.calls[0][1].body));
+    expect(request.messages).toEqual([
+      { role: 'system', content: expect.stringContaining('계획의 비중') },
+      { role: 'user', content: expect.any(String) },
+    ]);
+    expect(request.messages[0].content).toContain(
+      '이미 나중에 해결한 일을 다시 숙제로 주지 않는다',
+    );
+    expect(JSON.parse(request.messages[1].content)).toMatchObject({
+      targets: [1],
+      history: [{ turn: 1, prompt: '읽어봐', reply: '읽었습니다.' }],
+    });
+    expect(request).toMatchObject({
       model: 'gpt-6.2-sol',
       store: false,
     });
