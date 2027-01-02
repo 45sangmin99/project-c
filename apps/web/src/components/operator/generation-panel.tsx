@@ -43,9 +43,10 @@ const ASSESSMENTS = {
   application: {
     name: 'AI 활용평가',
     format: '객관식 1 + 주관식 2',
-    description: '에이전트로 PDF와 PNG를 대조해요.',
+    description:
+      '초급은 단답형, 중급부터는 지침과 정정 이력을 대조하고 판단 근거를 서술해요.',
     example:
-      '배송 지연 현황과 운영 기준을 비교해 우선 대응할 지역을 선정하는 문제',
+      '배송 지연 수치와 지원 기준을 대조해 인력을 배정하고, 정정된 자료로 결정을 재검토하는 문제',
     icon: Files,
   },
   professional: {

@@ -31,9 +31,18 @@ function hasMaterials(sheet: AssessmentSheet): boolean {
     return !sheet.submission.includes('corrected.csv');
   }
   if (!paths.has('brief.pdf') || !paths.has('evidence.png')) return false;
-  return sheet.assessment === 'application'
-    ? paths.size === 2
-    : paths.has('ledger.xlsx') && paths.has('events.txt');
+  if (sheet.assessment === 'application') {
+    if (sheet.answerFormat !== 'decision-v1') return paths.size === 2;
+    // 공개된 이력과 채점기가 사용하는 자료가 일치할 때만 시작한다.
+    const events = sheet.files.find((file) => file.path === 'events.txt');
+    return (
+      paths.size === 3 &&
+      !!events &&
+      !!sheet.materials &&
+      Buffer.from(events.body, 'base64').toString('utf8') === sheet.materials
+    );
+  }
+  return paths.has('ledger.xlsx') && paths.has('events.txt');
 }
 
 export async function readWorkspaceAssessment(

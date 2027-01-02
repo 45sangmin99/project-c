@@ -36,6 +36,8 @@ export function AssessmentResult({
 }) {
   const { total, rows, choices } = result;
   const knowledge = result.assessment === 'knowledge';
+  const short =
+    result.assessment === 'application' && rows.some((r) => r.id === 'short-2');
   const correct = choices.filter((item) => item.verdict === 'correct').length;
   const blank = choices.filter((item) => item.verdict === 'blank').length;
   const graded = rows.filter((r) => r.score !== null);
@@ -56,12 +58,18 @@ export function AssessmentResult({
       ? running
         ? '답안의 근거를 확인하고 있어요'
         : '일부 항목의 채점이 남았어요'
-      : !weakest
-        ? '모든 채점 기준을 충족했어요'
-        : weakest.source === 'calculation'
-          ? '원장과 다른 값을 확인해 보세요'
-          : (weakest.title.split(' · ').at(-1) ?? weakest.title) +
-            ' 부분을 보완해 보세요';
+      : short
+        ? '단답형 ' +
+          rows.length +
+          '문항 중 ' +
+          rows.filter((r) => r.score === r.points).length +
+          '문항을 맞혔어요'
+        : !weakest
+          ? '모든 채점 기준을 충족했어요'
+          : weakest.source === 'calculation'
+            ? '원장과 다른 값을 확인해 보세요'
+            : (weakest.title.split(' · ').at(-1) ?? weakest.title) +
+              ' 부분을 보완해 보세요';
   const hint = knowledge
     ? '정답 ' +
       correct +
@@ -79,7 +87,9 @@ export function AssessmentResult({
           : '확정된 점수는 그대로 두고 남은 ' +
             left +
             '개 항목만 다시 확인할 수 있어요.')
-      : (weakest?.detail ?? '제출한 답안과 근거를 항목별로 확인해 보세요.');
+      : short
+        ? '단답형은 문항당 50점이에요. 객관식은 정답 여부만 표시해요.'
+        : (weakest?.detail ?? '제출한 답안과 근거를 항목별로 확인해 보세요.');
   const rate = knowledge
     ? (100 * correct) / choices.length
     : incomplete
@@ -107,7 +117,9 @@ export function AssessmentResult({
                 : incomplete
                   ? '확인 항목'
                   : result.assessment === 'application'
-                    ? '서술형'
+                    ? short
+                      ? '단답형'
+                      : '서술형'
                     : '총점'}
             </span>
             <strong>
@@ -147,7 +159,9 @@ export function AssessmentResult({
           <h3>
             <ListChecks size={21} aria-hidden />
             {result.assessment === 'application'
-              ? '서술형 채점 결과'
+              ? short
+                ? '단답형 채점 결과'
+                : '서술형 채점 결과'
               : '항목별 결과'}
           </h3>
           {rows.map((row) => {

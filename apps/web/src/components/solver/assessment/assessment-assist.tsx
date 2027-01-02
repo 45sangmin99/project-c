@@ -15,10 +15,20 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import type { BrowserAssistantReply } from '@project-c/contracts';
 import { PracticeFailure } from '../practice/api';
 import type { PracticeLink } from '../practice/use-practice-link';
 import type { AssessmentSheet } from './assessment-sheet';
+import { attachmentUsage, useBrowserAssistant } from './use-browser-assistant';
 import styles from './assessment-assist.module.css';
+
+export type AskAssistant = (
+  question: string,
+  files: string[],
+  index: number,
+  signal?: AbortSignal,
+  retryOf?: string,
+) => Promise<string | BrowserAssistantReply>;
 
 interface AssessmentAssistProps {
   problem: AssessmentSheet;
@@ -27,13 +37,8 @@ interface AssessmentAssistProps {
   setAttached: Dispatch<SetStateAction<string[]>>;
   onClose: () => void;
   link?: PracticeLink;
-  onAsk?: (
-    question: string,
-    files: string[],
-    index: number,
-    signal?: AbortSignal,
-    retryOf?: string,
-  ) => Promise<string>;
+  attemptId?: string;
+  onAsk?: AskAssistant;
 }
 
 interface Turn {
@@ -92,6 +97,19 @@ function exampleReply(problem: AssessmentSheet, turn: Turn) {
   const prompt = problem.questions[index];
   if (/제출|양식|보고서|작성/.test(question)) {
     return problem.submission;
+  }
+  if (problem.answerFormat === 'id-list-v1' && index > 0) {
+    return index === 1
+      ? '조건에 맞는 ID 한 개만 입력하세요. 입력 예시 X'
+      : '조건에 맞는 ID를 알파벳순으로 정렬하고 쉼표로 구분하세요. 입력 예시 X,Z';
+  }
+  if (
+    problem.answerFormat === 'decision-v1' &&
+    /검산|확인|방법|어떻게|구분/.test(question)
+  ) {
+    return index === 2
+      ? '마감 시각과 승인 상태를 먼저 확인하세요. 기록이 여러 건이면 같은 ID의 같은 항목끼리 묶어 보세요.'
+      : '원본에서 먼저 검토 자격을 확인한 뒤, 자격이 있는 곳끼리 지침의 지표로 순위를 비교해 보세요.';
   }
   if (isReport && !problem.files.length && /검증|확인|테스트/.test(question)) {
     return (
@@ -152,11 +170,14 @@ export function AssessmentAssist({
   setAttached,
   onClose,
   onAsk,
+  attemptId,
   link,
 }: AssessmentAssistProps) {
   const [target, setTarget] = useState(index);
   const [text, setText] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
+  const { limits, checking, failure, seconds, accept, reload } =
+    useBrowserAssistant(attemptId, setTurns);
   const [isOpen, setIsOpen] = useState(false);
   const [error, setError] = useState('');
   const logRef = useRef<HTMLDivElement>(null);
@@ -192,8 +213,23 @@ export function AssessmentAssist({
       current.messages.length > 0 ||
       !!current.active
     : turns.length > 0;
-  const singleTurn = !!onAsk && !link;
-  const suggestions = singleTurn
+  const { total: tokens, unavailable } = attachmentUsage(
+    attached,
+    limits?.attachmentTokens,
+  );
+  const overLimit =
+    !!limits && tokens !== undefined && tokens > limits.attachmentLimit;
+  const disabled =
+    !available ||
+    isBusy ||
+    checking ||
+    !!failure ||
+    !!limits?.pending ||
+    limits?.remaining === 0 ||
+    seconds > 0 ||
+    !!unavailable ||
+    overLimit;
+  const suggestions = !link
     ? []
     : isReport
       ? ['과제를 어떻게 나눠 진행할까?', '제출할 내용을 정리해 줘']
@@ -244,7 +280,7 @@ export function AssessmentAssist({
   }
 
   async function ask(message: string, retryOf?: string) {
-    if (!message.trim() || isBusy || !available) return;
+    if (!message.trim() || disabled) return;
     const turn = {
       question: message.trim(),
       files: attached,
@@ -278,7 +314,7 @@ export function AssessmentAssist({
     const request = new AbortController();
     inFlight.current = request;
     try {
-      const answer = onAsk
+      const result = onAsk
         ? await onAsk(
             turn.question,
             turn.files,
@@ -287,7 +323,9 @@ export function AssessmentAssist({
             retryOf,
           )
         : exampleReply(problem, turn);
+      const answer = typeof result === 'string' ? result : result.answer;
       if (!answer.trim()) throw new Error();
+      if (typeof result !== 'string') accept(result);
       setTurns([...turns, { ...turn, answer }]);
     } catch (error) {
       if (error instanceof PracticeFailure && error.retryId)
@@ -301,6 +339,7 @@ export function AssessmentAssist({
       setTarget(turn.index);
       setText(turn.question);
       setAttached((paths) => [...new Set([...turn.files, ...paths])]);
+      if (attemptId) reload();
       setError(
         request.signal.aborted
           ? '답변 생성을 중단했어요.'
@@ -319,22 +358,37 @@ export function AssessmentAssist({
         <span className={styles.logo} aria-hidden="true" />
         <strong>AI 어시스트</strong>
         <span className={styles.badge}>
-          {link || onAsk ? 'RAON' : '예시 응답'}
+          {limits
+            ? `${limits.remaining}/${limits.limit}회 남음`
+            : link || onAsk
+              ? 'RAON'
+              : '예시 응답'}
         </span>
         <button type="button" aria-label="AI 어시스트 닫기" onClick={onClose}>
           <ArrowRight size={18} />
         </button>
       </header>
       <div className={styles.log} ref={logRef} role="log" aria-live="polite">
-        {!hasMessages && (
+        {!hasMessages && !checking && !limits?.pending && (
           <>
             <p className={styles.intro}>
-              {singleTurn
-                ? 'AI는 이번 질문과 첨부한 자료만 볼 수 있어요. 이전 대화는 참고하지 않아요.'
+              {!link
+                ? (isReport ? '과제 지문' : '공통 지문과 선택한 문항') +
+                  '을 읽고 최근 질문과 답변 10쌍을 참고해요. 필요한 파일은 질문마다 다시 첨부해 주세요.'
                 : isReport
                   ? '과제와 제공 자료에 관해 질문해 보세요.'
                   : `1~${problem.questions.length}번 문제에 관해 질문해 보세요.`}
             </p>
+            {!link && (
+              <div className={styles.tip}>
+                <strong>질문 예시</strong>
+                <p>
+                  {problem.files.length
+                    ? '첨부한 자료에서 기준을 충족하지 못한 항목과 그 이유만 알려 줘.'
+                    : '지문에서 판단 기준과 예외 조건을 구분해 줘.'}
+                </p>
+              </div>
+            )}
             {suggestions.map((message) => (
               <button
                 className={styles.suggestion}
@@ -389,17 +443,30 @@ export function AssessmentAssist({
         }}
       >
         {!available && <p role="status">RAON 연결을 확인하고 있어요.</p>}
+        {checking && <p role="status">남은 횟수와 대화를 확인하고 있어요.</p>}
+        {failure && (
+          <p role="alert">
+            {failure}{' '}
+            <button type="button" className={styles.retry} onClick={reload}>
+              다시 확인
+            </button>
+          </p>
+        )}
+        {!failure && !checking && limits?.pending && (
+          <p role="status">보낸 질문의 답변을 기다리고 있어요.</p>
+        )}
         {error && (
           <p role="alert">
             {error}{' '}
             {retry &&
-              !isBusy &&
+              !disabled &&
               text.trim() === retry.message &&
               (isReport || target === retry.index) &&
               JSON.stringify(attached) === JSON.stringify(retry.files) && (
                 <button
                   type="button"
                   className="underline"
+                  disabled={disabled}
                   onClick={() => void ask(text, retry.id)}
                 >
                   같은 요청 다시 보내기
@@ -421,6 +488,14 @@ export function AssessmentAssist({
                   onChange={() => toggle(path)}
                 />
                 {path}
+                {limits && (
+                  <small>
+                    {limits.attachmentTokens[path] === undefined
+                      ? '자료 확인 불가'
+                      : limits.attachmentTokens[path].toLocaleString('ko-KR') +
+                        ' 토큰'}
+                  </small>
+                )}
               </label>
             ))}
           </div>
@@ -429,7 +504,7 @@ export function AssessmentAssist({
           {!isReport && (
             <label>
               <select
-                aria-label={singleTurn ? '질문을 기록할 문제' : '질문할 문제'}
+                aria-label="질문할 문제"
                 value={target}
                 onChange={(e) => setTarget(Number(e.target.value))}
               >
@@ -471,6 +546,37 @@ export function AssessmentAssist({
             ))}
           </div>
         )}
+        {!link && !attemptId && (
+          <div className={styles.usage}>
+            <span>실제 시험은 10회 · 질문 간격 30초</span>
+            {!!problem.files.length && <span>첨부 한도 20,000 토큰</span>}
+          </div>
+        )}
+        {limits && (
+          <div className={styles.usage}>
+            <span>
+              {limits.remaining === 0
+                ? '질문 횟수를 모두 사용했어요.'
+                : seconds > 0
+                  ? `다음 질문까지 ${seconds}초`
+                  : '질문 간격 30초'}
+            </span>
+            {!!problem.files.length && (
+              <span className={overLimit ? styles.exceeded : undefined}>
+                첨부 {tokens?.toLocaleString('ko-KR') ?? '–'} /{' '}
+                {limits.attachmentLimit.toLocaleString('ko-KR')} 토큰
+              </span>
+            )}
+          </div>
+        )}
+        {unavailable && (
+          <p role="alert">
+            {unavailable} 자료를 읽을 수 없어요. 첨부를 해제해 주세요.
+          </p>
+        )}
+        {overLimit && (
+          <p role="alert">첨부 한도를 넘었어요. 파일을 나눠 질문해 주세요.</p>
+        )}
         <div className={styles.input}>
           <textarea
             ref={inputRef}
@@ -479,7 +585,7 @@ export function AssessmentAssist({
             maxLength={8000}
             value={text}
             placeholder={
-              singleTurn
+              !link
                 ? problem.files.length
                   ? '필요한 자료는 매번 첨부해 주세요.'
                   : '필요한 내용과 요청을 함께 적어 주세요.'
@@ -514,7 +620,7 @@ export function AssessmentAssist({
             </button>
           ) : (
             <button
-              disabled={isBusy || !available || !text.trim()}
+              disabled={disabled || !text.trim()}
               type="submit"
               aria-label="질문 보내기"
             >

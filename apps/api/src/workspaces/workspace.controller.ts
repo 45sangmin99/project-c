@@ -54,7 +54,7 @@ import { WorkspaceStore } from './workspace-store.js';
 import { readWorkspaceAssessment } from './workspace-assessment.js';
 import { gradeSubmission } from './assessment-grade.js';
 import { readBrowserAnswers, saveBrowserAnswers } from './browser-answers.js';
-import { askBrowserAgent } from './browser-chat.js';
+import { askBrowserAgent, readBrowserAssistant } from './browser-chat.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import { WorkspaceEvents } from './workspace-events.js';
 
@@ -249,7 +249,17 @@ export class WorkspaceController {
     return this.analysis.activity(u.id, id, after ?? 0);
   }
 
+  @Get(':id/agent')
+  @Header('Cache-Control', 'private, no-store')
+  assistant(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+  ) {
+    return readBrowserAssistant(this.store, u.id, id, this.events);
+  }
+
   @Post(':id/agent')
+  @Header('Cache-Control', 'private, no-store')
   @HttpCode(200)
   async agent(
     @User() u: CurrentUser,

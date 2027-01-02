@@ -83,7 +83,20 @@
   font-size: 13px;
 }
 .intro {
-  margin-bottom: 22px;
+  margin: 10px 0 16px;
+  word-break: keep-all;
+}
+.tip {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  word-break: keep-all;
+  font-size: 13px;
+}
+.tip strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--accent-ink);
 }
 .suggestion {
   margin-top: 8px;
@@ -210,6 +223,11 @@
   padding: 7px;
   cursor: pointer;
 }
+.files small {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  color: var(--muted);
+}
 .files input[type='checkbox'] {
   margin: 0;
   accent-color: var(--body);
@@ -224,6 +242,26 @@
   border-radius: 12px;
   padding: 2px 8px;
   font-size: 12px;
+}
+.usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin: 0 1px 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.usage .exceeded {
+  color: var(--retry-ink);
+  font-weight: 600;
+}
+.retry {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .input {
   padding: 9px;

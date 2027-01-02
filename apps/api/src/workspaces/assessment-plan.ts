@@ -10,8 +10,11 @@ import { z } from 'zod';
 import {
   auditLedger,
   checkCsv,
+  checkShortAnswers,
+  checkDecisions,
   compareRows,
   explainComparison,
+  idTasks,
   selection,
 } from './assessment-checks.js';
 
@@ -19,6 +22,7 @@ const text = z.string().trim().min(1).max(8000);
 const source = z.object({
   kind: assessmentType,
   candidate: z.object({
+    answerFormat: z.enum(['id-list-v1', 'decision-v1']).optional(),
     title: text,
     background: text,
     rules: z.array(text).max(20),
@@ -34,12 +38,13 @@ const source = z.object({
 });
 const rubric = z.object({
   assessment: assessmentType,
+  idTasks: idTasks.optional(),
   explanations: z.array(text).length(3).optional(),
   choiceNotes: z
     .array(z.array(text.max(200)).length(4).nullable())
     .length(3)
     .optional(),
-  rubric: z.array(z.tuple([text, z.int().positive().max(100), text])).length(3),
+  rubric: z.array(z.tuple([text, z.int().min(0).max(100), text])).length(3),
 });
 const result = z.object({ result: z.record(z.string(), text) });
 const correct = result.extend({ explanation: text });
@@ -56,10 +61,19 @@ export function readPaper(raw: unknown) {
   const guide = rubric.parse(JSON.parse(grading));
   const reference = correct.parse(JSON.parse(answer));
   const negative = result.parse(JSON.parse(wrong));
+  const short = candidate.answerFormat === 'id-list-v1';
   const names =
-    kind === 'knowledge' ? ['1번', '2번', '3번'] : ['기술', '의도', '인지'];
+    kind === 'knowledge' || short
+      ? ['1번', '2번', '3번']
+      : ['기술', '의도', '인지'];
   if (
     guide.assessment !== kind ||
+    short !== Boolean(guide.idTasks) ||
+    (candidate.answerFormat && kind !== 'application') ||
+    (candidate.answerFormat === 'decision-v1') !== Boolean(data.changes) ||
+    guide.rubric.some(([, points], i) =>
+      short ? points !== [0, 50, 50][i] : !points,
+    ) ||
     guide.rubric.some(([name], i) => name !== names[i]) ||
     guide.rubric.reduce((s, r) => s + r[1], 0) !== 100 ||
     JSON.stringify(candidate.rows) !== JSON.stringify(data.rows ?? [])
@@ -75,6 +89,7 @@ export function readPaper(raw: unknown) {
     paths,
     explanations: guide.explanations,
     choiceNotes: guide.choiceNotes,
+    idTasks: guide.idTasks,
     criteria: guide.rubric,
     reference,
     negative: negative.result,
@@ -180,9 +195,26 @@ export function planAssessment(
     const comparison = compareRows(data, key['1번']);
     calculation = comparison;
     objective(0, parts?.[1] ?? '', comparison);
-    essay(0, '2번 · 수치 검산', parts?.[2] ?? '');
-    essay(1, '2번 · 조건 적용', parts?.[2] ?? '');
-    essay(2, '3번 · 판단 근거', parts?.[3] ?? '');
+    if (paper.idTasks) {
+      rows.push(
+        ...checkShortAnswers(comparison, paper.idTasks, key, [
+          parts?.[2] ?? '',
+          parts?.[3] ?? '',
+        ]),
+      );
+    } else if (candidate.answerFormat === 'decision-v1') {
+      calculation = {
+        ...comparison,
+        review: checkDecisions(data, candidate.materials, comparison),
+      };
+      essay(0, '2번 · 원본 순위와 수치 검산', parts?.[2] ?? '');
+      essay(1, '2번 · 제안과 자격 기준 대조', parts?.[2] ?? '');
+      essay(2, '3번 · 정정 내역과 최종 결정', parts?.[3] ?? '');
+    } else {
+      essay(0, '2번 · 수치 검산', parts?.[2] ?? '');
+      essay(1, '2번 · 조건 적용', parts?.[2] ?? '');
+      essay(2, '3번 · 판단 근거', parts?.[3] ?? '');
+    }
   } else {
     const report = file('report.md');
     if (paper.paths.includes('corrected.csv')) {

@@ -153,6 +153,7 @@ export const generationDetail = generationHeading.extend({
       assessment: assessmentType.optional(),
       candidate: z.object({
         title: z.string(),
+        answerFormat: z.enum(['id-list-v1', 'decision-v1']).optional(),
         background: z.string(),
         minutes: z.number(),
         level,
@@ -200,6 +201,7 @@ export type GenerationDetail = z.infer<typeof generationDetail>;
 // 관리자 미리보기와 실제 응시는 같은 변환기를 쓰되, 응시자에게 공개할 필드만 선택한다.
 const candidate = generationDetail.shape.draft.unwrap().shape.candidate.pick({
   title: true,
+  answerFormat: true,
   background: true,
   minutes: true,
   rules: true,
@@ -229,6 +231,21 @@ export const assessmentSheet = candidate.extend({
   files: generationDetail.shape.attachments.unwrap(),
 });
 export type AssessmentSheet = z.infer<typeof assessmentSheet>;
+
+// 입력 중에는 형식만 안내한다. 원본 자료에서 계산한 정답은 제출 후에만 비교한다.
+export function idAnswerIssue(value: string, multiple: boolean) {
+  if (!value.trim()) return '';
+  const input = value.trim();
+  if (!multiple)
+    return /^[A-Z]$/.test(input) ? '' : '대문자 ID 한 개만 입력하세요. 예시 X';
+  if (!/^[A-Z](,[A-Z])*$/.test(input))
+    return '대문자 ID 사이에 공백 없이 쉼표를 넣으세요. 예시 X,Z';
+  const ids = input.split(',');
+  if (new Set(ids).size !== ids.length) return '같은 ID는 한 번만 입력하세요.';
+  if (ids.join() !== ids.sort().join())
+    return 'ID를 알파벳 오름차순으로 입력하세요.';
+  return '';
+}
 export const workspaceAssessment = z.object({
   assessmentType: assessmentType.nullable(),
   sheet: assessmentSheet.nullable(),
@@ -261,6 +278,32 @@ export const browserChatInput = z.strictObject({
   index: z.int().min(0).max(2),
 });
 export type BrowserChatInput = z.infer<typeof browserChatInput>;
+
+const assistantQuota = z.object({
+  limit: z.int().positive(),
+  remaining: z.int().nonnegative(),
+  cooldownMs: z.int().nonnegative(),
+});
+export const browserAssistantReply = assistantQuota.extend({
+  answer: z.string(),
+});
+export type BrowserAssistantReply = z.infer<typeof browserAssistantReply>;
+export const browserAssistantStatus = assistantQuota.extend({
+  pending: z.boolean(),
+  attachmentLimit: z.int().positive(),
+  attachmentTokens: z.record(z.string(), z.int().nonnegative()),
+  history: z
+    .array(
+      z.object({
+        question: z.string(),
+        answer: z.string(),
+        index: z.int().min(0).max(2),
+        files: z.array(z.string()),
+      }),
+    )
+    .max(10),
+});
+export type BrowserAssistantStatus = z.infer<typeof browserAssistantStatus>;
 
 export const choiceMarks = '①②③④';
 

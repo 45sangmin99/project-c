@@ -73,6 +73,23 @@ function scenario(row: unknown, changes: Partial<Attempt> = {}) {
   };
 }
 
+test('정정형 활용평가는 지침, 원본과 일치하는 정정 이력 세 가지가 모두 필요하다', async () => {
+  const row = published('application');
+  const materials = '15:24 | C | AFTER | 140 | 승인';
+  Object.assign(row.draft.candidate, {
+    answerFormat: 'decision-v1',
+    materials,
+  });
+  await expect(scenario(row).read()).rejects.toThrow();
+  row.attachments.push({
+    path: 'events.txt',
+    body: Buffer.from('다른 이력').toString('base64'),
+  });
+  await expect(scenario(row).read()).rejects.toThrow();
+  row.attachments[2].body = Buffer.from(materials).toString('base64');
+  const view = await scenario(row).read();
+  expect(view.sheet?.files).toHaveLength(3);
+});
 test('준비 중에는 유형만 반환하고 지문·첨부·정답은 조회하지 않는다', async () => {
   const s = scenario(published('professional'), {
     state: 'READY',

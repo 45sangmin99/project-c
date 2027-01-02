@@ -13,7 +13,7 @@ import {
   explainComparison,
 } from './assessment-checks.js';
 import { currentReport, gradeSubmission } from './assessment-grade.js';
-import { reviewCriteria } from './assessment-grade-mcp.js';
+import { gradeContext, reviewCriteria } from './assessment-grade-mcp.js';
 import { examReport, planAssessment, readPaper } from './assessment-plan.js';
 import { assertOwner, type Attempt } from './workspace-policy.js';
 
@@ -353,6 +353,139 @@ function scenario(
       gradeSubmission(store, storage, events, u, id, { retry }),
   };
 }
+test('정정형은 원본과 마감별 계산을 분리해 서술형 채점에만 인계한다', async () => {
+  const changes = [
+    ['15:08', 'A', 'AFTER', 100, '승인'],
+    ['15:24', 'C', 'AFTER', 140, '승인'],
+    ['15:48', 'C', 'BEFORE', 100, '승인'],
+    ['15:53', 'C', 'AFTER', 80, '대기'],
+    ['15:57', 'C', 'BEFORE', 90, '반려'],
+    ['16:00', 'A', 'AFTER', 245, '승인'],
+    ['16:07', 'C', 'AFTER', 142, '승인'],
+    ['16:13', 'C', 'BEFORE', 90, '승인'],
+  ];
+  const materials = [
+    '정정 이력',
+    '처리 시각 | ID | 항목 | 변경 후 건수 | 상태',
+    ...changes.map((row) => row.join(' | ')),
+  ].join('\n');
+  const original = fixture('application');
+  const raw = {
+    ...original,
+    data: { ...facts, extended: true, changes },
+    candidate: {
+      ...original.candidate,
+      answerFormat: 'decision-v1',
+      materials,
+    },
+  };
+  const p = planAssessment(readPaper(raw), application());
+  expect(p.choices[0].verdict).toBe('correct');
+  expect(p.tasks.map((t) => t.id)).toEqual(['essay-0', 'essay-1', 'essay-2']);
+  const context = JSON.parse(await gradeContext(p, p.tasks, []));
+  const {
+    original: rank,
+    proposal,
+    snapshots,
+  } = context.verify_calculation.review;
+  expect(rank[0].id).toBe('B');
+  expect(proposal).toMatchObject({ id: 'C', eligible: false });
+  expect(
+    snapshots[0].ranked.slice(0, 2).map((r: { id: string }) => r.id),
+  ).toEqual(['A', 'C']);
+  expect(snapshots[0].applied).toEqual({
+    'A.AFTER': '16:00',
+    'C.BEFORE': '15:48',
+    'C.AFTER': '15:24',
+  });
+  expect(snapshots[1].ranked[0]).toMatchObject({
+    id: 'C',
+    before: 100,
+    after: 142,
+  });
+  expect(snapshots[1].applied['C.AFTER']).toBe('16:07');
+  expect(context.check_constraints.materials).toBe(materials);
+  const changed = {
+    ...raw,
+    candidate: {
+      ...raw.candidate,
+      materials: materials.replace('반려', '승인'),
+    },
+  };
+  expect(() => planAssessment(readPaper(changed), application())).toThrow(
+    '정정 이력',
+  );
+});
+
+function shortFixture(second = 'C', third = 'A,B') {
+  const raw = fixture('application');
+  return {
+    ...raw,
+    candidate: { ...raw.candidate, answerFormat: 'id-list-v1' },
+    grading: JSON.stringify({
+      assessment: 'application',
+      idTasks: { analysis: 'overall', decision: 'ten' },
+      rubric: [
+        ['1번', 0, '정오'],
+        ['2번', 50, 'ID 한 개'],
+        ['3번', 50, 'ID 목록'],
+      ],
+    }),
+    correct: JSON.stringify({
+      result: { '1번': '② B', '2번': second, '3번': third },
+      explanation: '비공개 해설 예시',
+    }),
+  };
+}
+function shortFile(second: string, third: string) {
+  return {
+    path: 'report.md',
+    text: '## 1번\n4\n\n## 2번\n' + second + '\n\n## 3번\n' + third,
+  };
+}
+test('단답형은 원본에서 재계산하고 객관식 오답이나 풀이 근거 없이도 두 답을 채점한다', async () => {
+  const x = scenario('application');
+  x.db.execute.mockResolvedValue({ rows: [shortFixture()] });
+  x.storage.open.mockResolvedValue(shortFile('C', 'A,B'));
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const r = await x.run();
+  expect(r).toMatchObject({
+    state: 'complete',
+    total: 100,
+    choices: [{ verdict: 'incorrect' }],
+    rows: [
+      { id: 'short-2', score: 50 },
+      { id: 'short-3', score: 50 },
+    ],
+  });
+  expect(x.events.history).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+test('단답형은 공란·오답·순서·중복을 구분하고 잘못된 정답표는 거부한다', () => {
+  const paper = readPaper(shortFixture());
+  for (const [input, issue] of [
+    ['B,A', '오름차순'],
+    ['A,A,B', '한 번만'],
+    ['A, B', '공백 없이'],
+  ]) {
+    const p = planAssessment(paper, [shortFile('', input)]);
+    expect(p.rows.map((r) => r.score)).toEqual([0, 0]);
+    expect(p.rows[0].title).toContain('미응답');
+    expect(p.rows[1].detail).toContain(issue);
+  }
+  expect(
+    planAssessment(paper, [shortFile('B', 'A,B')]).rows.map((r) => r.score),
+  ).toEqual([0, 50]);
+  expect(() =>
+    planAssessment(readPaper(shortFixture('F')), [shortFile('F', 'A,B')]),
+  ).toThrow('정답표');
+  expect(() =>
+    planAssessment(readPaper(shortFixture('C', 'A,F')), [
+      shortFile('C', 'A,F'),
+    ]),
+  ).toThrow('정답표');
+});
 test('타인, 미제출, 가상환경, 기업 과제, 이전 평가에 새 채점을 시작하지 않는다', async () => {
   const x = scenario('knowledge');
   await expect(x.run(undefined, randomUUID())).rejects.toThrow();

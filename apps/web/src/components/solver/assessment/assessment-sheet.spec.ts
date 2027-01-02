@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { AssessmentType, GenerationDetail } from '@project-c/contracts';
+import {
+  idAnswerIssue,
+  type AssessmentType,
+  type GenerationDetail,
+} from '@project-c/contracts';
 import {
   questionCount,
   parseResponseFiles,
@@ -109,6 +113,27 @@ describe('생성 문제 풀이 화면', () => {
     expect(responseFiles(sheet, ['2', '조건 대조', '문서 1쪽'])[0].text).toBe(
       '## 1번\n2\n\n## 2번\n조건 대조\n\n## 3번\n문서 1쪽',
     );
+  });
+  it('단답형 형식과 입력 순서를 보존하고 정답과 무관하게 형식 오류만 안내한다', () => {
+    const detail = example(
+      'application',
+      [choice, 'ID 하나', 'ID 목록'],
+      '대문자로 입력',
+    );
+    detail.draft!.candidate.answerFormat = 'id-list-v1';
+    const sheet = toAssessmentSheet(detail);
+    expect(sheet.answerFormat).toBe('id-list-v1');
+    const values = ['3', 'D', 'B,D,F'];
+    expect(
+      parseResponseFiles(sheet, responseFiles(sheet, values)).values,
+    ).toEqual(values);
+    expect(idAnswerIssue('X', false)).toBe('');
+    expect(idAnswerIssue('X,Z', true)).toBe('');
+    expect(idAnswerIssue('a', false)).toContain('대문자');
+    expect(idAnswerIssue('X,Z', false)).toContain('한 개');
+    expect(idAnswerIssue('X, Z', true)).toContain('공백');
+    expect(idAnswerIssue('Z,X', true)).toContain('오름차순');
+    expect(idAnswerIssue('X,X', true)).toContain('한 번만');
   });
   it('전문평가의 요구사항은 단일 과제로 표시하고 요청된 경우에만 정정표를 추가한다', () => {
     const sheet = toAssessmentSheet(
