@@ -3,6 +3,7 @@ import { storedGrade, storedReview, replayNotes } from '@project-c/contracts';
 import {
   adviceContext,
   coachTurn,
+  judgeTurns,
   scoreDocuments,
   documentNotes,
   documentPrompts,
@@ -180,6 +181,10 @@ test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경
   });
   expect(() => adviceContext(turns, 4)).toThrow();
   const note = {
+    mark: '✓',
+    decision: '',
+    check: '',
+    outcome: '',
     title: '버전별 저장 선택',
     review: '문서 수정 후 같은 질문을 다시 보내 보세요.',
     retry: '',
@@ -188,4 +193,57 @@ test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경
   await expect(
     coachTurn(input, async () => ({ ...note, score: 99 })),
   ).rejects.toThrow();
+});
+
+test('23개 대화 전부를 독립적으로 판단하고 실패한 장면만 재개한다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const turns = Array.from({ length: 23 }, (_, i) => ({
+    prompt: '요청 ' + i,
+    reply: '답변 ' + i,
+  }));
+  const notes: Parameters<typeof judgeTurns>[1] = [];
+  const note = {
+    mark: '!',
+    title: '범위 지정',
+    review: '확인할 대상을 좁혔어요.',
+    retry: '',
+  };
+  const ask = vi.fn(async (prompt: string) => {
+    if (prompt.includes('"prompt":"요청 2"')) throw Error();
+    return note;
+  });
+  await judgeTurns(turns, notes, async () => {}, ask);
+  expect(notes).toHaveLength(22);
+  expect(ask).toHaveBeenCalledTimes(24);
+  ask.mockClear().mockResolvedValue(note);
+  await judgeTurns(turns, notes, async () => {}, ask);
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(notes.map((n) => n.turn)).toEqual(turns.map((_, i) => i + 1));
+});
+test('극단 판정은 사용자 판단과 실제 답변의 인용을 검증한다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const input = {
+    prompt: '구버전 재사용 위험. 수정 전후 비교해 줘',
+    reply: '구버전이 반환됐어요',
+    previous: '',
+  };
+  const note = {
+    mark: '!!',
+    decision: '구버전 재사용 위험',
+    check: '수정 전후 비교',
+    outcome: input.reply,
+    title: '버전 검증',
+    review: '결함을 찾았어요',
+    retry: '다시 비교해 주세요',
+  };
+  expect((await coachTurn(input, async () => note)).mark).toBe('!!');
+  expect(
+    (await coachTurn(input, async () => ({ ...note, check: note.decision })))
+      .mark,
+  ).toBe('!');
+  const bad = { ...note, mark: '??', decision: '버전 조건 삭제', check: '' };
+  expect(
+    (await coachTurn({ ...input, prompt: bad.decision }, async () => bad)).mark,
+  ).toBe('??');
+  expect((await coachTurn(input, async () => bad)).mark).toBe('?!');
 });
