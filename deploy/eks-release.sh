@@ -40,7 +40,9 @@ cleanup() {
 }
 trap cleanup EXIT
 aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
-for role in api web; do
+roles=(api web)
+if [[ "${PUBLISH_SIDECAR:-false}" == true ]]; then roles+=(sidecar); fi
+for role in "${roles[@]}"; do
   tag="$role-dev-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   dest="$registry/$repository:$tag"
   docker tag "project-c-dev-$role:$GITHUB_SHA" "$dest"
@@ -49,6 +51,9 @@ for role in api web; do
     --query 'imageDetails[0].imageDigest' --output text)
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
   export "${role^^}_DIGEST=$digest"
+  if [[ "$role" == sidecar ]]; then
+    echo "Verified sidecar image: $registry/$repository@$digest"
+  fi
 done
 
 # Keep the cluster CA and original DNS name when dialing the local session endpoint.

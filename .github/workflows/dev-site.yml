@@ -9,6 +9,8 @@ permissions:
 concurrency:
   group: project-c-dev-site-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  PUBLISH_SIDECAR: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-sidecar]') }}
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -51,7 +53,18 @@ jobs:
         run: bash deploy/build-api.sh
       - name: Export the tested images
         if: github.event_name == 'push'
-        run: docker save "project-c-dev-web:$GITHUB_SHA" "project-c-dev-api:$GITHUB_SHA" -o "$RUNNER_TEMP/web.tar"
+        run: |
+          images=("project-c-dev-web:$GITHUB_SHA" "project-c-dev-api:$GITHUB_SHA")
+          if [[ "$PUBLISH_SIDECAR" == true ]]; then
+            image="project-c-dev-sidecar:$GITHUB_SHA"
+            docker build --target sidecar --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -t "$image" -f infra/desktop-agent/Dockerfile.workspace infra/desktop-agent
+            docker run --rm --network none --entrypoint node "$image" --check workspace/sidecar.mjs
+            docker run --rm --network none --entrypoint node "$image" --input-type=module -e "import './workspace/journal.mjs'; import './workspace/snapshots.mjs'"
+            node --test infra/desktop-agent/workspace-evidence.test.mjs
+            images+=("$image")
+          fi
+          docker save "${images[@]}" -o "$RUNNER_TEMP/web.tar"
       - name: Keep this delivery for one day
         if: github.event_name == 'push'
         id: upload
@@ -94,7 +107,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
           echo "$DIGEST  $archive" | sha256sum --check -
           unzip -p "$archive" web.tar | docker load
-          for role in api web; do
+          roles=(api web)
+          if [[ "$PUBLISH_SIDECAR" == true ]]; then roles+=(sidecar); fi
+          for role in "${roles[@]}"; do
             label=$(docker inspect --type=image -f '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "project-c-dev-$role:$GITHUB_SHA")
             test "$label" = "$GITHUB_SHA"
           done
