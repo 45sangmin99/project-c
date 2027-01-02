@@ -1,5 +1,5 @@
 import { PROBLEM_TEXT_LIMITS, PROBLEM_TIME_LIMITS } from '@project-c/contracts';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { DIFFICULTIES } from '../problems/problem';
 import { TextArea, TextInput } from '../ui/fields';
 import type { ProblemContent } from './authored-problem';
@@ -36,6 +36,25 @@ export function ShownFields({
   asks,
   isReadOnly,
 }: ShownFieldsProps) {
+  const [models, setModels] = useState<string[]>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/v1/attempts/coding-models', {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw Error();
+        const ids: unknown = await res.json();
+        if (Array.isArray(ids) && ids.every((v) => typeof v === 'string'))
+          setModels(ids);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setModels([]);
+      });
+    return () => controller.abort();
+  }, []);
+  const allowed = content.allowedModels;
   function getInputProps(id: string) {
     const isMissing = missingIds.has(id);
     return {
@@ -151,6 +170,56 @@ export function ShownFields({
         }
         isReadOnly={isReadOnly}
       />
+      <fieldset
+        className="grid gap-2 border-t border-line pt-4"
+        disabled={isReadOnly}
+      >
+        <legend className="label-field">코딩 모델</legend>
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={!allowed}
+            disabled={!models?.length && !allowed}
+            onChange={(e) =>
+              onChange({ allowedModels: e.target.checked ? undefined : models })
+            }
+          />
+          제한 없음
+        </label>
+        {allowed ? (
+          <>
+            <p className="text-cell text-muted">
+              이 문제에서는 선택한 모델만 Pi로 사용할 수 있어요.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[...new Set([...(models ?? []), ...allowed])].map((id) => (
+                <label key={id} className="flex items-center gap-2 text-cell">
+                  <input
+                    type="checkbox"
+                    checked={allowed.includes(id)}
+                    disabled={allowed.length === 1 && allowed.includes(id)}
+                    onChange={(e) =>
+                      onChange({
+                        allowedModels: e.target.checked
+                          ? [...allowed, id]
+                          : allowed.filter((m) => m !== id),
+                      })
+                    }
+                  />
+                  {id}
+                  {models && !models.includes(id) && ' (연결 안 됨)'}
+                </label>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p className="text-cell text-muted">
+            {models?.length === 0
+              ? '연결된 모델 목록을 불러오지 못했어요.'
+              : '새로 연결되는 모델도 사용할 수 있어요.'}
+          </p>
+        )}
+      </fieldset>
       <div className="border-t border-line pt-[18px]">
         <h3 className="label-field">응시자가 제출할 것</h3>
         <p className="mt-1">소스코드, 실행 가능한 앱, 테스트 코드, 관련 문서</p>

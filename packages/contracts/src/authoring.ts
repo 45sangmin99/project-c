@@ -39,7 +39,12 @@ const hiddenFileSchema = starterFileSchema.extend({
 });
 
 /** 출제하는 문제. 덜 적었어도 임시 저장할 수 있다. */
+export const allowedModelsSchema = z
+  .array(z.string().regex(/^[\w.:/@-]{1,160}$/))
+  .min(1)
+  .refine((ids) => new Set(ids).size === ids.length);
 export const problemContentSchema = z.object({
+  allowedModels: allowedModelsSchema.optional(),
   title: z.string().max(PROBLEM_TEXT_LIMITS.title),
   client: z.string().max(PROBLEM_TEXT_LIMITS.client),
   scene: z.string().max(PROBLEM_TEXT_LIMITS.scene),

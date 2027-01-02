@@ -30,7 +30,7 @@ import { catalogEnabled } from '../catalog/freeze-problem.js';
 import { bundledMaterial } from '../catalog/practice-materials.js';
 import { trialSettings } from './trial-budget.js';
 import { admitTrial } from './workspace-admission.js';
-import { WorkspaceConfig } from './workspace-config.js';
+import { restrictModels, WorkspaceConfig } from './workspace-config.js';
 import { fail, hash, minute, status } from './workspace-policy.js';
 import { WorkspaceStorage } from './workspace-storage.js';
 import {
@@ -247,7 +247,7 @@ export class GuestService {
       }
       if ((await publicVersion(tx, problemId, policy))?.id !== problemVersionId)
         unavailable();
-      const problem = await settingsForAttempt(
+      const { allowedModels, ...problem } = await settingsForAttempt(
         tx,
         this.config,
         problemId,
@@ -283,7 +283,7 @@ export class GuestService {
       await tx.insert(tasks).values({
         attemptId: created.id,
         generation: created.generation,
-        podSpec: policy.podSpec,
+        podSpec: restrictModels(policy.podSpec, allowedModels),
       });
       return status(created);
     });

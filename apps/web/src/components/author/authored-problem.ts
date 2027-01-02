@@ -31,6 +31,7 @@ export interface ProblemContent {
   readonly scene: string;
   readonly request: string;
   /** 아직 고르지 않았으면 null이다. */
+  readonly allowedModels?: readonly string[];
   readonly timeLimitMinutes: TimeLimit | null;
   readonly difficulty: Difficulty | null;
   readonly conditions: readonly ConditionDraft[];

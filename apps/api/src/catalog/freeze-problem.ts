@@ -176,6 +176,7 @@ export async function freezeProblem(
   const { title, request } = content;
   const details = {
     scene: content.scene,
+    ...(content.allowedModels ? { allowedModels: content.allowedModels } : {}),
     attachments: files
       .filter((f) => f.kind === 'starter')
       .map(({ path, size, description }) => ({ path, size, description })),

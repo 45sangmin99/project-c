@@ -5,6 +5,7 @@ import {
   problemSecrets as secret,
 } from '@project-c/database';
 import {
+  allowedModelsSchema,
   workspaceDeliverables,
   workspaceSections,
   type WorkspaceStaff,
@@ -66,7 +67,16 @@ export async function settingsForAttempt(
     fail('VERSION_CHANGED', '공개된 문제와 제한 시간을 다시 확인해 주세요.');
   const { problemVersionId, durationSeconds, submissionLimit, materialsKey } =
     version;
-  return { problemVersionId, durationSeconds, submissionLimit, materialsKey };
+  const allowedModels = allowedModelsSchema
+    .optional()
+    .parse(version.details.allowedModels);
+  return {
+    problemVersionId,
+    durationSeconds,
+    submissionLimit,
+    materialsKey,
+    allowedModels,
+  };
 }
 
 function pinnedVersion(a: Attempt) {

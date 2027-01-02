@@ -133,3 +133,35 @@ test('답변이 계속 들어오더라도 체험 요청은 120초에 끊는다',
   await writer.abort();
   await done;
 });
+
+test('등록된 전체 모델은 기본 허용하고 제한은 새 문제 설정에만 적용한다', () => {
+  const { config, task } = fixture('api');
+  const ids = Array.from({ length: 18 }, (_, i) => 'model-' + i);
+  vi.stubEnv('AI_GATEWAY_URL', 'https://gateway.example.test/v1');
+  vi.stubEnv('AI_GATEWAY_KEY', 'test-only');
+  vi.stubEnv('WORKSPACE_PI_MODELS', ids.join(','));
+  vi.stubEnv(
+    'WORKSPACE_POD_SPEC',
+    JSON.stringify({
+      ...(task.podSpec as object),
+      pi: { api: 'openai-completions', models: [{ id: 'old' }] },
+    }),
+  );
+  const limited = config.settings(undefined, undefined, undefined, [ids[2]]);
+  expect(limited).toMatchObject({
+    podSpec: { provider: 'pi', pi: { models: [{ id: ids[2] }] } },
+  });
+  expect(() =>
+    config.settings(undefined, undefined, undefined, ['not-registered']),
+  ).toThrow();
+  expect(trialSettings(config).podSpec.pi?.models.map((m) => m.id)).toEqual(
+    ids,
+  );
+  if ('podSpec' in limited)
+    expect(
+      config.settings({ ...task, podSpec: limited.podSpec }, 'pi'),
+    ).toEqual(limited);
+  expect(config.settings()).toMatchObject({
+    podSpec: { pi: { models: ids.map((id) => ({ id })) } },
+  });
+});

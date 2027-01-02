@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { podSettings } from './pod-spec.js';
 import { RAON_MODEL } from '@project-c/contracts/raon';
 import { Injectable } from '@nestjs/common';
 import {
@@ -110,6 +111,13 @@ export class WorkspaceService {
     private readonly progress: PreparationProgress,
   ) {}
 
+  codingModels() {
+    if (!this.config.enabled || this.config.runtime !== 'kubernetes') return [];
+    const settings = this.config.settings();
+    return 'podSpec' in settings
+      ? (settings.podSpec.pi?.models.map((m) => m.id) ?? [])
+      : [];
+  }
   async consent(userId: string) {
     const [saved] = await this.store.db
       .select()
@@ -198,7 +206,7 @@ export class WorkspaceService {
         ? { attemptId: active.attemptId, state: active.state }
         : undefined;
       if (!result) {
-        const problem = await settingsForAttempt(
+        const { allowedModels, ...problem } = await settingsForAttempt(
           tx,
           this.config,
           problemId,
@@ -243,7 +251,12 @@ export class WorkspaceService {
           await tx.insert(tasks).values({
             attemptId: created.attemptId,
             generation: 1,
-            ...this.config.settings(undefined, undefined, userId),
+            ...this.config.settings(
+              undefined,
+              undefined,
+              userId,
+              allowedModels,
+            ),
           });
         }
         result = created;
@@ -405,8 +418,8 @@ export class WorkspaceService {
   ): Promise<WorkspaceStatus> {
     const a = await this.store.owned(userId, id);
     const browser = isBrowserAssessment(a);
-    if (a.guestId && (body.provider !== 'pi' || body.model !== RAON_MODEL)) {
-      fail('MODEL', '체험에서는 Pi와 라온만 사용할 수 있어요.', 403);
+    if (a.guestId && body.provider !== 'pi') {
+      fail('MODEL', '체험에서는 Pi를 선택해 주세요.', 403);
     }
     if (browser && (body.provider !== 'raon' || body.model !== RAON_MODEL))
       fail('MODEL', '사용 가능한 도구를 선택해 주세요.');
@@ -445,6 +458,12 @@ export class WorkspaceService {
           },
         ),
       );
+    }
+    if (a.runtime === 'kubernetes' && body.provider === 'pi') {
+      const task = await this.store.task(a);
+      const spec = podSettings.parse(task.podSpec);
+      if (!spec.pi?.models.some((m) => m.id === body.model))
+        fail('MODEL', '이 문제에서 선택할 수 없는 모델입니다.', 403);
     }
     const check = await this.gateway.check(a);
     if (!check.loginReady)

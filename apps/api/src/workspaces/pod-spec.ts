@@ -19,8 +19,7 @@ const pi = z.strictObject({
         input: z.array(z.enum(['text', 'image'])).optional(),
       }),
     )
-    .min(1)
-    .max(8),
+    .min(1),
   approval: z.enum(['ask', 'auto']).default('ask'),
 });
 const provider = z.enum([

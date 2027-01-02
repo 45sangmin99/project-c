@@ -115,9 +115,7 @@ export class WorkspaceLifecycle {
     if (!ready.collector) return;
     if (
       a.guestId &&
-      (!ready.supportsTrial ||
-        ready.provider !== 'pi' ||
-        !ready.models.includes('raon-1-mini'))
+      (!ready.supportsTrial || ready.provider !== 'pi' || !ready.models.length)
     ) {
       await this.invalidate(
         attached,

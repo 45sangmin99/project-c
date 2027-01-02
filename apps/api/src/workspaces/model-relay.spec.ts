@@ -4,7 +4,12 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterEach, assert, expect, test, vi } from 'vitest';
-import { modelBody, readGateway, relayModel } from './model-relay.js';
+import {
+  codingRequest,
+  modelBody,
+  readGateway,
+  relayModel,
+} from './model-relay.js';
 import { WorkspaceConfig } from './workspace-config.js';
 
 const closers: (() => void)[] = [];
@@ -229,4 +234,22 @@ test('시범 계정의 새 응시에만 Pi 이미지를 주고 이어 하는 응
   vi.stubEnv('AI_GATEWAY_KEY', '');
   assert.throws(() => specOf(user));
   assert.equal(specOf().provider, 'raon');
+});
+
+test('코딩 요청의 도구는 보존하고 임의의 게이트웨이 설정은 전달하지 않는다', () => {
+  const base = {
+    model: 'gpt-6.2-sol',
+    stream: true as const,
+    messages: [{ role: 'user', content: 'test' }],
+    tools: [{ type: 'function', function: { name: 'ping' } }],
+  };
+  expect(
+    codingRequest({
+      ...base,
+      api_base: 'https://example.test',
+      api_key: 'override',
+      store: true,
+      max_tokens: 100,
+    }),
+  ).toEqual({ ...base, store: false, max_completion_tokens: 100 });
 });

@@ -121,7 +121,7 @@ export function PreparingSteps({
       <section className="border-t border-divider pt-4">
         <h2 className="title-sub">
           {isTrial ? (
-            '준비가 끝나면 Pi와 라온을 연결해요.'
+            '준비가 끝나면 Pi에 연결해요.'
           ) : (
             <>
               열리면 {WORKSPACE_LOGIN_MS / 60_000}분 안에{' '}

@@ -5,6 +5,7 @@ import {
   type modelBody,
   type RelayBudget,
   readRaonGateway,
+  readGateway,
 } from './model-relay.js';
 import { type PodSettings, podSettings } from './pod-spec.js';
 import type { WorkspaceConfig } from './workspace-config.js';
@@ -40,6 +41,10 @@ export function trialSettings(config: WorkspaceConfig): {
     fail('CONFIG', '체험은 Kubernetes에서만 시작할 수 있습니다.', 503);
   }
   const base = settings.podSpec;
+  const ids =
+    base.pi?.api === 'openai-completions'
+      ? base.pi.models.map((m) => m.id)
+      : [RAON_MODEL];
   return {
     podSpec: {
       namespace: base.namespace,
@@ -51,14 +56,12 @@ export function trialSettings(config: WorkspaceConfig): {
       pi: {
         api: 'openai-completions',
         approval: 'ask',
-        models: [
-          {
-            id: RAON_MODEL,
-            input: ['text'],
-            maxTokens: MAX_OUTPUT_TOKENS,
-            contextWindow: 32768,
-          },
-        ],
+        models: ids.map((id) => ({
+          id,
+          input: ['text'],
+          maxTokens: MAX_OUTPUT_TOKENS,
+          contextWindow: 32768,
+        })),
       },
     },
   };
@@ -106,18 +109,17 @@ export function trialCall(
     !a.guestId ||
     !settings.trial ||
     a.provider !== 'pi' ||
-    a.model !== RAON_MODEL ||
+    !a.model ||
     settings.provider !== 'pi' ||
     settings.pi?.api !== 'openai-completions' ||
     settings.pi.approval !== 'ask' ||
-    settings.pi.models.length !== 1 ||
-    settings.pi.models[0].id !== RAON_MODEL ||
-    body.model !== RAON_MODEL
+    !settings.pi.models.some((m) => m.id === a.model) ||
+    body.model !== a.model
   ) {
-    fail('MODEL', '체험에서는 Pi와 라온만 사용할 수 있습니다.', 403);
+    fail('MODEL', '체험 시작 시 고른 모델만 사용할 수 있습니다.', 403);
   }
-  const gateway = readRaonGateway();
-  if (!gateway) fail('MODEL', '라온 설정을 확인해 주세요.', 503);
+  const gateway = a.model === RAON_MODEL ? readRaonGateway() : readGateway();
+  if (!gateway) fail('MODEL', '코딩 모델 설정을 확인해 주세요.', 503);
   // 중계 서버의 공통 본문 한도는 이미지 전송도 허용한다. 큰 배열은 항목별 검증 전에 거절한다.
   if (Buffer.byteLength(JSON.stringify(body)) > MAX_INPUT_BYTES) {
     fail('INPUT', '체험용 AI 요청 크기를 초과했습니다.', 413);
@@ -128,10 +130,10 @@ export function trialCall(
     gateway,
     body: {
       ...input.data,
-      model: RAON_MODEL,
+      model: a.model,
       stream: true,
       max_completion_tokens: MAX_OUTPUT_TOKENS,
-      reasoning_effort: 'none',
+      ...(a.model === RAON_MODEL ? { reasoning_effort: 'none' } : {}),
     },
     budget: {
       maxInputBytes: MAX_INPUT_BYTES,

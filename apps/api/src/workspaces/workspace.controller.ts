@@ -106,6 +106,11 @@ export class WorkspaceController {
     private readonly storage: WorkspaceStorage,
     private readonly events: WorkspaceEvents,
   ) {}
+  @Get('coding-models')
+  @Header('Cache-Control', 'private, no-store')
+  codingModels() {
+    return this.service.codingModels();
+  }
   @Get('best-ranks')
   @Header('Cache-Control', 'private, no-store')
   bestRanks(@User() u: CurrentUser) {

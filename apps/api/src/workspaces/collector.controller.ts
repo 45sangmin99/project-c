@@ -25,7 +25,12 @@ import {
 import { workspaces as w } from '@project-c/database';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { modelBody, readGateway, relayModel } from './model-relay.js';
+import {
+  codingRequest,
+  modelBody,
+  readGateway,
+  relayModel,
+} from './model-relay.js';
 import { podSettings } from './pod-spec.js';
 import { trialCall } from './trial-budget.js';
 import { WorkspaceEvents } from './workspace-events.js';
@@ -130,10 +135,19 @@ export class CollectorController {
     const task = await this.store.task(a);
     const settings = podSettings.parse(task.podSpec);
     if (!settings.pi) fail('MODEL', 'Pi 설정을 확인해 주세요.', 503);
+    if (!settings.pi.models.some((m) => m.id === a.model))
+      fail('MODEL', '등록된 모델만 사용할 수 있습니다.', 403);
     const callId = idSchema.safeParse(headers['x-sphinx-call']);
     const { gateway, ...call } = a.guestId
       ? trialCall(a, settings, body)
-      : { gateway: readGateway(), body };
+      : {
+          gateway: readGateway(),
+          body:
+            settings.pi.api === 'openai-completions' &&
+            process.env.WORKSPACE_PI_MODELS
+              ? codingRequest(body)
+              : body,
+        };
     await relayModel(
       {
         attemptId: a.id,

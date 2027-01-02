@@ -1,6 +1,10 @@
 import { createPrivateKey } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { workspaceProblem, workspaceProvider } from '@project-c/contracts';
+import {
+  allowedModelsSchema,
+  workspaceProblem,
+  workspaceProvider,
+} from '@project-c/contracts';
 import { z } from 'zod';
 import { readGateway } from './model-relay.js';
 import { podPilot, podSettings } from './pod-spec.js';
@@ -8,6 +12,7 @@ import type { Task } from './workspace-policy.js';
 import { fail } from './workspace-policy.js';
 
 const problem = z.object({
+  allowedModels: allowedModelsSchema.optional(),
   durationSeconds: z.int().positive().max(2147483647),
   submissionLimit: z
     .int()
@@ -32,6 +37,18 @@ function pilotFor(userId?: string) {
   );
   return users.includes(userId) ? settings : {};
 }
+// 문제 버전에 지정된 모델만 새 실행 환경에 전달한다. 재개는 저장된 설정을 사용한다.
+export function restrictModels(
+  spec: z.infer<typeof podSettings>,
+  allowed?: string[],
+) {
+  if (!allowed) return spec;
+  const models = spec.pi?.models.filter((m) => allowed.includes(m.id));
+  if (!spec.pi || !models?.length)
+    fail('MODEL', '이 문제에서 허용한 코딩 모델을 현재 사용할 수 없어요.', 503);
+  return { ...spec, provider: 'pi' as const, pi: { ...spec.pi, models } };
+}
+
 @Injectable()
 export class WorkspaceConfig {
   readonly enabled = process.env.WORKSPACES_ENABLED === 'true';
@@ -95,6 +112,7 @@ export class WorkspaceConfig {
     previous?: Task,
     selected?: string | null,
     userId?: string,
+    allowedModels?: string[],
   ): z.infer<typeof launch> | { podSpec: z.infer<typeof podSettings> } {
     this.ensureEnabled();
     try {
@@ -119,6 +137,15 @@ export class WorkspaceConfig {
               ...pilotFor(userId),
             },
       );
+      if (!previous && spec.pi && process.env.WORKSPACE_PI_MODELS) {
+        const ids = allowedModelsSchema.parse(
+          process.env.WORKSPACE_PI_MODELS.split(',').map((s) => s.trim()),
+        );
+        const configured = new Map(spec.pi.models.map((m) => [m.id, m]));
+        spec.pi.models = ids.map(
+          (id) => configured.get(id) ?? { id, input: ['text'] },
+        );
+      }
       if (spec.provider === 'choice' && selected)
         spec.provider = workspaceProvider.parse(selected);
       if (
@@ -131,7 +158,7 @@ export class WorkspaceConfig {
         fail('CONFIG', 'Pi 모델 설정이 필요합니다.', 503);
       if (this.role === 'api' && spec.pi && !readGateway())
         fail('CONFIG', 'AI 게이트웨이 연결 설정이 필요합니다.', 503);
-      return { podSpec: spec };
+      return { podSpec: previous ? spec : restrictModels(spec, allowedModels) };
     }
     const parsed = launch.safeParse({
       cluster: process.env.WORKSPACE_CLUSTER,

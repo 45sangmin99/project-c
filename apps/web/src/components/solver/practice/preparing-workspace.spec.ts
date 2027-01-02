@@ -37,7 +37,7 @@ test('평소보다 늦어지면 알리고, 새 응시면 언제 취소되는지�
 
 test('체험은 처음 준비할 때만 시간이 차감되지 않고 복귀 중에는 계속 흐른다', () => {
   const page = render({ isTrial: true });
-  expect(page).toContain('Pi와 라온');
+  expect(page).toContain('Pi에 연결');
   expect(page).toContain('풀이 시간은 흐르지 않아요');
   expect(page).not.toContain('도구를 선택해 주세요');
   expect(

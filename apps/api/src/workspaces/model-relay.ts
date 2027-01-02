@@ -58,6 +58,36 @@ export const modelBody = z.looseObject({
   model: z.string(),
   stream: z.literal(true),
 });
+// Pi가 보내는 생성 옵션만 전달한다. 게이트웨이 주소나 인증 정보는 서버가 정한다.
+const codingBody = z.object({
+  model: z.string(),
+  stream: z.literal(true),
+  messages: z.array(z.unknown()).min(1),
+  tools: z
+    .array(
+      z.object({
+        type: z.literal('function'),
+        function: z.record(z.string(), z.unknown()),
+      }),
+    )
+    .optional(),
+  tool_choice: z.unknown().optional(),
+  stream_options: z.object({ include_usage: z.boolean() }).optional(),
+  max_completion_tokens: z.int().positive().optional(),
+  max_tokens: z.int().positive().optional(),
+  parallel_tool_calls: z.boolean().optional(),
+  reasoning_effort: z.string().optional(),
+});
+export function codingRequest(body: z.infer<typeof modelBody>) {
+  const data = codingBody.safeParse(body);
+  if (!data.success) fail('INPUT', '코딩 요청 형식을 확인해 주세요.', 400);
+  const { max_tokens, max_completion_tokens, ...request } = data.data;
+  return {
+    ...request,
+    max_completion_tokens: max_completion_tokens ?? max_tokens,
+    store: false,
+  };
+}
 export interface RelayBudget {
   readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
