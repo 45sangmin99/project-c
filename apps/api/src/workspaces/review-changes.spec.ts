@@ -80,7 +80,6 @@ test('동시에 진행한 요청의 파일 생성·수정·삭제를 각각 보�
         },
       ]);
       return {
-        summary: '확인',
         notes: [1, 2].map((turn) => ({
           turn,
           effect: 'progressed',
@@ -125,7 +124,6 @@ const sample = [
   { prompt: '진행해 주세요', reply: '중복 집계 확인' },
 ];
 const ask = async () => ({
-  summary: '합계 검증',
   notes: [
     discovery,
     {

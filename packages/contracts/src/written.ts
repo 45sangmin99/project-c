@@ -206,6 +206,10 @@ export const replayNotes = z
   .strict();
 export type ReplayNotes = z.infer<typeof replayNotes>;
 export const attemptReplay = z.object({
+  turnReview: z.boolean().optional(),
+  interviews: z
+    .array(z.object({ question: z.string(), answer: z.string() }))
+    .optional(),
   office: officeReview.optional(),
   problemId: workspaceProblem,
   provider: z.string().nullable(),

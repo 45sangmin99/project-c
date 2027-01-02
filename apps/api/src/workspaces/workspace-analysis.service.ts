@@ -1,5 +1,13 @@
+import { readGateway } from './model-relay.js';
 import { ChangeCollector } from './review-changes.js';
-import { essayNote, essayPrompt, judgeEssay } from './essay-review.js';
+import { protectedPath, redactText } from '@project-c/contracts/observation';
+import {
+  interviewPrompt,
+  judgeInterview,
+  essayNote,
+  essayPrompt,
+  judgeEssay,
+} from './essay-review.js';
 import {
   judgeTurns,
   conversationReview,
@@ -83,13 +91,23 @@ import {
   WorkspaceStore,
 } from './workspace-store.js';
 
+function turnReviewEnabled() {
+  return (
+    !!process.env.AI_GATEWAY_URL &&
+    !!readGateway()?.url.startsWith('https://') &&
+    allowRaon()
+  );
+}
 @Injectable()
 export class WorkspaceAnalysisService {
   private readonly logger = new Logger(WorkspaceAnalysisService.name);
   private trace(a: Attempt, event: string, count?: number) {
     this.logger.log(
       JSON.stringify({
-        event: 'officeagent.' + event,
+        event:
+          (a.problemId === 'officeagent-documents'
+            ? 'officeagent.'
+            : 'review.') + event,
         submission: hash(a.id + ':' + a.submissionId).slice(0, 16),
         count,
       }),
@@ -425,7 +443,7 @@ export class WorkspaceAnalysisService {
           'saved',
           reviewed.office.checks.filter((c) => c.pass).length,
         );
-      if (reviewed && typeof owner === 'string')
+      if (turnReviewEnabled() && typeof owner === 'string')
         void this.replayTurns(owner, id).catch(() =>
           this.trace(a, 'turns_failed'),
         );
@@ -441,10 +459,83 @@ export class WorkspaceAnalysisService {
     return this.events.activity(a, after);
   }
   // 복기 코칭은 제출 당시 평가를 읽기만 한다. 같은 대화의 설명은 별도 보관한다.
+  private async interviews(a: Attempt, report: unknown, answer: string) {
+    const { interviewQuestion, designHash, design } =
+      storedReview.parse(report);
+    if (!interviewQuestion) {
+      if (a.problemId !== 'opensurvey-list') return undefined;
+      // 첫 배포 전 제출한 답안에는 당시의 단일 질문만 연결한다.
+      return [{ question: writtenPrompt, answer }];
+    }
+    let data = design;
+    if (designHash) {
+      const bytes = await this.storage.get(
+        submitted(a) + 'design-' + designHash + '.json',
+        a,
+      );
+      if (hash(bytes) !== designHash)
+        fail('INTEGRITY', '제출 기록을 확인할 수 없어요.', 503);
+      data = designSubmission.parse(JSON.parse(bytes.toString()));
+    }
+    const questions = interviewQuestion.split('\n');
+    if (
+      !data ||
+      questions.length !== data.answers.length ||
+      data.answers.map((text, i) => i + 1 + '. ' + text).join('\n\n') !== answer
+    )
+      fail('INTEGRITY', '제출 답안과 질문을 확인할 수 없어요.', 503);
+    return questions.map((question, i) => ({
+      question,
+      answer: data.answers[i],
+    }));
+  }
+  private async interviewCode(a: Attempt, file: string) {
+    const { files } = await this.storage.manifest(required(a.submissionRef), a);
+    const sources = files
+      .filter(
+        (f) =>
+          f.size > 0 &&
+          writtenFile.test(f.path) &&
+          !/\.(md|txt|ipynb)$/i.test(f.path) &&
+          !protectedPath(f.path) &&
+          !/(^|\/)(node_modules|venv|build|target|dist|vendor|\.venv|\.sphinx)\//.test(
+            f.path,
+          ),
+      )
+      .sort((x, y) => {
+        const priority = (path: string) =>
+          path === file
+            ? 0
+            : /test/i.test(path)
+              ? 3
+              : /survey|service|controller/i.test(path)
+                ? 1
+                : 2;
+        return priority(x.path) - priority(y.path);
+      });
+    const rows: { text: string; source: string }[] = [];
+    let remaining = 100000;
+    for (const f of sources.slice(0, 50)) {
+      if (f.size > remaining) continue;
+      remaining -= f.size;
+      const text = redactText((await this.storage.open(a, f.path)).text);
+      if (!text) continue;
+      text.split('\n').forEach((line, i) => {
+        if (line.trim())
+          rows.push({
+            source: f.path + ':' + (i + 1),
+            text: f.path + ':' + line,
+          });
+      });
+    }
+    checkTransfer(rows.map((r) => r.text));
+    return rows;
+  }
   private readonly verdictJobs = new Map<
     string,
     ConversationReview & {
       done: boolean;
+      answers?: Record<number, Awaited<ReturnType<typeof judgeInterview>>>;
       essay?: Awaited<ReturnType<typeof judgeEssay>>;
     }
   >();
@@ -453,9 +544,8 @@ export class WorkspaceAnalysisService {
     const office = saved && storedReview.parse(saved.report).office;
     if (
       !saved ||
-      !officeEnabled() ||
-      !office ||
-      office.submissionId !== a.submissionId
+      !turnReviewEnabled() ||
+      (office && office.submissionId !== a.submissionId)
     )
       fail('INPUT', '복기할 제출 내역을 확인해 주세요.', 400);
     const root = submitted(a);
@@ -477,9 +567,10 @@ export class WorkspaceAnalysisService {
       );
     const key =
       root +
-      'office-sol-v6-' +
+      'turns-sol-v7-' +
       hash(JSON.stringify([promptForTurns(turns), turns, changes])) +
       '.json';
+    const items = await this.interviews(a, saved.report, saved.answer);
     const answer = saved.answer;
     const essayKey =
       root +
@@ -488,19 +579,44 @@ export class WorkspaceAnalysisService {
       '.json';
     const [cached, written] = await Promise.all([
       this.readObject(key),
-      this.readObject(essayKey),
+      office ? this.readObject(essayKey) : undefined,
     ]);
+    const cases = await Promise.all(
+      (items ?? []).map(async (item, index) => {
+        const path =
+          root +
+          'interview-' +
+          hash(JSON.stringify([interviewPrompt, index, item])) +
+          '.json';
+        const note = await this.readObject(path);
+        return {
+          item,
+          index,
+          path,
+          note: note ? essayNote.parse(note) : undefined,
+        };
+      }),
+    );
+    const missing = cases.filter((c) => !c.note);
     const concurrent = this.verdictJobs.get(root);
     if (concurrent) return concurrent;
     const state: ConversationReview & {
       done: boolean;
+      answers?: Record<number, Awaited<ReturnType<typeof judgeInterview>>>;
       essay?: Awaited<ReturnType<typeof judgeEssay>>;
     } = {
-      ...(cached
-        ? conversationReview.parse(cached)
-        : { summary: '', notes: [] }),
+      ...(cached ? conversationReview.parse(cached) : { notes: [] }),
       ...(written ? { essay: essayNote.parse(written) } : {}),
-      done: Boolean(written && (cached || !turns.length)),
+      ...(items
+        ? {
+            answers: Object.fromEntries(
+              cases.filter((c) => c.note).map((c) => [c.index, c.note!]),
+            ),
+          }
+        : {}),
+      done: Boolean(
+        (!office || written) && !missing.length && (cached || !turns.length),
+      ),
     };
     if (state.done) return state;
     this.verdictJobs.set(root, state);
@@ -520,7 +636,25 @@ export class WorkspaceAnalysisService {
           );
         }).catch(() => this.trace(a, 'sol_failed')),
       );
-    if (!written)
+    if (missing.length && officeEnabled()) {
+      const code = this.interviewCode(a, saved.file);
+      const worker = async () => {
+        const lines = await code;
+        while (missing.length) {
+          const entry = missing.shift();
+          if (!entry) break;
+          const { item, index, path } = entry;
+          await this.withCoach(id + ':answer:' + index, async () => {
+            const result = await judgeInterview(item, lines);
+            await this.storage.put(path, Buffer.from(JSON.stringify(result)));
+            state.answers![index] = result;
+            this.trace(a, 'answer_complete', index + 1);
+          }).catch(() => this.trace(a, 'answer_failed', index + 1));
+        }
+      };
+      jobs.push(worker(), worker());
+    }
+    if (office && !written && officeEnabled())
       jobs.push(
         this.withCoach(id + ':essay', async () => {
           const { files } = await this.storage.manifest(
@@ -552,13 +686,17 @@ export class WorkspaceAnalysisService {
     const history = await this.events.conversation(a);
     const { office, interviewQuestion } = storedReview.parse(saved.report);
     const form = material && designForm(material);
-    const { turns, partial } = office
-      ? officeTurns(history.lines)
-      : pairTurns(history.lines);
+    const turnReview = typeof owner === 'string' && turnReviewEnabled();
+    const interviews = await this.interviews(a, saved.report, saved.answer);
+    const { turns, partial } =
+      office || turnReview
+        ? officeTurns(history.lines)
+        : pairTurns(history.lines);
     if (office && office.submissionId !== a.submissionId)
       fail('INTEGRITY', '제출 사본이 일치하지 않아요.', 503);
     const input =
       office ||
+      turnReview ||
       typeof owner !== 'string' ||
       a.provider === 'antigravity' ||
       a.provider === 'codex' ||
@@ -591,6 +729,8 @@ export class WorkspaceAnalysisService {
     if (office) this.trace(a, 'replay', notes.length);
     return {
       turns,
+      turnReview,
+      interviews,
       partial: !!a.logsIncomplete || partial || history.partial,
       notes,
       grade,

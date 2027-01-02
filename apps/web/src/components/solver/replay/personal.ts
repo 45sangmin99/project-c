@@ -1,44 +1,5 @@
 import { writtenPrompt, type AttemptReplay } from '@project-c/contracts';
 
-// 네트워크를 기다리는 동안에도 이 장면에서 바로 해볼 수 있는 확인 방법을 보여준다.
-export function turnHint(prompt: string, reply: string) {
-  if (!reply.trim())
-    return {
-      title: '요청의 결과 확인하기',
-      review:
-        '저장된 답변이 없어 완료 여부를 판단하기 어려워요. 요청한 변경이 제출 파일에 남아 있는지 먼저 확인해 보세요.',
-    };
-  if (/테스트|검증|실행|pytest|test\b/i.test(prompt))
-    return {
-      title: '통과한 조건 확인하기',
-      review:
-        '답변에 나온 테스트 입력과 기대값을 비교해 보세요. 문서가 바뀌기 전과 후에 같은 질문을 했을 때 각각 어떤 답이 나와야 하나요?',
-    };
-  if (/캐시|cache|버전/i.test(prompt))
-    return {
-      title: '변경 범위 확인하기',
-      review:
-        '문서 하나를 수정한 뒤 같은 질문을 다시 보내 보세요. 바꾼 문서의 답은 갱신되고 다른 문서의 답은 재사용되나요?',
-    };
-  if (/오류|에러|실패|error|fail/i.test(prompt))
-    return {
-      title: '원인 좁히기',
-      review:
-        '같은 입력으로 오류를 다시 만들고 답변이 지목한 조건 하나만 바꿔 보세요. 어느 지점에서 결과가 달라지나요?',
-    };
-  if (/비교|대안|선택|장단점/.test(prompt))
-    return {
-      title: '선택 기준 세우기',
-      review:
-        '답변에서 두 방법의 결과가 달라지는 상황을 하나 골라 보세요. 그 상황에서 어떤 결과를 더 중요하게 볼 건가요?',
-    };
-  return {
-    title: '요청과 결과 비교하기',
-    review:
-      '이번 요청에서 기대한 동작 하나를 골라 답변과 대조해 보세요. 실제로 확인한 결과와 앞으로 하겠다는 계획을 구분할 수 있나요?',
-  };
-}
-
 export function personalReplay(
   id: string,
   r: AttemptReplay,
@@ -46,6 +7,7 @@ export function personalReplay(
   isTrial = false,
 ) {
   const { feedback, scores, next } = r.grade;
+  const turnReview = !!(r.turnReview || r.office) && !isTrial;
   const model = (r.model || r.provider || '').toLowerCase();
   const icon = model.includes('claude')
     ? 'claude.svg'
@@ -67,13 +29,10 @@ export function personalReplay(
       replies: reply ? [reply] : undefined,
       evidence,
       promptHighlight: note?.promptHighlight,
-      mark: r.office ? '…' : (note?.mark ?? String(index + 1)),
-      ...(note
-        ? { title: note.title, review: note.review }
-        : r.office
-          ? turnHint(prompt, reply)
-          : { title: '풀이 전체 피드백', review: feedback.의도 }),
-      pendingVerdict: !!r.office,
+      mark: turnReview ? '…' : (note?.mark ?? ''),
+      title: note?.title ?? '',
+      review: note?.review ?? '',
+      pendingVerdict: turnReview,
       gradeEvidence: r.office && note ? note.review : undefined,
       retry: note?.retry || null,
     };
@@ -138,7 +97,7 @@ export function personalReplay(
   };
   return {
     attemptId: id,
-    officeReview: !!r.office,
+    turnReview,
     isTrial,
     exit:
       '/problems/' +
@@ -148,8 +107,22 @@ export function personalReplay(
     icon,
     scores,
     partial: r.partial,
-    technical: r.office ? '코드 검토 · ' + feedback.기술 : feedback.기술,
-    steps: [...steps, last],
+    steps: [
+      ...steps,
+      ...(r.interviews?.length
+        ? r.interviews.map(({ question, answer }, answerIndex) => ({
+            question,
+            prompt: answer,
+            answerIndex,
+            evidence,
+            mark: turnReview ? '…' : '',
+            pendingVerdict: turnReview,
+            title: '',
+            review: '',
+            retry: null,
+          }))
+        : [last]),
+    ],
     trees: { submitted: { [r.file]: 'submitted' } },
     blobs: { submitted: text ?? '제출 파일을 불러오지 못했어요.' },
   };

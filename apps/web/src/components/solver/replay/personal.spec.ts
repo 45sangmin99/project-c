@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AdeReplay } from './ade-replay';
 import { test, expect } from 'vitest';
-import { personalReplay, turnHint } from './personal';
+import { personalReplay } from './personal';
 import type { AttemptReplay } from '@project-c/contracts';
 
 const replay: AttemptReplay = {
@@ -62,10 +62,22 @@ test('AI 기록이 없는 제출에는 서술형 답안만 남긴다', () => {
   expect(data.steps[0].prompt).toBe(replay.answer);
 });
 
-test('설명이 도착하기 전에도 요청에 맞는 확인 방법을 제시한다', () => {
-  expect(turnHint('테스트 실행', '통과').review).toContain('기대값');
-  expect(turnHint('캐시를 붙여 줘', '적용').review).toContain('다른 문서');
-  expect(turnHint('실행', '').review).toContain('저장된 답변이 없어');
+test('모든 대화와 개별 답안은 각각의 판정만 기다린다', () => {
+  const interviews = Array.from({ length: 4 }, (_, i) => ({
+    question: '질문' + i,
+    answer: '답변' + i + '\n\n2. 세부 근거',
+  }));
+  const data = personalReplay(
+    'one',
+    { ...replay, notes: [], turnReview: true, interviews },
+    null,
+  );
+  expect(data.steps.map((s) => s.mark)).toEqual(Array(6).fill('…'));
+  expect(data.steps.slice(2).map((s) => s.prompt)).toEqual(
+    interviews.map((i) => i.answer),
+  );
+  expect(data.steps.every((s) => !s.review)).toBe(true);
+  expect(JSON.stringify(data)).not.toContain('의도 조언');
 });
 
 test('문서 과제는 채점에 인용된 요청까지 모두 별도 판정을 기다린다', () => {

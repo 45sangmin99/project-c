@@ -1,3 +1,4 @@
+import { hash } from './workspace-policy.js';
 import {
   SKILLS,
   asksForExample,
@@ -694,4 +695,96 @@ test('다른 과제에 수강 신청 전용 파일을 조회하지 않는다', a
     state: 'pending',
   });
   expect(get).toHaveBeenCalledTimes(1);
+});
+
+test('기존 오픈서베이 Pi 제출에서 모든 대화와 서술형 네 문항을 각각 복기하고 다시 열 때 결과를 재사용한다', async () => {
+  const { records } = setup('SUBMITTED', 'opensurvey-list');
+  vi.stubEnv('WORKSPACE_ENVIRONMENT', 'dev');
+  vi.stubEnv('SPHINX_DOCUMENT_GRADE_KEY', 'test');
+  vi.stubEnv('AI_GATEWAY_URL', 'https://gateway.example.test/v1');
+  vi.stubEnv('AI_GATEWAY_KEY', 'test');
+  const answers = [
+    '제휴사 지연',
+    '정렬 순서\n\n3. 근거',
+    '종료 처리',
+    '대안 비교',
+  ];
+  const questions = answers.map((_, i) => '사례 ' + i);
+  const bytes = Buffer.from(JSON.stringify({ answers }));
+  const designHash = hash(bytes);
+  records.set(root + 'design-' + designHash + '.json', bytes);
+  const report = {
+    scores: { 기술: 10, 의도: 10, 인지: 10 },
+    feedback: { 기술: '가', 의도: '나', 인지: '다' },
+    summary: '기록',
+    next: '다음',
+    interviewQuestion: questions.join('\n'),
+    designHash,
+  };
+  const saved = {
+    report,
+    answer: answers.map((t, i) => i + 1 + '. ' + t).join('\n\n'),
+    file: 'Survey.kt',
+  };
+  const store = {
+    owned: async () => ({
+      id: 'attempt',
+      problemId: 'opensurvey-list',
+      provider: 'pi',
+      state: 'SUBMITTED',
+      submissionRef: root + 'manifest.json',
+      submissionId: 'submission',
+    }),
+    db: { select: () => ({ from: () => ({ where: async () => [saved] }) }) },
+  };
+  const storage = {
+    get: async (k: string) => {
+      if (records.has(k)) return records.get(k);
+      throw new NoSuchKey({
+        $metadata: { httpStatusCode: 404 },
+        message: 'missing',
+      });
+    },
+    put: async (k: string, b: Buffer) => records.set(k, b),
+    manifest: async () => ({ files: [{ path: 'Survey.kt', size: 40 }] }),
+    open: async () => ({ text: 'fun surveys() = listOf(300,200)' }),
+  };
+  const events = {
+    conversation: async () => ({
+      lines: ['목록 읽기', '정렬 기준 바꾸기'].map((text, i) => ({
+        role: 'user',
+        requestId: String(i),
+        text,
+      })),
+    }),
+  };
+  const run = () =>
+    new WorkspaceAnalysisService(
+      store as unknown as WorkspaceStore,
+      storage as unknown as WorkspaceStorage,
+      events as unknown as WorkspaceEvents,
+    ).replayTurns('owner', 'attempt');
+  const send = vi.fn(async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    const fields = { title: '동작', review: '결과', retry: '' };
+    if (body.model === 'gpt-6.2-sol')
+      return answer({
+        notes: [1, 2].map((turn) => ({
+          ...fields,
+          turn,
+          effect: turn === 1 ? 'progressed' : 'narrowed',
+        })),
+      });
+    const item = JSON.parse(body.messages[0].content.split('\n').at(-1));
+    expect(item.question).toBe(questions[answers.indexOf(item.answer)]);
+    expect(item.code[0][1]).toContain('fun surveys');
+    return answer({ ...fields, review: item.answer, kind: 'reasoned' });
+  });
+  vi.stubGlobal('fetch', send);
+  const result = await run();
+  await vi.waitFor(() => expect(result.done).toBe(true));
+  expect(result.notes.map((n) => n.mark)).toEqual(['✓', '!']);
+  expect(answers.map((_, i) => result.answers?.[i]?.review)).toEqual(answers);
+  expect(await run()).toEqual(result);
+  expect(send).toHaveBeenCalledTimes(5);
 });

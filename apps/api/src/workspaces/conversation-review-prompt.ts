@@ -53,11 +53,11 @@ changes가 있으면 각 files 항목의 path, type, diff.removed와 diff.added�
 - “테스트 돌려”로 합의된 검사를 실행하면 progressed. “A만 갱신하고 B는 같은 질문에 캐시 적중인지 봐”로 처음 문서 간 영향을 구분하면 narrowed. 전체 무효화를 의심해 설계한 이 비교에서 B까지 사라진 결과가 확인되면 exposed 후보가 된다.
 
 ## 전달 방식
-summary는 근거가 되는 요청 번호를 넣어 400자 이내로 쓴다. 중요한 선택이 풀이를 어떻게 바꿨는지, 어디까지 확인됐는지, 다음 유사 문제에서 어떤 조건을 바꾸고 어떤 결과를 비교하면 좋을지 자연스럽게 잇는다. 이미 나중에 해결한 일을 다시 숙제로 주지 않는다. 짧은 기록에는 없는 강점이나 약점을 만들지 않는다.
+각 요청 자체의 선택과 결과만 설명한다. 이미 나중에 해결한 일을 다시 숙제로 주지 않는다. 짧은 기록에는 없는 강점이나 약점을 만들지 않는다.
 title은 구체적인 행동을 30자 이내로, review는 그 시점의 근거와 영향을 160자 이내로 쓴다. 연속 승인마다 같은 조언을 붙이지 말고 방향이 달라진 요청에 집중한다. retry는 당시 사용자가 바로 보낼 수 있는 개선된 요청 한 문장(120자 이내)이다. promising, risk, skipped, repeated, broken에는 필수이고 개선할 필요가 없으면 빈 문자열이다. 모델명, 점수, 분류 용어, 연구 소개는 사용자에게 쓰지 않는다.
 exposed와 broken은 decision에 현재 prompt의 판단 또는 지시, outcome에 실제 결과가 나온 reply의 관찰을 그대로 인용한다. outcomeTurn은 그 답변의 요청 번호다. exposed의 check에는 사용자가 지시한 검증법 또는 직접 비교한 두 번째 대상과 불일치 표현을 사용자 prompt에서 인용하고 checkTurn에 그 번호를 적는다. 직접 비교한 경우 decision은 첫 번째 비교 대상, check는 두 번째 대상과 차이를 나타내는 별개의 구절이다. 같은 요청이면 해당 번호를 그대로 쓴다. 각 인용은 연속된 원문 4~160자이며 서로 겹치는 문구를 두 근거로 쓰지 않는다. 사용자 판단 → 검사 → 결과 순서를 지킨다. 인용할 수 없으면 각각 corrected 또는 narrowed, risk로 한정한다. 나머지 판정의 인용란은 빈 문자열, 사용하지 않는 번호는 0이다.
 targets의 각 번호마다 notes 항목을 정확히 하나씩 순서대로 반환한다. effect는 위 영문 값 중 하나다. 다른 필드를 추가하지 않는다.
-{"summary":"전체 복기","notes":[{"turn":1,"effect":"선택한 영문 값","title":"행동","review":"근거와 영향","retry":"","decision":"","check":"","outcome":"","checkTurn":0,"outcomeTurn":0}]}`;
+{"notes":[{"turn":1,"effect":"선택한 영문 값","title":"행동","review":"근거와 영향","retry":"","decision":"","check":"","outcome":"","checkTurn":0,"outcomeTurn":0}]}`;
 
 export function promptForTurns(turns: readonly { sessionId?: string }[]) {
   return turns.some((t) => t.sessionId?.startsWith('staff:'))

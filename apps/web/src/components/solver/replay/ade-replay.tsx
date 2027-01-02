@@ -45,25 +45,32 @@ const results = z.object({
     .omit({ turn: true, promptHighlight: true })
     .strip()
     .optional(),
-  summary: z.string().optional(),
+  answers: z
+    .record(
+      z.string(),
+      replayNotes.shape.notes.element.omit({
+        turn: true,
+        promptHighlight: true,
+      }),
+    )
+    .optional(),
   notes: z.array(
     replayNotes.shape.notes.element
       .extend({
-        mark: replayNotes.shape.notes.element.shape.mark.or(z.literal('—')),
         effect: z.string().optional(),
       })
       .strip(),
   ),
 });
-function useNotes({ attemptId, officeReview, steps }: Data) {
+function useNotes({ attemptId, turnReview, steps }: Data) {
   const [state, set] = useState<{
     done: boolean;
-    summary?: string;
+    answers?: z.infer<typeof results>['answers'];
     essay?: z.infer<typeof results>['essay'];
     notes: z.infer<typeof results>['notes'];
   }>({ done: false, notes: [] });
   useEffect(() => {
-    if (!officeReview && steps.length < 2) return;
+    if (!turnReview && steps.length < 2) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const path = attemptPath(attemptId) + '/analysis/replay';
@@ -71,7 +78,7 @@ function useNotes({ attemptId, officeReview, steps }: Data) {
     let failures = 0;
     async function read() {
       try {
-        const result = officeReview
+        const result = turnReview
           ? await api(path + '/turns', results, {}, undefined, signal)
           : {
               done: true,
@@ -101,8 +108,8 @@ function useNotes({ attemptId, officeReview, steps }: Data) {
       clearTimeout(timer);
     }, 195000);
     const key = 'review:' + attemptId;
-    if (officeReview || sessionStorage.getItem(key) === 'open') {
-      if (!officeReview) sessionStorage.removeItem(key);
+    if (turnReview || sessionStorage.getItem(key) === 'open') {
+      if (!turnReview) sessionStorage.removeItem(key);
       void read();
     }
     return () => {
@@ -110,7 +117,7 @@ function useNotes({ attemptId, officeReview, steps }: Data) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [attemptId, officeReview, steps.length]);
+  }, [attemptId, turnReview, steps.length]);
   return state;
 }
 const bar =
@@ -185,7 +192,7 @@ export function AdeReplay({
 }) {
   const { settings, theme } = useSettings();
   const { problem, steps } = data;
-  const { notes, done, summary, essay } = useNotes(data);
+  const { notes, done, answers, essay } = useNotes(data);
   const [at, select] = useState(
     Number.isInteger(initial) && steps[initial - 1] ? initial - 1 : 0,
   );
@@ -200,7 +207,11 @@ export function AdeReplay({
     const seen = new Set<number>();
     return steps.map((s, i) => {
       const session = 'session' in s ? (s.session ?? 1) : 0;
-      const note = session ? byTurn.get(i + 1) : essay;
+      const note = session
+        ? byTurn.get(i + 1)
+        : 'answerIndex' in s
+          ? answers?.[s.answerIndex]
+          : essay;
       const returning = seen.has(session);
       seen.add(session);
       return {
@@ -212,7 +223,7 @@ export function AdeReplay({
         mark: note?.mark ?? (done && s.mark === '…' ? '보류' : s.mark),
       };
     });
-  }, [steps, notes, done, essay]);
+  }, [steps, notes, done, answers, essay]);
   const ids = [...new Set(turns.map((s) => s.session).filter(Boolean))];
   const sessionLabel = (id: number) =>
     turns.some((t) => t.session === id && 'staff' in t && t.staff)
@@ -301,12 +312,6 @@ export function AdeReplay({
       </div>
       {sessions ? (
         <div className={scroll + ' !p-3'}>
-          {summary && (
-            <section className="mb-4 border-b border-(--ade-line) px-3 pt-2 pb-5">
-              <h2 className="mb-2 font-semibold">풀이 요약</h2>
-              <p className="whitespace-pre-line leading-relaxed">{summary}</p>
-            </section>
-          )}
           {[0, ...ids].map((id) => {
             const group = turns.filter((t) => !id || t.session === id);
             return (
@@ -380,7 +385,7 @@ export function AdeReplay({
           className={scroll + ' space-y-4 leading-relaxed'}
           aria-live="polite"
         >
-          {(current.session > 0 || current.mark !== '') && (
+          {current.mark !== '' && current.mark !== '보류' && (
             <div className="flex items-center gap-2 font-semibold">
               <span
                 className="rounded-md px-2 py-0.5 text-[#fff]"
@@ -399,9 +404,7 @@ export function AdeReplay({
             </div>
           )}
           {current.mark === '보류' && (
-            <p role="status">
-              복기를 불러오지 못했어요. 아래 내용은 참고용입니다.
-            </p>
+            <p role="status">이 장면의 평가를 불러오지 못했어요.</p>
           )}
           {current.session > 0 &&
             current.mark === '…' &&
@@ -457,12 +460,6 @@ export function AdeReplay({
             ))}
           {'trace' in current && (
             <>
-              {!current.trace && (
-                <>
-                  <h3 className="font-semibold">기술</h3>
-                  <p>{data.technical}</p>
-                </>
-              )}
               {current.trace && (
                 <details>
                   <summary className="cursor-pointer text-(--ade-muted)">
@@ -492,7 +489,11 @@ export function AdeReplay({
           <IconLayoutSidebar size={18} />
         </button>
         <span className="truncate font-medium">
-          {current.session ? sessionLabel(current.session) : '서술형 답안'}
+          {current.session
+            ? sessionLabel(current.session)
+            : 'answerIndex' in current
+              ? '서술형 ' + (current.answerIndex + 1) + '번'
+              : '서술형 답안'}
         </span>
         <span className="flex-1" />
         <button
@@ -538,7 +539,9 @@ export function AdeReplay({
           const s = turns[i];
           const v = verdicts.find((v) => v.mark === s.mark);
           const boundary =
-            !filter && ids.length > 1 && s.session !== turns[i - 1]?.session;
+            !filter &&
+            (ids.length > 1 || !s.session) &&
+            s.session !== turns[i - 1]?.session;
           const span = 'promptHighlight' in s ? s.promptHighlight : undefined;
           return (
             <section
@@ -558,7 +561,7 @@ export function AdeReplay({
                 <p className="mb-4 whitespace-pre-wrap">{s.question}</p>
               )}
               <div className="flex items-start justify-end gap-2">
-                {(s.session > 0 || s.mark !== '') && (
+                {s.mark !== '' && s.mark !== '보류' && (
                   <button
                     type="button"
                     onClick={() => {

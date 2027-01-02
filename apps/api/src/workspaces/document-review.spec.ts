@@ -187,12 +187,12 @@ test('전체 세션과 긴 요청·답변을 한 번에 검토하고 순서와 �
     expect(data).toContain('마지막 결론');
     expect(data).toContain('답변 22');
     expect(data).not.toContain('sessionId');
-    return { summary: '전체 복기', notes };
+    return { notes };
   });
   const result = await judgeTurns(turns, ask);
   expect(ask).toHaveBeenCalledTimes(1);
   expect(result.notes.map((n) => n.turn)).toEqual(turns.map((_, i) => i + 1));
-  expect(result.summary).toBe('전체 복기');
+  expect(Object.keys(result)).toEqual(['notes']);
   for (const invalid of [
     notes.slice(1),
     [...notes, notes[0]],
@@ -200,7 +200,7 @@ test('전체 세션과 긴 요청·답변을 한 번에 검토하고 순서와 �
     [{ ...notes[0], score: 99 }, ...notes.slice(1)],
   ])
     await expect(
-      judgeTurns(turns, async () => ({ summary: '전체', notes: invalid })),
+      judgeTurns(turns, async () => ({ notes: invalid })),
     ).rejects.toThrow();
 });
 test('복기만 Sol로 전송하며 채점 키와 점수를 사용하지 않는다', async () => {
@@ -208,7 +208,6 @@ test('복기만 Sol로 전송하며 채점 키와 점수를 사용하지 않는�
   vi.stubEnv('AI_GATEWAY_URL', 'https://gateway.example.test/v1');
   vi.stubEnv('AI_GATEWAY_KEY', 'test-key');
   const response = {
-    summary: '전체',
     notes: [
       {
         turn: 1,
@@ -307,7 +306,7 @@ test('같은 승인 문구도 선택의 효과에 따라 구분하고 미확인�
   for (const [effect, mark] of Object.entries({
     approved: '✓',
     progressed: '✓',
-    unclear: '—',
+    unclear: '✓',
     skipped: '?!',
     repeated: '?!',
     corrected: '!',

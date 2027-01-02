@@ -17,7 +17,7 @@ const effects = {
   promising: '!?',
   approved: '✓',
   progressed: '✓',
-  unclear: '—',
+  unclear: '✓',
   repeated: '?!',
   skipped: '?!',
   risk: '?!',
@@ -37,7 +37,6 @@ const turnAdvice = z.strictObject({
 });
 
 export const conversationReview = z.strictObject({
-  summary: z.string().trim().min(1).max(800),
   notes: z.array(turnAdvice.extend({ turn: z.int().positive() })),
 });
 export type ConversationReview = z.infer<typeof conversationReview>;
@@ -224,7 +223,6 @@ export async function judgeTurns(
     });
   if (remaining.size) throw Error('incomplete review');
   return {
-    summary: result.summary,
     notes,
   };
 }

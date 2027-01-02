@@ -5,15 +5,15 @@
     timeline,
     landingScores,
     verdicts,
+    essayLabels,
     maximum = 120,
     attemptId,
-    officeReview,
+    turnReview,
     isTrial,
     exit,
     icon,
     scores,
     partial,
-    technical,
     steps,
     trees,
     blobs,
@@ -321,7 +321,11 @@
       '<span>' +
       esc(s.mark) +
       '</span>' +
-      (verdict ? ' <span>' + esc(verdict.label) + '</span>' : '') +
+      (verdict
+        ? ' <span>' +
+          esc(s.question ? essayLabels[s.mark] : verdict.label) +
+          '</span>'
+        : '') +
       '</div><h2>' +
       esc(s.title) +
       '</h2><p>' +
@@ -331,9 +335,6 @@
         ? '<h3>과제 평가에 반영된 근거</h3><p>' + esc(s.gradeEvidence) + '</p>'
         : '') +
       better +
-      (technical && s.question
-        ? '<h3>기술</h3><p>' + esc(technical) + '</p>'
-        : '') +
       (s.trace
         ? '<h3>출제와 채점 기록</h3>' +
           s.trace
@@ -421,8 +422,7 @@
     const msg = messages[i];
     const step = steps[i];
     const verdict = verdicts.find((v) => v.mark === step.mark);
-    msg.dataset.verdict =
-      verdict?.mark ?? (officeReview ? step.mark : String(i + 1));
+    msg.dataset.verdict = verdict?.mark ?? step.mark;
     msg.style.setProperty('--verdict', verdict?.color ?? '#59697d');
     msg.classList.toggle('caution', step.mark === '?!' || step.mark === '??');
     if (timeline && (step.mark === '!!' || step.mark === '??'))
@@ -432,7 +432,8 @@
       i +
         1 +
         '번째 요청 · ' +
-        (verdict?.label ?? step.title) +
+        ((step.question ? essayLabels[step.mark] : verdict?.label) ??
+          step.title) +
         ' · ' +
         step.prompt,
     );
@@ -453,9 +454,10 @@
     };
   });
   async function loadVerdicts() {
-    if (!officeReview || !attemptId || isTrial) return;
+    if (!turnReview || !attemptId || isTrial) return;
     const last = steps.at(-1);
-    if (last?.question) last.pendingVerdict = true;
+    if (last?.question && last.answerIndex === undefined && last.mark === '…')
+      last.pendingVerdict = true;
     let failures = 0;
     const deadline = Date.now() + 195000;
     while (Date.now() < deadline && steps.some((step) => step.pendingVerdict)) {
@@ -468,15 +470,16 @@
           signal: AbortSignal.timeout(30000),
         });
         if (!response.ok) throw Error();
-        const { notes, done, essay } = await response.json();
+        const { notes, done, essay, answers } = await response.json();
+        steps.forEach((s, i) => {
+          const note = answers?.[s.answerIndex];
+          if (note) notes.push({ ...note, turn: i + 1 });
+        });
         if (essay && last?.question)
           notes.push({ ...essay, turn: steps.length });
         for (const { turn, mark, title, review, retry } of notes) {
           const step = steps[turn - 1];
-          if (
-            !step?.pendingVerdict ||
-            (mark !== '—' && !verdicts.some((v) => v.mark === mark))
-          )
+          if (!step?.pendingVerdict || !verdicts.some((v) => v.mark === mark))
             continue;
           Object.assign(step, {
             mark,
@@ -666,7 +669,7 @@
     const key = 'review:' + attemptId;
     if (sessionStorage.getItem(key) !== 'open') return;
     sessionStorage.removeItem(key);
-    if (officeReview || steps.length < 2) return;
+    if (turnReview || steps.length < 2) return;
     $('#work').setAttribute('aria-busy', 'true');
     const response = await fetch(attemptApi + '/analysis/replay', {
       method: 'POST',
