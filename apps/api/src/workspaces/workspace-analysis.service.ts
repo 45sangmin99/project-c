@@ -1,3 +1,11 @@
+import { officePlan, type OfficePlan } from '@project-c/contracts';
+import {
+  documentNotes,
+  documentPrompts,
+  prepareDocuments,
+  officeEnabled,
+  reviewDocuments,
+} from './document-review.js';
 import { allowRaon, checkTransfer } from './workspace-evidence.js';
 import { functionalResult } from './functional-result.js';
 import { attemptMaterial } from '../catalog/practice-materials.js';
@@ -26,7 +34,7 @@ import {
 } from './written-review.js';
 import { chatText, usable } from './raon-feedback.js';
 import { NoSuchKey } from '@aws-sdk/client-s3';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   asksForExample,
   workspaceFeedback,
@@ -61,6 +69,16 @@ import {
 
 @Injectable()
 export class WorkspaceAnalysisService {
+  private readonly logger = new Logger(WorkspaceAnalysisService.name);
+  private trace(a: Attempt, event: string, count?: number) {
+    this.logger.log(
+      JSON.stringify({
+        event: 'officeagent.' + event,
+        submission: hash(a.id + ':' + a.submissionId).slice(0, 16),
+        count,
+      }),
+    );
+  }
   private readonly running = new Map<string, Promise<WorkspaceAnalysis>>();
   private readonly chatting = new Set<string>();
   private readonly calls: number[] = [];
@@ -155,7 +173,8 @@ export class WorkspaceAnalysisService {
     const material = await attemptMaterial(db, a);
     if (saved) {
       const result = await showReview(db, a, storedGrade.parse(saved.report));
-      const { designHash, design } = storedReview.parse(saved.report);
+      const { designHash, design, office } = storedReview.parse(saved.report);
+      if (result.state === 'complete' && office) result.office = office;
       if (result.state === 'complete' && design) {
         result.design = design;
       } else if (result.state === 'complete' && material && designHash) {
@@ -169,11 +188,68 @@ export class WorkspaceAnalysisService {
       }
       return result;
     }
-    if (!input) return { state: 'written', materialNumber: material?.number };
+    const documents =
+      typeof owner === 'string' &&
+      a.problemId === 'officeagent-documents' &&
+      material?.number === 2 &&
+      officeEnabled();
+    if (!input)
+      return {
+        state: 'written',
+        materialNumber: material?.number,
+        ...(documents ? { officeEnabled: true } : {}),
+      };
+    const path = documents ? submitted(a) + 'office-plan-v1.json' : '';
+    if ('officePrepare' in input) {
+      if (!documents) fail('INPUT', '과제 유형을 확인해 주세요.', 400);
+      return this.withCoach(id, async () => {
+        const savedPlan = await this.readObject(path);
+        const plan = savedPlan
+          ? officePlan.parse(savedPlan)
+          : await prepareDocuments(await documentPrompts(a, this.events)).catch(
+              () =>
+                fail(
+                  'FEEDBACK_UNAVAILABLE',
+                  '질문을 준비하지 못했어요. 다시 시도해 주세요.',
+                  503,
+                ),
+            );
+        const bytes = Buffer.from(JSON.stringify(plan));
+        if (!savedPlan) await this.storage.put(path, bytes);
+        this.trace(
+          a,
+          'question',
+          plan.initial.filter((c) => c.evidence.some((e) => !e.source)).length,
+        );
+        return {
+          state: 'written' as const,
+          officeEnabled: true,
+          officeQuestion: plan.question,
+          officeToken: hash(bytes),
+          materialNumber: material?.number,
+        };
+      }).catch((e: unknown) => {
+        this.trace(a, 'question_failed');
+        throw e;
+      });
+    }
+    let plan: OfficePlan | undefined;
+    if (documents) {
+      const raw = await this.readObject(path);
+      if (
+        !raw ||
+        !('officeConsent' in input) ||
+        hash(JSON.stringify(raw)) !== input.officeConsent
+      )
+        fail('INPUT', '제출 화면을 다시 열어 질문을 확인해 주세요.', 400);
+      plan = officePlan.parse(raw);
+    } else if ('officeConsent' in input)
+      fail('INPUT', '평가 방식을 다시 확인해 주세요.', 400);
     const answer = writtenAnswer(material, input);
     const design = 'design' in input ? input.design : undefined;
     const selected = 'file' in input ? input.file : undefined;
     const guest = typeof owner !== 'string';
+    if (documents) this.trace(a, 'started');
     return this.withCoach(id, async (key) => {
       const { files } = await this.storage.manifest(
         required(a.submissionRef),
@@ -189,6 +265,8 @@ export class WorkspaceAnalysisService {
       // 답안에서 언급한 구현 파일을 우선하고, 문서나 테스트보다 실제 소스 파일을 먼저 본다.
       const priority = (path: string) => {
         const name = path.split('/').at(-1) ?? path;
+        if (documents && path.endsWith('.py') && !path.includes('test'))
+          return 4;
         if (material && path === 'PROBLEM.md') return -1;
         if (selected === path || answer.includes(name)) return 3;
         if (/\.(md|txt)$|(^|[./_-])(test|tests|spec)([./_-]|$)/i.test(path))
@@ -206,19 +284,39 @@ export class WorkspaceAnalysisService {
         : await this.readObject(submitted(a) + 'assessment.json', a);
       const official = raw === undefined ? undefined : gradeRecord.parse(raw);
 
-      const context = await reviewContext(db, this.storage, this.events, a, {
-        answer,
-        file,
-      });
-      checkTransfer(context, [file]);
-      if (guest) await this.checkLease(owner, id, leaseUntil);
-      const report = await evaluate(key, context, official).catch(() =>
-        fail(
-          'FEEDBACK_UNAVAILABLE',
-          '평가를 끝내지 못했어요. 다시 시도해 주세요.',
-          503,
-        ),
-      );
+      const reviewed = plan
+        ? await reviewDocuments(
+            a,
+            files,
+            this.storage,
+            this.events,
+            answer,
+            plan,
+          )
+        : undefined;
+      const report =
+        reviewed?.grade ??
+        (await (async () => {
+          const context = await reviewContext(
+            db,
+            this.storage,
+            this.events,
+            a,
+            {
+              answer,
+              file,
+            },
+          );
+          checkTransfer(context, [file]);
+          if (guest) await this.checkLease(owner, id, leaseUntil);
+          return evaluate(key, context, official).catch(() =>
+            fail(
+              'FEEDBACK_UNAVAILABLE',
+              '평가를 끝내지 못했어요. 다시 시도해 주세요.',
+              503,
+            ),
+          );
+        })());
       // 체험 답안은 외부 객체를 새로 쓰지 않고 권한 확인과 같은 트랜잭션에서 저장한다.
       const bytes =
         !guest && design ? Buffer.from(JSON.stringify(design)) : undefined;
@@ -270,7 +368,11 @@ export class WorkspaceAnalysisService {
               guest && design
                 ? { ...report, design }
                 : designHash
-                  ? { ...report, designHash }
+                  ? {
+                      ...report,
+                      designHash,
+                      ...(reviewed ? { office: reviewed.office } : {}),
+                    }
                   : report,
           })
           .onConflictDoNothing();
@@ -279,7 +381,16 @@ export class WorkspaceAnalysisService {
         const view = await showReview(db, a, report);
         return { ...view, design };
       }
+      if (reviewed)
+        this.trace(
+          a,
+          'saved',
+          reviewed.office.checks.filter((c) => c.pass).length,
+        );
       return this.written(owner, id);
+    }).catch((e: unknown) => {
+      if (documents) this.trace(a, 'failed');
+      throw e;
     });
   }
   async activity(owner: Owner, id: string, after: number) {
@@ -298,7 +409,11 @@ export class WorkspaceAnalysisService {
     const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
     const { turns, partial } = pairTurns(history.lines);
+    const { office } = storedReview.parse(saved.report);
+    if (office && office.submissionId !== a.submissionId)
+      fail('INTEGRITY', '제출 사본이 일치하지 않아요.', 503);
     const input =
+      office ||
       typeof owner !== 'string' ||
       a.provider === 'antigravity' ||
       a.provider === 'codex' ||
@@ -312,7 +427,11 @@ export class WorkspaceAnalysisService {
       hash(JSON.stringify([grade, input])) +
       '.json';
     const cached = input.length ? await this.readObject(cacheKey) : undefined;
-    let notes = cached ? replayNotes.parse(cached).notes : [];
+    let notes = office
+      ? documentNotes(office, turns)
+      : cached
+        ? replayNotes.parse(cached).notes
+        : [];
     if (generate && !cached && input.length) {
       notes = await this.withCoach(id, async (key) => {
         checkTransfer(input);
@@ -324,6 +443,7 @@ export class WorkspaceAnalysisService {
         return result;
       });
     }
+    if (office) this.trace(a, 'replay', notes.length);
     return {
       turns,
       partial: !!a.logsIncomplete || partial || history.partial,
@@ -332,9 +452,12 @@ export class WorkspaceAnalysisService {
       problemId: a.problemId,
       file: saved.file,
       answer: saved.answer,
-      question: material
-        ? designForm(material).questions.join('\n')
-        : undefined,
+      ...(office ? { office } : {}),
+      question: office
+        ? office.plan.question
+        : material
+          ? designForm(material).questions.join('\n')
+          : undefined,
       provider: a.provider,
       model: a.model,
     };

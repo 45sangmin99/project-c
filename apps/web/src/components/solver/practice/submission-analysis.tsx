@@ -169,6 +169,42 @@ export function SubmissionAnalysis({
                     : undefined
                 }
               />
+              {result.office && entry.attemptId === attemptId && (
+                <section className="grid gap-3 p-5">
+                  <h3>채점 기록</h3>
+                  <p>{result.office.plan.reason}</p>
+                  <p>{result.office.plan.question}</p>
+                  <p className="text-sm text-muted">
+                    기술 점수는 제출 코드 검토 결과입니다. 서버를 실행해 검증한
+                    점수는 아닙니다.
+                  </p>
+                  {result.office.checks.map((c) => (
+                    <details key={c.id} className="border-b border-line pb-2">
+                      <summary className="cursor-pointer">
+                        {c.pass ? '✓' : '–'} {c.title}　{c.pass ? c.points : 0}{' '}
+                        / {c.points}
+                      </summary>
+                      <p>{c.pass ? c.good : c.tip}</p>
+                      {c.evidence.map((e, i) => {
+                        const before = result.office?.plan.initial.find(
+                          (r) => r.id === c.id,
+                        )?.evidence[i];
+                        return (
+                          <p
+                            key={e.criterion}
+                            className="break-all text-sm text-muted"
+                          >
+                            {e.criterion}　
+                            {before &&
+                              (before.source || '대화 근거 부족') + ' → '}
+                            {e.source || '근거 미확인'}
+                          </p>
+                        );
+                      })}
+                    </details>
+                  ))}
+                </section>
+              )}
               {evidenceEnabled && entry.attemptId === attemptId && (
                 <ActivityLog
                   key={attemptId}
@@ -208,6 +244,35 @@ export function SubmissionAnalysis({
       </>
     );
   }
+  if (result.officeEnabled && !result.officeToken)
+    return (
+      <section className="grid gap-4 p-6">
+        <h2>서술형 평가</h2>
+        <p>
+          내가 보낸 대화를 OpenAI Terra로 검토해 설명이 더 필요한 부분을 한 번에
+          묻습니다. 답안 제출 시 Python 소스와 답변도 함께 검토합니다.
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              setResult(
+                await api(path, writtenResult, { officePrepare: true }),
+              );
+            } catch (err) {
+              setError(describe(err));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? '질문 준비 중…' : '풀이를 바탕으로 질문 받기'}
+        </Button>
+      </section>
+    );
   return (
     <>
       {followUp && (
@@ -221,6 +286,8 @@ export function SubmissionAnalysis({
         <FunctionalCheck key={attemptId} attemptId={attemptId} />
       )}
       <WrittenForm
+        office={result.officeToken}
+        officeQuestion={result.officeQuestion}
         initial={result.input}
         material={
           result.materialNumber
@@ -229,6 +296,16 @@ export function SubmissionAnalysis({
         }
         onSubmit={async (input) => {
           const next = await api(path, writtenResult, input);
+          if (!trial && next.state === 'complete' && next.office) {
+            setResult(next);
+            try {
+              sessionStorage.setItem('review:' + attemptId, 'open');
+            } catch {}
+            location.assign(
+              '/problems/' + problemId + '/review?attempt=' + attemptId,
+            );
+            return;
+          }
           if (trial && next.state === 'written') {
             setResult(undefined);
             setBusy(true);
@@ -244,10 +321,14 @@ export function SubmissionAnalysis({
 }
 
 export function WrittenForm({
+  office,
+  officeQuestion,
   onSubmit,
   initial,
   material,
 }: {
+  readonly office?: string;
+  readonly officeQuestion?: string;
   readonly material?: PracticeMaterial;
   readonly initial?: WrittenInput;
   readonly onSubmit: (input: WrittenInput) => Promise<void>;
@@ -256,7 +337,12 @@ export function WrittenForm({
   const [answers, setAnswers] = useState<string[]>(() => {
     if (initial && 'answer' in initial) return [initial.answer];
     return (
-      form?.questions.map((_, i) => initial?.design.answers[i] ?? '') ?? ['']
+      form?.questions.map(
+        (_, i) =>
+          (initial && 'design' in initial
+            ? initial.design.answers[i]
+            : undefined) ?? '',
+      ) ?? ['']
     );
   });
   const [url, setUrl] = useState(
@@ -287,7 +373,7 @@ export function WrittenForm({
           setError(issue);
           return;
         }
-        await onSubmit({ design });
+        await onSubmit(office ? { design, officeConsent: office } : { design });
       } else await onSubmit({ answer: answers[0] });
     } catch (err) {
       setError(describe(err));
@@ -305,7 +391,10 @@ export function WrittenForm({
         }}
       >
         <h2>{form ? '과제 제출' : '서술형 평가'}</h2>
-        {(form?.questions ?? [writtenPrompt]).map((question, index) => (
+        {(officeQuestion
+          ? [officeQuestion]
+          : (form?.questions ?? [writtenPrompt])
+        ).map((question, index) => (
           <label key={question} className="grid gap-2 text-body">
             {question}
             {form && index >= form.required && ' (선택)'}
@@ -346,12 +435,18 @@ export function WrittenForm({
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
-            {form?.link
-              ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
-              : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
+            {office
+              ? '제출하면 Python 소스, 내가 보낸 대화와 답안을 OpenAI Terra에 보내 검토합니다. 민감한 정보는 제외해 주세요.'
+              : form?.link
+                ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
+                : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
           </span>
           <Button disabled={busy || !complete} type="submit">
-            {busy ? '평가 중…' : '제출하고 결과 보기'}
+            {busy
+              ? '평가 중…'
+              : office
+                ? '제출하고 풀이 복기'
+                : '제출하고 결과 보기'}
           </Button>
         </div>
       </form>

@@ -228,6 +228,8 @@ export function writtenAnswer(
   material: PracticeMaterial | undefined,
   input: WrittenInput,
 ): string {
+  if ('officePrepare' in input)
+    fail('INPUT', '제출 형식을 확인해 주세요.', 400);
   const design = 'design' in input ? input.design : undefined;
   if (material && design) {
     const error = checkDesignSubmission(material, design);

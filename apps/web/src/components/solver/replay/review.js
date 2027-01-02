@@ -327,6 +327,17 @@
       better +
       (technical && s.question
         ? '<h3>기술</h3><p>' + esc(technical) + '</p>'
+        : '') +
+      (s.trace
+        ? '<h3>출제와 채점 기록</h3>' +
+          s.trace
+            .map(
+              (line) =>
+                '<p style="white-space:pre-line;overflow-wrap:anywhere">' +
+                esc(line) +
+                '</p>',
+            )
+            .join('')
         : '');
     $('#comment').scrollTop = 0;
   }

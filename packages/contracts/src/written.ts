@@ -11,7 +11,11 @@ const explanation = z.strictObject({
 });
 export const writtenInput = z.union([
   explanation,
-  z.strictObject({ design: designSubmission }),
+  z.strictObject({ officePrepare: z.literal(true) }),
+  z.strictObject({
+    design: designSubmission,
+    officeConsent: z.string().length(64).optional(),
+  }),
 ]);
 export type WrittenInput = z.infer<typeof writtenInput>;
 export const writtenQuestion = z.strictObject({
@@ -46,8 +50,53 @@ export const writtenGrade = z.strictObject({
   next: sentence,
 });
 // S3 참조는 DB에서만 사용한다. 평가 모델의 출력 규격과 응답에는 포함하지 않는다.
+const officeEvidence = z.strictObject({
+  criterion: z.string(),
+  source: z.string(),
+  turn: z.int().nonnegative(),
+});
+export const officePlan = z.strictObject({
+  transcript: z.string().length(64),
+  question: z.string(),
+  reason: z.string(),
+  initial: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        evidence: z.array(officeEvidence).length(2),
+        requestHash: z.string().nullable(),
+      }),
+    )
+    .length(3),
+});
+export type OfficePlan = z.infer<typeof officePlan>;
+export const officeReview = z.strictObject({
+  version: z.literal('documents-v1'),
+  submissionId: z.string().min(1),
+  plan: officePlan,
+  model: z.literal('sphinx-grade-terra-v1'),
+  transcript: z.string().length(64),
+  checks: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        title: z.string(),
+        points: z.int().positive(),
+        evidence: z.array(officeEvidence).length(2),
+        requestHash: z.string().nullable(),
+        pass: z.boolean(),
+        source: z.string(),
+        turn: z.int().nonnegative(),
+        tip: z.string(),
+        good: z.string(),
+      }),
+    )
+    .length(12),
+});
+export type OfficeReview = z.infer<typeof officeReview>;
 export const storedReview = writtenGrade.extend({
   design: designSubmission.optional(),
+  office: officeReview.optional(),
   designHash: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -80,10 +129,14 @@ export const writtenResult = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('written'),
     input: writtenInput.optional(),
+    officeEnabled: z.boolean().optional(),
+    officeQuestion: z.string().optional(),
+    officeToken: z.string().length(64).optional(),
     materialNumber: z.int().positive().optional(),
   }),
   z.object({
     state: z.literal('complete'),
+    office: officeReview.optional(),
     design: designSubmission.optional(),
     grade: writtenGrade,
     rounds: z.array(reviewRound).optional(),
@@ -152,6 +205,7 @@ export const replayNotes = z
   .strict();
 export type ReplayNotes = z.infer<typeof replayNotes>;
 export const attemptReplay = z.object({
+  office: officeReview.optional(),
   problemId: workspaceProblem,
   provider: z.string().nullable(),
   model: z.string().nullable(),
