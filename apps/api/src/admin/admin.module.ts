@@ -1,3 +1,4 @@
+import { GenerationTrialController } from './generation-trial.controller.js';
 import { GenerationController } from './generation.controller.js';
 import { OperatorAccess, TestAdminDatabase } from './operator-access.js';
 import { Module } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { ProblemReviewsService } from './problem-reviews.service.js';
 @Module({
   controllers: [
     GenerationController,
+    GenerationTrialController,
     AdminController,
     MembersController,
     ProblemReviewsController,
