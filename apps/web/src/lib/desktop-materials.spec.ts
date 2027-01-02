@@ -83,7 +83,14 @@ test('공개 편집본의 파일·링크·선택 문항을 문제별로 검증�
         checkDesignSubmission(material, { answers: [...answers, '선택 이유'] }),
       ).toBe('');
     }
-    if (kind === 'files' || kind === 'repository') {
+    if (material.id === 'opensurvey-list' && material.number === 2) {
+      expect(form.interview).toBe(true);
+      expect(form.required).toBe(4);
+      expect(form.questions[0]).toContain('GET /surveys');
+      expect(form.questions[1]).toContain('첫 페이지');
+      expect(form.questions[2]).toContain('제휴 설문만 종료');
+      expect(form.questions[3]).toContain('선택을 바꿀');
+    } else if (kind === 'files' || kind === 'repository') {
       expect(form.questions).toEqual([writtenPrompt]);
     }
     if (kind === 'files') expect(material.brief.acceptFiles).toBe(true);

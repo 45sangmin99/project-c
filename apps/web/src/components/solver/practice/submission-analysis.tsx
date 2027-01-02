@@ -89,8 +89,8 @@ export function SubmissionAnalysis({
     return (
       <section className="grid gap-4 p-6">
         <p role="status">
-          라온이 제출한 파일과 답안을 분석하고 있어요. 이 창을 닫아도 같은
-          브라우저에서 결과를 확인할 수 있어요.
+          제출한 파일과 답안을 검토하고 있어요. 이 창을 닫아도 같은 브라우저에서
+          결과를 확인할 수 있어요.
         </p>
         {children}
       </section>
@@ -251,6 +251,10 @@ export function SubmissionAnalysis({
       </>
     );
   }
+  const material = result.materialNumber
+    ? practiceMaterial(problemId, result.materialNumber)
+    : undefined;
+  const interview = material && designForm(material).interview;
   return (
     <>
       {followUp && (
@@ -264,17 +268,18 @@ export function SubmissionAnalysis({
         <FunctionalCheck key={attemptId} attemptId={attemptId} />
       )}
       <WrittenForm
+        trialMode={!!trial}
         office={result.officeToken}
         officeQuestion={result.officeQuestion}
         initial={result.input}
-        material={
-          result.materialNumber
-            ? practiceMaterial(problemId, result.materialNumber)
-            : undefined
-        }
+        material={material}
         onSubmit={async (input) => {
           const next = await api(path, writtenResult, input);
-          if (!trial && next.state === 'complete' && next.office) {
+          if (
+            !trial &&
+            next.state === 'complete' &&
+            (next.office || interview)
+          ) {
             setResult(next);
             try {
               sessionStorage.setItem('review:' + attemptId, 'open');
@@ -299,12 +304,14 @@ export function SubmissionAnalysis({
 }
 
 export function WrittenForm({
+  trialMode = false,
   office,
   officeQuestion,
   onSubmit,
   initial,
   material,
 }: {
+  readonly trialMode?: boolean;
   readonly office?: string;
   readonly officeQuestion?: string;
   readonly material?: PracticeMaterial;
@@ -392,7 +399,11 @@ export function WrittenForm({
         }}
       >
         <h2>
-          {office ? '내 풀이 설명하기' : form ? '과제 제출' : '서술형 평가'}
+          {office || form?.interview
+            ? '내 풀이 설명하기'
+            : form
+              ? '과제 제출'
+              : '서술형 평가'}
         </h2>
         {(officeQuestion
           ? guided
@@ -403,7 +414,7 @@ export function WrittenForm({
           <label key={question} className="grid gap-2 text-body">
             {question}
             {!guided && form && index >= form.required && ' (선택)'}
-            {index === 0 && !guided && (
+            {index === 0 && !guided && !form?.interview && (
               <span className="-mb-2">
                 <Mascot typing={busy} />
               </span>
@@ -411,7 +422,7 @@ export function WrittenForm({
             <textarea
               className="w-full rounded-control border border-line p-4"
               value={answers[index]}
-              rows={guided ? 3 : office || !form ? 6 : 3}
+              rows={guided || form?.interview ? 3 : office || !form ? 6 : 3}
               maxLength={4000}
               disabled={busy}
               required={guided || !form || index < form.required}
@@ -446,17 +457,15 @@ export function WrittenForm({
                 : '답안 전체 ' + combined.length + ' / 4,000자'}
             </span>
           )}
-          {!office && (
+          {!office && form?.link && (
             <span className="text-sm text-muted">
-              {form?.link
-                ? 'RAON은 답변과 작업 기록을 분석해요. 외부 링크는 열지 않아요.'
-                : '제출한 코드와 답안, 풀이 기록을 RAON이 분석해요.'}
+              외부 링크의 내용은 자동 평가에 포함되지 않아요.
             </span>
           )}
           <Button disabled={busy || !complete} type="submit">
             {busy
               ? '평가 중…'
-              : office
+              : office || (form?.interview && !trialMode)
                 ? '제출하고 풀이 복기'
                 : '제출하고 결과 보기'}
           </Button>

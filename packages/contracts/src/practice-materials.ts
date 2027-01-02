@@ -68,11 +68,27 @@ export const designSubmission = z.strictObject({
     .optional(),
 });
 export type DesignSubmission = z.infer<typeof designSubmission>;
+// 출제한 자료의 해시와 별개로 제출 단계에서 묻는 질문을 문제·판별로 관리한다.
+const interviews: Readonly<Record<string, readonly string[]>> = {
+  'opensurvey-list@2': [
+    '1. 오베이는 바로 응답하지만 제휴사는 끝내 응답하지 않습니다. 제출한 코드에서 GET /surveys는 언제 어떤 결과를 돌려주나요? 정상 응답 때와 달라지는 분기나 함수 이름을 짚어 주세요.',
+    '2. 오베이 설문의 보상은 100원과 300원, 제휴 설문은 200원입니다. 보상이 높은 순으로 두 개씩 조회하면 첫 페이지에는 무엇이 나오나요? 코드에서 두 목록을 합치고 정렬하고 페이지를 나누는 순서로 설명해 주세요.',
+    '3. 두 원본에 id가 같은 설문이 하나씩 있고, 제휴 설문만 종료됐습니다. 참여 가능한 설문을 다시 조회할 때 무엇이 남아야 하나요? 변경 전후에 어떤 값으로 두 설문을 구별하고 결과를 검증하겠어요?',
+    '4. 제휴사 지연에 대응하려고 검토했지만 채택하지 않은 방법은 무엇인가요? 지금 구현보다 그 방법이 유리해지는 상황과, 선택을 바꿀 때 비교할 수치를 하나 적어 주세요.',
+  ],
+};
+
 export function designForm(material: PracticeMaterial) {
   const { sections, submissionLinks } = material.brief;
   const fields = sections.filter((s) => s.collectAnswers);
   const explicit = fields.flatMap((s) => s.items);
-  const questions = explicit.length ? explicit : [writtenPrompt];
+  const interview =
+    !explicit.length && interviews[material.id + '@' + material.number];
+  const questions = explicit.length
+    ? explicit
+    : interview
+      ? [...interview]
+      : [writtenPrompt];
   const optional = fields
     .filter(
       (s) => typeof s.collectAnswers === 'object' && s.collectAnswers.optional,
@@ -80,6 +96,7 @@ export function designForm(material: PracticeMaterial) {
     .flatMap((s) => s.items).length;
   return {
     questions,
+    interview: Boolean(interview),
     required: questions.length - optional,
     link: submissionLinks?.[0],
     criteria: material.kind === 'design' ? sections.at(-1)?.items : undefined,

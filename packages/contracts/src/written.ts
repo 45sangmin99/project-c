@@ -95,6 +95,7 @@ export const officeReview = z.strictObject({
 });
 export type OfficeReview = z.infer<typeof officeReview>;
 export const storedReview = writtenGrade.extend({
+  interviewQuestion: z.string().optional(),
   design: designSubmission.optional(),
   office: officeReview.optional(),
   designHash: z

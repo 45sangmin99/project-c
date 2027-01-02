@@ -35,6 +35,7 @@ import {
   storedGrade,
   storedReview,
   writtenFile,
+  writtenPrompt,
   type WrittenInput,
   type WrittenQuestion,
   type WrittenResult,
@@ -359,6 +360,10 @@ export class WorkspaceAnalysisService {
           submitted(a) + 'design-' + designHash + '.json',
           bytes,
         );
+      const form = material && designForm(material);
+      const stored = form?.interview
+        ? { ...report, interviewQuestion: form.questions.join('\n') }
+        : report;
       await db.transaction(async (tx) => {
         const [confirmed] = await tx
           .update(w)
@@ -399,10 +404,10 @@ export class WorkspaceAnalysisService {
             file,
             report:
               guest && design
-                ? { ...report, design }
+                ? { ...stored, design }
                 : designHash
                   ? {
-                      ...report,
+                      ...stored,
                       designHash,
                       ...(reviewed ? { office: reviewed.office } : {}),
                     }
@@ -545,7 +550,8 @@ export class WorkspaceAnalysisService {
     const grade = storedGrade.parse(saved.report);
     const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
-    const { office } = storedReview.parse(saved.report);
+    const { office, interviewQuestion } = storedReview.parse(saved.report);
+    const form = material && designForm(material);
     const { turns, partial } = office
       ? officeTurns(history.lines)
       : pairTurns(history.lines);
@@ -592,11 +598,10 @@ export class WorkspaceAnalysisService {
       file: saved.file,
       answer: saved.answer,
       ...(office ? { office } : {}),
-      question: office
-        ? office.plan.question
-        : material
-          ? designForm(material).questions.join('\n')
-          : undefined,
+      question:
+        office?.plan.question ??
+        interviewQuestion ??
+        (form?.interview ? writtenPrompt : form?.questions.join('\n')),
       provider: a.provider,
       model: a.model,
     };
