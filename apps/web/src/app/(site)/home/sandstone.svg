@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 42" preserveAspectRatio="none" fill="none" shape-rendering="crispEdges">
+  <defs>
+    <path id="reeds" d="M10 14h4v8h4v4h-8zm10 4h4v10h-4zm0-5h4v3h-4z"/>
+  </defs>
+  <path fill="#B98445" d="M4 0h74v2h2v2h2v36h-2v2H2v-2H0V4h2V2h2z"/>
+  <path fill="#F0CF8C" d="M2 6h78v32H2z"/>
+  <path fill="#FFE7AA" d="M4 2h74v2h2v4H2V4h2zm-2 32h78v2H2z"/>
+  <path fill="#D9AC66" d="M2 8h78v4H2zm0 22h78v4H2zm0 8h78v2H2zM4 14h3v6H4zm71 8h3v6h-3z"/>
+  <g fill="#C99553">
+    <use href="#reeds"/>
+    <use href="#reeds" transform="translate(82) scale(-1 1)"/>
+  </g>
+  <path fill="#71451F" d="M32 14h18v1h2v2h2v6h-2v2h-2v1H40v2h-3v2h-4v-4h-1v-1h-2v-2h-2v-6h2v-2h2z"/>
+  <path fill="#FFF0C6" d="M32 18h4v4h-4zm7 0h4v4h-4zm7 0h4v4h-4z"/>
+</svg>

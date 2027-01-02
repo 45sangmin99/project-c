@@ -4,7 +4,6 @@ import type { AssistantReply, GreetingReply } from '@project-c/contracts';
 import type { CompletedExample } from '@/lib/server/replays/assigned';
 import {
   IconArrowUp,
-  IconDots,
   IconMessagePlus,
   IconPin,
   IconPinFilled,
@@ -314,9 +313,7 @@ export function HomeAgent({
             aria-expanded={isOpen}
             aria-controls="sphinx-home-chat"
             onClick={() => setPanel('open')}
-          >
-            <Icon icon={IconDots} size={20} />
-          </button>
+          />
           <ChatCat open={isOpen} typing={isAsking} />
           <section
             role="dialog"
@@ -327,6 +324,7 @@ export function HomeAgent({
             data-chat={hasConversation}
             inert={!isOpen}
           >
+            <span className={styles.surface} aria-hidden="true" />
             <div className={styles.toolbar}>
               <h2>스핑크스</h2>
               {hasConversation && (
