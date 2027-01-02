@@ -83,7 +83,8 @@ test('활용평가의 객관식 오답과 서술형 미확정 항목이 함께 �
   expect(html).toContain('40점 중 40점');
   expect(html).toContain('오답노트');
   expect(html).toContain('100건에서 115건');
-  expect(html).not.toContain('총점');
+  expect(html).toContain('서술형 채점 결과');
+  expect(html).not.toMatch(/총점|채점 근거 보기/);
 });
 test('전문평가에서는 객관식 노트와 필터가 나타나지 않는다', () => {
   const html = show({
@@ -103,5 +104,6 @@ test('전문평가에서는 객관식 노트와 필터가 나타나지 않는다
     ],
   });
   expect(html).toContain('자동 검산');
-  expect(html).not.toMatch(/오답노트|객관식|다시 볼 문제/);
+  expect(html).toContain('검산 결과');
+  expect(html).not.toMatch(/오답노트|객관식|다시 볼 문제|채점 근거 보기/);
 });
