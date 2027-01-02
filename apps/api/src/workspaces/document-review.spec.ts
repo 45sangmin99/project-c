@@ -328,3 +328,41 @@ test('같은 승인 문구도 선택의 효과에 따라 구분하고 미확인�
   }
   expect(() => verifyAdvice(input, { ...note, effect: 'continued' })).toThrow();
 });
+
+test('의도에서 빠진 조건만 묻고 구현과 선택, 실험은 각각 한 번 묻는다', async () => {
+  const plan = await prepareDocuments(prompts, async (p) => ({
+    A: p.includes('\nP2') ? 0 : 1,
+    B: 1,
+  }));
+  const questions = plan.question.split('\n');
+  expect(questions).toHaveLength(4);
+  expect(questions[0]).toContain('대화 1');
+  expect(questions[0]).toContain('재현할 두 요청');
+  expect(questions[0]).not.toContain('기대 결과');
+  expect(questions[1]).toContain('반환값');
+  expect(questions[2]).toContain('다른 방식');
+  expect(questions[3]).toContain('불리해지는 상황');
+  expect(questions[3]).toContain('어떤 값이 어떻게');
+  const full = await prepareDocuments(prompts, async () => ({ A: 1, B: 1 }));
+  expect(full.question.split('\n')).toHaveLength(3);
+  expect((await prepareDocuments([])).question.split('\n')).toHaveLength(6);
+});
+test('모든 지표에서 조건 하나씩만 확인되면 두 축 모두 0점인 경우를 재현한다', async () => {
+  const ask = async () => ({ A: 1, B: 0 });
+  const plan = await prepareDocuments(prompts, ask);
+  const { grade, office } = await scoreDocuments(
+    prompts,
+    '첫 조건만 제시',
+    code,
+    'submission',
+    plan,
+    ask,
+  );
+  expect(grade.scores.의도).toBe(0);
+  expect(grade.scores.인지).toBe(0);
+  expect(
+    office.checks
+      .filter((c) => /^[PU]/.test(c.id))
+      .every((c) => !!c.evidence[0].source && !c.evidence[1].source),
+  ).toBe(true);
+});

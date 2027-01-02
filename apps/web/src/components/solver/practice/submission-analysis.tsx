@@ -178,7 +178,9 @@ export function SubmissionAnalysis({
                 <section className="grid gap-3 p-5">
                   <h3>채점 기록</h3>
                   <p>{result.office.plan.reason}</p>
-                  <p>{result.office.plan.question}</p>
+                  <p className="whitespace-pre-line">
+                    {result.office.plan.question}
+                  </p>
                   <p className="text-sm text-muted">
                     기술 점수는 제출 코드 검토 결과입니다. 서버를 실행해 검증한
                     점수는 아닙니다.
@@ -310,7 +312,22 @@ export function WrittenForm({
   readonly onSubmit: (input: WrittenInput) => Promise<void>;
 }) {
   const form = material && designForm(material);
+  const prompts = officeQuestion?.split('\n');
+  const guided =
+    !!office && !!prompts && prompts.length > 1 && form?.questions.length === 1;
   const [answers, setAnswers] = useState<string[]>(() => {
+    if (guided) {
+      const saved =
+        initial && 'design' in initial ? initial.design.answers[0] : '';
+      const parts = saved?.split(/\n\n(?=\d+\. )/);
+      return prompts.map((_, i) =>
+        parts?.length === prompts.length
+          ? parts[i].replace(/^\d+\. /, '')
+          : i === 0
+            ? (saved ?? '')
+            : '',
+      );
+    }
     if (initial && 'answer' in initial) return [initial.answer];
     return (
       form?.questions.map(
@@ -324,8 +341,14 @@ export function WrittenForm({
   const [url, setUrl] = useState(
     initial && 'design' in initial ? (initial.design.url ?? '') : '',
   );
+  const combined = guided
+    ? answers.map((v, i) => i + 1 + '. ' + v.trim()).join('\n\n')
+    : '';
   const complete =
-    answers.slice(0, form?.required ?? answers.length).every((a) => a.trim()) &&
+    combined.length <= 4000 &&
+    answers
+      .slice(0, guided ? answers.length : (form?.required ?? answers.length))
+      .every((a) => a.trim()) &&
     (!form?.link || url.trim());
 
   const [busy, setBusy] = useState(false);
@@ -339,9 +362,11 @@ export function WrittenForm({
     try {
       if (material) {
         const design = {
-          answers: answers.filter(
-            (answer, i) => i < (form?.required ?? 0) || answer.trim(),
-          ),
+          answers: guided
+            ? [combined]
+            : answers.filter(
+                (answer, i) => i < (form?.required ?? 0) || answer.trim(),
+              ),
           ...(form?.link ? { url } : {}),
         };
         const issue = checkDesignSubmission(material, design);
@@ -370,13 +395,15 @@ export function WrittenForm({
           {office ? '내 풀이 설명하기' : form ? '과제 제출' : '서술형 평가'}
         </h2>
         {(officeQuestion
-          ? [officeQuestion]
+          ? guided
+            ? prompts
+            : [officeQuestion]
           : (form?.questions ?? [writtenPrompt])
         ).map((question, index) => (
           <label key={question} className="grid gap-2 text-body">
             {question}
-            {form && index >= form.required && ' (선택)'}
-            {index === 0 && (
+            {!guided && form && index >= form.required && ' (선택)'}
+            {index === 0 && !guided && (
               <span className="-mb-2">
                 <Mascot typing={busy} />
               </span>
@@ -384,10 +411,10 @@ export function WrittenForm({
             <textarea
               className="w-full rounded-control border border-line p-4"
               value={answers[index]}
-              rows={office || !form ? 6 : 3}
+              rows={guided ? 3 : office || !form ? 6 : 3}
               maxLength={4000}
               disabled={busy}
-              required={!form || index < form.required}
+              required={guided || !form || index < form.required}
               onChange={(e) =>
                 setAnswers(
                   answers.map((a, i) => (i === index ? e.target.value : a)),
@@ -412,6 +439,13 @@ export function WrittenForm({
         )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3">
+          {guided && (
+            <span className="text-sm text-muted">
+              {combined.length > 4000
+                ? '답안을 ' + (combined.length - 4000) + '자 줄여 주세요.'
+                : '답안 전체 ' + combined.length + ' / 4,000자'}
+            </span>
+          )}
           {!office && (
             <span className="text-sm text-muted">
               {form?.link

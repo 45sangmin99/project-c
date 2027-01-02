@@ -9,6 +9,7 @@ import { reviewPrompt } from './conversation-review-prompt.js';
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
   documentNotes,
+  documentQuestions,
   documentCode,
   documentPrompts,
   prepareDocuments,
@@ -221,8 +222,10 @@ export class WorkspaceAnalysisService {
       return this.withCoach(id, async () => {
         const savedPlan = await this.readObject(path);
         let plan: OfficePlan;
-        if (savedPlan) plan = officePlan.parse(savedPlan);
-        else {
+        if (savedPlan) {
+          plan = officePlan.parse(savedPlan);
+          plan.question = documentQuestions(plan.initial);
+        } else {
           const { prompts, partial } = documentPrompts(
             await this.events.conversation(a),
             a.logsIncomplete,
@@ -259,13 +262,15 @@ export class WorkspaceAnalysisService {
     let plan: OfficePlan | undefined;
     if (documents) {
       const raw = await this.readObject(path);
-      if (
-        !raw ||
-        !('officeConsent' in input) ||
-        hash(JSON.stringify(raw)) !== input.officeConsent
-      )
+      if (!raw || !('officeConsent' in input))
         fail('INPUT', '제출 화면을 다시 열어 질문을 확인해 주세요.', 400);
       plan = officePlan.parse(raw);
+      // 이미 열어 둔 제출 화면은 당시에 받은 질문과 답변을 보존한다.
+      if (hash(JSON.stringify(raw)) !== input.officeConsent) {
+        plan.question = documentQuestions(plan.initial);
+        if (hash(JSON.stringify(plan)) !== input.officeConsent)
+          fail('INPUT', '제출 화면을 다시 열어 질문을 확인해 주세요.', 400);
+      }
     } else if ('officeConsent' in input)
       fail('INPUT', '평가 방식을 다시 확인해 주세요.', 400);
     const answer = writtenAnswer(material, input);

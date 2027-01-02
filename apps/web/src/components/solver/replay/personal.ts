@@ -83,6 +83,19 @@ export function personalReplay(
   const gaps =
     missing?.evidence.filter((e) => !e.source).map((e) => e.criterion) ?? [];
   const last = {
+    zeroReasons: r.office
+      ? (['의도', '인지'] as const).flatMap((axis) => {
+          if (scores[axis] !== 0) return [];
+          const checks = r.office!.checks.filter((c) =>
+            c.id.startsWith(axis === '의도' ? 'P' : 'U'),
+          );
+          if (!checks.length || checks.some((c) => c.pass)) return [];
+          const gaps = checks.flatMap((c) =>
+            c.evidence.filter((e) => !e.source).map((e) => e.criterion),
+          );
+          return [{ axis, count: checks.length, gaps }];
+        })
+      : [],
     trace: r.office && [
       r.office.plan.reason,
       ...r.office.checks.map((c) => {

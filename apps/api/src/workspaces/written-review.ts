@@ -240,9 +240,14 @@ export function writtenAnswer(
   const answer =
     'answer' in input
       ? input.answer
-      : input.design.answers
-          .map((answer, i) => i + 1 + '. ' + answer)
-          .join('\n\n');
+      : 'officeConsent' in input &&
+          input.officeConsent &&
+          input.design.answers.length === 1 &&
+          input.design.answers[0].startsWith('1. ')
+        ? input.design.answers[0]
+        : input.design.answers
+            .map((answer, i) => i + 1 + '. ' + answer)
+            .join('\n\n');
   if (!usable(answer)) {
     fail('INPUT', '개인정보, 인증 정보나 링크를 지우고 제출해 주세요.', 400);
   }

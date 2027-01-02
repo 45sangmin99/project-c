@@ -389,7 +389,7 @@ export function AdeReplay({
                 : essayLabel(current.mark)) ??
                 (current.mark === '…'
                   ? current.session
-                    ? '전체 대화를 함께 검토하고 있어요'
+                    ? '대화 복기 준비 중'
                     : '제출 코드와 답안을 대조하고 있어요'
                   : '')}
             </div>
@@ -399,11 +399,15 @@ export function AdeReplay({
               복기를 불러오지 못했어요. 아래 내용은 참고용입니다.
             </p>
           )}
-          {current.session > 0 && current.mark === '…' && (
-            <p className="text-(--ade-muted)">
-              대화별 판단은 검토가 끝나면 함께 표시됩니다.
-            </p>
-          )}
+          {current.session > 0 &&
+            current.mark === '…' &&
+            'gradeEvidence' in current &&
+            current.gradeEvidence && (
+              <section>
+                <h3 className="font-semibold">제출 당시 평가 근거</h3>
+                <p>{current.gradeEvidence}</p>
+              </section>
+            )}
           {(current.mark !== '…' || !current.session) && (
             <>
               <h2 className="text-(length:--ade-title) leading-snug font-semibold">
@@ -432,6 +436,21 @@ export function AdeReplay({
                 {current.gradeEvidence}
               </details>
             )}
+          {'zeroReasons' in current &&
+            current.zeroReasons.map(({ axis, count, gaps }) => (
+              <details key={axis}>
+                <summary className="cursor-pointer">{axis} 0점인 이유</summary>
+                <p>
+                  두 조건을 모두 충족한 항목이 {count}개 중 0개예요. 아래 조건의
+                  근거를 확인하지 못했어요.
+                </p>
+                <ul className="list-disc pl-5">
+                  {gaps.map((gap) => (
+                    <li key={gap}>{gap}</li>
+                  ))}
+                </ul>
+              </details>
+            ))}
           {'trace' in current && (
             <>
               {!current.trace && (

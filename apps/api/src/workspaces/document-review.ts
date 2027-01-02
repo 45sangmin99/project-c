@@ -222,6 +222,46 @@ async function judge(
     })),
   };
 }
+// 앞서 확인한 조건은 같은 대화의 근거 번호로만 연결한다.
+export function documentQuestions(initial: OfficePlan['initial']) {
+  const questions: string[] = [];
+  for (const {
+    id,
+    evidence: [a, b],
+  } of initial) {
+    if (a.source && b.source) continue;
+    const source = a.source || b.source;
+    const context = source
+      ? source + '에서 다룬 사례를 이어서 설명해 주세요. '
+      : '';
+    let question = '';
+    if (id === 'P1')
+      question = !source
+        ? '어떤 상황에서 누가 오래된 답을 보게 되나요? 그 답을 믿으면 어떤 결정을 잘못 내릴 수 있나요? 한 가지 사례를 들어 주세요.'
+        : a.source
+          ? '그 사람이 잘못된 답을 믿고 실제로 어떤 결정을 내릴 수 있나요?'
+          : '그 결정은 누가 내리나요? 문서와 질문이 어떤 상태일 때 잘못된 답이 나오나요?';
+    if (id === 'P2')
+      question = !source
+        ? '문서를 수정하기 전과 후에 같은 질문을 보냅니다. 두 요청에 쓸 문서 내용과 질문을 정하고, 각각 어떤 답이 나와야 통과인지 적어 주세요.'
+        : a.source
+          ? '두 요청에서 각각 어떤 답이 나와야 통과인가요? 첫 번째와 두 번째의 기대 결과를 구체적인 값으로 적어 주세요.'
+          : '그 결과를 재현할 두 요청을 순서대로 적어 주세요. 어떤 문서에 무엇을 묻고, 두 요청 사이에 무엇을 바꾸나요?';
+    if (id === 'P3')
+      question = !source
+        ? '문서가 늘거나 하나만 바뀌었을 때도 그대로 유지돼야 할 동작은 무엇인가요? 변경 전후에 어떤 값을 비교하면 그 동작이 유지됐다고 볼 수 있나요?'
+        : a.source
+          ? '그 동작이 유지됐는지 확인하려면 변경 전후에 어떤 값을 비교하나요? 어떤 결과면 통과인가요?'
+          : '그 값을 확인하려는 이유는 무엇인가요? 문서가 늘거나 일부만 바뀌었을 때도 유지돼야 할 동작을 설명해 주세요.';
+    if (question) questions.push(context + question);
+  }
+  questions.push(
+    '제출한 코드에서 답을 결정하는 함수 하나를 고르세요. 함수 이름과 입력 예시를 적고, 어떤 값을 어떤 순서로 확인하는지 설명해 주세요. 조건 하나를 바꾸면 반환값이 어떻게 달라지나요?',
+    '그 함수의 처리를 다른 방식으로 구현한다면 어떻게 할 수 있나요? 같은 입력에서 두 방식이 어떻게 다르게 동작하는지 비교하고, 지금 방식을 선택한 이유를 설명해 주세요.',
+    '지금 방식이 불리해지는 상황을 하나 들어 주세요. 다시 만든다면 무엇을 바꾸고, 같은 조건에서 어떤 값이 어떻게 달라져야 개선됐다고 판단하겠어요?',
+  );
+  return questions.map((q, i) => i + 1 + '. ' + q).join('\n');
+}
 export async function prepareDocuments(
   prompts: string[],
   ask = query,
@@ -232,11 +272,6 @@ export async function prepareDocuments(
   const initial = await Promise.all(
     rules.slice(0, 3).map((rule) => judge(rule, rows, [], signal, ask)),
   );
-  const questions = [
-    '어떤 상황에서 누가 잘못된 답을 믿고 어떤 결정을 그르칠 수 있나요?',
-    '비교할 두 요청과 각각의 기대 결과는 무엇인가요?',
-    '문서가 늘거나 일부만 바뀌어도 유지돼야 하는 동작을 어떤 값으로 확인할 수 있나요?',
-  ];
   const missing = initial.flatMap((c, i) =>
     c.evidence.some((e) => !e.source) ? [i] : [],
   );
@@ -245,10 +280,7 @@ export async function prepareDocuments(
       missing.map((i) => rules[i][2]).join(', ') +
       ' 항목의 근거를 모두 확인할 수 없어 답안으로 보완합니다.'
     : '대화에서 문제 정의 세 항목을 확인해 구현 이해만 묻습니다.';
-  const question = [
-    ...missing.map((i) => questions[i]),
-    '제출한 코드에서 핵심 처리 하나를 골라 입력부터 조건별 결과까지 설명해 주세요. 대안과 비교해 이 방식을 택한 이유, 한계와 개선 효과를 확인할 방법도 적어 주세요.',
-  ].join(' ');
+  const question = documentQuestions(initial);
   return officePlan.parse({
     transcript: hash(JSON.stringify(prompts)),
     initial,
