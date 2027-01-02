@@ -204,16 +204,23 @@ export class WorkspaceAnalysisService {
       if (!documents) fail('INPUT', '과제 유형을 확인해 주세요.', 400);
       return this.withCoach(id, async () => {
         const savedPlan = await this.readObject(path);
-        const plan = savedPlan
-          ? officePlan.parse(savedPlan)
-          : await prepareDocuments(await documentPrompts(a, this.events)).catch(
-              () =>
-                fail(
-                  'FEEDBACK_UNAVAILABLE',
-                  '질문을 준비하지 못했어요. 다시 시도해 주세요.',
-                  503,
-                ),
-            );
+        let plan: OfficePlan;
+        if (savedPlan) plan = officePlan.parse(savedPlan);
+        else {
+          const { prompts, partial } = documentPrompts(
+            await this.events.conversation(a),
+            a.logsIncomplete,
+          );
+          if (partial)
+            this.trace(a, 'partial_history', prompts.filter(Boolean).length);
+          plan = await prepareDocuments(prompts, undefined, partial).catch(() =>
+            fail(
+              'FEEDBACK_UNAVAILABLE',
+              '질문을 준비하지 못했어요. 다시 시도해 주세요.',
+              503,
+            ),
+          );
+        }
         const bytes = Buffer.from(JSON.stringify(plan));
         if (!savedPlan) await this.storage.put(path, bytes);
         this.trace(

@@ -83,7 +83,7 @@
   if (attemptId) $('#tab-files').lastChild.textContent = ' 최종 제출본';
   $('.worktop .time').outerHTML = scores
     ? '<div class="push result">' +
-      (partial ? '일부 대화 누락　' : '') +
+      (partial ? '일부 기록 미확인　' : '') +
       Object.entries(scores)
         .map(([k, v]) => esc(k) + ' ' + esc(v))
         .join('　') +

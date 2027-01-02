@@ -1,8 +1,9 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi, afterEach } from 'vitest';
 import { storedGrade, storedReview, replayNotes } from '@project-c/contracts';
 import {
   scoreDocuments,
   documentNotes,
+  documentPrompts,
   prepareDocuments,
 } from './document-review.js';
 const code = [
@@ -81,4 +82,83 @@ test('대화의 빈 근거를 한 번 묻고 서술형으로 보완한 경로를
   expect(
     documentNotes(office, [{ prompt: prompts[0], reply: '' }])[0].review,
   ).toContain('보완 후 충족');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+test.each([
+  [true, false],
+  [false, true],
+])(
+  '작업 기록 누락 %s, 대화 일부 누락 %s 상태에서도 출제와 보완 채점, 복기를 잇는다',
+  async (logsIncomplete, partial) => {
+    vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+    const input = documentPrompts(
+      {
+        lines: [
+          { role: 'user', text: prompts[0], requestId: 'a' },
+          { role: 'agent', text: '확인', requestId: 'a' },
+        ],
+        partial,
+      },
+      logsIncomplete,
+    );
+    expect(input.partial).toBe(true);
+    const plan = await prepareDocuments(
+      input.prompts,
+      async () => ({ A: 1, B: 0 }),
+      input.partial,
+    );
+    expect(plan.reason).toContain('일부 작업 기록');
+    expect(plan.question).toContain('두 요청');
+    const { office } = await scoreDocuments(
+      input.prompts,
+      '보완 답안',
+      code,
+      'submission',
+      plan,
+      async (p) => ({ A: 1, B: p.includes('\nP') ? 2 : 1 }),
+    );
+    expect(office.checks[1].evidence.map((e) => e.source)).toEqual([
+      '대화 1',
+      '서술형 1행',
+    ]);
+    expect(
+      documentNotes(office, [{ prompt: prompts[0], reply: '확인' }])[0].turn,
+    ).toBe(1);
+  },
+);
+test('대화가 없으면 세 항목을 한 번에 묻고 답안을 근거로 채점한다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const input = documentPrompts({ lines: [], partial: true }, true);
+  const ask = vi.fn(async () => ({ A: 1, B: 1 }));
+  const plan = await prepareDocuments(input.prompts, ask, input.partial);
+  expect(ask).not.toHaveBeenCalled();
+  expect(plan.question).toContain('어떤 상황에서');
+  expect(plan.question).toContain('두 요청');
+  expect(plan.question).toContain('문서가 늘거나');
+  const { office } = await scoreDocuments(
+    [],
+    '서술 답안',
+    code,
+    'submission',
+    plan,
+    ask,
+  );
+  expect(office.checks.slice(0, 3).every((c) => c.pass && c.turn === 0)).toBe(
+    true,
+  );
+  expect(documentNotes(office, [])).toEqual([]);
+});
+test('검토 한도를 넘긴 기록도 원래 발화 번호를 유지한다', async () => {
+  const plan = await prepareDocuments(
+    ['가'.repeat(60001), prompts[0]],
+    async (text) => {
+      expect(text).not.toContain('가가가');
+      return { A: 1, B: 1 };
+    },
+  );
+  expect(plan.initial[0].evidence[0].turn).toBe(2);
+  expect(plan.reason).toContain('6만 자');
 });

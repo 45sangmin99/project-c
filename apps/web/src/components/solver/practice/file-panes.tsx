@@ -197,7 +197,8 @@ export function Submission({
           )}
           {attempt.logsIncomplete && (
             <p className={styles.warning}>
-              일부 행동 기록이 누락됐습니다. 제출은 정상적으로 처리됐습니다.
+              제출 파일을 저장했어요. 일부 작업 기록은 저장 여부를 확인하지
+              못했어요.
             </p>
           )}
         </>

@@ -249,8 +249,9 @@ export function SubmissionAnalysis({
       <section className="grid gap-4 p-6">
         <h2>서술형 평가</h2>
         <p>
-          내가 보낸 대화를 OpenAI Terra로 검토해 설명이 더 필요한 부분을 한 번에
-          묻습니다. 답안 제출 시 Python 소스와 답변도 함께 검토합니다.
+          OpenAI Terra가 저장된 내 대화를 검토합니다. 대화에서 확인하지 못한
+          내용은 한 번의 서술형 답변으로 보완할 수 있어요. 답안을 제출하면
+          Python 소스와 답변도 함께 검토합니다.
         </p>
         {error && <p role="alert">{error}</p>}
         <Button

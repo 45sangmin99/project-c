@@ -185,9 +185,16 @@ function promptFor(rule: Rule, rows: Row[], code: Row[]) {
   ].join('\n');
 }
 function decisionsFor(prompts: string[]) {
-  return prompts.flatMap((text, i) =>
-    text.trim() ? [{ text, source: '대화 ' + (i + 1), turn: i + 1 }] : [],
-  );
+  // 한 발화를 잘라 뜻을 바꾸거나 복기의 원래 대화 번호를 당기지 않는다.
+  const rows: Row[] = [];
+  let remaining = 60000;
+  for (let i = prompts.length - 1; i >= 0; i--) {
+    const text = prompts[i];
+    if (!text.trim() || text.length > remaining) continue;
+    remaining -= text.length;
+    rows.push({ text, source: '대화 ' + (i + 1), turn: i + 1 });
+  }
+  return rows.reverse();
 }
 async function judge(
   rule: Rule,
@@ -214,12 +221,12 @@ async function judge(
 export async function prepareDocuments(
   prompts: string[],
   ask = query,
+  partial = false,
 ): Promise<OfficePlan> {
   const signal = AbortSignal.timeout(48000);
+  const rows = decisionsFor(prompts);
   const initial = await Promise.all(
-    rules
-      .slice(0, 3)
-      .map((rule) => judge(rule, decisionsFor(prompts), [], signal, ask)),
+    rules.slice(0, 3).map((rule) => judge(rule, rows, [], signal, ask)),
   );
   const questions = [
     '어떤 상황에서 누가 잘못된 답을 믿고 어떤 결정을 그르칠 수 있나요?',
@@ -242,21 +249,30 @@ export async function prepareDocuments(
     transcript: hash(JSON.stringify(prompts)),
     initial,
     question,
-    reason,
+    reason: [
+      partial
+        ? '일부 작업 기록을 확인할 수 없어 저장된 대화만 검토했습니다.'
+        : '',
+      prompts.join('').length > 60000
+        ? '검토 범위인 6만 자 안에서 최근 발화부터 온전한 문장만 사용했습니다.'
+        : '',
+      rows.length
+        ? reason
+        : '검토할 사용자 대화가 없어 문제 정의 세 항목을 모두 서술형으로 확인합니다.',
+    ]
+      .filter(Boolean)
+      .join(' '),
   });
 }
-export async function documentPrompts(a: Attempt, events: WorkspaceEvents) {
-  const history = await events.conversation(a);
-  const prompts = pairTurns(history.lines).turns.map(
-    (t) => chatText(t.prompt) ?? '',
-  );
-  if (history.partial || a.logsIncomplete || prompts.join('').length > 60000)
-    fail(
-      'INCOMPLETE',
-      '풀이 기록 전체를 확인할 수 없어 자동 채점을 보류했어요.',
-    );
+// 작업 로그에는 파일 편집, 명령 실행 등도 포함된다. 누락 표시만으로 대화를 폐기하지 않는다.
+export function documentPrompts(
+  history: Awaited<ReturnType<WorkspaceEvents['conversation']>>,
+  logsIncomplete: boolean,
+) {
+  const { turns, partial } = pairTurns(history.lines);
+  const prompts = turns.map((t) => chatText(t.prompt) ?? '');
   checkTransfer(prompts);
-  return prompts;
+  return { prompts, partial: logsIncomplete || history.partial || partial };
 }
 export async function scoreDocuments(
   prompts: string[],
@@ -400,7 +416,10 @@ export async function reviewDocuments(
       });
     }
   }
-  const prompts = await documentPrompts(a, events);
+  const { prompts } = documentPrompts(
+    await events.conversation(a),
+    a.logsIncomplete,
+  );
   checkTransfer(
     [prompts, answer, code.map((r) => r.text)],
     sources.map((f) => f.path),
