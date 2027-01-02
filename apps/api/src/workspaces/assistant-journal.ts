@@ -61,6 +61,9 @@ export function assistantJournal(
   last: () => Promise<AssistantState>;
   reserve: (index: number, files: string[]) => Promise<AssistantReservation>;
 } {
+  const userId =
+    a.userId ??
+    fail('FORBIDDEN', '본인의 회원 응시에서만 질문할 수 있어요.', 403);
   const prefix = 'sphinx-assist/v1/' + a.id + '/';
   const digest = hash(JSON.stringify([prefix, a.problemVersionId]));
   const db = store.db;
@@ -71,7 +74,7 @@ export function assistantJournal(
       .from(receipts)
       .where(
         and(
-          eq(receipts.userId, a.userId),
+          eq(receipts.userId, userId),
           eq(receipts.attemptId, a.id),
           like(receipts.key, prefix + '%'),
         ),
@@ -103,7 +106,7 @@ export function assistantJournal(
     };
     const rows = await client
       .insert(receipts)
-      .values({ userId: a.userId, attemptId: a.id, key, digest, result })
+      .values({ userId, attemptId: a.id, key, digest, result })
       .onConflictDoNothing()
       .returning({ key: receipts.key });
     return rows.length === 1;

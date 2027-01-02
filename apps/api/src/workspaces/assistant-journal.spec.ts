@@ -143,3 +143,8 @@ test('배치 저장 트랜잭션이 실패하면 사용 횟수를 유지한다',
     pending: false,
   });
 });
+
+test('회원 식별자가 없는 응시는 질문 사용 기록을 열지 않는다', () => {
+  const attempt = { userId: null } as unknown as Attempt;
+  expect(() => assistantJournal({} as WorkspaceStore, attempt)).toThrow();
+});
