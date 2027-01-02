@@ -1,3 +1,4 @@
+import { codexModels } from './musinsa-codex.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { podSettings } from './pod-spec.js';
 import { RAON_MODEL } from '@project-c/contracts/raon';
@@ -172,14 +173,29 @@ export class WorkspaceService {
   }
   async create(
     userId: string,
-    { problemId, problemVersionId, hold = false }: WorkspaceCreate,
+    {
+      problemId,
+      problemVersionId,
+      musinsaCodex,
+      hold = false,
+    }: WorkspaceCreate,
     key: string | undefined,
   ): Promise<Receipt> {
+    if (
+      musinsaCodex &&
+      (problemId !== 'musinsa' ||
+        hold ||
+        this.config.runtime !== 'kubernetes' ||
+        !process.env.AI_GATEWAY_URL)
+    )
+      fail('MODEL', '무신사 Codex 연습을 사용할 수 없습니다.', 403);
     const request = signature(
       key,
-      problemVersionId
-        ? ['create', problemId, problemVersionId]
-        : ['create', problemId],
+      musinsaCodex
+        ? ['create-codex', problemId, problemVersionId]
+        : problemVersionId
+          ? ['create', problemId, problemVersionId]
+          : ['create', problemId],
     );
     return this.store.db.transaction(async (tx) => {
       // 동의 행은 회원별로 하나다. 회원 테이블에 UPDATE 권한을 주지 않고 생성과 철회를 직렬화한다.
@@ -202,6 +218,8 @@ export class WorkspaceService {
       if (active && active.problemId !== problemId) {
         await settingsForAttempt(tx, this.config, problemId, problemVersionId);
       }
+      if (musinsaCodex && active && active.problemId === problemId)
+        fail('ACTIVE', '이미 진행 중인 무신사 연습을 먼저 마쳐 주세요.', 409);
       let result: Receipt | undefined = active
         ? { attemptId: active.attemptId, state: active.state }
         : undefined;
@@ -255,7 +273,9 @@ export class WorkspaceService {
               undefined,
               undefined,
               userId,
-              allowedModels,
+              musinsaCodex
+                ? codexModels(problemId, allowedModels)
+                : allowedModels,
             ),
           });
         }

@@ -31,6 +31,7 @@ import { TrialRecord } from './trial-record';
 import { ChangeConfirmation } from './change-confirmation';
 import type { ProblemBrief } from './problem-panel';
 import { WorkDesktop } from './work-desktop';
+import { CodexStart } from '../ade/codex-start';
 import { AdeWorkspace } from '../ade/ade-workspace';
 import { WorkspaceConsentForm } from './workspace-consent-form';
 import { openWorkspace } from './open-workspace';
@@ -47,6 +48,8 @@ export interface PracticeProps extends ProblemBrief {
   readonly versionId?: string;
   /** 켜면 문제를 시작한 뒤 새 풀이 화면을 연다. 넣지 않으면 기존 화면이다. */
   readonly isAde?: boolean;
+  readonly musinsaCodex?: boolean;
+  readonly codexDraft?: string;
   readonly isTrial?: boolean;
   readonly resultFooter?: ReactNode;
 }
@@ -81,6 +84,8 @@ const labels = {
 
 export function PracticeWorkspace(props: PracticeProps) {
   const { problemId, initialId, versionId, prepared, isTrial } = props;
+  const codex = props.musinsaCodex && problemId === 'musinsa' && !isTrial;
+  const [codexDraft, setCodexDraft] = useState('');
   const [revoked, setRevoked] = useState(false);
   const [actionError, setActionError] = useState('');
   const [changed, setChanged] = useState(false);
@@ -131,7 +136,10 @@ export function PracticeWorkspace(props: PracticeProps) {
         return;
       }
       const slot =
-        'practice.request.' + problemId + (versionId ? '.' + versionId : '');
+        'practice.request.' +
+        problemId +
+        (versionId ? '.' + versionId : '') +
+        (codex ? '.codex' : '');
       let id = current.current;
       if (!id) {
         // 생성 API가 동의 버전을 먼저 확인한다. 이미 동의한 사람에게는
@@ -143,7 +151,11 @@ export function PracticeWorkspace(props: PracticeProps) {
         const result = await api(
           '',
           workspaceCreated,
-          { problemId, problemVersionId: versionId },
+          {
+            problemId,
+            problemVersionId: versionId,
+            ...(codex ? { musinsaCodex: true } : {}),
+          },
           key,
           signal,
         ).catch((error: unknown) => {
@@ -179,7 +191,7 @@ export function PracticeWorkspace(props: PracticeProps) {
       }
       adopt(result);
     },
-    [problemId, versionId, initialId, prepared, adopt, isTrial],
+    [problemId, versionId, initialId, prepared, adopt, isTrial, codex],
   );
 
   useEffect(() => {
@@ -409,6 +421,25 @@ export function PracticeWorkspace(props: PracticeProps) {
       submission
     );
   }
+  if (
+    codex &&
+    !attempt.model &&
+    ['QUEUED', 'PREPARING', 'READY'].includes(attempt.state)
+  )
+    return (
+      <ProctoringGate isFullHeight>
+        <CodexStart
+          key={attempt.attemptId}
+          problem={props}
+          attempt={attempt}
+          notice={notice}
+          adopt={(next, draft) => {
+            setCodexDraft(draft);
+            adopt(next);
+          }}
+        />
+      </ProctoringGate>
+    );
   if (attempt.state === 'READY' || attempt.state === 'RUNNING') {
     // 내 활동의 기존 이어 풀기 주소도 서버가 확인한 브라우저 응시로 돌려보낸다.
     if (!isTrial && attempt.provider === 'assessment')
@@ -419,6 +450,7 @@ export function PracticeWorkspace(props: PracticeProps) {
         key={attempt.generation}
         problem={{
           ...props,
+          codexDraft,
           ...attempt.pinnedProblem,
           // 이어 푸는 동안 공개 버전이 바뀌었으면 새 지문을 섞지 않는다.
           sections:

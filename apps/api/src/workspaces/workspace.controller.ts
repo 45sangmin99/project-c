@@ -1,3 +1,4 @@
+import { planningInput, planWithCodex } from './musinsa-codex.js';
 import {
   type ArgumentsHost,
   Body,
@@ -172,6 +173,16 @@ export class WorkspaceController {
   @Get(':id')
   get(@User() u: CurrentUser, @Param('id', { schema: idSchema }) id: string) {
     return this.service.get(u.id, id);
+  }
+
+  @Post(':id/codex/plan')
+  @HttpCode(200)
+  plan(
+    @User() u: CurrentUser,
+    @Param('id', { schema: idSchema }) id: string,
+    @Body({ schema: planningInput }) body: z.infer<typeof planningInput>,
+  ) {
+    return planWithCodex(this.store, u.id, id, body);
   }
 
   @Get(':id/assessment')

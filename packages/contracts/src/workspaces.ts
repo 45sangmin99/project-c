@@ -9,7 +9,9 @@ export function hasWorkspaceEvidence(version: string | null | undefined) {
 /** 환경이 준비된 뒤 AI 도구를 선택할 수 있는 시간. 이보다 많이 남았으면 미리 만들어 두고 아직 열지 않은 것이다. */
 export const WORKSPACE_LOGIN_MS = 5 * 60_000;
 export const workspaceProblem = z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/);
+export const MUSINSA_CODEX = 'gpt-5.3-codex';
 export const workspaceCreate = z.strictObject({
+  musinsaCodex: z.literal(true).optional(),
   problemId: workspaceProblem,
   problemVersionId: z.uuid().optional(),
   /** 감독을 준비하는 동안 미리 만든다. 풀이 화면을 열 때까지 준비 시간을 재지 않는다. */

@@ -29,7 +29,26 @@ export interface PracticeEntryProps {
 type EntryProps = PracticeEntryProps & { readonly onDismiss?: () => void };
 
 export function PracticeEntry(props: EntryProps) {
-  return props.visitor ? <TrialEntry {...props} /> : <MemberEntry {...props} />;
+  if (!props.visitor) return <MemberEntry {...props} />;
+  return (
+    <>
+      <TrialEntry {...props} />
+      {!props.onDismiss && props.workspace && props.problemId === 'musinsa' && (
+        <CodexLink versionId={props.versionId} />
+      )}
+    </>
+  );
+}
+
+function CodexLink({ versionId }: { versionId?: string }) {
+  return (
+    <ButtonLink
+      prefetch={false}
+      href={workspaceHref('musinsa', versionId) + '&codex=1'}
+    >
+      Codex로 시작
+    </ButtonLink>
+  );
 }
 
 function MemberEntry({
@@ -123,6 +142,10 @@ function MemberEntry({
           />
         </>
       )}
+      {workspace &&
+        problemId === 'musinsa' &&
+        latest !== undefined &&
+        !active && <CodexLink versionId={versionId} />}
       {active &&
         latest.pinnedProblem &&
         latest.problemVersionId !== versionId && (

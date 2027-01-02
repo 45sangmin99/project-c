@@ -55,6 +55,12 @@ export default async function SolvePage({
   )
     redirect('/problems/' + problem.id);
   const preview = isFreePractice(query);
+  const musinsaCodex =
+    problemId === 'musinsa' &&
+    query.workspace === '1' &&
+    query.codex === '1' &&
+    query.preview === undefined &&
+    query.mode === undefined;
   if (
     query.mode === 'exam' ||
     query.invite !== undefined ||
@@ -84,6 +90,7 @@ export default async function SolvePage({
       : practice.publication.versionId);
   // 직접 연 가상환경 링크도 안내를 거친다. 준비를 마친 응시와 자유 연습은 그대로 연다.
   if (
+    !musinsaCodex &&
     isNewWorkspacePractice(query) &&
     practice &&
     getPracticeGuide(problemId, practice)
@@ -133,10 +140,11 @@ export default async function SolvePage({
       title={problem.title}
       client={problem.client}
       assessmentType={practice?.publication?.assessmentType}
-      request={practice?.publication ? '' : problem.request}
+      musinsaCodex={musinsaCodex}
+      request={practice?.publication && !musinsaCodex ? '' : problem.request}
       sectionVersionId={practice?.publication?.versionId}
       sections={
-        practice?.publication
+        practice?.publication && !musinsaCodex
           ? undefined
           : practice?.statement
             ? [{ title: '문제 지문', items: [practice.statement] }, ...sections]
@@ -144,7 +152,7 @@ export default async function SolvePage({
       }
       versionId={versionId}
       prepared={query.prepared === '1'}
-      isAde={opensAde(query.studio)}
+      isAde={musinsaCodex || opensAde(query.studio)}
       initialId={typeof query.attempt === 'string' ? query.attempt : undefined}
     />
   );

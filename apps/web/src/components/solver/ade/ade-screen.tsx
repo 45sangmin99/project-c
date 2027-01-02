@@ -131,7 +131,12 @@ export function AdeScreen({
     staff.length === 1 ? { person: staff[0].id } : null,
   );
   const [folded, setFolded] = useState({ left: false, right: false });
-  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>(
+    (): Record<string, Draft> =>
+      problem.codexDraft
+        ? { main: { ...emptyDraft, text: problem.codexDraft } }
+        : {},
+  );
   const [question, ask] = useState<Question | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const can = useCallback(
