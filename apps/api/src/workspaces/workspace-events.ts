@@ -600,6 +600,13 @@ export class WorkspaceEvents {
       access: recent ? 'attempt-context' : 'attempt-review',
       attemptId: a.id,
     });
+    // 원본 순서는 그대로 두고, 질문 시점에 실제로 보였던 답변만 별도로 추적한다.
+    const replay = !recent && a.provider === 'pi';
+    const live: Sessions = new Map();
+    const main: WorkspaceChatLine[] = [];
+    const requests = new Map<string, number>();
+    const answered = new WeakMap<WorkspaceChatLine, number>();
+    let ordinal = 0;
     const limit = recent ? batches : 200;
     const rows = await this.store.db
       .select({ key: b.objectKey })
@@ -624,6 +631,10 @@ export class WorkspaceEvents {
             event.type.startsWith('chat.')
           )
             continue;
+          if (replay && event.type.startsWith('session.')) {
+            changeSession(event, main, live);
+            continue;
+          }
           if (sessions && event.type.startsWith('session.')) {
             changeSession(event, lines, sessions);
             continue;
@@ -646,6 +657,32 @@ export class WorkspaceEvents {
                     : null;
           if (role && !recent && (length += text.length) > 2000000)
             return { lines, partial: true };
+          if (replay && (role === 'user' || role === 'agent')) {
+            // 기본 세션의 에이전트 UUID는 컨테이너 재시작마다 바뀐다.
+            const sessionId =
+              event.agentId && live.has(event.agentId) ? event.agentId : 'main';
+            const history = live.get(sessionId)?.lines ?? main;
+            const line: WorkspaceChatLine = {
+              role,
+              text,
+              sessionId,
+              requestId: typeof requestId === 'string' ? requestId : undefined,
+            };
+            const key = sessionId + ':' + line.requestId;
+            if (role === 'user') {
+              ordinal++;
+              const previous = history.findLast((item) => answered.has(item));
+              line.previousTurn = previous ? answered.get(previous) : 0;
+              if (line.requestId) requests.set(key, ordinal);
+            } else {
+              const turn = requests.get(key);
+              if (turn) answered.set(line, turn);
+              requests.delete(key);
+            }
+            history.push(line);
+            lines.push(line);
+            continue;
+          }
           if (role)
             (sessions?.get(event.agentId ?? '')?.lines ?? lines).push({
               role,

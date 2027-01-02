@@ -709,6 +709,8 @@ export const workspaceHeartbeat = z.strictObject({
 });
 
 export const workspaceChatLine = z.object({
+  sessionId: z.string().optional(),
+  previousTurn: z.number().int().nonnegative().optional(),
   role: z.enum(['user', 'agent', 'staff', 'me']),
   text: z.string(),
   requestId: z.string().optional(),

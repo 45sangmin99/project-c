@@ -55,10 +55,14 @@ export function personalReplay(
         ? 'antigravity.png'
         : 'raon.svg';
   const evidence = { sha: 'submitted', path: r.file };
-  const steps = r.turns.map(({ prompt, reply }, index) => {
+  const sessions = new Map<string, number>();
+  const steps = r.turns.map(({ prompt, reply, sessionId = 'main' }, index) => {
+    if (!sessions.has(sessionId)) sessions.set(sessionId, sessions.size + 1);
+    const session = sessions.get(sessionId);
     const note = r.notes.find((n) => n.turn === index + 1);
     return {
       prompt,
+      session,
       replies: reply ? [reply] : undefined,
       evidence,
       promptHighlight: note?.promptHighlight,

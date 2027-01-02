@@ -77,3 +77,18 @@ test('문서 과제는 채점에 인용된 요청까지 모두 별도 판정을 
   ]);
   expect(steps[2]).not.toHaveProperty('pendingVerdict');
 });
+
+test('세션으로 돌아오면 기존 번호를 유지하고 서술형은 분리한다', () => {
+  const turns = ['main', 'fork', 'main'].map((sessionId) => ({
+    sessionId,
+    prompt: '요청',
+    reply: '답변',
+  }));
+  const { steps } = personalReplay('one', { ...replay, turns }, null);
+  expect(steps.map((s) => ('session' in s ? s.session : null))).toEqual([
+    1,
+    2,
+    1,
+    null,
+  ]);
+});

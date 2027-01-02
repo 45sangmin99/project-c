@@ -181,7 +181,7 @@ test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경
   });
   expect(() => adviceContext(turns, 4)).toThrow();
   const note = {
-    mark: '✓',
+    effect: 'continued',
     decision: '',
     check: '',
     outcome: '',
@@ -189,7 +189,10 @@ test('채점과 별도로 이전 답변과 현재 대화만 읽고 점수 변경
     review: '문서 수정 후 같은 질문을 다시 보내 보세요.',
     retry: '',
   };
-  expect(await coachTurn(input, async () => note)).toEqual(note);
+  expect(await coachTurn(input, async () => note)).toEqual({
+    ...note,
+    mark: '✓',
+  });
   await expect(
     coachTurn(input, async () => ({ ...note, score: 99 })),
   ).rejects.toThrow();
@@ -203,7 +206,7 @@ test('23개 대화 전부를 독립적으로 판단하고 실패한 장면만 �
   }));
   const notes: Parameters<typeof judgeTurns>[1] = [];
   const note = {
-    mark: '!',
+    effect: 'narrowed',
     title: '범위 지정',
     review: '확인할 대상을 좁혔어요.',
     retry: '',
@@ -228,7 +231,7 @@ test('극단 판정은 사용자 판단과 실제 답변의 인용을 검증한�
     previous: '',
   };
   const note = {
-    mark: '!!',
+    effect: 'exposed',
     decision: '구버전 재사용 위험',
     check: '수정 전후 비교',
     outcome: input.reply,
@@ -241,9 +244,33 @@ test('극단 판정은 사용자 판단과 실제 답변의 인용을 검증한�
     (await coachTurn(input, async () => ({ ...note, check: note.decision })))
       .mark,
   ).toBe('!');
-  const bad = { ...note, mark: '??', decision: '버전 조건 삭제', check: '' };
+  const bad = {
+    ...note,
+    effect: 'broken',
+    decision: '버전 조건 삭제',
+    check: '',
+  };
   expect(
     (await coachTurn({ ...input, prompt: bad.decision }, async () => bad)).mark,
   ).toBe('??');
   expect((await coachTurn(input, async () => bad)).mark).toBe('?!');
+});
+
+test('짧은 승인도 직전 판단의 구체적인 위험에 따라 달라진다', async () => {
+  vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
+  const input = {
+    previous: '다른 문서까지 삭제할까요?',
+    prompt: '네',
+    reply: '처리했습니다',
+  };
+  const note = {
+    effect: 'risk',
+    title: '전체 삭제 허용',
+    review: '다른 문서까지 사라질 수 있어요.',
+    retry: '변경된 문서만 지워 주세요.',
+  };
+  expect((await coachTurn(input, async () => note)).mark).toBe('?!');
+  await expect(
+    coachTurn(input, async () => ({ ...note, mark: '✓' })),
+  ).rejects.toThrow();
 });

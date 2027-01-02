@@ -13,20 +13,25 @@ export function pairTurns(lines: WorkspaceChatLine[]) {
   const turns: AttemptReplay['turns'] = [];
   const pending = new Map<string, AttemptReplay['turns'][number]>();
   let partial = false;
-  for (const { role, text, requestId } of lines) {
+  for (const { role, text, requestId, sessionId, previousTurn } of lines) {
+    const key = JSON.stringify([sessionId, requestId]);
     if (role === 'user') {
-      const turn = { prompt: text, reply: '' };
+      const turn = {
+        prompt: text,
+        reply: '',
+        ...(sessionId ? { sessionId, previousTurn } : {}),
+      };
       turns.push(turn);
-      if (requestId) pending.set(requestId, turn);
+      if (requestId) pending.set(key, turn);
       else partial = true;
     } else if (role === 'agent') {
-      const turn = requestId ? pending.get(requestId) : undefined;
+      const turn = requestId ? pending.get(key) : undefined;
       if (!turn || !requestId) {
         partial = true;
         continue;
       }
       turn.reply = text;
-      pending.delete(requestId);
+      pending.delete(key);
     }
   }
   return { turns, partial: partial || pending.size > 0 };

@@ -352,6 +352,69 @@
     .join('');
   const turns = Array.from(thread.children);
   const messages = $$('.userMsg', thread);
+  const sessionNumbers = [
+    ...new Set(steps.map((s) => s.session).filter(Boolean)),
+  ];
+  let visible = steps.map((_, i) => i);
+  let filter = 0;
+  const sessionButtons = new Map();
+  const boundaries = [];
+  function updateSessions() {
+    for (const [id, button] of sessionButtons) {
+      button.setAttribute('aria-pressed', String(id === filter));
+      const current = id && steps[at].session === id;
+      if (current) button.setAttribute('aria-current', 'true');
+      else button.removeAttribute('aria-current');
+      if (
+        current &&
+        (button.offsetLeft < button.parentElement.scrollLeft ||
+          button.offsetLeft + button.offsetWidth >
+            button.parentElement.scrollLeft + button.parentElement.clientWidth)
+      )
+        button.parentElement.scrollLeft = button.offsetLeft - 12;
+    }
+  }
+  function selectSession(id) {
+    filter = id;
+    visible = steps.flatMap((s, i) =>
+      !filter || s.session === filter ? [i] : [],
+    );
+    turns.forEach((turn, i) => {
+      turn.hidden = !!filter && steps[i].session !== filter;
+      turn.style.minHeight = '';
+    });
+    boundaries.forEach((b) => (b.hidden = !!filter));
+    turns[visible.at(-1)].style.minHeight =
+      Math.ceil(thread.clientHeight - readingLine()) + 'px';
+    updateSessions();
+    show(visible.includes(at) ? at : visible[0]);
+  }
+  if (sessionNumbers.length > 1) {
+    const nav = document.createElement('nav');
+    nav.className = 'sessionNav';
+    nav.setAttribute('aria-label', '복기할 대화 세션');
+    for (const id of [0, ...sessionNumbers]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = id ? '세션 ' + id : '전체 흐름';
+      button.onclick = () => selectSession(id);
+      sessionButtons.set(id, button);
+      nav.append(button);
+    }
+    thread.before(nav);
+    const seen = new Set();
+    steps.forEach(({ session }, i) => {
+      if (i && session === steps[i - 1].session) return;
+      const line = document.createElement('div');
+      line.className = 'sessionBoundary';
+      line.textContent = session
+        ? '세션 ' + session + (seen.has(session) ? ' · 복귀' : ' · 시작')
+        : '서술형 답안';
+      turns[i].prepend(line);
+      boundaries.push(line);
+      seen.add(session);
+    });
+  }
   function annotate(i) {
     const msg = messages[i];
     const step = steps[i];
@@ -433,7 +496,19 @@
   function activate(i) {
     if (messages[i].hasAttribute('aria-current')) return;
     messages[at].removeAttribute('aria-current');
+    const changed = steps[at].session !== steps[i].session;
     at = i;
+    updateSessions();
+    if (
+      changed &&
+      sessionButtons.size &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      turns[i].animate([{ opacity: 0.55 }, { opacity: 1 }], {
+        duration: 200,
+        easing: 'ease-out',
+      });
+    }
     messages[at].setAttribute('aria-current', 'step');
     updateScore?.(i);
     if (!at) renderLeft('desc');
@@ -449,7 +524,7 @@
   const readingLine = () =>
     Math.min(
       thread.clientHeight * (timeline ? 0.37 : 0.33),
-      turns[0].offsetHeight,
+      turns[visible[0]].offsetHeight,
     );
   let driven = false;
   function promptCenter(i) {
@@ -467,15 +542,16 @@
     if (!thread.clientHeight || driven) return;
     const line = thread.getBoundingClientRect().top + readingLine() + 1;
     let low = 0,
-      high = turns.length;
+      high = visible.length;
     while (low + 1 < high) {
       const mid = Math.floor((low + high) / 2);
       const reached = timeline
         ? focusLine(mid) <= readingLine() + 1
-        : turns[mid].getBoundingClientRect().top <= line;
+        : turns[visible[mid]].getBoundingClientRect().top <= line;
       if (reached) low = mid;
       else high = mid;
     }
+    low = visible[low];
     activate(low);
     const rect = turns[low].getBoundingClientRect();
     readingOffset =
@@ -507,7 +583,9 @@
       focus.getBoundingClientRect().top - readingLine(),
     );
     // 짧은 대화에서도 바로 다음 요청이 기준선을 넘어가지 않도록 한다.
-    const next = turns[i + 1]?.getBoundingClientRect().top ?? Infinity;
+    const next =
+      turns[visible[visible.indexOf(i) + 1]]?.getBoundingClientRect().top ??
+      Infinity;
     return Math.max(
       0,
       thread.scrollTop + Math.min(target, next - readingLine() - 4) - viewport,
@@ -542,7 +620,8 @@
       );
       readingOffset = 0;
     }
-    turns.at(-1).style.minHeight = Math.ceil(height - readingLine()) + 'px';
+    turns[visible.at(-1)].style.minHeight =
+      Math.ceil(height - readingLine()) + 'px';
     if (!measured || !readingOffset) {
       measured = true;
       show(at);
@@ -566,8 +645,8 @@
   document.addEventListener('keydown', (e) => {
     restoreFocusRing();
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'ArrowLeft') show(at - 1);
-    else if (e.key === 'ArrowRight') show(at + 1);
+    if (e.key === 'ArrowLeft') show(visible[visible.indexOf(at) - 1]);
+    else if (e.key === 'ArrowRight') show(visible[visible.indexOf(at) + 1]);
     else return;
     $('#work').classList.add('stepping');
     e.preventDefault();

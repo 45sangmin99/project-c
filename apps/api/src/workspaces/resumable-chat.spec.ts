@@ -1,3 +1,5 @@
+import { pairTurns } from './attempt-replay.js';
+import { adviceContext } from './document-review.js';
 import { expect, test, vi } from 'vitest';
 import { WorkspaceEvents } from './workspace-events.js';
 import type { Attempt } from './workspace-policy.js';
@@ -7,7 +9,7 @@ import type { WorkspaceStore } from './workspace-store.js';
 type Content = Record<string, unknown>;
 
 /** 기록 한 묶음을 읽어 새 컨테이너에 돌려줄 대화를 만든다. */
-function resume(
+function fixture(
   events: readonly (readonly [
     type: string,
     content: Content,
@@ -35,7 +37,10 @@ function resume(
     } as unknown as WorkspaceStorage,
   );
   vi.spyOn(service['logger'], 'log').mockReturnValue();
-  return service.resumable({
+  return service;
+}
+function resume(events: Parameters<typeof fixture>[0]) {
+  return fixture(events).resumable({
     id: 'a',
     state: 'RUNNING',
     provider: 'pi',
@@ -100,4 +105,41 @@ test('AI와의 대화가 길어도 담당자의 말은 버리지 않는다', asy
   ]);
   expect(lines[0].text).toBe('처음 답');
   expect(lines).toHaveLength(101);
+});
+
+test('복기는 시간순으로 한 번씩만 보여주고 포크·복귀·되돌리기 시점의 답변을 사용한다', async () => {
+  const service = fixture([
+    ...turn('처음', '1', 'agent-a'),
+    ...turn('본선', '2', 'agent-a'),
+    ['session.create', { sessionId: 'b', title: '검증' }],
+    ...turn('별도', '2', 'b'),
+    ...turn('복귀', '3', 'agent-restarted'),
+    ['session.create', { sessionId: 'c', fork: true, requestId: '1' }],
+    ...turn('분기', '4', 'c'),
+    ['session.undo', { requestId: '3' }],
+    ...turn('다시', '5'),
+    ['chat.send', { text: '대기', requestId: '6' }, 'b'],
+    ['chat.send', { text: '동시', requestId: '7' }, 'b'],
+    ['chat.answer', { text: '늦은 답', requestId: '6' }, 'b'],
+  ]);
+  const { lines } = await service.conversation({
+    id: 'a',
+    state: 'SUBMITTED',
+    provider: 'pi',
+  } as Attempt);
+  const { turns } = pairTurns(lines);
+  expect(turns.map((t) => t.sessionId)).toEqual([
+    'main',
+    'main',
+    'b',
+    'main',
+    'c',
+    'main',
+    'b',
+    'b',
+  ]);
+  expect(turns.map((t) => t.previousTurn)).toEqual([0, 1, 0, 2, 1, 2, 3, 3]);
+  expect(adviceContext(turns, 4)?.previous).toBe('본선 답');
+  expect(adviceContext(turns, 5)?.previous).toBe('처음 답');
+  expect(adviceContext(turns, 8)?.previous).toBe('별도 답');
 });

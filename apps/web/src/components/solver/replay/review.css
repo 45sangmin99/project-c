@@ -392,3 +392,57 @@
     }
   }
 }
+
+#aiThread .reviewTurn[hidden],
+#aiThread .sessionBoundary[hidden] {
+  display: none;
+}
+.ai .sessionNav {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 9px var(--rail);
+  border-bottom: 1px solid var(--st-line);
+}
+.ai .sessionNav button {
+  flex: none;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #b7c3d5;
+}
+.ai .sessionNav button:is(:hover, [aria-pressed='true']) {
+  background: #32425c;
+  color: white;
+}
+.ai .sessionNav [aria-current] {
+  color: #99e3d3;
+  font-weight: 650;
+}
+.ai .sessionNav [aria-current]::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #70d6bf;
+  margin: 0 6px 2px 0;
+}
+#aiThread .sessionBoundary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: #bbcadc;
+  font-size: 13px;
+  font-weight: 550;
+}
+.sessionBoundary::before,
+.sessionBoundary::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--st-line);
+}

@@ -210,7 +210,14 @@ export const attemptReplay = z.object({
   provider: z.string().nullable(),
   model: z.string().nullable(),
   partial: z.boolean(),
-  turns: z.array(z.object({ prompt: z.string(), reply: z.string() })),
+  turns: z.array(
+    z.object({
+      prompt: z.string(),
+      reply: z.string(),
+      sessionId: z.string().optional(),
+      previousTurn: z.number().int().nonnegative().optional(),
+    }),
+  ),
   answer: z.string(),
   question: z.string().optional(),
   file: workspacePath,

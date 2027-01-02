@@ -434,7 +434,7 @@ export class WorkspaceAnalysisService {
     if (running) return running;
     const { turns } = pairTurns((await this.events.conversation(a)).lines);
     const key =
-      root + 'office-turns-v2-' + hash(JSON.stringify(turns)) + '.json';
+      root + 'office-turns-v3-' + hash(JSON.stringify(turns)) + '.json';
     const notes = turnVerdicts.parse((await this.readObject(key)) ?? []);
     const concurrent = this.verdictJobs.get(root);
     if (concurrent) return concurrent;
