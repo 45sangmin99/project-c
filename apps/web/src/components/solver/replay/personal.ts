@@ -63,6 +63,7 @@ export function personalReplay(
     return {
       prompt,
       session,
+      staff: sessionId.startsWith('staff:'),
       replies: reply ? [reply] : undefined,
       evidence,
       promptHighlight: note?.promptHighlight,

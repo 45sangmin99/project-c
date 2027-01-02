@@ -5,7 +5,7 @@ import {
   conversationReview,
   type ConversationReview,
 } from './conversation-review.js';
-import { reviewPrompt } from './conversation-review-prompt.js';
+import { promptForTurns } from './conversation-review-prompt.js';
 import { officePlan, type OfficePlan } from '@project-c/contracts';
 import {
   documentNotes,
@@ -19,7 +19,12 @@ import {
 import { allowRaon, checkTransfer } from './workspace-evidence.js';
 import { functionalResult } from './functional-result.js';
 import { attemptMaterial } from '../catalog/practice-materials.js';
-import { pairTurns, coachingTurns, annotate } from './attempt-replay.js';
+import {
+  officeTurns,
+  pairTurns,
+  coachingTurns,
+  annotate,
+} from './attempt-replay.js';
 import { workspaces as w, writtenReviews } from '@project-c/database';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
@@ -459,14 +464,16 @@ export class WorkspaceAnalysisService {
       undefined,
       collector,
     );
-    const { turns } = pairTurns(lines);
+    const { turns } = officeTurns(lines);
     const changes = lines
-      .filter((line) => line.role === 'user')
-      .map((line) => collector.forRequest(line.requestId));
+      .filter((line) => line.role === 'user' || line.role === 'me')
+      .map((line) =>
+        line.role === 'me' ? undefined : collector.forRequest(line.requestId),
+      );
     const key =
       root +
       'office-sol-v6-' +
-      hash(JSON.stringify([reviewPrompt, turns, changes])) +
+      hash(JSON.stringify([promptForTurns(turns), turns, changes])) +
       '.json';
     const answer = saved.answer;
     const essayKey =
@@ -538,8 +545,10 @@ export class WorkspaceAnalysisService {
     const grade = storedGrade.parse(saved.report);
     const material = await attemptMaterial(this.store.db, a);
     const history = await this.events.conversation(a);
-    const { turns, partial } = pairTurns(history.lines);
     const { office } = storedReview.parse(saved.report);
+    const { turns, partial } = office
+      ? officeTurns(history.lines)
+      : pairTurns(history.lines);
     if (office && office.submissionId !== a.submissionId)
       fail('INTEGRITY', '제출 사본이 일치하지 않아요.', 503);
     const input =

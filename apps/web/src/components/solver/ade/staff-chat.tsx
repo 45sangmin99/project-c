@@ -244,7 +244,7 @@ function Room({ talk: { person, lines }, target }: RoomProps) {
           </IconButton>
         </div>
         <p className="mt-1.5 text-center text-(length:--ade-s) text-(--ade-muted)">
-          담당자의 답은 자동으로 나옵니다. 대화는 평가에 쓰입니다.
+          담당자는 등록된 조건만 안내합니다. 직접 한 질문은 평가에 쓰입니다.
         </p>
       </form>
     </>

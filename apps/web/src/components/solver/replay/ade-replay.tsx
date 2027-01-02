@@ -214,6 +214,10 @@ export function AdeReplay({
     });
   }, [steps, notes, done, essay]);
   const ids = [...new Set(turns.map((s) => s.session).filter(Boolean))];
+  const sessionLabel = (id: number) =>
+    turns.some((t) => t.session === id && 'staff' in t && t.staff)
+      ? '담당자 대화 ' + id
+      : '세션 ' + id;
   const visible = useMemo(
     () =>
       steps.flatMap((s, i) =>
@@ -315,7 +319,7 @@ export function AdeReplay({
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2 font-medium">
-                    {id ? '세션 ' + id : '전체 흐름'}
+                    {id ? sessionLabel(id) : '전체 흐름'}
                     {id > 0 && current.session === id && (
                       <span
                         aria-label="현재 세션"
@@ -488,7 +492,7 @@ export function AdeReplay({
           <IconLayoutSidebar size={18} />
         </button>
         <span className="truncate font-medium">
-          {current.session ? '세션 ' + current.session : '서술형 답안'}
+          {current.session ? sessionLabel(current.session) : '서술형 답안'}
         </span>
         <span className="flex-1" />
         <button
@@ -545,8 +549,7 @@ export function AdeReplay({
               {boundary && (
                 <div className="mb-6 flex items-center gap-3 text-(length:--ade-m) text-(--ade-muted) before:h-px before:flex-1 before:bg-(--ade-line) after:h-px after:flex-1 after:bg-(--ade-line)">
                   {s.session
-                    ? '세션 ' +
-                      s.session +
+                    ? sessionLabel(s.session) +
                       (s.returning ? ' · 복귀' : ' · 시작')
                     : '서술형 답안'}
                 </div>
@@ -603,7 +606,14 @@ export function AdeReplay({
               {'replies' in s &&
                 s.replies?.map((reply, j) => (
                   <div key={j} className="mt-4">
-                    <MarkdownText readOnly text={reply} />
+                    {'staff' in s && s.staff ? (
+                      <>
+                        <strong>담당자</strong>
+                        <p className="whitespace-pre-wrap">{reply}</p>
+                      </>
+                    ) : (
+                      <MarkdownText readOnly text={reply} />
+                    )}
                   </div>
                 ))}
             </section>

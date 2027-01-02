@@ -38,6 +38,53 @@ export function pairTurns(lines: WorkspaceChatLine[]) {
   return { turns, partial: partial || pending.size > 0 };
 }
 
+// 담당자 메시지는 질문 바로 다음에 같은 담당자의 답변이 저장된다.
+// Pi의 previousTurn은 코딩 요청만 센 번호이므로 합쳐진 순서로 변환한다.
+export function officeTurns(lines: WorkspaceChatLine[]) {
+  const order = [0];
+  const previous = new Map<string, number>();
+  const merged: WorkspaceChatLine[] = [];
+  let pending:
+    { sessionId: string; requestId: string; turn: number } | undefined;
+  let partial = false;
+  let count = 0;
+  for (const line of lines) {
+    if (line.role === 'user') {
+      const parent = line.previousTurn;
+      merged.push({
+        ...line,
+        previousTurn: parent === undefined ? undefined : (order[parent] ?? 0),
+      });
+      order.push(++count);
+    } else if (line.role === 'agent') {
+      merged.push(line);
+    } else {
+      const sessionId = 'staff:' + (line.person ?? 'default');
+      if (line.role === 'me') {
+        pending = { sessionId, requestId: 'staff-' + ++count, turn: count };
+        merged.push({
+          role: 'user',
+          text: line.text,
+          sessionId,
+          requestId: pending.requestId,
+          previousTurn: previous.get(sessionId) ?? 0,
+        });
+      } else if (pending?.sessionId === sessionId) {
+        merged.push({
+          role: 'agent',
+          text: line.text,
+          sessionId,
+          requestId: pending.requestId,
+        });
+        previous.set(sessionId, pending.turn);
+        pending = undefined;
+      } else partial = true;
+    }
+  }
+  const paired = pairTurns(merged);
+  return { turns: paired.turns, partial: partial || paired.partial };
+}
+
 export function coachingTurns(turns: AttemptReplay['turns']) {
   return turns
     .flatMap(({ prompt, reply }, index) =>

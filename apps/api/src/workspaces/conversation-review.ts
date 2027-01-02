@@ -2,7 +2,7 @@ import type { ReviewChanges } from './review-changes.js';
 import type { AttemptReplay } from '@project-c/contracts';
 import { readLimitedText } from '@project-c/contracts/raon';
 import { z } from 'zod';
-import { reviewPrompt } from './conversation-review-prompt.js';
+import { promptForTurns } from './conversation-review-prompt.js';
 import { readGateway } from './model-relay.js';
 import { chatText } from './raon-feedback.js';
 import { checkTransfer } from './workspace-evidence.js';
@@ -61,6 +61,7 @@ export function reviewHistory(
     return {
       turn: index + 1,
       session: sessions.get(id),
+      ...(id.startsWith('staff:') ? { channel: 'staff' } : {}),
       previousTurn,
       replyAfter: row.reply ? (row.replyAfter ?? index + 1) : null,
       ...(prompt && changes[index] ? { changes: changes[index] } : {}),
@@ -70,7 +71,7 @@ export function reviewHistory(
   });
 }
 
-async function askSol(data: string, count: number) {
+async function askSol(data: string, count: number, instruction: string) {
   const gateway = process.env.AI_GATEWAY_URL && readGateway();
   if (!gateway || !gateway.url.startsWith('https://'))
     throw Error('review gateway unavailable');
@@ -90,7 +91,7 @@ async function askSol(data: string, count: number) {
       max_completion_tokens: Math.min(65536, 1500 + count * 600),
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: reviewPrompt },
+        { role: 'system', content: instruction },
         { role: 'user', content: data },
       ],
     }),
@@ -150,6 +151,7 @@ export function verifyAdvice(
     ? context.history[checkTurn - 1]?.prompt
     : input.prompt;
   const grounded =
+    context?.history[outcomeTurn - 1]?.channel !== 'staff' &&
     decision.length >= 4 &&
     input.prompt.includes(decision) &&
     outcome.length >= 4 &&
@@ -196,7 +198,11 @@ export async function judgeTurns(
   if (!targets.length) throw Error('no reviewable requests');
   checkTransfer(history);
   const result = rawReview.parse(
-    await ask(JSON.stringify({ history, targets }), targets.length),
+    await ask(
+      JSON.stringify({ history, targets }),
+      targets.length,
+      promptForTurns(turns),
+    ),
   );
   checkTransfer(result);
   const remaining = new Set(targets);

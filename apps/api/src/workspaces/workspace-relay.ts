@@ -261,17 +261,27 @@ export class WorkspaceRelay
       browser.send(data.toString());
     });
     let queue = Promise.resolve();
+    let staffQueue = Promise.resolve();
     let lastActivity = 0;
     browser.on('message', (data, binary) => {
       if (binary || !connected) {
         deny(browser, 'INPUT', false);
         return;
       }
-      queue = queue
+      let payload: unknown;
+      try {
+        payload = JSON.parse(data.toString());
+      } catch {
+        deny(browser, 'INPUT', true);
+        return;
+      }
+      const msg = workspaceInput.safeParse(payload);
+      if (!msg.success) return;
+      // 의미 분류를 기다리는 동안 코드 편집이나 터미널 입력을 막지 않는다.
+      const staff = msg.data.type === 'staff.send';
+      const job = (staff ? staffQueue : queue)
         .then(async () => {
-          const msg = workspaceInput.safeParse(JSON.parse(data.toString()));
           if (
-            !msg.success ||
             gateway.readyState !== WebSocket.OPEN ||
             browser.readyState !== WebSocket.OPEN ||
             expiresAt <= Date.now()
@@ -304,6 +314,15 @@ export class WorkspaceRelay
           if (msg.data.type === 'staff.send') {
             const { text, person, quote } = msg.data.data;
             const reply = await staffReply(this.store.db, latest, text, person);
+            const now = await this.store.owned(owner, id);
+            if (
+              now.taskId !== a.taskId ||
+              !allowed(now, msg.data) ||
+              gateway.readyState !== WebSocket.OPEN ||
+              browser.readyState !== WebSocket.OPEN ||
+              expiresAt <= Date.now()
+            )
+              return;
             gateway.send(
               JSON.stringify({
                 type: 'staff.send',
@@ -327,6 +346,8 @@ export class WorkspaceRelay
           } else gateway.send(JSON.stringify(msg.data));
         })
         .catch(() => deny(browser, 'INPUT', true));
+      if (staff) staffQueue = job;
+      else queue = job;
     });
     const history =
       !a.guestId && a.generation > 1 && a.startedAt

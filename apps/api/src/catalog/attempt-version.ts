@@ -1,3 +1,4 @@
+import { documentTopics, selectTopic, type Condition } from './staff-router.js';
 import {
   type Database,
   problems as p,
@@ -142,12 +143,6 @@ const normalize = (value: string) =>
   value.normalize('NFKC').toLowerCase().replace(/\s+/gu, '');
 const clarify = '확인하려는 업무 조건을 구체적으로 질문해 주세요.';
 
-interface Condition {
-  readonly topic: string;
-  readonly answer: string;
-  readonly person?: string;
-}
-
 /** 질문에 든 주제가 가장 긴 조건을 고른다. 한 번에 한 가지만 답하고, 동률이면 출제자가 등록한 순서를 따른다. */
 function findCondition(
   text: string,
@@ -232,6 +227,7 @@ export async function staffReply(
   const [row] = await db
     .select({
       request: v.request,
+      number: v.number,
       details: v.details,
       conditions: secret.conditions,
     })
@@ -239,13 +235,45 @@ export async function staffReply(
     .leftJoin(secret, eq(secret.versionId, v.id))
     .where(where);
   if (!row) return clarify;
-  const conditions = row.conditions ?? [];
   const staff = workspaceStaffList.safeParse(row.details.staff);
-  return staff.success && staff.data.length
-    ? respondAs(person, text, {
-        request: row.request,
-        conditions,
-        staff: staff.data,
-      })
-    : respondToQuestion(text, row.request, conditions);
+  const people = staff.success ? staff.data : [];
+  const conditions = row.conditions?.length
+    ? row.conditions
+    : a.problemId === 'officeagent-documents' &&
+        row.number === 2 &&
+        row.details.origin === 'sphinx-brief' &&
+        !people.length
+      ? documentTopics
+      : [];
+  return fixedReply(text, person, {
+    request: row.request,
+    staff: people,
+    conditions,
+  });
+}
+
+export async function fixedReply(
+  text: string,
+  person: string | undefined,
+  problem: Parameters<typeof respondAs>[2],
+  route = selectTopic,
+) {
+  const { conditions, staff } = problem;
+  if (asksForSolution(text)) return respondToQuestion(text, '', []);
+  if (person && !staff.some((p) => p.id === person)) return clarify;
+  if (!conditions.length) return respondToQuestion(text, problem.request, []);
+  if (findCondition(text, conditions)) return respondAs(person, text, problem);
+  const owner = staff.find((p) => p.id === person) ?? staff[0];
+  const own = conditions.filter((c) =>
+    c.person ? c.person === owner?.id : owner === staff[0],
+  );
+  if (!own.length) return clarify;
+  const index = await route(
+    text,
+    own.map((c) => c.topic),
+  );
+  return (
+    own[index]?.answer ??
+    '등록된 안내에서 해당 조건을 확인할 수 없어요. 한 번에 한 가지 업무 조건을 질문해 주세요.'
+  );
 }

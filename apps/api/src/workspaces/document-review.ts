@@ -10,7 +10,7 @@ import {
 import { readLimitedText } from '@project-c/contracts/raon';
 import { protectedPath, redactText } from '@project-c/contracts/observation';
 import { z } from 'zod';
-import { pairTurns } from './attempt-replay.js';
+import { officeTurns } from './attempt-replay.js';
 import { chatText } from './raon-feedback.js';
 import { checkTransfer } from './workspace-evidence.js';
 import { fail, hash, required, type Attempt } from './workspace-policy.js';
@@ -116,7 +116,15 @@ const rules = [
   ],
 ] as const;
 type Rule = (typeof rules)[number];
-type Row = { text: string; source: string; turn: number };
+type Decision = string | { question: string };
+type Row = { text: string; source: string; turn: number; staff?: boolean };
+function decisions(turns: AttemptReplay['turns']): Decision[] {
+  return turns.map((t) => {
+    const question = chatText(t.prompt) ?? '';
+    return t.sessionId?.startsWith('staff:') ? { question } : question;
+  });
+}
+
 const response = z.object({
   choices: z
     .array(
@@ -179,23 +187,37 @@ function promptFor(rule: Rule, rows: Row[], code: Row[]) {
     'A ' + a,
     'B ' + b,
     id.startsWith('P')
-      ? '응시자가 직접 구체화한 판단만 인정. 문제 지문 반복과 AI에 위임한 질문은 제외. 발화와 보완 답변이 같은 근거라면 발화 우선.'
+      ? '응시자가 직접 구체화한 판단만 인정. 문제 지문 반복과 AI에 위임한 질문은 제외. 발화와 보완 답변이 같은 근거라면 발화 우선. 담당자에게 직접 제시한 사용 상황, 가설, 비교 조건, 기대 결과는 같은 기준으로 판단한다. 질문 형식이라는 이유로 제외하지 않는다. 단순 문의나 담당자가 대신 제시한 내용은 인정하지 않는다. 질문에 없던 구체성은 후속 사용자 발화에서 직접 적용한 경우에만 그 후속 발화를 근거로 든다.'
       : id.startsWith('U')
         ? '서술형에 직접 적힌 정확한 설명만 인정. 아래 구현은 대조용이고 근거 번호를 부여하지 않는다. ' +
           JSON.stringify(code.map((r) => r.text))
         : '제출 코드에서 실제 구현한 동작만 인정. 주석, 예시, 비어 있는 함수, 문서나 테스트의 주장만으로 구현을 인정하지 않는다. T7만 테스트 코드를 평가한다.',
     '같은 사례에서 각 조건을 입증하는 자료 번호를 고른다. 없으면 0. 추론으로 채우지 않는다. JSON {"A":정수,"B":정수}만 반환.',
-    JSON.stringify(rows.map((r, i) => [i + 1, r.text])),
+    JSON.stringify(
+      rows.map((r, i) =>
+        r.staff ? [i + 1, { 담당자에게_한_질문: r.text }] : [i + 1, r.text],
+      ),
+    ),
   ].join('\n');
 }
-function decisionsFor(prompts: string[]) {
+function decisionsFor(prompts: Decision[]) {
   // 한 발화를 잘라 뜻을 바꾸거나 복기의 원래 대화 번호를 당기지 않는다.
   const rows: Row[] = [];
   let remaining = 60000;
   for (let i = prompts.length - 1; i >= 0; i--) {
-    const text = prompts[i];
+    const item = prompts[i];
+    const text = typeof item === 'string' ? item : item.question;
     if (!text.trim() || text.length > remaining) continue;
     remaining -= text.length;
+    if (typeof item !== 'string') {
+      rows.push({
+        text,
+        staff: true,
+        source: '담당자 질문 ' + (i + 1),
+        turn: i + 1,
+      });
+      continue;
+    }
     rows.push({ text, source: '대화 ' + (i + 1), turn: i + 1 });
   }
   return rows.reverse();
@@ -263,7 +285,7 @@ export function documentQuestions(initial: OfficePlan['initial']) {
   return questions.map((q, i) => i + 1 + '. ' + q).join('\n');
 }
 export async function prepareDocuments(
-  prompts: string[],
+  prompts: Decision[],
   ask = query,
   partial = false,
 ): Promise<OfficePlan> {
@@ -289,7 +311,10 @@ export async function prepareDocuments(
       partial
         ? '일부 작업 기록을 확인할 수 없어 저장된 대화만 검토했습니다.'
         : '',
-      prompts.join('').length > 60000
+      prompts.reduce(
+        (n, p) => n + (typeof p === 'string' ? p.length : p.question.length),
+        0,
+      ) > 60000
         ? '검토 범위인 6만 자 안에서 최근 발화부터 온전한 문장만 사용했습니다.'
         : '',
       rows.length
@@ -305,13 +330,13 @@ export function documentPrompts(
   history: Awaited<ReturnType<WorkspaceEvents['conversation']>>,
   logsIncomplete: boolean,
 ) {
-  const { turns, partial } = pairTurns(history.lines);
-  const prompts = turns.map((t) => chatText(t.prompt) ?? '');
+  const { turns, partial } = officeTurns(history.lines);
+  const prompts = decisions(turns);
   checkTransfer(prompts);
   return { prompts, partial: logsIncomplete || history.partial || partial };
 }
 export async function scoreDocuments(
-  prompts: string[],
+  prompts: Decision[],
   answer: string,
   code: Row[],
   submissionId: string,
@@ -421,9 +446,13 @@ export async function reviewDocuments(
     await events.conversation(a),
     a.logsIncomplete,
   );
-  checkTransfer([prompts, answer]);
+  // 배포 전에 이미 받은 질문은 그때 고정된 기록과 번호를 유지한다.
+  const original = prompts.filter((p) => typeof p === 'string');
+  const material =
+    plan.transcript === hash(JSON.stringify(original)) ? original : prompts;
+  checkTransfer([material, answer]);
   return scoreDocuments(
-    prompts,
+    material,
     answer,
     code,
     required(a.submissionId),
@@ -440,9 +469,14 @@ export function documentNotes(
   office: OfficeReview,
   turns: AttemptReplay['turns'],
 ): AttemptReplay['notes'] {
+  const entries = decisions(turns);
+  const original = entries.flatMap((entry, i) =>
+    typeof entry === 'string' ? [i] : [],
+  );
+  const legacy = office.transcript !== hash(JSON.stringify(entries));
   if (
-    office.transcript !==
-    hash(JSON.stringify(turns.map((t) => chatText(t.prompt) ?? '')))
+    legacy &&
+    office.transcript !== hash(JSON.stringify(original.map((i) => entries[i])))
   )
     return [];
   const notes: AttemptReplay['notes'] = [];
@@ -475,7 +509,7 @@ export function documentNotes(
       })
       .join(' / ');
     notes.push({
-      turn,
+      turn: legacy ? original[turn - 1] + 1 : turn,
       mark: missing ? '?!' : '!',
       title: checks.map((c) => c.title).join(' · '),
       review,
