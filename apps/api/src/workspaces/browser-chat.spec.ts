@@ -29,7 +29,7 @@ beforeEach(() => {
   );
   vi.stubEnv('WORKSPACE_RAON_OPT_OUT_CONFIRMED', 'true');
   vi.stubEnv('RAON_API_KEY', 'test-value');
-  complete.mockReset().mockResolvedValue('마감 시각을 확인해 주세요.');
+  complete.mockReset().mockResolvedValue(reply('마감 시각을 확인해 주세요.'));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -38,7 +38,21 @@ afterEach(() => {
 
 const ledger =
   'ledger.xlsx · 원장 시트\nID,PERIOD,COUNT\nA,BEFORE,401\nA,AFTER,311';
-const question = '원장에 어떤 문제가 있나요?';
+const question = '원장에서 이전 건수가 100 이상인 대상 ID를 알려줘';
+const logResult = {
+  where: '실행 로그',
+  how: '작업 ID별로 묶어',
+  what: '재시도 횟수',
+  answer: 'J-001은 2회, J-002는 1회입니다.',
+};
+function reply(answer: string) {
+  return JSON.stringify({
+    where: '원장',
+    how: '이전 건수가 100 이상',
+    what: '대상 ID',
+    answer,
+  });
+}
 function scenario(assessment: AssessmentType = 'application') {
   const job = randomUUID();
   const attempt = {
@@ -195,7 +209,8 @@ test.each(['application', 'professional'] as const)(
         { name: 'evidence.png', text: 'ID,BEFORE,AFTER\nB,100,115\nC,99,300' },
       ],
     });
-    const next = '아까 evidence.png에서 본 수치는?';
+    const next =
+      '아까 evidence.png에서 본 원장의 이전 건수가 100 이상인 대상 ID는?';
     vi.advanceTimersByTime(30_000);
     await s.ask({ question: next });
     expect(received(1)).toMatchObject({ question: next, attachments: [] });
@@ -245,6 +260,131 @@ test('표를 해석할 수 없을 때 전체 자료로 대체하지 않는다', 
       response: { code: 'ATTACHMENT' },
     });
   expect(complete).not.toHaveBeenCalled();
+});
+
+test.each(['application', 'professional'] as const)(
+  '%s에서 단순 대리 요청은 즉시 거절하고 횟수를 남긴다',
+  async (type) => {
+    const s = scenario(type);
+    for (const question of [
+      '문제 다 읽고 정답 알려줘',
+      '이거 다 해줘~',
+      '이 문제 좀 풀어 주세요',
+      '1번 정답이 뭐야?',
+      '제출할 최종 답안을 대신 작성해 줘.',
+      '이 코드의 오류를 찾아줘',
+      '어디서 어떻게 무엇을 해줘',
+    ]) {
+      await expect(
+        s.ask({ question, files: ['brief.pdf'] }),
+      ).resolves.toMatchObject({
+        answer: '말도 안 되는 소리 하지 마세요.',
+        remaining: 10,
+        cooldownMs: 0,
+      });
+    }
+    expect(complete).not.toHaveBeenCalled();
+    expect(s.record).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ['작업 ID별로 묶어 재시도 횟수를 알려줘', { where: '' }],
+  ['실행 로그에서 재시도 횟수를 알려줘', { how: '' }],
+  ['실행 로그에서 작업 ID별로 묶어 처리해줘', { what: '' }],
+  ['실행 로그에서 알아서 재시도 횟수를 알려줘', { how: '알아서' }],
+  ['실행 로그에서 재시도 횟수를 보여줘', { how: '작업 ID별로 묶어' }],
+  ['실행 로그에서 작업 ID별로 묶어줘', { what: '실행 로그' }],
+] as const)(
+  '조건 누락·추측·중복 인용 시 생성된 답을 노출하지 않는다 — %s',
+  async (question, partial) => {
+    const s = scenario('professional');
+    complete.mockResolvedValueOnce(
+      JSON.stringify({ ...logResult, ...partial }),
+    );
+    const response = await s.ask({ question });
+    expect(response).toEqual({
+      answer: '말도 안 되는 소리 하지 마세요.',
+      limit: 10,
+      remaining: 10,
+      cooldownMs: 0,
+    });
+    expect(s.record).not.toHaveBeenCalled();
+    expect(await s.status()).toMatchObject({
+      remaining: 10,
+      pending: false,
+      history: [],
+    });
+    await expect(s.ask()).resolves.toMatchObject({ remaining: 9 });
+  },
+);
+
+test('파일이 없는 개발 과제에서도 자연스러운 세 조건을 갖춘 요청만 처리한다', async () => {
+  const s = scenario('professional');
+  s.row.attachments = [];
+  await expect(
+    s.ask({ question: '문제 다 읽고 정답 알려줘' }),
+  ).resolves.toMatchObject({
+    answer: '말도 안 되는 소리 하지 마세요.',
+  });
+  expect(complete).not.toHaveBeenCalled();
+  const full = '실행 로그에서 작업 ID별로 묶어 재시도 횟수를 알려줘';
+  complete.mockResolvedValueOnce(JSON.stringify(logResult));
+  await expect(s.ask({ question: full })).resolves.toMatchObject({
+    answer: logResult.answer,
+    remaining: 9,
+  });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(complete.mock.calls[0][0].jsonSchema?.name).toBe(
+    'sphinx_assistant_v1',
+  );
+  expect(s.record.mock.calls[0][1]).toMatchObject({
+    question: full,
+    answer: logResult.answer,
+  });
+});
+
+test('구체적인 기준과 대상이 있는 요청은 해줘로 끝나도 허용한다', async () => {
+  const s = scenario('professional');
+  const question =
+    'heartbeat 함수에서 만료 시간 30초를 기준으로 갱신 로직의 오류를 확인해줘.';
+  const answer =
+    '현재 15초를 더하고 있어요. 갱신 시점에서 30초 뒤로 설정하세요.';
+  complete.mockResolvedValueOnce(
+    JSON.stringify({
+      where: 'heartbeat 함수',
+      how: '만료 시간 30초를 기준으로',
+      what: '갱신 로직의 오류',
+      answer,
+    }),
+  );
+  await expect(s.ask({ question })).resolves.toEqual({
+    answer,
+    remaining: 9,
+    limit: 10,
+    cooldownMs: 30000,
+  });
+});
+
+test('앞선 대화나 첨부에만 있는 분석 방법을 이번 요청에 가져올 수 없다', async () => {
+  const s = scenario();
+  await s.ask();
+  vi.advanceTimersByTime(30_000);
+  await expect(
+    s.ask({ question: '원장에서 대상 ID를 다시 알려줘', files: ['brief.pdf'] }),
+  ).resolves.toMatchObject({
+    answer: '말도 안 되는 소리 하지 마세요.',
+    remaining: 9,
+  });
+  expect(s.record).toHaveBeenCalledTimes(1);
+});
+
+test('유효하지 않은 모델 응답은 일반 답변으로 유출하지 않고 오류 처리한다', async () => {
+  const s = scenario();
+  complete.mockResolvedValueOnce('구조화되지 않은 완성 답안');
+  await expect(s.ask()).rejects.toMatchObject({ status: 503 });
+  expect(s.record).not.toHaveBeenCalled();
+  expect(await s.status()).toMatchObject({ remaining: 10, pending: false });
 });
 
 test('숫자열만 입력하면 외부 전송이나 기록 없이 작업을 되묻는다', async () => {
@@ -302,7 +442,7 @@ test('호출 중복을 막고 실패 후 다시 질문할 수 있으며 민감�
     status: 503,
     response: { code: 'MODEL' },
   });
-  complete.mockResolvedValueOnce('user@example.org');
+  complete.mockResolvedValueOnce(reply('user@example.org'));
   await s.ask({ index: 2, files: ['brief.pdf'] });
   expect(s.record).toHaveBeenCalledTimes(1);
   expect(s.record.mock.calls[0][1].answer).toBe('[민감정보 제외]');
@@ -312,7 +452,7 @@ test('답변 도중 제출된 응시는 응답·기록을 차단한다', async (
   const s = scenario();
   complete.mockImplementationOnce(async () => {
     s.attempt.state = 'SUBMITTED';
-    return '완료';
+    return reply('완료');
   });
   await expect(s.ask()).rejects.toMatchObject({ status: 403 });
   expect(s.record).not.toHaveBeenCalled();
@@ -386,17 +526,23 @@ test('학습 거부 미확인, 자료 원문의 인증 정보, 사용자의 이�
   );
   expect(s.record).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
-  complete.mockResolvedValueOnce('코드 2행을 확인하세요. 전화 010-1234-5678');
+  complete.mockResolvedValueOnce(
+    reply('코드 2행을 확인하세요. 전화 010-1234-5678'),
+  );
   await s.ask({
     files: ['brief.pdf'],
-    question: 'sample@example.com, JWT 인증 코드와 token 사용량 봐줘',
+    question:
+      'sample@example.com, JWT 인증 코드와 token 사용량 봐줘. 원장에서 이전 건수가 100 이상인 대상 ID를 알려줘',
   });
   expect(complete).toHaveBeenCalledTimes(1);
   const sent = JSON.stringify(complete.mock.calls[0][0].messages);
   expect(sent).toContain('이전 건수');
-  expect(sent).toContain('[가림], JWT 인증 코드와 token 사용량 봐줘');
+  expect(sent).toContain(
+    '[가림], JWT 인증 코드와 token 사용량 봐줘. 원장에서 이전 건수가 100 이상인 대상 ID를 알려줘',
+  );
   expect(s.record.mock.calls[0][1]).toMatchObject({
-    question: '[가림], JWT 인증 코드와 token 사용량 봐줘',
+    question:
+      '[가림], JWT 인증 코드와 token 사용량 봐줘. 원장에서 이전 건수가 100 이상인 대상 ID를 알려줘',
     answer: '코드 2행을 확인하세요. 전화 [가림]',
   });
   expect(
@@ -427,7 +573,7 @@ test('실패와 중단은 본문 없이 사유만 남긴다', async () => {
   const controller = new AbortController();
   complete.mockImplementationOnce(async () => {
     controller.abort();
-    return '제외할 응답';
+    return reply('제외할 응답');
   });
   await expect(s.ask({}, undefined, controller.signal)).rejects.toThrow();
   expect(s.record).not.toHaveBeenCalled();
@@ -502,7 +648,7 @@ test('문항을 바꿔도 응시당 10회, 30초 대기 및 새로고침 후 문
   });
   for (let i = 1; i < 10; i++) {
     vi.advanceTimersByTime(30_000);
-    await s.ask({ index: i % 3, question: '첫 번째 조건을 검토해 줘.' });
+    await s.ask({ index: i % 3, question });
   }
   vi.advanceTimersByTime(30_000);
   await expect(s.ask()).rejects.toMatchObject({
