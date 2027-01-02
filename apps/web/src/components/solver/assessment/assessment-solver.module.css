@@ -452,6 +452,12 @@
 .question fieldset {
   margin-top: 22px;
 }
+.sourceHint {
+  margin: 12px 0 6px;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
 .question legend,
 .counter {
   font-size: 13px;
@@ -531,6 +537,30 @@
 }
 .question textarea::placeholder {
   color: var(--placeholder);
+}
+.example {
+  background: var(--surface);
+  border: 1px solid var(--control-border-hover);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  font-size: 0.94em;
+}
+.question textarea.shortAnswer {
+  min-height: 0;
+  height: 50px;
+  padding: 11px 15px;
+  resize: none;
+  white-space: pre;
+  line-height: 26px;
+}
+.formatHint {
+  color: var(--ink);
+  font-size: 14px;
+  margin-top: 6px;
+}
+.formatHint:empty {
+  display: none;
 }
 .counter {
   text-align: right;

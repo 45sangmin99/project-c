@@ -2,6 +2,7 @@
 
 import {
   browserAnswers,
+  browserAssistantReply,
   workspaceAssessment,
   workspaceCreated,
   workspaceStatus,
@@ -31,7 +32,6 @@ interface BrowserAssessmentProps {
 }
 
 type Paper = { sheet: AssessmentSheet; answers: BrowserAnswers };
-const agentReply = z.object({ answer: z.string().trim().min(1) });
 
 function attemptHref(status: WorkspaceStatus) {
   const browser =
@@ -415,18 +415,16 @@ function BrowserPaper({
           deadline - Date.now() < 3500 ? 0 : 1200,
         );
       }}
-      onAsk={async (question, files, index, signal, retryOf) =>
-        (
-          await api(
-            '/' + attemptId + '/agent',
-            agentReply,
-            { question, files, index, retryOf },
-            undefined,
-            signal
-              ? AbortSignal.any([signal, AbortSignal.timeout(60000)])
-              : AbortSignal.timeout(60000),
-          )
-        ).answer
+      onAsk={(question, files, index, signal, retryOf) =>
+        api(
+          '/' + attemptId + '/agent',
+          browserAssistantReply,
+          { question, files, index, retryOf },
+          undefined,
+          signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(60000)])
+            : AbortSignal.timeout(60000),
+        )
       }
       onSubmit={(files) => {
         draft.current = files;

@@ -54,7 +54,10 @@ function hasExpectedFiles(kind: string, paths: Set<string>): boolean {
     return (
       APPLICATION_FILES.every((path) => paths.has(path)) &&
       [...paths].every(
-        (path) => APPLICATION_FILES.includes(path) || TEXT_FILES.includes(path),
+        (path) =>
+          APPLICATION_FILES.includes(path) ||
+          TEXT_FILES.includes(path) ||
+          path === 'events.txt',
       )
     );
   }

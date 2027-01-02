@@ -22,9 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { BrandMark } from '@/components/ui/brand-mark';
+import { idAnswerIssue } from '@project-c/contracts';
 import type { PracticeLink } from '../practice/use-practice-link';
 import { AssessmentFiles } from './assessment-files';
-import { AssessmentAssist } from './assessment-assist';
+import { AssessmentAssist, type AskAssistant } from './assessment-assist';
 import { AssessmentResizer } from './assessment-resizer';
 import {
   assessmentLabels,
@@ -42,13 +43,7 @@ type Answers = ReturnType<typeof responseFiles>;
 type PreviewProps = {
   exitHref: string;
   previewSwitcher: NonNullable<ReactNode>;
-  onAsk?: (
-    text: string,
-    files: string[],
-    index: number,
-    signal?: AbortSignal,
-    retryOf?: string,
-  ) => Promise<string>;
+  onAsk?: AskAssistant;
   onSubmit: (answers: string[], files: Answers) => Promise<(boolean | null)[]>;
 };
 type AttemptProps = {
@@ -70,6 +65,18 @@ type Props = {
   problem: AssessmentSheet;
   initialIndex?: number;
 } & (PreviewProps | AttemptProps);
+
+function ShortPrompt({ text }: { text: string }) {
+  const example = /^(.*예시 )([A-Z](?:,[A-Z])*)\)$/.exec(text);
+  return example ? (
+    <>
+      {example[1]}
+      <code className={s.example}>{example[2]}</code>)
+    </>
+  ) : (
+    text
+  );
+}
 
 function Overlay({
   children,
@@ -132,6 +139,10 @@ function AssessmentContent(props: Props) {
   const count = questionCount(problem);
   const professional = problem.assessment === 'professional';
   const knowledge = problem.assessment === 'knowledge';
+  const short =
+    problem.assessment === 'application' &&
+    problem.answerFormat === 'id-list-v1';
+  const written = problem.answerFormat === 'decision-v1';
   const csvRequired =
     professional && problem.submission.includes('corrected.csv');
   const storageKey = preview ? 'sphinx:assessment:' + problem.id : undefined;
@@ -177,13 +188,20 @@ function AssessmentContent(props: Props) {
       : !!answer.trim() && (!csvRequired || !!table.trim());
   };
   const answered = values.map((answer, i) => isAnswered(answer, i, csv));
+  const formatHints = values.map((v, i) =>
+    short && i > 0 ? idAnswerIssue(v, i === 2) : '',
+  );
   const done = answered.filter(Boolean).length;
   const questionType = (i: number) =>
     professional
       ? '서술형'
       : problem.questions[i].choices.length
         ? '객관식'
-        : '주관식';
+        : short
+          ? '단답형'
+          : written
+            ? '서술형'
+            : '주관식';
   const reportFiles = responseFiles(problem, values, csv);
   const choiceCount = marks?.filter((m) => m != null).length ?? 0;
 
@@ -400,7 +418,13 @@ function AssessmentContent(props: Props) {
   const description = (
     <>
       <p>{problem.background}</p>
-      {!!problem.rules.length && !knowledge && (
+      {written && (
+        <p>
+          1·2번은 지침과 원본 수치만 사용하세요. 3번에서 정정 이력을 반영하세요.
+          답은 문장으로 적으면 돼요.
+        </p>
+      )}
+      {!!problem.rules.length && !knowledge && !written && (
         <ul>
           {problem.rules.map((rule, i) => (
             <li key={i}>{rule}</li>
@@ -644,7 +668,20 @@ function AssessmentContent(props: Props) {
                   onFocus={() => setIndex(i)}
                 >
                   {questionTools(i)}
-                  <h3 id={'prompt-' + i}>{question.prompt}</h3>
+                  {written && (
+                    <p className={s.sourceHint}>
+                      {i === 2
+                        ? '정정 반영 · brief.pdf + evidence.png + events.txt'
+                        : '정정 전 · brief.pdf + evidence.png'}
+                    </p>
+                  )}
+                  <h3 id={'prompt-' + i}>
+                    {short && i > 0 ? (
+                      <ShortPrompt text={question.prompt} />
+                    ) : (
+                      question.prompt
+                    )}
+                  </h3>
                   {question.choices.length ? (
                     <fieldset
                       aria-labelledby={'prompt-' + i}
@@ -674,15 +711,48 @@ function AssessmentContent(props: Props) {
                       <textarea
                         {...evidence.bind({ slot: i }, values[i])}
                         aria-labelledby={'prompt-' + i}
-                        placeholder="답과 판단 근거를 입력하세요."
+                        aria-invalid={formatHints[i] ? true : undefined}
+                        aria-describedby={
+                          formatHints[i] ? 'format-' + i : undefined
+                        }
+                        className={short ? s.shortAnswer : undefined}
+                        rows={short ? 1 : undefined}
+                        placeholder={
+                          short
+                            ? i === 1
+                              ? 'ID 한 개만 입력하세요'
+                              : 'ID를 쉼표로 구분해 입력하세요'
+                            : written
+                              ? i === 1
+                                ? '제안한 곳의 자격과 원본 상위 두 곳의 지표값을 비교해 보세요.'
+                                : '시각과 승인 상태를 확인한 뒤, 실제로 반영한 수치와 결론을 적어 보세요.'
+                              : '답과 판단 근거를 입력하세요.'
+                        }
                         value={values[i]}
-                        onChange={(e) => update(i, e.target.value)}
-                        maxLength={8000}
+                        onChange={(e) =>
+                          update(
+                            i,
+                            short
+                              ? e.target.value.replace(/[\r\n]+/g, ' ')
+                              : e.target.value,
+                          )
+                        }
+                        maxLength={short ? 64 : 8000}
                         readOnly={readOnly}
                       />
-                      <div className={s.counter}>
-                        {values[i].length.toLocaleString()} / 8,000자
-                      </div>
+                      {short ? (
+                        <div
+                          id={'format-' + i}
+                          className={s.formatHint}
+                          role="status"
+                        >
+                          {formatHints[i]}
+                        </div>
+                      ) : (
+                        <div className={s.counter}>
+                          {values[i].length.toLocaleString()} / 8,000자
+                        </div>
+                      )}
                     </>
                   )}
                 </section>
@@ -713,6 +783,7 @@ function AssessmentContent(props: Props) {
               index={index}
               attached={attached}
               setAttached={setAttached}
+              attemptId={live?.onAsk && !live.link ? live.attemptId : undefined}
               onAsk={props.onAsk}
               link={live?.link}
               onClose={() => setAssist(false)}
@@ -946,6 +1017,25 @@ function AssessmentContent(props: Props) {
                     ? '보고서와 정정표를 모두 작성해 주세요.'
                     : '답안을 작성하지 않은 문항이 있어요.'}
                 </p>
+              ) : short || written ? (
+                <>
+                  <p>
+                    {written
+                      ? '선택한 보기와 두 답란에 적은 내용이 제출돼요. 별도 파일은 필요 없어요.'
+                      : '선택한 보기와 입력한 ID만 제출돼요. 풀이 과정은 필요 없어요.'}
+                  </p>
+                  {formatHints.map(
+                    (hint, i) =>
+                      hint && (
+                        <p key={i} role="alert">
+                          {i + 1}번 · {hint}
+                        </p>
+                      ),
+                  )}
+                  {previewSwitcher && (
+                    <p>미리보기는 실제 성적에 반영되지 않아요.</p>
+                  )}
+                </>
               ) : (
                 <p>
                   {reportFiles.map((f) => f.path).join(' · ')}
@@ -995,19 +1085,30 @@ function AssessmentContent(props: Props) {
             <>
               {!!choiceCount && (
                 <p>
-                  객관식 {choiceCount}문항 중 {marks?.filter(Boolean).length}
+                  {short && choiceCount > 1 ? '전체' : '객관식'} {choiceCount}
+                  문항 중 {marks?.filter(Boolean).length}
                   문항 정답
                 </p>
               )}
-              {!knowledge && previewSwitcher && (
+              {short && choiceCount === 1 && (
+                <p>미리보기에서는 객관식만 채점해요.</p>
+              )}
+              {!short && !knowledge && previewSwitcher && (
                 <p>미리보기에서는 서술 답안을 채점하지 않아요.</p>
               )}
-              {reportFiles.map((f) => (
-                <details key={f.path} open>
-                  <summary>{f.path}</summary>
-                  <pre>{f.text}</pre>
-                </details>
-              ))}
+              {short || written
+                ? values.map((value, i) => (
+                    <p key={i}>
+                      {i + 1}번 · {value}
+                      {i === 0 ? '번 보기' : ''}
+                    </p>
+                  ))
+                : reportFiles.map((f) => (
+                    <details key={f.path} open>
+                      <summary>{f.path}</summary>
+                      <pre>{f.text}</pre>
+                    </details>
+                  ))}
               <div>
                 <button onClick={close}>내 답안 보기</button>
                 <a href={preview.exitHref} className={s.primary}>

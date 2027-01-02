@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nest start --watch --env-file dev.env --exec \"node --env-file-if-exists=.env.local\"",
     "build": "nest build",
+    "tokenizer:install": "node scripts/install-tokenizer.mjs",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit && tsc -p load",
     "test": "vitest run --exclude '**/*.db.spec.ts' --exclude '**/*.eval.spec.ts'",
@@ -17,6 +18,7 @@
     "@aws-sdk/client-ecs": "^3.1197.0",
     "@aws-sdk/client-s3": "^3.1197.0",
     "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "@huggingface/tokenizers": "0.2.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^12.7.6",
     "@nestjs/core": "^12.7.6",

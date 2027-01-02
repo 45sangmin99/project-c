@@ -171,6 +171,20 @@ function professional() {
   };
 }
 
+test('활용평가에서 두 원본에 정정 기록을 추가할 수 있고 원장 혼입은 차단한다', () => {
+  const base = application();
+  const events = professional().files[1];
+  const data = { ...base, files: [...base.files, events] };
+  expect(
+    validatePackage(data).contents.get('events.txt')?.toString(),
+  ).toContain('배치');
+  expect(() =>
+    validatePackage({
+      ...data,
+      files: [...data.files, professional().files[0]],
+    }),
+  ).toThrow();
+});
 test('전문평가의 엑셀·PDF·PNG·TXT 원본 바이트와 공개 목록을 확인한다', () => {
   const data = professional();
   const { starterFiles, contents } = validatePackage(data);

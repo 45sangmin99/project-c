@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !apps/api/package.json
+!apps/api/scripts/install-tokenizer.mjs
 !apps/web/package.json
 !packages/contracts/package.json
 !packages/database/package.json

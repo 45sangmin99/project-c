@@ -7,6 +7,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/database/package.json packages/database/
 RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit -w @project-c/api
+COPY apps/api/scripts/install-tokenizer.mjs apps/api/scripts/
+RUN npm run tokenizer:install -w @project-c/api
 
 FROM node:24-bookworm-slim
 WORKDIR /app
@@ -24,5 +26,7 @@ ARG REVISION
 RUN test -n "$REVISION" && test -s /etc/ssl/rds.pem && test -f apps/api/dist/main.js
 LABEL org.opencontainers.image.revision=$REVISION
 USER 1000:1000
+# 실제 API의 경로와 실행 권한으로 사전을 읽고 토큰을 세지 못하면 배포를 중단한다.
+RUN node --input-type=module -e "import { countAttachmentTokens } from './apps/api/dist/workspaces/attachment-tokens.js'; if (!(countAttachmentTokens([{ text: '물류센터 A 120건' }]) > 0)) process.exit(1)"
 EXPOSE 4000
 CMD ["node", "apps/api/dist/main.js"]

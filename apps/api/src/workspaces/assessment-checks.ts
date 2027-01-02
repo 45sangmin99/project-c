@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { choiceMarks, type AssessmentCriterion } from '@project-c/contracts';
+import {
+  choiceMarks,
+  idAnswerIssue,
+  type AssessmentCriterion,
+} from '@project-c/contracts';
 
 const id = z.string().regex(/^[A-Z]$/);
 const count = z.int().min(0).max(1_000_000);
@@ -27,8 +31,7 @@ const comparison = z.object({
 });
 
 // 자료에 적힌 정수에서 다시 계산한다. 증가율 비교에서 반올림 때문에 순위가 바뀌지 않게 한다.
-export function compareRows(raw: unknown, key: string) {
-  const { metric, threshold, rows } = comparison.parse(raw);
+function evaluateRows({ metric, threshold, rows }: z.infer<typeof comparison>) {
   const facts = rows.map(([id, before, after]) => {
     const numerator = {
       increase: after - before,
@@ -46,16 +49,185 @@ export function compareRows(raw: unknown, key: string) {
       denominator,
     };
   });
-  const best = facts
+  const ranked = facts
     .filter((row) => row.eligible)
     .sort(
       (a, b) =>
         b.numerator * a.denominator - a.numerator * b.denominator ||
         a.id.localeCompare(b.id),
-    )[0];
+    );
+  return { facts, metric, threshold, ranked };
+}
+
+export function compareRows(raw: unknown, key: string) {
+  const { facts, metric, threshold, ranked } = evaluateRows(
+    comparison.parse(raw),
+  );
+  const best = ranked[0];
   if (!best || key.slice(2).trim() !== best.id)
     throw new Error('수치와 정답표 불일치');
   return { metric, threshold, facts, selected: best.id };
+}
+
+const correctionBatch = comparison.extend({
+  extended: z.boolean(),
+  changes: z
+    .array(
+      z.tuple([
+        z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+        id,
+        z.enum(['BEFORE', 'AFTER']),
+        count.positive(),
+        z.enum(['승인', '반려', '대기']),
+      ]),
+    )
+    .min(1)
+    .max(50),
+});
+
+// 원본 판단은 유지한다. 마감마다 원본에서 출발해 ID·항목별 마지막 승인값으로 교체한다.
+export function checkDecisions(
+  raw: unknown,
+  materials: string,
+  original: ReturnType<typeof compareRows>,
+) {
+  const data = correctionBatch.parse(raw);
+  const lines = materials.split('\n').slice(2);
+  if (
+    lines.length !== data.changes.length ||
+    data.changes.some(
+      ([at, code], i) =>
+        lines[i] !== data.changes[i].join(' | ') ||
+        !data.rows.some(([item]) => item === code) ||
+        (i > 0 && data.changes[i - 1][0] >= at),
+    )
+  )
+    throw new Error('정정 이력과 원본 불일치');
+  const proposalMetric =
+    original.metric === 'volume'
+      ? 'increase'
+      : original.metric === 'decline'
+        ? 'decline'
+        : 'volume';
+  const proposal = evaluateRows({
+    ...data,
+    threshold: 0,
+    metric: proposalMetric,
+  }).ranked[0];
+  const snapshots = (data.extended ? ['16:00', '16:10'] : ['16:00']).map(
+    (cutoff) => {
+      const rows = structuredClone(data.rows);
+      const applied = new Map<string, string>();
+      for (const [at, code, field, value, state] of data.changes) {
+        if (at > cutoff || state !== '승인') continue;
+        const row = rows.find(([item]) => item === code)!;
+        row[field === 'BEFORE' ? 1 : 2] = value;
+        applied.set(code + '.' + field, at);
+      }
+      const ranked = evaluateRows({ ...data, rows }).ranked;
+      if (ranked.length < 2) throw new Error('정정 후 비교 대상 부족');
+      return { cutoff, applied: Object.fromEntries(applied), ranked };
+    },
+  );
+  return {
+    original: evaluateRows(data).ranked,
+    proposal: {
+      metric: proposalMetric,
+      id: proposal.id,
+      before: proposal.before,
+      eligible: proposal.before >= data.threshold,
+    },
+    snapshots,
+  };
+}
+
+export const idTasks = z.object({
+  analysis: z.enum(['next', 'alternate', 'overall']),
+  decision: z.enum(['direction', 'ten', 'rate']),
+});
+
+// 출제 당시의 두 기간 수치로 다시 풀어 보고, 정답표가 다르면 점수를 확정하지 않는다.
+export function checkShortAnswers(
+  comparison: ReturnType<typeof compareRows>,
+  tasks: z.infer<typeof idTasks>,
+  key: Record<string, string>,
+  values: [string, string],
+): AssessmentCriterion[] {
+  const { facts, metric, threshold } = comparison;
+  const valid = facts.filter((row) => row.eligible);
+  const next = tasks.analysis === 'next';
+  const all = tasks.analysis === 'overall';
+  const ranked = [...(all ? facts : valid)].sort((a, b) => {
+    const difference = next
+      ? b.numerator * a.denominator - a.numerator * b.denominator
+      : metric === 'volume'
+        ? b.after - b.before - (a.after - a.before)
+        : b.after - a.after;
+    return difference || a.id.localeCompare(b.id);
+  });
+  const selected = ranked[next ? 1 : 0];
+  const down = metric === 'decline';
+  const list = valid
+    .filter(({ before, after }) => {
+      const change = down ? before - after : after - before;
+      if (tasks.decision === 'rate') return 100 * change >= 5 * before;
+      return tasks.decision === 'ten' ? change >= 10 : change > 0;
+    })
+    .map((r) => r.id)
+    .sort();
+  if (
+    !selected ||
+    list.length < 2 ||
+    selected.id !== key['2번'] ||
+    list.join(',') !== key['3번']
+  )
+    throw new Error('단답형 정답표와 원본 자료 불일치');
+  const scope = all ? '모든 ID' : '이전 건수가 ' + threshold + '건 이상인 ID';
+  const target = metric === 'volume' ? '증가 건수' : '이번 건수';
+  const cutoff = { direction: '', ten: '10건 이상 ', rate: '5% 이상 ' }[
+    tasks.decision
+  ];
+  const reasons = [
+    next
+      ? '지침에 따른 1순위는 ' +
+        ranked[0].id +
+        ', 2순위는 ' +
+        selected.id +
+        '입니다.'
+      : scope +
+        ' 중 ' +
+        target +
+        '가 가장 큰 곳은 ' +
+        selected.id +
+        '입니다. (' +
+        selected.before +
+        '건 → ' +
+        selected.after +
+        '건)',
+    '이전 건수가 ' +
+      threshold +
+      '건 이상이고 이번에 ' +
+      cutoff +
+      (down ? '감소' : '증가') +
+      '한 ID는 ' +
+      list.join(',') +
+      '입니다.',
+  ];
+  return values.map((raw, i) => {
+    const text = raw.trim();
+    const issue = idAnswerIssue(text, i === 1);
+    const correct = text === key[i + 2 + '번'];
+    const status = !text ? '미응답' : correct ? '정답' : '오답';
+    return {
+      id: 'short-' + (i + 2),
+      title: (i === 0 ? '2번 · ID 한 개' : '3번 · ID 목록') + ' · ' + status,
+      source: 'calculation',
+      points: 50,
+      score: correct ? 50 : 0,
+      detail: (issue ? issue + ' ' : '') + reasons[i],
+      ...(text && /^[A-Za-z, ]{1,64}$/.test(text) ? { quote: text } : {}),
+    };
+  });
 }
 
 export function explainComparison(

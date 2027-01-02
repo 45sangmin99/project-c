@@ -1,3 +1,5 @@
+import type { BrowserAssistantStatus } from '@project-c/contracts';
+import type { AssistantState } from './assistant-journal.js';
 import { z } from 'zod';
 import type { RaonUsage } from '@project-c/contracts/raon';
 import {
@@ -217,6 +219,7 @@ export class WorkspaceEvents {
     a: Attempt,
     drafts: Draft[],
     receipt?: BrowserActions,
+    settle?: (tx: Transaction, batchNumber: number) => Promise<void>,
   ): Promise<void> {
     if (
       !isBrowserAssessment(a) ||
@@ -259,6 +262,7 @@ export class WorkspaceEvents {
       }
       const ack = await this.persist(tx, live, batch);
       if (!ack) fail('BATCH_CONFLICT', '웹 기록의 순번을 확인하지 못했습니다.');
+      await settle?.(tx, batch.batchNumber);
     });
   }
 
@@ -302,6 +306,57 @@ export class WorkspaceEvents {
     return false;
   }
 
+  // 성공한 문답 묶음만 복원한다. 파일 내용이나 다른 행동 기록은 AI에 보내지 않는다.
+  async assistantHistory(
+    a: Attempt,
+    turns: AssistantState['turns'],
+  ): Promise<BrowserAssistantStatus['history']> {
+    if (!turns.length) return [];
+    const rows = await this.store.db
+      .select({ batch: b.batchNumber, key: b.objectKey })
+      .from(b)
+      .where(
+        and(
+          eq(b.attemptId, a.id),
+          inArray(
+            b.batchNumber,
+            turns.map((t) => t.batch),
+          ),
+        ),
+      );
+    const keys = new Map(rows.map(({ batch, key }) => [batch, key]));
+    return Promise.all(
+      turns.map(async ({ batch, files, index }) => {
+        const key = keys.get(batch);
+        if (!key) fail('UNAVAILABLE', '이전 대화를 찾을 수 없어요.', 503);
+        const record = await this.storage.readBatch(key, a);
+        const [q, r] = record.events;
+        if (
+          record.attemptId !== a.id ||
+          record.batchNumber !== batch ||
+          q?.type !== 'chat.send' ||
+          q.actor !== 'USER' ||
+          q.source !== 'web' ||
+          r?.type !== 'chat.answer' ||
+          r.actor !== 'AI' ||
+          r.source !== 'web' ||
+          typeof q.content.requestId !== 'string' ||
+          q.content.requestId !== r.content.requestId ||
+          typeof q.content.text !== 'string' ||
+          typeof r.content.text !== 'string'
+        ) {
+          fail('UNAVAILABLE', '이전 대화를 확인할 수 없어요.', 503);
+        }
+        return {
+          question: q.content.text,
+          answer: r.content.text,
+          index,
+          files,
+        };
+      }),
+    );
+  }
+
   async recordBrowserTurn(
     a: Attempt,
     turn: {
@@ -312,37 +367,43 @@ export class WorkspaceEvents {
       usage?: RaonUsage;
       retryOf?: string;
     },
+    settle?: (tx: Transaction, batchNumber: number) => Promise<void>,
   ): Promise<void> {
     const requestId = turn.requestId ?? randomUUID();
     const context = {
       source: 'web',
       turnId: requestId,
     } satisfies Partial<Draft>;
-    await this.browser(a, [
-      {
-        ...context,
-        actor: 'USER',
-        type: 'chat.send',
-        timestamp: turn.askedAt.toISOString(),
-        content: {
-          requestId,
-          text: turn.question,
-          ...(turn.retryOf ? { retryOf: turn.retryOf } : {}),
+    await this.browser(
+      a,
+      [
+        {
+          ...context,
+          actor: 'USER',
+          type: 'chat.send',
+          timestamp: turn.askedAt.toISOString(),
+          content: {
+            requestId,
+            text: turn.question,
+            ...(turn.retryOf ? { retryOf: turn.retryOf } : {}),
+          },
         },
-      },
-      {
-        ...context,
-        actor: 'AI',
-        type: 'chat.answer',
-        parent: 0,
-        content: {
-          requestId,
-          text: turn.answer,
-          durationMs: Math.max(0, Date.now() - turn.askedAt.getTime()),
-          ...(turn.usage ? { usage: { ...turn.usage } } : {}),
+        {
+          ...context,
+          actor: 'AI',
+          type: 'chat.answer',
+          parent: 0,
+          content: {
+            requestId,
+            text: turn.answer,
+            durationMs: Math.max(0, Date.now() - turn.askedAt.getTime()),
+            ...(turn.usage ? { usage: { ...turn.usage } } : {}),
+          },
         },
-      },
-    ]);
+      ],
+      undefined,
+      settle,
+    );
   }
   async recordBrowserFailure(
     a: Attempt,
