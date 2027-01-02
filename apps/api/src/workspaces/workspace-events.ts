@@ -656,6 +656,7 @@ export class WorkspaceEvents {
     batches = 40,
     /** 넣으면 세션마다 나눠 담는다. 넣지 않으면 모든 세션의 대화를 시간순으로 함께 돌려준다. */
     sessions?: Sessions,
+    changes?: import('./review-changes.js').ChangeCollector,
   ) {
     this.logger.log({
       access: recent ? 'attempt-context' : 'attempt-review',
@@ -668,16 +669,16 @@ export class WorkspaceEvents {
     const requests = new Map<string, number>();
     const answered = new WeakMap<WorkspaceChatLine, number>();
     let ordinal = 0;
-    const limit = recent ? batches : 200;
-    const rows = await this.store.db
+    // 파일 이벤트가 별도 묶음에 저장되므로 전체 복기에는 묶음 수 제한을 두지 않는다.
+    const query = this.store.db
       .select({ key: b.objectKey })
       .from(b)
       .where(eq(b.attemptId, a.id))
-      .orderBy(desc(b.firstSequence))
-      .limit(limit + 1);
+      .orderBy(desc(b.firstSequence));
+    const rows = recent ? await query.limit(batches + 1) : await query;
     const lines: WorkspaceChatLine[] = [];
-    let partial = rows.length > limit;
-    const selected = rows.slice(0, limit).reverse();
+    let partial = recent && rows.length > batches;
+    const selected = (recent ? rows.slice(0, batches) : rows).reverse();
     let length = 0;
     for (let i = 0; i < selected.length; i += 8) {
       const records = await Promise.all(
@@ -687,6 +688,7 @@ export class WorkspaceEvents {
       );
       for (const batch of records) {
         for (const event of batch.events) {
+          changes?.record(event);
           if (
             (a.provider === 'codex' || a.provider === 'claude') &&
             event.type.startsWith('chat.')

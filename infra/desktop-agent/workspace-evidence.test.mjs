@@ -86,7 +86,7 @@ test('중단 후 재개한 전송은 같은 묶음으로 재시도하고 디스�
   const send=async(_,batch)=>{
     batches.push(batch);
     if(batches.length===1)throw Error('offline');
-    return {batchNumber:batch.batchNumber,acceptedThrough:1,missing:[]};
+    return {batchNumber:batch.batchNumber,acceptedThrough:batch.events.at(-1).sequence,missing:[]};
   };
   const j=new Journal(send,dir);
   await j.open(meta);
@@ -234,4 +234,55 @@ test('방금 바뀐 파일은 저장 알림을 기다리되 정한 횟수 뒤에
   tracker.running.set('t',{toolCallId:'t',startedAt:now-500});
   assert.equal(tracker.shouldWait('e',at(now-100),true,now),false,'AI 도구가 끝난 직후에는 그 도구에 잇는다');
   assert.equal(tracker.shouldWait('e',at(now-100),false,now),true,'도구가 도는 중의 주기 검사는 기다린다');
+});
+
+test('앞 묶음 전송 실패와 무관하게 생성·수정·삭제 차이를 보내고 미수신 묶음만 다시 보낸다',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sphinx-diff-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const meta={provider:'pi',generation:1,evidenceEnabled:true,sequence:0,batchNumber:0};
+  const sent=new Map();
+  const j=new Journal(async(_,batch)=>{
+    sent.set(batch.batchNumber,batch.events);
+    if(batch.batchNumber===1)throw Error('offline');
+    return {batchNumber:batch.batchNumber,acceptedThrough:0,missing:[[1,1]]};
+  },dir);
+  await j.open(meta);
+  const turnId=randomUUID(), toolCallId=randomUUID();
+  await j.record({source:'runner',actor:'USER',type:'chat.send',content:{text:'변경',requestId:turnId}});
+  const diffs=[];
+  for(const [type,removed,added] of [['file.create','','첫째'],['file.modify','첫째','둘째'],['file.delete','둘째','']]){
+    const diff={start:0,removed,added};
+    diffs.push(diff);
+    await j.record({source:'file',actor:'AI',type,turnId,toolCallId,fileChangeId:randomUUID(),content:{path:'main.ts',diff}});
+  }
+  await j.record({source:'runner',actor:'AI',type:'chat.answer',content:{text:'완료',requestId:turnId}});
+  await assert.rejects(j.flush(),/offline/);
+  assert.deepEqual(sent.get(2).map(e=>e.content.diff),diffs);
+  assert.ok(sent.get(2).every(e=>e.turnId===turnId&&e.toolCallId===toolCallId&&e.fileChangeId));
+  assert.equal(sent.get(3)[0].sequence,5);
+  const pending=async()=> (await readdir(dir)).filter(n=>n.endsWith('.json'));
+  assert.deepEqual(await pending(),['1.json']);
+  let through=0;
+  const resumed=new Journal(async(_,batch)=>{
+    assert.deepEqual(batch.events,sent.get(1));
+    return {batchNumber:1,acceptedThrough:through,missing:[]};
+  },dir);
+  await resumed.open({...meta,sequence:5,batchNumber:3});
+  assert.equal(await resumed.flush(),false);
+  assert.deepEqual(await pending(),['1.json']);
+  through=5;
+  assert.equal(await resumed.flush(),true);
+  assert.deepEqual(await pending(),[]);
+});
+
+test('분할된 파일 변경의 모든 조각을 같은 저장 작업과 연결한다',async()=>{
+  const j=memory('pi');
+  const parent=randomUUID(), fileChangeId=randomUUID();
+  await j.record({source:'runner',actor:'AI',type:'file.write',link:parent,content:{path:'large.ts'}});
+  for (const offset of [0,196608]) {
+    await j.record({source:'file',actor:'AI',type:'file.modify',parent,fileChangeId,
+      content:{path:'large.ts',diff:{offset,removed:'이전',added:'이후'}}});
+  }
+  assert.deepEqual(j.buffer.slice(1).map(e=>e.parentSequence),[1,1]);
+  assert.ok(j.buffer.slice(1).every(e=>!e.omittedReason));
 });

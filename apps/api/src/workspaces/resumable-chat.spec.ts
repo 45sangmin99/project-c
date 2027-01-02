@@ -16,11 +16,14 @@ function fixture(
     agent?: string,
   ])[],
 ) {
+  const rows = [{ key: 'batch' }];
   const query = {
     from: () => query,
     where: () => query,
-    orderBy: () => query,
-    limit: () => Promise.resolve([{ key: 'batch' }]),
+    orderBy: () =>
+      Object.assign(Promise.resolve(rows), {
+        limit: (n: number) => Promise.resolve(rows.slice(0, n)),
+      }),
   };
   const service = new WorkspaceEvents(
     { db: { select: () => query } } as unknown as WorkspaceStore,

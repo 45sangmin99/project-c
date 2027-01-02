@@ -170,6 +170,8 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
       if(working && !drained) await files.run(async()=>{
         if(data.tool==='end') {
           await files.scan({immediate:true}).finally(()=>files.running.delete(data.toolCallId));
+          if (journal.buffer.some(e => e.source === 'file'))
+            void journal.flush().catch(() => undefined);
           return;
         }
         if(!data.scanOnly) files.direct.set(data.path,data);
@@ -178,6 +180,8 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
         } finally {
           files.direct.delete(data.path);
         }
+        if (journal.buffer.some(e => e.source === 'file'))
+          void journal.flush().catch(() => undefined);
       });
       break;
     case 'drain':
@@ -191,7 +195,8 @@ const publish = await listen(collectorSocket, async ({ method, data }) => {
     case 'save':
       return save(true);
     case 'flush': {
-      if(journal.sending) await journal.sending;
+      // 진행 중이던 전송이 실패해도 제출 시점의 마지막 변경까지 다시 전송한다.
+      if(journal.sending) await journal.sending.catch(() => undefined);
       const complete = await journal.flush();
       await beat().catch(() => undefined);
       return { complete: complete && journal.buffer.length === 0 };

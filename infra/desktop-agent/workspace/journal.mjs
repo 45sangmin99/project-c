@@ -11,6 +11,7 @@ import { filterEvidence } from './evidence.mjs';
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const block = 3 * 1024 * 1024;
+const isChange = (e) => e.source === 'file' && e.content.diff !== undefined;
 async function persist(path, value) {
   const temp = path + '.' + randomUUID();
   await writeFile(temp, JSON.stringify(value), { mode: 0o600 });
@@ -79,7 +80,11 @@ export class Journal {
     const safe=filterEvidence({...input,content},this.provider,this.enhanced,details);
     if(!safe) return Promise.resolve();
     const {type}=safe;
-    const parentSequence=this.links.get(parent) ?? null;
+    const previous = this.lastChange;
+    const parentSequence=this.links.get(parent) ??
+      (parent && input.fileChangeId && previous?.id === input.fileChangeId && previous.parent === parent
+        ? previous.sequence : null);
+    if (source === 'file') this.lastChange = {id:input.fileChangeId,parent,sequence:parentSequence};
     const context={};
     if(this.enhanced){
       context.schemaVersion=2;
@@ -117,7 +122,9 @@ export class Journal {
           const length = Buffer.byteLength(JSON.stringify(e));
           if (
             events.length &&
-            (bytes + length > block || events.length >= 1000)
+            (bytes + length > block || events.length >= 1000 ||
+              // 대화나 도구 기록 한 건에 오류가 나도 파일 차이는 별도로 수신할 수 있게 한다.
+              isChange(events[0]) !== isChange(e))
           )
             break;
           bytes += length;
@@ -170,26 +177,35 @@ export class Journal {
     const files = (await readdir(this.spool))
       .filter((n) => /^\d+\.json$/.test(n))
       .sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-    for (const name of files) {
-      const path = this.spool + '/' + name;
-      const batch = JSON.parse(await readFile(path, 'utf8'));
-      const ack = await this.transport('event-batches', batch);
-      if (
-        ack.batchNumber !== batch.batchNumber ||
-        !Array.isArray(ack.missing) ||
-        !Number.isInteger(ack.acceptedThrough)
-      )
-        return false;
-      if (
-        ack.missing.some(
-          ([lo, hi]) =>
-            lo <= batch.events.at(-1).sequence &&
-            hi >= batch.events[0].sequence,
-        )
-      )
-        return false;
-      await rm(path);
-    }
-    return this.buffer.length === 0;
+    // 장애가 난 한 묶음 때문에 뒤의 파일 변경까지 막지 않는다.
+    // 미확인 파일은 같은 번호와 같은 내용으로 다음 전송 때 재시도한다.
+    let failed;
+    let complete = true;
+    let next = 0;
+    const send = async () => {
+      while (next < files.length) {
+        const path = this.spool + '/' + files[next++];
+        try {
+          const batch = JSON.parse(await readFile(path, 'utf8'));
+          const ack = await this.transport('event-batches', batch);
+          const first = batch.events[0].sequence;
+          const last = batch.events.at(-1).sequence;
+          if (ack?.batchNumber !== batch.batchNumber ||
+              !Number.isInteger(ack.acceptedThrough) ||
+              !Array.isArray(ack.missing) ||
+              ack.missing.some(([lo, hi]) => lo <= last && hi >= first) ||
+              (ack.acceptedThrough < last && !ack.missing.some(([, hi]) => hi < first))) {
+            complete = false;
+            continue;
+          }
+          await rm(path);
+        } catch (error) {
+          failed ??= error;
+        }
+      }
+    };
+    await Promise.all([send(), send()]);
+    if (failed) throw failed;
+    return complete && this.buffer.length === 0;
   }
 }

@@ -1,3 +1,4 @@
+import { ChangeCollector } from './review-changes.js';
 import {
   judgeTurns,
   conversationReview,
@@ -435,11 +436,22 @@ export class WorkspaceAnalysisService {
     const root = submitted(a);
     const running = this.verdictJobs.get(root);
     if (running) return running;
-    const { turns } = pairTurns((await this.events.conversation(a)).lines);
+    const collector = new ChangeCollector();
+    const { lines } = await this.events.conversation(
+      a,
+      false,
+      40,
+      undefined,
+      collector,
+    );
+    const { turns } = pairTurns(lines);
+    const changes = lines
+      .filter((line) => line.role === 'user')
+      .map((line) => collector.forRequest(line.requestId));
     const key =
       root +
-      'office-sol-v5-' +
-      hash(JSON.stringify([reviewPrompt, turns])) +
+      'office-sol-v6-' +
+      hash(JSON.stringify([reviewPrompt, turns, changes])) +
       '.json';
     const cached = await this.readObject(key);
     const concurrent = this.verdictJobs.get(root);
@@ -453,7 +465,7 @@ export class WorkspaceAnalysisService {
     if (state.done) return state;
     this.verdictJobs.set(root, state);
     void this.withCoach(id + ':turns', async () => {
-      const result = await judgeTurns(turns);
+      const result = await judgeTurns(turns, undefined, changes);
       await this.storage.put(key, Buffer.from(JSON.stringify(result)));
       Object.assign(state, result);
       this.trace(
