@@ -236,29 +236,29 @@ test('답안에 없는 인용, 중복 판정과 범위 밖 등급은 보류하�
     ],
   }));
   expect(first.map((x) => x.score)).toEqual([40, null, null]);
+  const ask = vi.fn(async (_raw: string) => ({
+    checks: [
+      rating(0, answer, '0'),
+      rating(1, answer),
+      rating(2, '기존 규모'),
+      rating(2, '기존 규모'),
+    ],
+  }));
   const next = await reviewCriteria(
     plan,
     first,
-    ['비밀번호 1234'],
-    async (raw) => {
-      const input = JSON.parse(raw);
-      expect(input.get_rubric.map((x: { id: string }) => x.id)).toEqual([
-        'essay-1',
-        'essay-2',
-      ]);
-      expect(input.get_prompt_history).toEqual([]);
-      expect(input.verify_calculation.selected).toBe('B');
-      expect(input.get_reference_answers.alternativesAllowed).toBe(true);
-      return {
-        checks: [
-          rating(0, answer, '0'),
-          rating(1, answer),
-          rating(2, '기존 규모'),
-          rating(2, '기존 규모'),
-        ],
-      };
-    },
+    ['비밀번호 1234', '인증 번호는 456789', '비율을 비교해 줘'],
+    ask,
   );
+  expect(ask).toHaveBeenCalledTimes(1);
+  const input = JSON.parse(ask.mock.calls[0][0]);
+  expect(input.get_rubric.map((x: { id: string }) => x.id)).toEqual([
+    'essay-1',
+    'essay-2',
+  ]);
+  expect(input.get_prompt_history).toEqual(['비율을 비교해 줘']);
+  expect(input.verify_calculation.selected).toBe('B');
+  expect(input.get_reference_answers.alternativesAllowed).toBe(true);
   expect(next.map((x) => x.score)).toEqual([40, 35, null]);
 });
 test('다른 표현의 근거는 해당 문항의 원문을 인용하고 확인한다', async () => {

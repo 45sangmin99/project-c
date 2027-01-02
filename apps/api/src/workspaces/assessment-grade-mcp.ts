@@ -119,6 +119,16 @@ function pending(row: AssessmentCriterion, detail: string) {
   return row.score === null ? { ...row, detail } : row;
 }
 
+// 일반 코칭에서 허용하는 용어라도 값이 붙은 인증 정보는 채점 요청과 인용에서 제외한다.
+function usableForExam(text: string) {
+  return (
+    usable(text) &&
+    !/(?:비밀\s*번호|비밀\s*키|인증\s*(?:코드|번호)|일회용\s*코드|api[ _-]?(?:key|키)|password|passwd|토큰|token|bearer)(?:은|는|이|가)?\s*(?:[:=]\s*\S|["']?[a-z\d_+/-]{3,})/i.test(
+      text,
+    )
+  );
+}
+
 // 판정마다 독립적으로 검증한다. 유효한 점수는 실패한 항목을 재시도할 때도 고정한다.
 export async function reviewCriteria(
   plan: AssessmentPlan,
@@ -129,7 +139,7 @@ export async function reviewCriteria(
   const tasks = plan.tasks.filter(
     (task) =>
       prior.some((r) => r.id === task.id && r.score === null) &&
-      usable(task.answer),
+      usableForExam(task.answer),
   );
   const fallback = '근거를 확인하지 못했어요. 이 항목만 다시 평가할 수 있어요.';
   if (!tasks.length)
@@ -141,7 +151,7 @@ export async function reviewCriteria(
     const context = await gradeContext(
       plan,
       tasks,
-      prompts.filter(usable).slice(-8),
+      prompts.filter(usableForExam).slice(-8),
     );
     const reply = await ask(context);
     checks = z
@@ -170,8 +180,8 @@ export async function reviewCriteria(
       rate === 'pending' ||
       !quote ||
       !task.answer.includes(quote) ||
-      !usable(quote) ||
-      !usable(detail) ||
+      !usableForExam(quote) ||
+      !usableForExam(detail) ||
       /(?:get_rubric|get_reference_answers|inspect_artifact|정답표|모범\s*답안|오답\s*예시)/i.test(
         detail,
       )
